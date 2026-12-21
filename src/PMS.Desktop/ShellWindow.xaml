@@ -22,9 +22,9 @@
 
         <Border Grid.Row="0" Background="{StaticResource TitleStripBrush}">
             <DockPanel LastChildFill="False" Margin="14,0">
-                <TextBlock DockPanel.Dock="Start" VerticalAlignment="Center" Foreground="White" FontSize="13" FontWeight="SemiBold"
+                <TextBlock DockPanel.Dock="Left" VerticalAlignment="Center" Foreground="White" FontSize="13" FontWeight="SemiBold"
                            Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[app.title]}" />
-                <TextBlock DockPanel.Dock="Start" Margin="12,0,0,0" VerticalAlignment="Center" Foreground="#8FA3C8" FontSize="12"
+                <TextBlock DockPanel.Dock="Left" Margin="12,0,0,0" VerticalAlignment="Center" Foreground="#8FA3C8" FontSize="12"
                            Text="{Binding VersionLine}" />
                 <Button DockPanel.Dock="End" Padding="12,3" Background="#2A3757" Foreground="White" BorderThickness="0" Cursor="Hand"
                         Click="OnToggleLanguage"
@@ -34,7 +34,7 @@
 
         <Border Grid.Row="1" Background="{StaticResource HeaderBrush}">
             <DockPanel LastChildFill="False" Margin="18,0">
-                <StackPanel DockPanel.Dock="Start" VerticalAlignment="Center">
+                <StackPanel DockPanel.Dock="Left" VerticalAlignment="Center">
                     <TextBlock Foreground="White" FontSize="19" FontWeight="SemiBold" Text="{Binding PharmacyName}" />
                     <StackPanel Orientation="Horizontal" Margin="0,3,0,0">
                         <TextBlock Foreground="#9FB2D4" FontSize="12" Text="{Binding BranchLine}" />
@@ -88,7 +88,7 @@
 
         <Border Grid.Row="4" Background="{StaticResource StatusBrush}" BorderBrush="#DDE3EE" BorderThickness="0,1,0,0">
             <DockPanel LastChildFill="False" Margin="14,0">
-                <TextBlock DockPanel.Dock="Start" VerticalAlignment="Center" FontSize="12" Foreground="#33415C" Text="{Binding StatusText}" />
+                <TextBlock DockPanel.Dock="Left" VerticalAlignment="Center" FontSize="12" Foreground="#33415C" Text="{Binding StatusText}" />
                 <StackPanel DockPanel.Dock="End" Orientation="Horizontal" VerticalAlignment="Center">
                     <TextBlock FontSize="12" Foreground="#33415C" Text="{Binding WorkingDate}" FlowDirection="LeftToRight" />
                     <TextBlock Margin="12,0" FontSize="12" Foreground="#9AA4B2" Text="|" />
