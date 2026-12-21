@@ -179,7 +179,8 @@ var addedRoleGrants = 0;
 foreach (var (roleName, codes) in roleGrants)
 {
     var role = existingRoles[roleName];
-    foreach (var code in codes)
+    var effectiveCodes = roleName == AdminRoleName ? permissionsByCode.Keys.ToArray() : codes;
+    foreach (var code in effectiveCodes)
     {
         var permission = permissionsByCode[code];
         if (rolePermSet.Contains((role.Id, permission.Id))) continue;

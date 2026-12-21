@@ -11,7 +11,7 @@ on:
 jobs:
   capture:
     runs-on: windows-latest
-    timeout-minutes: 20
+    timeout-minutes: 15
 
     steps:
       - uses: actions/checkout@v4
@@ -23,54 +23,16 @@ jobs:
       - name: Build solution
         run: dotnet build Pharmacy.sln -c Release
 
-      - name: Run desktop tests
+      - name: Run unit tests
         run: dotnet test tests/Pharmacy.UnitTests/Pharmacy.UnitTests.csproj -c Release --no-build
 
-      - name: Capture screenshots against the local API
+      - name: Capture screenshots
         shell: pwsh
         run: |
-          $ErrorActionPreference = "Continue"
           $output = Join-Path $PWD "screenshots"
           New-Item -ItemType Directory -Force -Path $output | Out-Null
-
-          choco install postgresql16 --params '/Password:postgres' -y --no-progress | Out-Null
-          $env:Path += ";C:\Program Files\PostgreSQL\16\bin"
-          $env:PGPASSWORD = "postgres"
-
-          $ready = $false
-          for ($i = 0; $i -lt 30; $i++) {
-            & pg_isready -h localhost | Out-Null
-            if ($LASTEXITCODE -eq 0) { $ready = $true; break }
-            Start-Sleep -Seconds 2
-          }
-
-          if ($ready) {
-            & createdb -h localhost -U postgres pms
-            & psql -h localhost -U postgres -d pms -v ON_ERROR_STOP=1 -f database/02_Database_Schema_PostgreSQL.sql | Out-Null
-            & psql -h localhost -U postgres -d pms -v ON_ERROR_STOP=1 -f database/security/apply_pms_app_grants.sql | Out-Null
-            & psql -h localhost -U postgres -d pms -v ON_ERROR_STOP=1 -f database/seeds/demo_catalogue.sql | Out-Null
-
-            $env:ConnectionStrings__Pms = "Host=localhost;Port=5432;Database=pms;Username=postgres;Password=postgres"
-            $env:Jwt__Key = "ci-only-signing-key-0123456789abcdef0123456789"
-            dotnet run --project tools/Pharmacy.Seeder -c Release --no-build
-
-            Start-Process -FilePath "dotnet" -ArgumentList "run","--project","src/Pharmacy.Api","-c","Release","--no-build","--urls","http://localhost:5443"
-
-            for ($i = 0; $i -lt 60; $i++) {
-              try {
-                $response = Invoke-WebRequest "http://localhost:5443/health/live" -UseBasicParsing -TimeoutSec 2
-                if ($response.StatusCode -eq 200) { break }
-              } catch { Start-Sleep -Seconds 2 }
-            }
-
-            $env:PMS_API_URL = "http://localhost:5443"
-            $env:PMS_API_USER = "admin"
-            $env:PMS_API_PASSWORD = "Admin#2026"
-          }
-
           $exe = Join-Path $PWD "src\Pharmacy.Desktop\bin\Release\net10.0-windows\Pharmacy.Desktop.exe"
           Start-Process -FilePath $exe -ArgumentList "--screenshots", $output -Wait
-          Start-Sleep -Seconds 2
           Get-ChildItem $output | Select-Object Name, Length
           if (Test-Path "$output\error.txt") { Get-Content "$output\error.txt" }
 
