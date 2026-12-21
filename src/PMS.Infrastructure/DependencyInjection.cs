@@ -13,7 +13,11 @@ public static class DependencyInjection
         services.AddDbContext<PmsDbContext>(options => options.UseNpgsql(connectionString));
         services.AddSingleton<IClock, SystemClock>();
         services.AddSingleton<IPasswordHasher, Argon2idPasswordHasher>();
+        services.AddSingleton<ITokenHasher, Sha256TokenHasher>();
         services.AddSingleton(jwtOptions);
+        services.AddScoped<MutableRequestContext>();
+        services.AddScoped<ICurrentRequestContext>(sp => sp.GetRequiredService<MutableRequestContext>());
+        services.AddScoped<IAuditWriter, AuditWriter>();
         services.AddScoped<ITokenIssuer, JwtTokenService>();
         services.AddScoped<IIdentityDirectory, UserDirectory>();
         return services;

@@ -1,6 +1,7 @@
 using System.Text;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
+using PMS.Api.Middleware;
 using PMS.Application.Modules.Identity;
 using PMS.Infrastructure;
 using PMS.Infrastructure.Security;
@@ -45,7 +46,10 @@ builder.Services.AddAuthorization();
 
 var app = builder.Build();
 
+app.UseMiddleware<CorrelationIdMiddleware>();
+app.UseMiddleware<ExceptionHandlingMiddleware>();
 app.UseAuthentication();
+app.UseMiddleware<SessionAndBranchMiddleware>();
 app.UseAuthorization();
 app.MapControllers();
 

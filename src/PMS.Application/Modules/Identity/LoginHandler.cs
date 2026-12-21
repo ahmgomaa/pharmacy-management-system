@@ -1,5 +1,6 @@
 using PMS.Application.Abstractions;
 using PMS.Contracts.V1.Auth;
+using PMS.Domain.Modules.Identity;
 
 namespace PMS.Application.Modules.Identity;
 
@@ -17,12 +18,18 @@ public sealed class LoginHandler(
     IIdentityDirectory directory,
     IPasswordHasher passwordHasher,
     ITokenIssuer tokenIssuer,
+    ITokenHasher tokenHasher,
     IClock clock)
 {
     public const int MaxFailedAttempts = 5;
+    public const string OwnerReadOnlyRoleName = "Owner (read-only)";
     public static readonly TimeSpan LockoutDuration = TimeSpan.FromMinutes(15);
 
-    public async Task<LoginResult> HandleAsync(LoginRequest request, CancellationToken cancellationToken)
+    public async Task<LoginResult> HandleAsync(
+        LoginRequest request,
+        CancellationToken cancellationToken,
+        string? workstation = null,
+        string? ipAddress = null)
     {
         var user = await directory.FindByUsernameAsync(request.Username, cancellationToken);
         var now = clock.UtcNow;
@@ -67,9 +74,24 @@ public sealed class LoginHandler(
         user.UpdatedAt = now;
 
         var permissions = await directory.GetPermissionsAsync(user.Id, cancellationToken);
+        var roleNames = await directory.GetRoleNamesAsync(user.Id, cancellationToken);
         var defaultBranchId = await directory.GetDefaultBranchIdAsync(user.Id, cancellationToken);
         var token = tokenIssuer.Issue(user, permissions);
 
+        var isOwnerOnly = roleNames.Count > 0 && roleNames.All(r => string.Equals(r, OwnerReadOnlyRoleName, StringComparison.Ordinal));
+        var session = new UserSession
+        {
+            UserId = user.Id,
+            TokenHash = tokenHasher.Hash(token.Token),
+            TokenType = isOwnerOnly ? TokenTypes.OwnerReadOnly : TokenTypes.DesktopSession,
+            Workstation = workstation,
+            IpAddress = ipAddress,
+            StartedAt = now,
+            LastSeenAt = now,
+            ExpiresAt = token.ExpiresAt
+        };
+
+        await directory.CreateSessionAsync(session, cancellationToken);
         await directory.RecordLoginEventAsync(request.Username, user.Id, "SUCCESS", null, cancellationToken);
         await directory.SaveChangesAsync(cancellationToken);
 
