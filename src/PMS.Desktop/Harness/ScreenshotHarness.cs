@@ -1,0 +1,112 @@
+using System.IO;
+using System.Windows;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using PMS.Desktop.Core.Infrastructure;
+using PMS.Desktop.Core.Localization;
+using PMS.Desktop.Core.Modules.Catalog;
+using PMS.Desktop.Core.Modules.Login;
+using PMS.Desktop.Core.Modules.Shell;
+using PMS.Desktop.Core.Navigation;
+using PMS.Desktop.Views;
+
+namespace PMS.Desktop.Harness;
+
+public static class ScreenshotHarness
+{
+    public const string DefaultDirectory = "screenshots";
+
+    public static string ResolveOutputDirectory(string[] args)
+    {
+        var index = Array.FindIndex(args, a => string.Equals(a, "--screenshots", StringComparison.OrdinalIgnoreCase));
+        if (index >= 0 && args.Length > index + 1 && !args[index + 1].StartsWith("--", StringComparison.Ordinal))
+        {
+            return args[index + 1];
+        }
+
+        return Path.Combine(AppContext.BaseDirectory, DefaultDirectory);
+    }
+
+    public static async Task RunAsync(string directory)
+    {
+        Directory.CreateDirectory(directory);
+        var loc = Loc.Instance;
+        loc.SetLanguage(true);
+
+        var loginViewModel = new LoginViewModel(new DemoApiClient(), new SessionStore(), loc)
+        {
+            Username = "admin"
+        };
+        Render(new LoginWindow { DataContext = loginViewModel }, 520, 640, Path.Combine(directory, "01-login-ar.png"));
+
+        var session = new UserSession
+        {
+            Token = "demo-token",
+            UserId = Guid.NewGuid(),
+            Username = "admin",
+            FullName = "System Administrator",
+            Permissions = ["users.manage", "medicines.view"],
+            DefaultBranchId = Guid.NewGuid(),
+            ExpiresAt = DateTimeOffset.Now.AddHours(8)
+        };
+
+        var navigation = new NavigationService();
+        ModuleRegistry.Register(navigation, new DemoMedicinesGateway(), loc);
+        var shellViewModel = new ShellViewModel(AppConfig.FromEnvironment(), session, navigation, loc, new DemoApiClient());
+        var shellWindow = new ShellWindow { DataContext = shellViewModel };
+        shellViewModel.Start();
+
+        if (navigation.CurrentContent is MedicinesView { DataContext: MedicinesViewModel medicines })
+        {
+            await medicines.LoadAsync(1);
+        }
+
+        Render(shellWindow, 1280, 760, Path.Combine(directory, "02-shell-medicines-ar.png"));
+
+        loc.SetLanguage(false);
+        if (navigation.CurrentContent is MedicinesView { DataContext: MedicinesViewModel englishMedicines })
+        {
+            await englishMedicines.LoadAsync(1);
+        }
+
+        Render(shellWindow, 1280, 760, Path.Combine(directory, "03-shell-medicines-en.png"));
+
+        shellViewModel.Dispose();
+    }
+
+    private static void Render(Window window, int width, int height, string path)
+    {
+        try
+        {
+            window.Width = width;
+            window.Height = height;
+            window.Show();
+            window.UpdateLayout();
+            RenderElement((FrameworkElement)window.Content, width, height, path);
+            window.Close();
+        }
+        catch (Exception)
+        {
+            var content = (FrameworkElement)window.Content;
+            window.Content = null;
+            RenderElement(content, width, height, path);
+        }
+    }
+
+    private static void RenderElement(FrameworkElement element, int width, int height, string path)
+    {
+        element.Width = width;
+        element.Height = height;
+        element.Measure(new Size(width, height));
+        element.Arrange(new Rect(0, 0, width, height));
+        element.UpdateLayout();
+
+        var bitmap = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
+        bitmap.Render(element);
+
+        var encoder = new PngBitmapEncoder();
+        encoder.Frames.Add(BitmapFrame.Create(bitmap));
+        using var stream = File.Create(path);
+        encoder.Save(stream);
+    }
+}

@@ -1,13 +1,35 @@
-﻿using System.Configuration;
-using System.Data;
 using System.Windows;
+using PMS.Desktop.Harness;
 
 namespace PMS.Desktop;
 
-/// <summary>
-/// Interaction logic for App.xaml
-/// </summary>
 public partial class App : Application
 {
-}
+    protected override void OnStartup(StartupEventArgs e)
+    {
+        base.OnStartup(e);
+        AppHost.Initialize();
 
+        if (e.Args.Contains("--screenshots", StringComparer.OrdinalIgnoreCase))
+        {
+            var directory = ScreenshotHarness.ResolveOutputDirectory(e.Args);
+            ScreenshotHarness.RunAsync(directory).GetAwaiter().GetResult();
+            Shutdown();
+            return;
+        }
+
+        ShowLogin();
+    }
+
+    public static void ShowLogin()
+    {
+        var window = new LoginWindow { DataContext = AppHost.CreateLoginViewModel() };
+        window.Show();
+    }
+
+    public static void ShowShell(Core.Infrastructure.UserSession session)
+    {
+        var window = new ShellWindow { DataContext = AppHost.CreateShellViewModel(session) };
+        window.Show();
+    }
+}

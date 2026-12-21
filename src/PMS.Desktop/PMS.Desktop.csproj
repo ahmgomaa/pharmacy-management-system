@@ -6,4 +6,7 @@
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <RootNamespace>PMS.Desktop</RootNamespace>
   </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\PMS.Desktop.Core\PMS.Desktop.Core.csproj" />
+  </ItemGroup>
 </Project>

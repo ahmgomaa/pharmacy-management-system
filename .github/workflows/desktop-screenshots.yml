@@ -1,0 +1,41 @@
+name: Desktop screenshots
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'src/PMS.Desktop/**'
+      - 'src/PMS.Desktop.Core/**'
+      - '.github/workflows/desktop-screenshots.yml'
+
+jobs:
+  capture:
+    runs-on: windows-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Build desktop
+        run: dotnet build src/PMS.Desktop/PMS.Desktop.csproj -c Release
+
+      - name: Run desktop tests
+        run: dotnet test tests/PMS.DesktopTests/PMS.DesktopTests.csproj -c Release --no-build
+
+      - name: Capture screenshots
+        shell: pwsh
+        run: |
+          $exe = Join-Path $PWD "src\PMS.Desktop\bin\Release\net10.0-windows\PMS.Desktop.exe"
+          $output = Join-Path $PWD "screenshots"
+          & $exe --screenshots $output
+          Start-Sleep -Seconds 2
+          Get-ChildItem $output | Select-Object Name, Length
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-screenshots
+          path: screenshots/*.png
+          if-no-files-found: error

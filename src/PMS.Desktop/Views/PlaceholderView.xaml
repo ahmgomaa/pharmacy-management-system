@@ -1,0 +1,15 @@
+<UserControl x:Class="PMS.Desktop.Views.PlaceholderView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:loc="clr-namespace:PMS.Desktop.Core.Localization;assembly=PMS.Desktop.Core">
+    <Grid Background="Transparent">
+        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+            <TextBlock Text="◻" FontSize="46" HorizontalAlignment="Center" Foreground="#B9C4D6" />
+            <TextBlock Margin="0,14,0,0"
+                       FontSize="16"
+                       Foreground="#6B7280"
+                       HorizontalAlignment="Center"
+                       Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[screen.placeholder]}" />
+        </StackPanel>
+    </Grid>
+</UserControl>
