@@ -30,6 +30,18 @@ public static class ScreenshotHarness
     public static async Task RunAsync(string directory)
     {
         Directory.CreateDirectory(directory);
+        try
+        {
+            await CaptureAsync(directory);
+        }
+        catch (Exception exception)
+        {
+            File.WriteAllText(Path.Combine(directory, "error.txt"), exception.ToString());
+        }
+    }
+
+    private static async Task CaptureAsync(string directory)
+    {
         var loc = Loc.Instance;
         loc.SetLanguage(true);
 
