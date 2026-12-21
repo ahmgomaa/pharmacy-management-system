@@ -1,0 +1,61 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: pms
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      ConnectionStrings__Pms: Host=localhost;Port=5432;Database=pms;Username=postgres;Password=postgres
+      Jwt__Key: ci-only-signing-key-0123456789abcdef0123456789
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Apply database schema
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d pms -v ON_ERROR_STOP=1 -f database/02_Database_Schema_PostgreSQL.sql
+
+      - name: Verify schema table count
+        env:
+          PGPASSWORD: postgres
+        run: |
+          count=$(psql -h localhost -U postgres -d pms -tAc "select count(*) from information_schema.tables where table_schema = 'public' and table_type = 'BASE TABLE'")
+          echo "public tables: $count"
+          test "$count" = "90"
+
+      - name: Restore
+        run: dotnet restore PMS.sln
+
+      - name: Build
+        run: dotnet build PMS.sln -c Release --no-restore
+
+      - name: Seed roles, branch and admin user
+        run: dotnet run --project tools/PMS.Seeder -c Release --no-build
+
+      - name: Test
+        run: dotnet test PMS.sln -c Release --no-build

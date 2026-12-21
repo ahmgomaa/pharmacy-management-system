@@ -1,0 +1,51 @@
+using PMS.Application.Abstractions;
+using PMS.Domain.Modules.Identity;
+
+namespace PMS.UnitTests;
+
+internal sealed class FixedClock(DateTimeOffset now) : IClock
+{
+    public DateTimeOffset UtcNow => now;
+}
+
+internal sealed class FakeIdentityDirectory : IIdentityDirectory
+{
+    public User? User { get; set; }
+    public List<string> Permissions { get; } = new();
+    public Guid? DefaultBranchId { get; set; }
+    public List<LoginEvent> Events { get; } = new();
+    public int SaveCount { get; private set; }
+
+    public Task<User?> FindByUsernameAsync(string username, CancellationToken cancellationToken) =>
+        Task.FromResult(User is not null && User.Username == username ? User : null);
+
+    public Task<IReadOnlyList<string>> GetPermissionsAsync(Guid userId, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<string>>(Permissions);
+
+    public Task<Guid?> GetDefaultBranchIdAsync(Guid userId, CancellationToken cancellationToken) =>
+        Task.FromResult(DefaultBranchId);
+
+    public Task RecordLoginEventAsync(string username, Guid? userId, string result, string? reason, CancellationToken cancellationToken)
+    {
+        Events.Add(new LoginEvent { UsernameAttempted = username, UserId = userId, Result = result, Reason = reason });
+        return Task.CompletedTask;
+    }
+
+    public Task SaveChangesAsync(CancellationToken cancellationToken)
+    {
+        SaveCount++;
+        return Task.CompletedTask;
+    }
+}
+
+internal sealed class StubTokenIssuer(DateTimeOffset expiresAt) : ITokenIssuer
+{
+    public List<string> IssuedPermissions { get; } = new();
+
+    public IssuedToken Issue(User user, IReadOnlyCollection<string> permissions)
+    {
+        IssuedPermissions.Clear();
+        IssuedPermissions.AddRange(permissions);
+        return new IssuedToken($"token-for-{user.Username}", expiresAt);
+    }
+}

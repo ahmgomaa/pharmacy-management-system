@@ -1,0 +1,12 @@
+using PMS.Domain.Modules.Identity;
+
+namespace PMS.Application.Abstractions;
+
+public interface IIdentityDirectory
+{
+    Task<User?> FindByUsernameAsync(string username, CancellationToken cancellationToken);
+    Task<IReadOnlyList<string>> GetPermissionsAsync(Guid userId, CancellationToken cancellationToken);
+    Task<Guid?> GetDefaultBranchIdAsync(Guid userId, CancellationToken cancellationToken);
+    Task RecordLoginEventAsync(string username, Guid? userId, string result, string? reason, CancellationToken cancellationToken);
+    Task SaveChangesAsync(CancellationToken cancellationToken);
+}
