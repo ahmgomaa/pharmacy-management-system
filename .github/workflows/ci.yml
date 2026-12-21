@@ -54,16 +54,16 @@ jobs:
         run: psql -h localhost -U postgres -d pms -v ON_ERROR_STOP=1 -f database/security/apply_pms_app_grants.sql
 
       - name: Restore
-        run: dotnet restore PMS.sln
+        run: dotnet restore Pharmacy.sln
 
       - name: Build
-        run: dotnet build PMS.sln -c Release --no-restore
+        run: dotnet build Pharmacy.sln -c Release --no-restore
 
       - name: Seed roles, branch and admin user
-        run: dotnet run --project tools/PMS.Seeder -c Release --no-build
+        run: dotnet run --project tools/Pharmacy.Seeder -c Release --no-build
 
       - name: Test
-        run: dotnet test PMS.sln -c Release --no-build
+        run: dotnet test Pharmacy.sln -c Release --no-build
 
       - name: Run reconciliation checks
         env:

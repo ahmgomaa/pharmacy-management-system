@@ -5,7 +5,7 @@ Builds on the Phase 1 walking skeleton with complete Release 1 database seeding,
 ## What was added
 
 ### Database & Seeds (Phase 2)
-- `tools/PMS.Seeder` expanded (fully idempotent):
+- `tools/Pharmacy.Seeder` expanded (fully idempotent):
   - All **37 RBAC permissions** across Identity, Sales, Catalog, Inventory, Purchasing, Customers, Clinical, Finance, Approvals, Operations, and Owner (R2).
   - Role-to-permission grants for all **9 roles** (4 R1 + 5 R2).
   - Default `POS-1` register and the **3 Egyptian pharmacy cash containers**: `DRAWER` (`درج الكاشير الرئيسي`), `PHARMACY_SAFE` (`خزينة الصيدلية`), `OWNER_SAFE` (`خزينة المنزل`).
@@ -15,16 +15,16 @@ Builds on the Phase 1 walking skeleton with complete Release 1 database seeding,
 - `database/verify/reconciliation.sql` — stock balance vs movement sum and GL debit == credit check.
 - `.github/workflows/ci.yml` updated to apply `pms_app` grants and verify reconciliation checks.
 
-### Domain Entities & Pure Rules (`PMS.Domain`)
+### Domain Entities & Pure Rules (`Pharmacy.Domain`)
 - Entities: `Register`, `UserSession`, `AuditLog`, `SystemSetting`, `IdempotencyRecord`, `CashContainer`, `MedicineRoute`, `ExpenseCategory`.
-- Rules (`PMS.Domain/Rules`):
+- Rules (`Pharmacy.Domain/Rules`):
   - `ArabicNormalizer` — mirrors PostgreSQL `pms_normalize_arabic`.
   - `ExpiryDatePolicy` — `MONTH` vs `DAY` effective last sellable calendar day (`INV-015`).
   - `PricingRules` — pack+sub-unit conversion (`conv > 0` guard), tax-inclusive line/invoice math guaranteeing `total_amount = subtotal - discount_amount + tax_amount + rounding_amount`, optional 5-piaster cash rounding, `bonus_quantity` effective unit cost (`PUR-002`), and residual-exact sales return proration (`RET-002`).
   - `FefoAllocator` — deterministic FEFO sorting and manual newer-batch override detection.
   - `Gs1Parser` — parses GS1 DataMatrix (`]d2`, AIs `01`, `17`, `10`, `21`).
 
-### Identity, Security, RBAC & Audit API (`PMS.Application`, `PMS.Infrastructure`, `PMS.Api`)
+### Identity, Security, RBAC & Audit API (`Pharmacy.Application`, `Pharmacy.Infrastructure`, `Pharmacy.Api`)
 - SHA-256-hashed `user_sessions` persisted on login (`DESKTOP_SESSION` vs `OWNER_READ_ONLY`).
 - Middleware pipeline:
   - `CorrelationIdMiddleware` (`X-Correlation-Id`)
@@ -42,4 +42,4 @@ Builds on the Phase 1 walking skeleton with complete Release 1 database seeding,
   - `GET /api/v1/settings`, `PUT /api/v1/settings/{key}`
 
 ## Next phase
-Phase 4 — Catalog (`medicines`, `medicine_units`, `medicine_barcodes`, `categories`, `manufacturers`, `storage_locations`, `medicine_equivalents`, `reference_price_entries`), `pg_trgm` Arabic fuzzy search, and `tools/PMS.CatalogImporter` for `druglist.csv`.
+Phase 4 — Catalog (`medicines`, `medicine_units`, `medicine_barcodes`, `categories`, `manufacturers`, `storage_locations`, `medicine_equivalents`, `reference_price_entries`), `pg_trgm` Arabic fuzzy search, and `tools/Pharmacy.CatalogImporter` for `druglist.csv`.

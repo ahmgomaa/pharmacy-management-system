@@ -4,8 +4,8 @@ on:
   workflow_dispatch:
   push:
     paths:
-      - 'src/PMS.Desktop/**'
-      - 'src/PMS.Desktop.Core/**'
+      - 'src/Pharmacy.Desktop/**'
+      - 'src/Pharmacy.Desktop.Core/**'
       - '.github/workflows/desktop-screenshots.yml'
 
 jobs:
@@ -20,15 +20,15 @@ jobs:
           dotnet-version: '10.0.x'
 
       - name: Build desktop
-        run: dotnet build src/PMS.Desktop/PMS.Desktop.csproj -c Release
+        run: dotnet build src/Pharmacy.Desktop/Pharmacy.Desktop.csproj -c Release
 
       - name: Run desktop tests
-        run: dotnet test tests/PMS.DesktopTests/PMS.DesktopTests.csproj -c Release --no-build
+        run: dotnet test tests/Pharmacy.UnitTests/Pharmacy.UnitTests.csproj -c Release --no-build
 
       - name: Capture screenshots
         shell: pwsh
         run: |
-          $exe = Join-Path $PWD "src\PMS.Desktop\bin\Release\net10.0-windows\PMS.Desktop.exe"
+          $exe = Join-Path $PWD "src\Pharmacy.Desktop\bin\Release\net10.0-windows\Pharmacy.Desktop.exe"
           $output = Join-Path $PWD "screenshots"
           New-Item -ItemType Directory -Force -Path $output | Out-Null
           Start-Process -FilePath $exe -ArgumentList "--screenshots", $output -Wait -RedirectStandardOutput "$output\stdout.txt" -RedirectStandardError "$output\stderr.txt"

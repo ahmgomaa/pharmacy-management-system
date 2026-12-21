@@ -6,13 +6,13 @@ Phase 1 sets up the shell of the system: solution layout, database, authenticati
 
 | Project | Purpose |
 | --- | --- |
-| `src/PMS.Domain` | Entities and value objects (`User`, `Role`, `Permission`, `Branch`, `Money`) |
-| `src/PMS.Contracts` | Request and response DTOs plus the standard error envelope |
-| `src/PMS.Application` | Use cases; currently `LoginHandler` with lockout rules |
-| `src/PMS.Infrastructure` | EF Core `PmsDbContext`, Argon2id password hashing, JWT issuing |
-| `src/PMS.Api` | ASP.NET Core host with the health and auth controllers |
-| `src/PMS.Desktop` | WPF shell (`net10.0-windows`) |
-| `tools/PMS.Seeder` | Idempotent seeder for permissions, the main branch and the admin user |
+| `src/Pharmacy.Domain` | Entities and value objects (`User`, `Role`, `Permission`, `Branch`, `Money`) |
+| `src/Pharmacy.Contracts` | Request and response DTOs plus the standard error envelope |
+| `src/Pharmacy.Application` | Use cases; currently `LoginHandler` with lockout rules |
+| `src/Pharmacy.Infrastructure` | EF Core `PmsDbContext`, Argon2id password hashing, JWT issuing |
+| `src/Pharmacy.Api` | ASP.NET Core host with the health and auth controllers |
+| `src/Pharmacy.Desktop` | WPF shell (`net10.0-windows`) |
+| `tools/Pharmacy.Seeder` | Idempotent seeder for permissions, the main branch and the admin user |
 | `database/` | The schema from the design document and a table-count check |
 | `tests/` | Unit tests for hashing, tokens and login rules; integration tests for the API |
 
@@ -34,7 +34,7 @@ The last command must print `90`.
 ## Seed
 
 ```bash
-dotnet run --project tools/PMS.Seeder
+dotnet run --project tools/Pharmacy.Seeder
 ```
 
 This creates the permission catalog, the `MAIN` branch, the `System Administrator` role and one user: `admin` / `Admin#2026`. The seeder is safe to run again; it only adds what is missing.
@@ -42,7 +42,7 @@ This creates the permission catalog, the `MAIN` branch, the `System Administrato
 ## Run the API
 
 ```bash
-dotnet run --project src/PMS.Api --urls http://localhost:5443
+dotnet run --project src/Pharmacy.Api --urls http://localhost:5443
 ```
 
 | Endpoint | What it returns |
@@ -71,7 +71,7 @@ curl -s -X POST http://localhost:5443/api/v1/auth/login \
 ## Tests
 
 ```bash
-dotnet test PMS.sln
+dotnet test Pharmacy.sln
 ```
 
 The integration tests need a seeded database; point them at one with `ConnectionStrings__Pms`.

@@ -1,0 +1,34 @@
+using System.Net.Http;
+using Pharmacy.Desktop.Core.Infrastructure;
+using Pharmacy.Desktop.Core.Localization;
+using Pharmacy.Desktop.Core.Modules.Login;
+using Pharmacy.Desktop.Core.Modules.Shell;
+using Pharmacy.Desktop.Core.Navigation;
+
+namespace Pharmacy.Desktop;
+
+public static class AppHost
+{
+    public static AppConfig Config { get; private set; } = AppConfig.FromEnvironment();
+    public static SessionStore Sessions { get; } = new();
+    public static Loc Loc => Loc.Instance;
+    public static NavigationService Navigation { get; } = new();
+    public static IApiClient ApiClient { get; private set; } = default!;
+
+    public static void Initialize()
+    {
+        var httpClient = new HttpClient
+        {
+            BaseAddress = new Uri(Config.ApiBaseUrl.TrimEnd('/') + "/"),
+            Timeout = TimeSpan.FromSeconds(30)
+        };
+
+        ApiClient = new ApiClient(httpClient, Sessions);
+        ModuleRegistry.Register(Navigation, ApiClient, Loc);
+    }
+
+    public static LoginViewModel CreateLoginViewModel() => new(ApiClient, Sessions, Loc);
+
+    public static ShellViewModel CreateShellViewModel(UserSession session) =>
+        new(Config, session, Navigation, Loc, ApiClient);
+}
