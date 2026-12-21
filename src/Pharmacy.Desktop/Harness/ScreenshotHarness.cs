@@ -1,4 +1,5 @@
 using System.IO;
+using System.Net.Http;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -51,6 +52,9 @@ public static class ScreenshotHarness
         };
         Render(new LoginWindow { DataContext = loginViewModel }, 520, 640, Path.Combine(directory, "01-login-ar.png"));
 
+        var liveGateway = await TryCreateLiveGatewayAsync();
+        var gateway = liveGateway ?? (IMedicinesGateway)new DemoMedicinesGateway();
+
         var session = new UserSession
         {
             Token = "demo-token",
@@ -63,7 +67,7 @@ public static class ScreenshotHarness
         };
 
         var navigation = new NavigationService();
-        ModuleRegistry.Register(navigation, new DemoMedicinesGateway(), loc);
+        ModuleRegistry.Register(navigation, gateway, loc);
         var shellViewModel = new ShellViewModel(AppConfig.FromEnvironment(), session, navigation, loc, new DemoApiClient());
         var shellWindow = new ShellWindow { DataContext = shellViewModel };
         shellViewModel.Start();
@@ -78,7 +82,7 @@ public static class ScreenshotHarness
 
         loc.SetLanguage(false);
         var englishNavigation = new NavigationService();
-        ModuleRegistry.Register(englishNavigation, new DemoMedicinesGateway(), loc);
+        ModuleRegistry.Register(englishNavigation, gateway, loc);
         var englishViewModel = new ShellViewModel(AppConfig.FromEnvironment(), session, englishNavigation, loc, new DemoApiClient());
         var englishWindow = new ShellWindow { DataContext = englishViewModel };
         englishViewModel.Start();
@@ -90,6 +94,41 @@ public static class ScreenshotHarness
 
         Render(englishWindow, 1280, 760, Path.Combine(directory, "03-shell-medicines-en.png"));
         englishViewModel.Dispose();
+    }
+
+    private static async Task<IMedicinesGateway?> TryCreateLiveGatewayAsync()
+    {
+        var baseUrl = Environment.GetEnvironmentVariable("PMS_API_URL");
+        var username = Environment.GetEnvironmentVariable("PMS_API_USER");
+        var password = Environment.GetEnvironmentVariable("PMS_API_PASSWORD");
+        if (string.IsNullOrWhiteSpace(baseUrl) || string.IsNullOrWhiteSpace(username) || string.IsNullOrWhiteSpace(password))
+        {
+            return null;
+        }
+
+        var httpClient = new HttpClient { BaseAddress = new Uri(baseUrl.TrimEnd('/') + "/") };
+        var sessions = new SessionStore();
+        var apiClient = new ApiClient(httpClient, sessions);
+
+        var login = await apiClient.LoginAsync(username, password, CancellationToken.None);
+        if (!login.IsSuccess || login.Value is null)
+        {
+            return null;
+        }
+
+        sessions.Set(new UserSession
+        {
+            Token = login.Value.Token,
+            UserId = login.Value.User.Id,
+            Username = login.Value.User.Username,
+            FullName = login.Value.User.FullName,
+            Permissions = login.Value.Permissions,
+            DefaultBranchId = login.Value.DefaultBranchId,
+            ExpiresAt = login.Value.ExpiresAt
+        });
+
+        var page = await apiClient.GetPageAsync(null, 1, 25, CancellationToken.None);
+        return page.IsSuccess ? apiClient : null;
     }
 
     private static void Render(Window window, int width, int height, string path)
