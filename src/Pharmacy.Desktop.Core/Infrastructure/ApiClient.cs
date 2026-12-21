@@ -11,7 +11,7 @@ public sealed class ApiClient(HttpClient httpClient, SessionStore sessionStore) 
     public async Task<ApiResult<LoginResponseDto>> LoginAsync(string username, string password, CancellationToken cancellationToken)
     {
         using var response = await httpClient.PostAsJsonAsync(
-            "/api/v1/auth/login",
+            "/auth/login",
             new { username, password },
             JsonOptions,
             cancellationToken);
@@ -43,7 +43,7 @@ public sealed class ApiClient(HttpClient httpClient, SessionStore sessionStore) 
     public async Task<ApiResult<MedicinePage>> GetPageAsync(string? query, int page, int pageSize, CancellationToken cancellationToken)
     {
         var request = new HttpRequestMessage(HttpMethod.Get,
-            $"/api/v1/medicines?q={Uri.EscapeDataString(query ?? string.Empty)}&page={page}&pageSize={pageSize}");
+            $"/products?q={Uri.EscapeDataString(query ?? string.Empty)}&page={page}&pageSize={pageSize}");
 
         var session = sessionStore.Current;
         if (session is not null)
@@ -98,12 +98,12 @@ public sealed class ApiClient(HttpClient httpClient, SessionStore sessionStore) 
         ReadString(element, "nameAr", "name_ar") ?? string.Empty,
         ReadString(element, "nameEn", "name_en") ?? string.Empty,
         ReadString(element, "genericName", "generic_name"),
-        ReadString(element, "pharmaceuticalForm", "pharmaceutical_form"),
+        ReadString(element, "dosageForm", "dosage_form", "pharmaceuticalForm", "pharmaceutical_form"),
         ReadString(element, "route"),
         ReadInt(element, "unitsPerPack", "units_per_pack"),
         ReadDecimal(element, "sellingPrice", "selling_price") ?? 0m,
-        ReadBool(element, "prescriptionRequired", "prescription_required") ?? false,
-        ReadString(element, "controlledClass", "controlled_class") ?? "NONE",
+        ReadBool(element, "requiresRx", "requires_rx", "prescriptionRequired", "prescription_required") ?? false,
+        ReadString(element, "controlSchedule", "control_schedule", "controlledClass", "controlled_class") ?? "NONE",
         ReadBool(element, "isActive", "is_active") ?? true);
 
     private static async Task<ApiErrorBody> ReadErrorAsync(HttpResponseMessage response, CancellationToken cancellationToken)

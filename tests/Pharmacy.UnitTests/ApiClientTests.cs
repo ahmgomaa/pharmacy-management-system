@@ -87,6 +87,6 @@ public sealed class ApiClientTests
         Assert.Equal("Bearer", request.Headers.Authorization!.Scheme);
         Assert.Equal("jwt-value", request.Headers.Authorization.Parameter);
         Assert.Equal(branchId.ToString(), request.Headers.GetValues("X-Branch-Id").Single());
-        Assert.Contains("/api/v1/medicines?q=&page=1&pageSize=25", request.RequestUri!.PathAndQuery);
+        Assert.Contains("/products?q=&page=1&pageSize=25", request.RequestUri!.PathAndQuery);
     }
 }

@@ -23,6 +23,7 @@ public sealed class AuthController(
     public const int MinPasswordLength = 8;
 
     [HttpPost("login")]
+    [HttpPost("/auth/login")]
     [AllowAnonymous]
     public async Task<IActionResult> Login([FromBody] LoginRequest request, CancellationToken cancellationToken)
     {
