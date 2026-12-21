@@ -190,6 +190,19 @@ foreach (var (roleName, codes) in roleGrants)
     }
 }
 
+// 5a. Default supplier so goods receipts can be posted in a fresh install
+var supplierCount = await db.Database
+    .SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM suppliers")
+    .SingleAsync();
+if (supplierCount == 0)
+{
+    await db.Database.ExecuteSqlInterpolatedAsync($"""
+        INSERT INTO suppliers (supplier_code, name, phone, is_active)
+        VALUES ('SUP-001', 'Default Supplier', NULL, TRUE)
+        """);
+    Console.WriteLine("supplier: SUP-001 Default Supplier");
+}
+
 // 5. Default register + 3 Egyptian pharmacy cash containers
 var register = await db.Registers.SingleOrDefaultAsync(x => x.BranchId == branch.Id && x.RegisterCode == DefaultRegisterCode);
 if (register is null)

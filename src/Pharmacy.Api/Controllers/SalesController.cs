@@ -1,0 +1,310 @@
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using Pharmacy.Api.Authorization;
+using Pharmacy.Api.Problems;
+using Pharmacy.Application.Abstractions;
+using Pharmacy.Infrastructure.Persistence;
+
+namespace Pharmacy.Api.Controllers;
+
+[ApiController]
+[Authorize]
+public sealed class SalesController(PmsDbContext db, ICurrentRequestContext requestContext) : ControllerBase
+{
+    [HttpPost("/sales")]
+    [RequirePermission("sales.create")]
+    public async Task<IActionResult> Create([FromBody] SaleRequest request, CancellationToken cancellationToken)
+    {
+        if (requestContext.UserId is null || requestContext.BranchId is null)
+        {
+            return this.ProblemWithCode(StatusCodes.Status401Unauthorized, "NOT_ALLOWED", "A signed-in user and a branch are required.");
+        }
+
+        if (request.Lines.Count == 0)
+        {
+            return this.ProblemWithCode(StatusCodes.Status400BadRequest, "INVALID_REQUEST", "A sale needs at least one line.");
+        }
+
+        var branchId = requestContext.BranchId.Value;
+        var shift = await db.Database.SqlQuery<ShiftState>($"""
+            SELECT s.id AS "Id", s.register_id AS "RegisterId", s.status AS "Status"
+            FROM cash_sessions s
+            WHERE s.id = {request.ShiftId} AND s.branch_id = {branchId}
+            """).FirstOrDefaultAsync(cancellationToken);
+
+        if (shift is null)
+        {
+            return this.ProblemWithCode(StatusCodes.Status404NotFound, "NOT_FOUND", "No shift exists with this identifier for this branch.");
+        }
+
+        if (shift.Status != "OPEN")
+        {
+            return this.ProblemWithCode(StatusCodes.Status409Conflict, "SHIFT_CLOSED", "The shift is not open.");
+        }
+
+        var lines = new List<PricedLine>();
+        foreach (var line in request.Lines)
+        {
+            if (line.Units <= 0)
+            {
+                return this.ProblemWithCode(StatusCodes.Status400BadRequest, "INVALID_REQUEST", "Every line needs a positive unit count.");
+            }
+
+            var batch = await db.Database.SqlQuery<BatchState>($"""
+                SELECT b.id AS "Id", b.medicine_id AS "ProductId", b.expiration_date AS "ExpiryDate",
+                       b.expiry_precision AS "ExpiryPrecision", b.status AS "Status", b.effective_unit_cost AS "UnitCost"
+                FROM batches b
+                WHERE b.id = {line.BatchId}
+                """).FirstOrDefaultAsync(cancellationToken);
+
+            if (batch is null)
+            {
+                return this.ProblemWithCode(StatusCodes.Status404NotFound, "NOT_FOUND", "A line points at a batch that does not exist.");
+            }
+
+            if (batch.Status is not ("ACTIVE"))
+            {
+                return this.ProblemWithCode(StatusCodes.Status409Conflict, "BATCH_EXPIRED", "The batch is not sellable.");
+            }
+
+            var sellableUntil = batch.ExpiryPrecision == "MONTH"
+                ? new DateOnly(batch.ExpiryDate.Year, batch.ExpiryDate.Month, DateTime.DaysInMonth(batch.ExpiryDate.Year, batch.ExpiryDate.Month))
+                : batch.ExpiryDate;
+            if (sellableUntil < DateOnly.FromDateTime(DateTime.UtcNow))
+            {
+                return this.ProblemWithCode(StatusCodes.Status409Conflict, "BATCH_EXPIRED", "The batch is past its expiry date.");
+            }
+
+            var product = await db.Database.SqlQuery<ProductState>($"""
+                SELECT m.id AS "Id", m.name_ar AS "NameAr", m.selling_price AS "SellingPrice",
+                       m.units_per_pack::int AS "UnitsPerPack", m.prescription_required AS "RequiresRx",
+                       t.rate AS "TaxRate", t.id AS "TaxRateId"
+                FROM medicines m
+                JOIN tax_rates t ON t.id = m.tax_rate_id
+                WHERE m.id = {batch.ProductId}
+                """).FirstOrDefaultAsync(cancellationToken);
+
+            if (product is null)
+            {
+                return this.ProblemWithCode(StatusCodes.Status404NotFound, "NOT_FOUND", "The batch points at a product that does not exist.");
+            }
+
+            if (product.RequiresRx && request.PrescriptionId is null)
+            {
+                return this.ProblemWithCode(StatusCodes.Status409Conflict, "PRESCRIPTION_REQUIRED",
+                    "This product needs a prescription before it can be sold.");
+            }
+
+            var onHand = await db.Database.SqlQuery<decimal>($"""
+                SELECT coalesce(sum(on_hand), 0)::numeric AS "Value"
+                FROM stock_balances
+                WHERE batch_id = {batch.Id} AND branch_id = {branchId}
+                """).SingleAsync(cancellationToken);
+
+            if (onHand < line.Units)
+            {
+                return this.ProblemWithCode(StatusCodes.Status409Conflict, "OUT_OF_STOCK",
+                    $"The batch holds {onHand:0.###} units and {line.Units:0.###} were requested.");
+            }
+
+            var unitId = await db.Database.SqlQuery<Guid>($"""
+                SELECT id AS "Value" FROM medicine_units WHERE medicine_id = {product.Id} AND is_base_unit LIMIT 1
+                """).FirstOrDefaultAsync(cancellationToken);
+
+            var packSize = product.UnitsPerPack is > 0 ? product.UnitsPerPack.Value : 1;
+            var unitPrice = Math.Round(product.SellingPrice / packSize, 2, MidpointRounding.AwayFromZero);
+            var lineTotal = Math.Round(unitPrice * line.Units, 2, MidpointRounding.AwayFromZero);
+            var taxAmount = Math.Round(lineTotal - (lineTotal / (1 + product.TaxRate)), 2, MidpointRounding.AwayFromZero);
+
+            lines.Add(new PricedLine(batch.Id, product.Id, unitId, line.Units, unitPrice, product.TaxRateId, product.TaxRate,
+                lineTotal - taxAmount, taxAmount, lineTotal, batch.UnitCost));
+        }
+
+        var subtotal = lines.Sum(x => x.NetAmount);
+        var taxTotal = lines.Sum(x => x.TaxAmount);
+        var total = lines.Sum(x => x.LineTotal);
+
+        var paid = request.Payments.Sum(x => x.Amount);
+        if (paid < total)
+        {
+            return this.ProblemWithCode(StatusCodes.Status400BadRequest, "INVALID_REQUEST",
+                $"The payments cover {paid:0.00} of the {total:0.00} total.");
+        }
+
+        var saleId = request.SaleId ?? Guid.NewGuid();
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+
+        var periodKey = DateTime.UtcNow.Year.ToString();
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO number_sequences (document_type, branch_id, period_key, prefix, last_value)
+            VALUES ('SALE', {branchId}, {periodKey}, 'INV-', 1)
+            ON CONFLICT (document_type, branch_id, period_key)
+            DO UPDATE SET last_value = number_sequences.last_value + 1
+            """, cancellationToken);
+
+        var sequence = await db.Database.SqlQuery<long>($"""
+            SELECT last_value AS "Value"
+            FROM number_sequences
+            WHERE document_type = 'SALE' AND branch_id = {branchId} AND period_key = {periodKey}
+            """).SingleAsync(cancellationToken);
+
+        var invoiceNumber = $"INV-{DateTime.UtcNow.Year}-{sequence:D6}";
+
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO sales (id, invoice_number, branch_id, register_id, cash_session_id, cashier_id,
+                               subtotal, discount_amount, tax_amount, rounding_amount, total_amount,
+                               amount_due, payment_status, status, posted_at)
+            VALUES ({saleId}, {invoiceNumber}, {branchId}, {shift.RegisterId}, {shift.Id}, {requestContext.UserId.Value},
+                    {subtotal}, 0, {taxTotal}, 0, {total}, 0, 'PAID', 'COMPLETED', NOW())
+            """, cancellationToken);
+
+        foreach (var line in lines)
+        {
+            var itemId = Guid.NewGuid();
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO sale_items (id, sale_id, medicine_id, unit_id, quantity, unit_price, tax_rate_id, tax_rate,
+                                        tax_amount, line_total)
+                VALUES ({itemId}, {saleId}, {line.ProductId}, {line.UnitId}, {line.Units}, {line.UnitPrice},
+                        {line.TaxRateId}, {line.TaxRate}, {line.TaxAmount}, {line.LineTotal})
+                """, cancellationToken);
+
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO sale_item_batches (sale_item_id, batch_id, quantity, unit_cost)
+                VALUES ({itemId}, {line.BatchId}, {line.Units}, {line.UnitCost})
+                """, cancellationToken);
+
+            var affected = await db.Database.ExecuteSqlInterpolatedAsync($"""
+                UPDATE stock_balances
+                SET on_hand = on_hand - {line.Units}, row_version = row_version + 1
+                WHERE batch_id = {line.BatchId} AND branch_id = {branchId} AND on_hand >= {line.Units}
+                """, cancellationToken);
+
+            if (affected == 0)
+            {
+                await transaction.RollbackAsync(cancellationToken);
+                return this.ProblemWithCode(StatusCodes.Status409Conflict, "OUT_OF_STOCK", "The stock changed while the sale was being saved.");
+            }
+
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO stock_movements (branch_id, batch_id, movement_type, quantity_change, unit_cost,
+                                             reference_type, reference_id, created_by)
+                VALUES ({branchId}, {line.BatchId}, 'SALE', {-line.Units}, {line.UnitCost}, 'SALE', {saleId},
+                        {requestContext.UserId.Value})
+                """, cancellationToken);
+        }
+
+        foreach (var payment in request.Payments)
+        {
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO sale_payments (sale_id, cash_session_id, payment_method, amount, received_by)
+                VALUES ({saleId}, {shift.Id}, {payment.Method.ToUpperInvariant()}, {payment.Amount}, {requestContext.UserId.Value})
+                """, cancellationToken);
+        }
+
+        await transaction.CommitAsync(cancellationToken);
+
+        return CreatedAtAction(nameof(Get), new { id = saleId }, await LoadAsync(saleId, cancellationToken));
+    }
+
+    [HttpGet("/sales")]
+    [RequirePermission("sales.view")]
+    public async Task<IActionResult> List(
+        [FromQuery] string? receiptNo = null,
+        [FromQuery] Guid? posId = null,
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 25,
+        CancellationToken cancellationToken = default)
+    {
+        if (requestContext.BranchId is null)
+        {
+            return this.ProblemWithCode(StatusCodes.Status401Unauthorized, "NOT_ALLOWED", "A branch is required.");
+        }
+
+        pageSize = Math.Clamp(pageSize, 1, 200);
+        var offset = (Math.Max(page, 1) - 1) * pageSize;
+        var branchId = requestContext.BranchId.Value;
+
+        var items = await db.Database.SqlQuery<SaleRow>($"""
+            SELECT s.id AS "Id", s.invoice_number AS "InvoiceNumber", s.sale_date AS "SaleDate",
+                   s.total_amount AS "TotalAmount", s.payment_status AS "PaymentStatus", s.status AS "Status",
+                   s.cash_session_id AS "ShiftId", s.register_id AS "RegisterId"
+            FROM sales s
+            WHERE s.branch_id = {branchId}
+              AND ({receiptNo} = '' OR s.invoice_number = {receiptNo})
+              AND (CAST({posId} AS uuid) IS NULL OR s.register_id = CAST({posId} AS uuid))
+            ORDER BY s.sale_date DESC
+            LIMIT {pageSize} OFFSET {offset}
+            """).ToListAsync(cancellationToken);
+
+        return Ok(new { items, page, pageSize, totalCount = items.Count });
+    }
+
+    [HttpGet("/sales/{id:guid}")]
+    [RequirePermission("sales.view")]
+    public async Task<IActionResult> Get(Guid id, CancellationToken cancellationToken)
+    {
+        var sale = await LoadAsync(id, cancellationToken);
+        return sale is null
+            ? this.ProblemWithCode(StatusCodes.Status404NotFound, "NOT_FOUND", "No sale exists with this identifier.")
+            : Ok(sale);
+    }
+
+    private async Task<SaleDetail?> LoadAsync(Guid id, CancellationToken cancellationToken)
+    {
+        var sale = await db.Database.SqlQuery<SaleRow>($"""
+            SELECT s.id AS "Id", s.invoice_number AS "InvoiceNumber", s.sale_date AS "SaleDate",
+                   s.total_amount AS "TotalAmount", s.payment_status AS "PaymentStatus", s.status AS "Status",
+                   s.cash_session_id AS "ShiftId", s.register_id AS "RegisterId"
+            FROM sales s WHERE s.id = {id}
+            """).FirstOrDefaultAsync(cancellationToken);
+
+        if (sale is null)
+        {
+            return null;
+        }
+
+        var lines = await db.Database.SqlQuery<SaleLineRow>($"""
+            SELECT si.id AS "Id", si.medicine_id AS "ProductId", m.name_ar AS "NameAr", m.name_en AS "NameEn",
+                   si.quantity AS "Units", si.unit_price AS "UnitPrice", si.tax_amount AS "TaxAmount",
+                   si.line_total AS "LineTotal"
+            FROM sale_items si
+            JOIN medicines m ON m.id = si.medicine_id
+            WHERE si.sale_id = {id}
+            ORDER BY si.line_total DESC
+            """).ToListAsync(cancellationToken);
+
+        return new SaleDetail(sale.Id, sale.InvoiceNumber, sale.SaleDate, sale.TotalAmount, sale.PaymentStatus,
+            sale.Status, sale.ShiftId, sale.RegisterId, lines);
+    }
+
+    private sealed record PricedLine(Guid BatchId, Guid ProductId, Guid UnitId, decimal Units, decimal UnitPrice,
+        Guid TaxRateId, decimal TaxRate, decimal NetAmount, decimal TaxAmount, decimal LineTotal, decimal UnitCost);
+}
+
+public sealed record SaleRequest(
+    Guid? SaleId,
+    Guid ShiftId,
+    IReadOnlyList<SaleLineRequest> Lines,
+    IReadOnlyList<SalePaymentRequest> Payments,
+    Guid? PrescriptionId = null);
+
+public sealed record SaleLineRequest(Guid BatchId, decimal Units, string? Gtin = null, string? Serial = null);
+
+public sealed record SalePaymentRequest(string Method, decimal Amount);
+
+public sealed record SaleRow(Guid Id, string InvoiceNumber, DateTimeOffset SaleDate, decimal TotalAmount,
+    string PaymentStatus, string Status, Guid ShiftId, Guid RegisterId);
+
+public sealed record SaleLineRow(Guid Id, Guid ProductId, string NameAr, string NameEn, decimal Units,
+    decimal UnitPrice, decimal TaxAmount, decimal LineTotal);
+
+public sealed record SaleDetail(Guid Id, string InvoiceNumber, DateTimeOffset SaleDate, decimal TotalAmount,
+    string PaymentStatus, string Status, Guid ShiftId, Guid RegisterId, IReadOnlyList<SaleLineRow> Lines);
+
+internal sealed record ShiftState(Guid Id, Guid RegisterId, string Status);
+
+internal sealed record BatchState(Guid Id, Guid ProductId, DateOnly ExpiryDate, string ExpiryPrecision, string Status, decimal UnitCost);
+
+internal sealed record ProductState(Guid Id, string NameAr, decimal SellingPrice, int? UnitsPerPack, bool RequiresRx,
+    decimal TaxRate, Guid TaxRateId);
