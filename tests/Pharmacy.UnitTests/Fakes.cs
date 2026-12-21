@@ -1,7 +1,7 @@
-using PMS.Application.Abstractions;
-using PMS.Domain.Modules.Identity;
+using Pharmacy.Application.Abstractions;
+using Pharmacy.Domain.Modules.Identity;
 
-namespace PMS.UnitTests;
+namespace Pharmacy.UnitTests;
 
 internal sealed class FixedClock(DateTimeOffset now) : IClock
 {

@@ -1,9 +1,9 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
-using PMS.Contracts.V1.Auth;
+using Pharmacy.Contracts.V1.Auth;
 
-namespace PMS.IntegrationTests;
+namespace Pharmacy.IntegrationTests;
 
 public sealed class AuthEndpointTests(ApiFactory factory) : IClassFixture<ApiFactory>
 {

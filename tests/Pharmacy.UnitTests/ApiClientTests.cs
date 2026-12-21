@@ -1,7 +1,7 @@
 using System.Net;
-using PMS.Desktop.Core.Infrastructure;
+using Pharmacy.Desktop.Core.Infrastructure;
 
-namespace PMS.DesktopTests;
+namespace Pharmacy.UnitTests;
 
 public sealed class ApiClientTests
 {

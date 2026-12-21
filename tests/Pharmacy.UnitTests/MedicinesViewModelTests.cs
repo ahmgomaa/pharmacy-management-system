@@ -1,8 +1,8 @@
-using PMS.Desktop.Core.Infrastructure;
-using PMS.Desktop.Core.Localization;
-using PMS.Desktop.Core.Modules.Catalog;
+using Pharmacy.Desktop.Core.Infrastructure;
+using Pharmacy.Desktop.Core.Localization;
+using Pharmacy.Desktop.Core.Modules.Catalog;
 
-namespace PMS.DesktopTests;
+namespace Pharmacy.UnitTests;
 
 public sealed class MedicinesViewModelTests
 {

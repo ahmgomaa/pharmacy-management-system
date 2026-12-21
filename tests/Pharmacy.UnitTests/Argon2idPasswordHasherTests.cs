@@ -1,6 +1,6 @@
-using PMS.Infrastructure.Security;
+using Pharmacy.Infrastructure.Security;
 
-namespace PMS.UnitTests;
+namespace Pharmacy.UnitTests;
 
 public sealed class Argon2idPasswordHasherTests
 {

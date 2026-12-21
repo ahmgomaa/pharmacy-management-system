@@ -1,6 +1,6 @@
-using PMS.Desktop.Core.Navigation;
+using Pharmacy.Desktop.Core.Navigation;
 
-namespace PMS.DesktopTests;
+namespace Pharmacy.UnitTests;
 
 public sealed class NavigationTests
 {

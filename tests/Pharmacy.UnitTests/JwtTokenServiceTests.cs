@@ -1,8 +1,8 @@
 using System.IdentityModel.Tokens.Jwt;
-using PMS.Domain.Modules.Identity;
-using PMS.Infrastructure.Security;
+using Pharmacy.Domain.Modules.Identity;
+using Pharmacy.Infrastructure.Security;
 
-namespace PMS.UnitTests;
+namespace Pharmacy.UnitTests;
 
 public sealed class JwtTokenServiceTests
 {

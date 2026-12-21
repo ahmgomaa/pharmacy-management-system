@@ -2,7 +2,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Configuration;
 
-namespace PMS.IntegrationTests;
+namespace Pharmacy.IntegrationTests;
 
 public sealed class ApiFactory : WebApplicationFactory<Program>
 {

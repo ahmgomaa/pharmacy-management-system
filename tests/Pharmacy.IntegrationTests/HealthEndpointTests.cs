@@ -1,7 +1,7 @@
 using System.Net;
 using System.Text.Json;
 
-namespace PMS.IntegrationTests;
+namespace Pharmacy.IntegrationTests;
 
 public sealed class HealthEndpointTests(ApiFactory factory) : IClassFixture<ApiFactory>
 {

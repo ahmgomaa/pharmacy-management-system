@@ -1,9 +1,9 @@
-using PMS.Application.Modules.Identity;
-using PMS.Contracts.V1.Auth;
-using PMS.Domain.Modules.Identity;
-using PMS.Infrastructure.Security;
+using Pharmacy.Application.Modules.Identity;
+using Pharmacy.Contracts.V1.Auth;
+using Pharmacy.Domain.Modules.Identity;
+using Pharmacy.Infrastructure.Security;
 
-namespace PMS.UnitTests;
+namespace Pharmacy.UnitTests;
 
 public sealed class LoginHandlerTests
 {

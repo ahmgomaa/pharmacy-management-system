@@ -5,13 +5,13 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
-using PMS.Contracts.V1.Auth;
-using PMS.Contracts.V1.Settings;
-using PMS.Contracts.V1.Users;
-using PMS.Domain.Rules;
-using PMS.Infrastructure.Persistence;
+using Pharmacy.Contracts.V1.Auth;
+using Pharmacy.Contracts.V1.Settings;
+using Pharmacy.Contracts.V1.Users;
+using Pharmacy.Domain.Rules;
+using Pharmacy.Infrastructure.Persistence;
 
-namespace PMS.IntegrationTests;
+namespace Pharmacy.IntegrationTests;
 
 public sealed class IdentitySecurityTests(ApiFactory factory) : IClassFixture<ApiFactory>
 {

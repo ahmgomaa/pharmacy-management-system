@@ -10,7 +10,7 @@
     <PackageReference Include="xunit.runner.visualstudio" />
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="..\..\src\PMS.Api\PMS.Api.csproj" />
+    <ProjectReference Include="..\..\src\Pharmacy.Api\Pharmacy.Api.csproj" />
   </ItemGroup>
   <ItemGroup>
     <Using Include="Xunit" />

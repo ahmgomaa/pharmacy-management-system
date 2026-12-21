@@ -1,9 +1,9 @@
 using System.Net;
-using PMS.Desktop.Core.Infrastructure;
-using PMS.Desktop.Core.Localization;
-using PMS.Desktop.Core.Modules.Login;
+using Pharmacy.Desktop.Core.Infrastructure;
+using Pharmacy.Desktop.Core.Localization;
+using Pharmacy.Desktop.Core.Modules.Login;
 
-namespace PMS.DesktopTests;
+namespace Pharmacy.UnitTests;
 
 public sealed class LoginViewModelTests
 {

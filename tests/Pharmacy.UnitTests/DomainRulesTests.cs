@@ -1,6 +1,6 @@
-using PMS.Domain.Rules;
+using Pharmacy.Domain.Rules;
 
-namespace PMS.UnitTests;
+namespace Pharmacy.UnitTests;
 
 public sealed class DomainRulesTests
 {

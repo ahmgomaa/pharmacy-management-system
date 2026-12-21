@@ -1,7 +1,7 @@
 using System.Net;
 using System.Text;
 
-namespace PMS.DesktopTests;
+namespace Pharmacy.UnitTests;
 
 internal sealed class FakeHttpHandler(HttpStatusCode statusCode, string body) : HttpMessageHandler
 {

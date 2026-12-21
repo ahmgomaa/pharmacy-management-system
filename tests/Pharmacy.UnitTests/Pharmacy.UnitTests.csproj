@@ -9,8 +9,9 @@
     <PackageReference Include="xunit.runner.visualstudio" />
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="..\..\src\PMS.Application\PMS.Application.csproj" />
-    <ProjectReference Include="..\..\src\PMS.Infrastructure\PMS.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\src\Pharmacy.Application\Pharmacy.Application.csproj" />
+    <ProjectReference Include="..\..\src\Pharmacy.Desktop.Core\Pharmacy.Desktop.Core.csproj" />
+    <ProjectReference Include="..\..\src\Pharmacy.Infrastructure\Pharmacy.Infrastructure.csproj" />
   </ItemGroup>
   <ItemGroup>
     <Using Include="Xunit" />
