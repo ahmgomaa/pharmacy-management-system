@@ -11,6 +11,7 @@ on:
 jobs:
   capture:
     runs-on: windows-latest
+    timeout-minutes: 20
 
     steps:
       - uses: actions/checkout@v4
@@ -53,7 +54,7 @@ jobs:
             $env:Jwt__Key = "ci-only-signing-key-0123456789abcdef0123456789"
             dotnet run --project tools/Pharmacy.Seeder -c Release --no-build
 
-            Start-Process -FilePath "dotnet" -ArgumentList "run","--project","src/Pharmacy.Api","-c","Release","--no-build","--urls","http://localhost:5443" -RedirectStandardOutput "$output\api.txt" -RedirectStandardError "$output\api.err.txt"
+            Start-Process -FilePath "dotnet" -ArgumentList "run","--project","src/Pharmacy.Api","-c","Release","--no-build","--urls","http://localhost:5443"
 
             for ($i = 0; $i -lt 60; $i++) {
               try {
@@ -68,7 +69,8 @@ jobs:
           }
 
           $exe = Join-Path $PWD "src\Pharmacy.Desktop\bin\Release\net10.0-windows\Pharmacy.Desktop.exe"
-          Start-Process -FilePath $exe -ArgumentList "--screenshots", $output -Wait -RedirectStandardOutput "$output\stdout.txt" -RedirectStandardError "$output\stderr.txt"
+          Start-Process -FilePath $exe -ArgumentList "--screenshots", $output -Wait
+          Start-Sleep -Seconds 2
           Get-ChildItem $output | Select-Object Name, Length
           if (Test-Path "$output\error.txt") { Get-Content "$output\error.txt" }
 
