@@ -12,18 +12,36 @@ internal sealed class FakeIdentityDirectory : IIdentityDirectory
 {
     public User? User { get; set; }
     public List<string> Permissions { get; } = new();
+    public List<string> RoleNames { get; } = new();
     public Guid? DefaultBranchId { get; set; }
+    public HashSet<Guid> AllowedBranchIds { get; } = new();
+    public List<UserSession> Sessions { get; } = new();
     public List<LoginEvent> Events { get; } = new();
     public int SaveCount { get; private set; }
 
     public Task<User?> FindByUsernameAsync(string username, CancellationToken cancellationToken) =>
         Task.FromResult(User is not null && User.Username == username ? User : null);
 
+    public Task<User?> FindByIdAsync(Guid userId, CancellationToken cancellationToken) =>
+        Task.FromResult(User is not null && User.Id == userId ? User : null);
+
     public Task<IReadOnlyList<string>> GetPermissionsAsync(Guid userId, CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlyList<string>>(Permissions);
 
+    public Task<IReadOnlyList<string>> GetRoleNamesAsync(Guid userId, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<string>>(RoleNames);
+
     public Task<Guid?> GetDefaultBranchIdAsync(Guid userId, CancellationToken cancellationToken) =>
         Task.FromResult(DefaultBranchId);
+
+    public Task<bool> HasBranchAccessAsync(Guid userId, Guid branchId, CancellationToken cancellationToken) =>
+        Task.FromResult(AllowedBranchIds.Contains(branchId));
+
+    public Task CreateSessionAsync(UserSession session, CancellationToken cancellationToken)
+    {
+        Sessions.Add(session);
+        return Task.CompletedTask;
+    }
 
     public Task RecordLoginEventAsync(string username, Guid? userId, string result, string? reason, CancellationToken cancellationToken)
     {

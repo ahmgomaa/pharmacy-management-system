@@ -9,6 +9,7 @@ public sealed class LoginHandlerTests
 {
     private static readonly DateTimeOffset Now = new(2026, 12, 21, 20, 0, 0, TimeSpan.Zero);
     private static readonly Argon2idPasswordHasher Hasher = new();
+    private static readonly Sha256TokenHasher TokenHasher = new();
 
     private static (LoginHandler Handler, FakeIdentityDirectory Directory) CreateHandler()
     {
@@ -23,17 +24,23 @@ public sealed class LoginHandlerTests
             DefaultBranchId = Guid.NewGuid()
         };
         directory.Permissions.Add("users.manage");
+        directory.RoleNames.Add("System Administrator");
 
-        var handler = new LoginHandler(directory, Hasher, new StubTokenIssuer(Now.AddHours(8)), new FixedClock(Now));
+        var handler = new LoginHandler(
+            directory,
+            Hasher,
+            new StubTokenIssuer(Now.AddHours(8)),
+            TokenHasher,
+            new FixedClock(Now));
         return (handler, directory);
     }
 
     [Fact]
-    public async Task Valid_credentials_return_a_token_permissions_and_branch()
+    public async Task Valid_credentials_return_a_token_permissions_branch_and_persist_hashed_session()
     {
         var (handler, directory) = CreateHandler();
 
-        var result = await handler.HandleAsync(new LoginRequest("admin", "Admin#2026"), CancellationToken.None);
+        var result = await handler.HandleAsync(new LoginRequest("admin", "Admin#2026"), CancellationToken.None, "POS-1", "127.0.0.1");
 
         Assert.Equal(LoginStatus.Success, result.Status);
         Assert.NotNull(result.Response);
@@ -41,6 +48,26 @@ public sealed class LoginHandlerTests
         Assert.Equal(new[] { "users.manage" }, result.Response.Permissions);
         Assert.Equal(directory.DefaultBranchId, result.Response.DefaultBranchId);
         Assert.Equal("SUCCESS", directory.Events.Single().Result);
+
+        var session = Assert.Single(directory.Sessions);
+        Assert.Equal(TokenTypes.DesktopSession, session.TokenType);
+        Assert.Equal(TokenHasher.Hash("token-for-admin"), session.TokenHash);
+        Assert.Equal("POS-1", session.Workstation);
+    }
+
+    [Fact]
+    public async Task Owner_read_only_user_receives_owner_scoped_session_type()
+    {
+        var (handler, directory) = CreateHandler();
+        directory.RoleNames.Clear();
+        directory.RoleNames.Add(LoginHandler.OwnerReadOnlyRoleName);
+        directory.Permissions.Clear();
+        directory.Permissions.Add("owner.view_summary");
+
+        var result = await handler.HandleAsync(new LoginRequest("admin", "Admin#2026"), CancellationToken.None);
+
+        Assert.Equal(LoginStatus.Success, result.Status);
+        Assert.Equal(TokenTypes.OwnerReadOnly, Assert.Single(directory.Sessions).TokenType);
     }
 
     [Fact]
@@ -53,6 +80,7 @@ public sealed class LoginHandlerTests
         Assert.Equal(LoginStatus.InvalidCredentials, result.Status);
         Assert.Equal(1, directory.User!.FailedLoginCount);
         Assert.Equal("INVALID_CREDENTIALS", directory.Events.Single().Result);
+        Assert.Empty(directory.Sessions);
     }
 
     [Fact]
@@ -81,6 +109,7 @@ public sealed class LoginHandlerTests
         var result = await handler.HandleAsync(new LoginRequest("admin", "Admin#2026"), CancellationToken.None);
 
         Assert.Equal(LoginStatus.Disabled, result.Status);
+        Assert.Empty(directory.Sessions);
     }
 
     [Fact]
@@ -93,5 +122,6 @@ public sealed class LoginHandlerTests
         Assert.Equal(LoginStatus.InvalidCredentials, result.Status);
         Assert.Null(directory.User!.LockedUntil);
         Assert.Equal(0, directory.User.FailedLoginCount);
+        Assert.Empty(directory.Sessions);
     }
 }
