@@ -74,16 +74,22 @@ public static class ScreenshotHarness
         }
 
         Render(shellWindow, 1280, 760, Path.Combine(directory, "02-shell-medicines-ar.png"));
+        shellViewModel.Dispose();
 
         loc.SetLanguage(false);
-        if (navigation.CurrentContent is MedicinesView { DataContext: MedicinesViewModel englishMedicines })
+        var englishNavigation = new NavigationService();
+        ModuleRegistry.Register(englishNavigation, new DemoMedicinesGateway(), loc);
+        var englishViewModel = new ShellViewModel(AppConfig.FromEnvironment(), session, englishNavigation, loc, new DemoApiClient());
+        var englishWindow = new ShellWindow { DataContext = englishViewModel };
+        englishViewModel.Start();
+
+        if (englishNavigation.CurrentContent is MedicinesView { DataContext: MedicinesViewModel englishMedicines })
         {
             await englishMedicines.LoadAsync(1);
         }
 
-        Render(shellWindow, 1280, 760, Path.Combine(directory, "03-shell-medicines-en.png"));
-
-        shellViewModel.Dispose();
+        Render(englishWindow, 1280, 760, Path.Combine(directory, "03-shell-medicines-en.png"));
+        englishViewModel.Dispose();
     }
 
     private static void Render(Window window, int width, int height, string path)
@@ -107,18 +113,21 @@ public static class ScreenshotHarness
 
     private static void RenderElement(FrameworkElement element, int width, int height, string path, Brush? background = null)
     {
-        element.Width = width;
-        element.Height = height;
+        element.Width = double.NaN;
+        element.Height = double.NaN;
         element.Measure(new Size(width, height));
         element.Arrange(new Rect(0, 0, width, height));
         element.UpdateLayout();
 
-        var bitmap = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
+        var pixelWidth = (int)Math.Ceiling(element.ActualWidth > 0 ? element.ActualWidth : width);
+        var pixelHeight = (int)Math.Ceiling(element.ActualHeight > 0 ? element.ActualHeight : height);
+
+        var bitmap = new RenderTargetBitmap(pixelWidth, pixelHeight, 96, 96, PixelFormats.Pbgra32);
         var visual = new DrawingVisual();
         using (var context = visual.RenderOpen())
         {
-            context.DrawRectangle(background ?? Brushes.White, null, new Rect(0, 0, width, height));
-            context.DrawRectangle(new VisualBrush(element), null, new Rect(0, 0, width, height));
+            context.DrawRectangle(background ?? Brushes.White, null, new Rect(0, 0, pixelWidth, pixelHeight));
+            context.DrawRectangle(new VisualBrush(element), null, new Rect(0, 0, pixelWidth, pixelHeight));
         }
 
         bitmap.Render(visual);
