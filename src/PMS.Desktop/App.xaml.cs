@@ -12,6 +12,7 @@ public partial class App : Application
 
         if (e.Args.Contains("--screenshots", StringComparer.OrdinalIgnoreCase))
         {
+            ShutdownMode = ShutdownMode.OnExplicitShutdown;
             var directory = ScreenshotHarness.ResolveOutputDirectory(e.Args);
             ScreenshotHarness.RunAsync(directory).GetAwaiter().GetResult();
             Shutdown();

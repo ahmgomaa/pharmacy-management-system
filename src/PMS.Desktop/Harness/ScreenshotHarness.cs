@@ -82,18 +82,18 @@ public static class ScreenshotHarness
             window.Height = height;
             window.Show();
             window.UpdateLayout();
-            RenderElement((FrameworkElement)window.Content, width, height, path);
+            RenderElement((FrameworkElement)window.Content, width, height, path, window.Background);
             window.Close();
         }
         catch (Exception)
         {
             var content = (FrameworkElement)window.Content;
             window.Content = null;
-            RenderElement(content, width, height, path);
+            RenderElement(content, width, height, path, window.Background);
         }
     }
 
-    private static void RenderElement(FrameworkElement element, int width, int height, string path)
+    private static void RenderElement(FrameworkElement element, int width, int height, string path, Brush? background = null)
     {
         element.Width = width;
         element.Height = height;
@@ -102,7 +102,14 @@ public static class ScreenshotHarness
         element.UpdateLayout();
 
         var bitmap = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
-        bitmap.Render(element);
+        var visual = new DrawingVisual();
+        using (var context = visual.RenderOpen())
+        {
+            context.DrawRectangle(background ?? Brushes.White, null, new Rect(0, 0, width, height));
+            context.DrawRectangle(new VisualBrush(element), null, new Rect(0, 0, width, height));
+        }
+
+        bitmap.Render(visual);
 
         var encoder = new PngBitmapEncoder();
         encoder.Frames.Add(BitmapFrame.Create(bitmap));
