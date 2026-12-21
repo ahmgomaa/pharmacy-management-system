@@ -52,17 +52,17 @@ public partial class MedicinesView : UserControl
 
     private void BuildColumns()
     {
-        Grid.Columns.Add(TextColumn("Number", nameof(MedicineRow.Number), 44, "column.number", true));
-        Grid.Columns.Add(TextColumn("Sku", nameof(MedicineRow.Sku), 96, "column.sku", true));
-        Grid.Columns.Add(TextColumn("NameAr", nameof(MedicineRow.NameAr), 240, "column.nameAr"));
-        Grid.Columns.Add(TextColumn("NameEn", nameof(MedicineRow.NameEn), 200, "column.nameEn"));
-        Grid.Columns.Add(TextColumn("GenericName", nameof(MedicineRow.GenericName), 190, "column.generic"));
-        Grid.Columns.Add(TextColumn("Form", nameof(MedicineRow.Form), 96, "column.form"));
-        Grid.Columns.Add(TextColumn("Route", nameof(MedicineRow.Route), 96, "column.route"));
-        Grid.Columns.Add(TextColumn("UnitsPerPack", nameof(MedicineRow.UnitsPerPack), 64, "column.units", true));
-        Grid.Columns.Add(TextColumn("Price", nameof(MedicineRow.Price), 110, "column.price", true));
-        Grid.Columns.Add(TextColumn("Prescription", nameof(MedicineRow.Prescription), 70, "column.prescription"));
-        Grid.Columns.Add(TextColumn("Controlled", nameof(MedicineRow.Controlled), 76, "column.controlled"));
+        Grid.Columns.Add(TextColumn("Number", nameof(MedicineRow.Number), 40, "column.number", true));
+        Grid.Columns.Add(TextColumn("Sku", nameof(MedicineRow.Sku), 84, "column.sku", true));
+        Grid.Columns.Add(TextColumn("NameAr", nameof(MedicineRow.NameAr), 210, "column.nameAr"));
+        Grid.Columns.Add(TextColumn("NameEn", nameof(MedicineRow.NameEn), 180, "column.nameEn"));
+        Grid.Columns.Add(TextColumn("GenericName", nameof(MedicineRow.GenericName), 165, "column.generic"));
+        Grid.Columns.Add(TextColumn("Form", nameof(MedicineRow.Form), 84, "column.form"));
+        Grid.Columns.Add(TextColumn("Route", nameof(MedicineRow.Route), 92, "column.route"));
+        Grid.Columns.Add(TextColumn("UnitsPerPack", nameof(MedicineRow.UnitsPerPack), 58, "column.units", true));
+        Grid.Columns.Add(TextColumn("Price", nameof(MedicineRow.Price), 100, "column.price", true));
+        Grid.Columns.Add(TextColumn("Prescription", nameof(MedicineRow.Prescription), 62, "column.prescription"));
+        Grid.Columns.Add(TextColumn("Controlled", nameof(MedicineRow.Controlled), 68, "column.controlled"));
     }
 
     private DataGridTextColumn TextColumn(string name, string path, double width, string headerKey, bool leftToRight = false)
