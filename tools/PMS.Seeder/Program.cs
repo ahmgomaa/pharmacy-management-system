@@ -1,5 +1,8 @@
 using Microsoft.EntityFrameworkCore;
+using PMS.Domain.Modules.Catalog;
+using PMS.Domain.Modules.Finance;
 using PMS.Domain.Modules.Identity;
+using PMS.Domain.Modules.Operations;
 using PMS.Domain.Modules.Organization;
 using PMS.Infrastructure.Persistence;
 using PMS.Infrastructure.Security;
@@ -8,6 +11,7 @@ const string AdminUsername = "admin";
 const string AdminPassword = "Admin#2026";
 const string AdminRoleName = "System Administrator";
 const string BranchCode = "MAIN";
+const string DefaultRegisterCode = "POS-1";
 
 var connectionString = Environment.GetEnvironmentVariable("ConnectionStrings__Pms")
     ?? "Host=localhost;Port=5432;Database=pms;Username=postgres;Password=postgres";
@@ -17,65 +21,295 @@ await using var db = new PmsDbContext(options);
 
 var catalog = new (string Code, string Module, string Description)[]
 {
-    ("users.manage", "Identity", "Create, update and disable users and roles"),
-    ("settings.manage", "Identity", "Change system settings"),
+    // Sales & POS
+    ("sales.view", "Sales", "View sales and invoice history"),
+    ("sales.create", "Sales", "Create and commit POS sales"),
+    ("sales.discount", "Sales", "Apply or request discounts above threshold"),
+    ("sales.refund", "Sales", "Process or request sales returns and refunds"),
+    ("sales.cancel", "Sales", "Reverse or cancel committed sales"),
+    ("sales.override_credit_limit", "Sales", "Override customer credit limit with reason"),
+    ("sales.refund_override_tender", "Sales", "Refund using a different tender than original sale"),
+    // Catalog & Pricing
+    ("medicines.view", "Catalog", "View medicines, prices, and equivalents"),
+    ("medicines.create", "Catalog", "Create medicines"),
+    ("medicines.edit", "Catalog", "Edit medicines, units, barcodes, and equivalents"),
+    ("medicines.change_price", "Catalog", "Change selling price with mandatory reason"),
+    // Inventory & Shortages
+    ("inventory.view", "Inventory", "View stock balances, expiry, and shortages"),
+    ("inventory.view_cost", "Inventory", "View purchase costs and margins"),
+    ("inventory.adjust", "Inventory", "Submit stock counts, shelf locations, and adjustments"),
+    ("inventory.approve_adjustment", "Inventory", "Approve stock counts and adjustments (SoD enforced)"),
+    // Purchasing
+    ("purchases.view", "Purchasing", "View suppliers, purchase orders, and receipts"),
+    ("purchases.create", "Purchasing", "Create suppliers, purchase orders, and returns"),
+    ("purchases.receive", "Purchasing", "Receive goods and post supplier invoices"),
+    ("purchases.approve", "Purchasing", "Approve purchase orders and purchase/expiry returns"),
+    // Customers
+    ("customers.view", "Customers", "View customer profiles"),
+    ("customers.manage", "Customers", "Create and update customers, credit limits, and PDPL consent"),
+    // Prescriptions & Clinical
+    ("prescriptions.view", "Clinical", "View prescriptions and 180-day medication history"),
+    ("prescriptions.manage", "Clinical", "Create and attach prescriptions"),
+    ("prescriptions.validate", "Clinical", "Validate prescriptions for dispensing"),
+    ("clinical.override_interaction", "Clinical", "Override blocked drug interactions with audit reason"),
+    ("clinical.view_controlled", "Clinical", "View MED-014 controlled-substance register"),
+    // Finance & Approvals
+    ("finance.view", "Finance", "View cash containers, statements, and journal entries"),
+    ("finance.manage_payments", "Finance", "Record payments, allocations, and cash transfers"),
+    ("finance.manage_expenses", "Finance", "Record pharmacy expenses"),
+    ("finance.view_profit", "Finance", "View gross and operating profit reports"),
+    ("approvals.view", "Approvals", "View approval inbox"),
+    // Identity & Operations
+    ("users.manage", "Identity", "Create, update, disable users, and assign roles"),
+    ("settings.manage", "Identity", "Change system settings and run imports"),
     ("backup.create", "Operations", "Run a database backup"),
     ("backup.restore", "Operations", "Restore from a backup"),
-    ("audit.view", "Operations", "Read the audit log"),
-    ("medicines.view", "Catalog", "View medicines and prices"),
-    ("medicines.create", "Catalog", "Create medicines"),
-    ("medicines.edit", "Catalog", "Edit medicines"),
-    ("inventory.view", "Inventory", "View stock balances"),
-    ("inventory.adjust", "Inventory", "Adjust stock"),
-    ("sales.view", "Sales", "View sales"),
-    ("sales.create", "Sales", "Create a sale")
+    ("audit.view", "Operations", "Read the append-only audit log"),
+    // R2 Owner Read-Only View
+    ("owner.view_summary", "Owner", "Read-only branch summary over HTTPS (R2)")
 };
 
-var adminPermissionCodes = new[]
+var roleGrants = new Dictionary<string, string[]>
 {
-    "users.manage", "settings.manage", "backup.create", "backup.restore", "audit.view", "medicines.view"
+    [AdminRoleName] =
+    [
+        "users.manage", "settings.manage", "backup.create", "backup.restore", "audit.view", "medicines.view"
+    ],
+    ["Pharmacist"] =
+    [
+        "sales.view", "sales.create", "sales.discount", "sales.refund", "sales.cancel",
+        "medicines.view", "medicines.create", "medicines.edit", "medicines.change_price",
+        "inventory.view", "customers.view", "customers.manage",
+        "prescriptions.view", "prescriptions.manage", "prescriptions.validate",
+        "clinical.override_interaction", "clinical.view_controlled", "approvals.view"
+    ],
+    ["Cashier"] =
+    [
+        "sales.view", "sales.create", "medicines.view", "inventory.view", "customers.view"
+    ],
+    ["Inventory Manager"] =
+    [
+        "medicines.view", "medicines.create", "medicines.edit",
+        "inventory.view", "inventory.view_cost", "inventory.adjust",
+        "purchases.view", "purchases.create", "purchases.receive", "approvals.view"
+    ],
+    ["Pharmacy Manager"] =
+    [
+        "sales.view", "sales.create", "sales.discount", "sales.refund", "sales.cancel",
+        "sales.override_credit_limit", "sales.refund_override_tender",
+        "medicines.view", "medicines.create", "medicines.edit", "medicines.change_price",
+        "inventory.view", "inventory.view_cost", "inventory.adjust", "inventory.approve_adjustment",
+        "purchases.view", "purchases.create", "purchases.receive", "purchases.approve",
+        "customers.view", "customers.manage",
+        "prescriptions.view", "clinical.override_interaction", "clinical.view_controlled",
+        "finance.view", "finance.manage_payments", "finance.manage_expenses", "finance.view_profit",
+        "approvals.view", "audit.view"
+    ],
+    ["Purchasing Officer"] =
+    [
+        "medicines.view", "inventory.view", "inventory.view_cost",
+        "purchases.view", "purchases.create", "purchases.receive"
+    ],
+    ["Accountant"] =
+    [
+        "sales.view", "medicines.view", "inventory.view", "inventory.view_cost",
+        "finance.view", "finance.manage_payments", "finance.manage_expenses", "finance.view_profit"
+    ],
+    ["Auditor"] =
+    [
+        "sales.view", "medicines.view", "inventory.view", "inventory.view_cost",
+        "prescriptions.view", "clinical.view_controlled",
+        "finance.view", "finance.view_profit", "audit.view"
+    ],
+    ["Owner (read-only)"] =
+    [
+        "owner.view_summary"
+    ]
 };
 
-var existingCodes = await db.Permissions.Select(x => x.Code).ToListAsync();
+// 1. Permissions catalog
+var existingCodes = await db.Permissions.Select(x => x.Code).ToHashSetAsync();
 var addedPermissions = 0;
 foreach (var (code, module, description) in catalog)
 {
-    if (existingCodes.Contains(code))
-    {
-        continue;
-    }
-
+    if (existingCodes.Contains(code)) continue;
     db.Permissions.Add(new Permission { Code = code, Module = module, Description = description });
     addedPermissions++;
 }
 
-var role = await db.Roles.SingleOrDefaultAsync(x => x.Name == AdminRoleName);
-if (role is null)
+// 2. Roles (ensure Admin role exists even if DDL seeds were skipped)
+var existingRoles = await db.Roles.ToDictionaryAsync(x => x.Name);
+foreach (var roleName in roleGrants.Keys)
 {
-    role = new Role { Name = AdminRoleName, Description = "Configuration, users, permissions and backups" };
-    db.Roles.Add(role);
+    if (existingRoles.ContainsKey(roleName)) continue;
+    var roleEntity = new Role
+    {
+        Name = roleName,
+        Description = $"{roleName} role",
+        IsReadOnly = roleName is "Auditor" or "Owner (read-only)"
+    };
+    db.Roles.Add(roleEntity);
+    existingRoles[roleName] = roleEntity;
 }
 
+// 3. Main branch
 var branch = await db.Branches.SingleOrDefaultAsync(x => x.Code == BranchCode);
 if (branch is null)
 {
-    branch = new Branch { Code = BranchCode, NameEn = "Main Pharmacy", NameAr = "الصيدلية الرئيسية", Phone = null };
+    branch = new Branch
+    {
+        Code = BranchCode,
+        NameEn = "Main Pharmacy",
+        NameAr = "الصيدلية الرئيسية",
+        Timezone = "Africa/Cairo"
+    };
     db.Branches.Add(branch);
 }
 
 await db.SaveChangesAsync();
 
+// 4. Role -> Permission mappings
 var permissionsByCode = await db.Permissions.ToDictionaryAsync(x => x.Code);
-var assignedPermissions = await db.RolePermissions.Where(x => x.RoleId == role.Id).Select(x => x.PermissionId).ToListAsync();
-foreach (var code in adminPermissionCodes)
+var existingRolePermissions = await db.RolePermissions
+    .Select(x => new { x.RoleId, x.PermissionId })
+    .ToListAsync();
+var rolePermSet = existingRolePermissions.Select(x => (x.RoleId, x.PermissionId)).ToHashSet();
+
+var addedRoleGrants = 0;
+foreach (var (roleName, codes) in roleGrants)
 {
-    var permission = permissionsByCode[code];
-    if (!assignedPermissions.Contains(permission.Id))
+    var role = existingRoles[roleName];
+    foreach (var code in codes)
     {
+        var permission = permissionsByCode[code];
+        if (rolePermSet.Contains((role.Id, permission.Id))) continue;
         db.RolePermissions.Add(new RolePermission { RoleId = role.Id, PermissionId = permission.Id });
+        rolePermSet.Add((role.Id, permission.Id));
+        addedRoleGrants++;
     }
 }
 
+// 5. Default register + 3 Egyptian pharmacy cash containers
+var register = await db.Registers.SingleOrDefaultAsync(x => x.BranchId == branch.Id && x.RegisterCode == DefaultRegisterCode);
+if (register is null)
+{
+    register = new Register
+    {
+        BranchId = branch.Id,
+        RegisterCode = DefaultRegisterCode,
+        RegisterName = "Counter 1"
+    };
+    db.Registers.Add(register);
+    await db.SaveChangesAsync();
+}
+
+var existingContainers = await db.CashContainers
+    .Where(x => x.BranchId == branch.Id)
+    .ToListAsync();
+
+var containersToEnsure = new (string Type, Guid? RegisterId, string NameEn, string NameAr)[]
+{
+    (CashContainerTypes.Drawer, register.Id, "Main Till Drawer", "درج الكاشير الرئيسي"),
+    (CashContainerTypes.PharmacySafe, null, "Pharmacy Safe", "خزينة الصيدلية"),
+    (CashContainerTypes.OwnerSafe, null, "Owner Safe", "خزينة المنزل")
+};
+
+var addedContainers = 0;
+foreach (var (type, regId, nameEn, nameAr) in containersToEnsure)
+{
+    if (existingContainers.Any(c => c.ContainerType == type && c.RegisterId == regId)) continue;
+    db.CashContainers.Add(new CashContainer
+    {
+        BranchId = branch.Id,
+        RegisterId = regId,
+        ContainerType = type,
+        NameEn = nameEn,
+        NameAr = nameAr
+    });
+    addedContainers++;
+}
+
+// 6. Medicine routes lookup (16 normalized Egyptian catalog routes)
+var routes = new (string Code, string NameEn, string NameAr)[]
+{
+    ("ORAL", "Oral", "فموي"),
+    ("INJECTION", "Injection", "حقن"),
+    ("INJECTION_IV", "Intravenous", "وريدي"),
+    ("INJECTION_IM", "Intramuscular", "عضلي"),
+    ("INJECTION_SC", "Subcutaneous", "تحت الجلد"),
+    ("TOPICAL", "Topical", "موضعي"),
+    ("OPHTHALMIC", "Ophthalmic", "للعين"),
+    ("OTIC", "Otic", "للأذن"),
+    ("NASAL", "Nasal", "للأنف"),
+    ("INHALATION", "Inhalation", "استنشاق"),
+    ("RECTAL", "Rectal", "شرجي"),
+    ("VAGINAL", "Vaginal", "مهبلي"),
+    ("SUBLINGUAL", "Sublingual", "تحت اللسان"),
+    ("TRANSDERMAL", "Transdermal", "عبر الجلد"),
+    ("DENTAL", "Dental", "للأسنان"),
+    ("OTHER", "Other", "أخرى")
+};
+
+var existingRoutes = await db.MedicineRoutes.Select(x => x.Code).ToHashSetAsync();
+var addedRoutes = 0;
+foreach (var (code, nameEn, nameAr) in routes)
+{
+    if (existingRoutes.Contains(code)) continue;
+    db.MedicineRoutes.Add(new MedicineRoute { Code = code, NameEn = nameEn, NameAr = nameAr });
+    addedRoutes++;
+}
+
+// 7. Default expense categories
+var expenseCategories = new (string NameEn, string NameAr)[]
+{
+    ("Rent", "إيجار"),
+    ("Utilities", "كهرباء ومياه وإنترنت"),
+    ("Salaries", "رواتب وأجور"),
+    ("Supplies", "مستلزمات تشغيل"),
+    ("Delivery", "مصاريف توصيل"),
+    ("Maintenance", "صيانة"),
+    ("Miscellaneous", "مصروفات متنوعة")
+};
+
+var existingExpCats = await db.ExpenseCategories.Select(x => x.NameEn).ToHashSetAsync();
+var addedExpCats = 0;
+foreach (var (nameEn, nameAr) in expenseCategories)
+{
+    if (existingExpCats.Contains(nameEn)) continue;
+    db.ExpenseCategories.Add(new ExpenseCategory { NameEn = nameEn, NameAr = nameAr });
+    addedExpCats++;
+}
+
+// 8. Default system settings
+var defaultSettings = new (string Key, string ValueJson, string Description)[]
+{
+    ("locale.default", "\"ar-EG\"", "Default UI language (ar-EG or en-US)"),
+    ("currency.code", "\"EGP\"", "Branch currency code"),
+    ("pos.cash_rounding_increment", "0.00", "Optional cash rounding increment (e.g. 0.05 or 0.25; 0.00 disabled)"),
+    ("pos.max_cashier_discount_pct", "0.00", "Maximum discount % a cashier can apply without approval"),
+    ("clinical.interaction_block_severity", "\"CONTRAINDICATED\"", "Minimum interaction severity requiring override permission"),
+    ("catalog.ref_price_variance_pct", "5.0", "Reference price variance warning threshold percentage"),
+    ("security.session_idle_timeout_minutes", "15", "Default terminal lock/idle timeout in minutes"),
+    ("returns.standard_window_days", "14", "Default return eligibility window in days"),
+    ("inventory.dead_stock_idle_days", "90", "Idle days threshold for dead-stock (rawakid) report")
+};
+
+var existingSettingKeys = await db.SystemSettings.Select(x => x.SettingKey).ToHashSetAsync();
+var addedSettings = 0;
+foreach (var (key, valueJson, description) in defaultSettings)
+{
+    if (existingSettingKeys.Contains(key)) continue;
+    db.SystemSettings.Add(new SystemSetting
+    {
+        SettingKey = key,
+        SettingValueJson = valueJson,
+        Description = description
+    });
+    addedSettings++;
+}
+
+// 9. Admin user
+var adminRole = existingRoles[AdminRoleName];
 var user = await db.Users.SingleOrDefaultAsync(x => x.Username == AdminUsername);
 if (user is null)
 {
@@ -89,13 +323,12 @@ if (user is null)
         MustChangePassword = false
     };
     db.Users.Add(user);
+    await db.SaveChangesAsync();
 }
 
-await db.SaveChangesAsync();
-
-if (!await db.UserRoles.AnyAsync(x => x.UserId == user.Id && x.RoleId == role.Id))
+if (!await db.UserRoles.AnyAsync(x => x.UserId == user.Id && x.RoleId == adminRole.Id))
 {
-    db.UserRoles.Add(new UserRole { UserId = user.Id, RoleId = role.Id });
+    db.UserRoles.Add(new UserRole { UserId = user.Id, RoleId = adminRole.Id });
 }
 
 if (!await db.BranchUsers.AnyAsync(x => x.UserId == user.Id && x.BranchId == branch.Id))
@@ -106,7 +339,11 @@ if (!await db.BranchUsers.AnyAsync(x => x.UserId == user.Id && x.BranchId == bra
 await db.SaveChangesAsync();
 
 Console.WriteLine($"permissions added: {addedPermissions}");
-Console.WriteLine($"role: {role.Name}");
+Console.WriteLine($"role grants added: {addedRoleGrants}");
 Console.WriteLine($"branch: {branch.Code} ({branch.Id})");
+Console.WriteLine($"register: {register.RegisterCode} ({register.Id})");
+Console.WriteLine($"cash containers added: {addedContainers}");
+Console.WriteLine($"medicine routes added: {addedRoutes}");
+Console.WriteLine($"expense categories added: {addedExpCats}");
+Console.WriteLine($"system settings added: {addedSettings}");
 Console.WriteLine($"user: {AdminUsername} ({user.Id})");
-Console.WriteLine($"permissions granted to role: {adminPermissionCodes.Length}");
