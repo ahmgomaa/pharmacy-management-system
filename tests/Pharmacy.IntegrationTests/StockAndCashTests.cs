@@ -114,3 +114,56 @@ public sealed class StockAndCashTests(ApiFactory factory) : IClassFixture<ApiFac
             item => item.GetProperty("amount").GetDecimal() == -15m);
     }
 }
+
+public sealed class ReportsAndIntegrationTests(ApiFactory factory) : IClassFixture<ApiFactory>
+{
+    private async Task<HttpClient> SignedInClientAsync()
+    {
+        var client = factory.CreateClient();
+        var response = await client.PostAsJsonAsync("/auth/login", new LoginRequest("admin", "Admin#2026"));
+        response.EnsureSuccessStatusCode();
+
+        using var payload = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
+            "Bearer", payload.RootElement.GetProperty("token").GetString());
+        client.DefaultRequestHeaders.Add("X-Branch-Id", payload.RootElement.GetProperty("defaultBranchId").GetString());
+        return client;
+    }
+
+    [Fact]
+    public async Task Stock_report_lists_catalogue_rows()
+    {
+        using var client = await SignedInClientAsync();
+
+        var response = await client.GetAsync("/reports/stock-on-hand");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        using var payload = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.Equal("stock-on-hand", payload.RootElement.GetProperty("report").GetString());
+        Assert.Equal(JsonValueKind.Array, payload.RootElement.GetProperty("rows").ValueKind);
+    }
+
+    [Fact]
+    public async Task Unknown_report_returns_problem_details()
+    {
+        using var client = await SignedInClientAsync();
+
+        var response = await client.GetAsync("/reports/does-not-exist");
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        using var payload = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.Equal("NOT_FOUND", payload.RootElement.GetProperty("code").GetString());
+    }
+
+    [Fact]
+    public async Task Integration_queue_is_readable()
+    {
+        using var client = await SignedInClientAsync();
+
+        var response = await client.GetAsync("/integration/messages");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        using var payload = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.Equal(JsonValueKind.Array, payload.RootElement.GetProperty("items").ValueKind);
+    }
+}
