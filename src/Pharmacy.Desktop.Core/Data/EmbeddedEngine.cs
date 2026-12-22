@@ -23,6 +23,9 @@ public sealed class EmbeddedEngine
     private const string AppRole = "pms_app";
     private const string AdministratorRoleName = "Administrator";
     private const int FirstPort = 55432;
+
+    /// <summary>No tool this program starts may hold the setup open forever.</summary>
+    private static readonly TimeSpan ToolTimeout = TimeSpan.FromMinutes(5);
     private const int PortAttempts = 40;
 
     private readonly List<string> _transcript = new();
@@ -361,7 +364,9 @@ public sealed class EmbeddedEngine
 
     private async Task<ProcessResult> RunPsqlAsync(IEnumerable<string> arguments, CancellationToken cancellationToken)
     {
-        var all = new List<string> { "-h", "127.0.0.1", "-p", Settings.Port.ToString(), "-U", "postgres" };
+        // -w: a tool that decides it needs a password must fail and say so, not sit waiting for one that nobody
+        // is there to type. That is how a first run hangs with the setup window open and no explanation on it.
+        var all = new List<string> { "-w", "-h", "127.0.0.1", "-p", Settings.Port.ToString(), "-U", "postgres" };
         all.AddRange(arguments);
 
         if (!all.Contains("-d"))
@@ -379,6 +384,7 @@ public sealed class EmbeddedEngine
         var executable = Path.Combine(PgRoot, "bin", tool);
         var startInfo = new ProcessStartInfo(executable)
         {
+            RedirectStandardInput = true,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
             UseShellExecute = false,
@@ -400,9 +406,47 @@ public sealed class EmbeddedEngine
         using var process = Process.Start(startInfo)
             ?? throw new InvalidOperationException($"The program could not start {executable}.");
 
-        var output = process.StandardOutput.ReadToEndAsync(cancellationToken);
-        var error = process.StandardError.ReadToEndAsync(cancellationToken);
-        await process.WaitForExitAsync(cancellationToken);
+        // Nothing this program runs has a question to ask, and stdin is closed so a tool that tries cannot wait
+        // for an answer that will never come.
+        try
+        {
+            process.StandardInput.Close();
+        }
+        catch (IOException)
+        {
+            // A tool that already closed its own stdin is not a problem.
+        }
+
+        var output = process.StandardOutput.ReadToEndAsync();
+        var error = process.StandardError.ReadToEndAsync();
+
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        limit.CancelAfter(ToolTimeout);
+        try
+        {
+            await process.WaitForExitAsync(limit.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            try
+            {
+                process.Kill(entireProcessTree: true);
+            }
+            catch (InvalidOperationException)
+            {
+                // It exited between the timeout and the kill.
+            }
+
+            if (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+
+            var stopped = ((await output) + (await error)).Trim();
+            throw new InvalidOperationException(
+                $"{tool} was still running after {ToolTimeout.TotalMinutes:0} minutes and was stopped."
+                + Environment.NewLine + stopped + Environment.NewLine + ReadTail(Path.Combine(LogDir, "postgres.log")));
+        }
 
         var text = (await output + await error).Trim();
         var result = new ProcessResult(process.ExitCode, text);
