@@ -264,18 +264,21 @@ jobs:
           # up on a connection rather than sit on one.
           $env:PGCONNECT_TIMEOUT = '10'
 
-          # pg_ctl hands its pipes to the postgres it starts, and that process keeps them open, so piping its
-          # output waits on a pipe that never closes. Its words go to a file, and its exit code is the answer.
+          # pg_ctl hands its pipes to the postgres it starts, and that process keeps them open, so anything
+          # that waits on that stream waits forever. It is started as a process with its arguments already
+          # quoted, waited on with a limit, and its exit code is the answer.
           function Start-Cluster {
-            $said = Join-Path $PWD 'pg-start.txt'
-            & "$pg\pg_ctl.exe" -D $data -o "-p $port" -l (Join-Path $root 'logs\proof-postgres.log') -w start *> $said
-            if ($LASTEXITCODE -ne 0) { Get-Content $said -ErrorAction SilentlyContinue | Write-Host; throw "the engine would not start for the count ($LASTEXITCODE)" }
+            $ctl = Start-Process -FilePath "$pg\pg_ctl.exe" -NoNewWindow -PassThru `
+              -ArgumentList "-D `"$data`" -o `"-p $port`" -l `"$root\logs\proof-postgres.log`" -w start"
+            if (-not $ctl.WaitForExit(90000)) { throw 'pg_ctl did not finish starting the engine in 90 seconds' }
+            if ($ctl.ExitCode -ne 0) { throw "the engine would not start for the count ($($ctl.ExitCode))" }
             Write-Host "the engine is up on port $port"
           }
           function Stop-Cluster {
-            $said = Join-Path $PWD 'pg-stop.txt'
-            & "$pg\pg_ctl.exe" -D $data -m fast -w stop *> $said
-            if ($LASTEXITCODE -ne 0) { Get-Content $said -ErrorAction SilentlyContinue | Write-Host; throw "the engine would not stop ($LASTEXITCODE)" }
+            $ctl = Start-Process -FilePath "$pg\pg_ctl.exe" -NoNewWindow -PassThru `
+              -ArgumentList "-D `"$data`" -m fast -w stop"
+            if (-not $ctl.WaitForExit(90000)) { throw 'pg_ctl did not finish stopping the engine in 90 seconds' }
+            if ($ctl.ExitCode -ne 0) { throw "the engine would not stop ($($ctl.ExitCode))" }
             Write-Host 'the engine is stopped'
           }
 
