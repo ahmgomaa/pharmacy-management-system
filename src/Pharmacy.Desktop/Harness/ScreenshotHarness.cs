@@ -248,6 +248,7 @@ public static class ScreenshotHarness
                                        ?? orders.Orders.FirstOrDefault();
                 await orders.LoadSelectedOrderAsync();
                 orders.SelectedTab = 1;
+                await Task.Delay(100);
             }
         });
         ordersShellViewModel.Dispose();

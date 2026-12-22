@@ -383,6 +383,7 @@ public sealed class Loc : ObservableObject
         ["orders.qtyToReceive"] = ("كمية الاستلام", "Receive qty"),
         ["orders.shelf"] = ("الرف", "Shelf"),
         ["orders.notYet"] = ("غير متاح بعد", "Not available yet"),
+        ["orders.qtyHint"] = ("تبدأ بالمتبقي على السطر", "Starts at what the line has outstanding"),
         ["orders.receiveIntoBatches"] = ("استلام إلى تشغيلات", "Receive into batches"),
         ["orders.type"] = ("النوع", "Type"),
         ["orders.credit"] = ("القيمة", "Credit"),

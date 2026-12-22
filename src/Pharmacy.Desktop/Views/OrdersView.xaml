@@ -281,6 +281,11 @@
                                                             Binding="{Binding ExpiryDate, StringFormat={}{0:yyyy-MM-dd}, UpdateSourceTrigger=PropertyChanged}" Width="92" />
                                         <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.qtyToReceive]}"
                                                             Binding="{Binding Quantity, UpdateSourceTrigger=PropertyChanged, StringFormat={}{0:0.###}}" Width="74">
+                                            <DataGridTextColumn.HeaderStyle>
+                                                <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}">
+                                                    <Setter Property="ToolTip" Value="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.qtyHint]}" />
+                                                </Style>
+                                            </DataGridTextColumn.HeaderStyle>
                                             <DataGridTextColumn.ElementStyle>
                                                 <Style TargetType="TextBlock">
                                                     <Setter Property="FlowDirection" Value="LeftToRight" />
