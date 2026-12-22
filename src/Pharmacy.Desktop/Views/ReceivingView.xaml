@@ -53,6 +53,10 @@
                 <StackPanel>
                     <TextBlock Margin="0,0,2,3" FontWeight="Bold" Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[purchase.data]}" />
                     <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="Auto" />
@@ -61,7 +65,7 @@
                             <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
 
-                        <StackPanel Grid.Column="0">
+                        <StackPanel Grid.Row="0" Grid.Column="0">
                             <StackPanel Orientation="Horizontal" Margin="0,0,0,2">
                                 <TextBlock Width="72" Style="{StaticResource Caption}" Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[purchase.serial]}" />
                                 <TextBlock Width="70" Style="{StaticResource StripValue}" Text="{Binding Serial}" />
@@ -72,7 +76,7 @@
                             </StackPanel>
                         </StackPanel>
 
-                        <StackPanel Grid.Column="1" Margin="12,0,0,0">
+                        <StackPanel Grid.Row="0" Grid.Column="1" Margin="12,0,0,0">
                             <StackPanel Orientation="Horizontal" Margin="0,0,0,2">
                                 <TextBlock Width="60" Style="{StaticResource Caption}" Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[purchase.store]}" />
                                 <TextBlock Width="120" Style="{StaticResource Caption}" Text="{Binding StoreLabel}" />
@@ -83,7 +87,7 @@
                             </StackPanel>
                         </StackPanel>
 
-                        <StackPanel Grid.Column="2" Margin="12,0,0,0">
+                        <StackPanel Grid.Row="0" Grid.Column="2" Margin="12,0,0,0">
                             <StackPanel Orientation="Horizontal" Margin="0,0,0,2">
                                 <TextBlock Width="70" Style="{StaticResource Caption}" Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[purchase.supplier]}" />
                                 <ComboBox Width="150" IsEnabled="False">
@@ -96,7 +100,7 @@
                             </StackPanel>
                         </StackPanel>
 
-                        <StackPanel Grid.Column="3" Margin="12,0,0,0">
+                        <StackPanel Grid.Row="0" Grid.Column="3" Margin="12,0,0,0">
                             <StackPanel Orientation="Horizontal" Margin="0,0,0,2">
                                 <TextBlock Width="84" Style="{StaticResource Caption}" Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[purchase.invoiceDate]}" />
                                 <TextBlock Width="110" Style="{StaticResource StripValue}" Text="{Binding InvoiceDateLabel}" />
@@ -107,10 +111,10 @@
                             </StackPanel>
                         </StackPanel>
 
-                        <StackPanel Grid.Column="4" Orientation="Horizontal" VerticalAlignment="Bottom" HorizontalAlignment="Right">
+                        <StackPanel Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="5" Orientation="Horizontal" Margin="0,4,0,0">
                             <TextBlock Style="{StaticResource Caption}" Margin="0,0,3,0"
                                        Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[medicines.searchAction]}" />
-                            <TextBox x:Name="SearchBox" Width="200"
+                            <TextBox x:Name="SearchBox" Width="300"
                                      ToolTip="{Binding Source={x:Static loc:Loc.Instance}, Path=[receiving.search]}"
                                      Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"
                                      KeyDown="OnSearchKeyDown" />
