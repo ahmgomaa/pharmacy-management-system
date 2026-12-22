@@ -83,8 +83,9 @@ their expiry date. Quarantined and expired units are also part of `onHand`, so t
 
 A stock count records the person who counted it (`counted_by`) when it is created, and posting names the
 approver in `{ "approverId": "..." }`. The approver has to be an active user other than the counter; the
-schema's `CHECK (approved_by <> counted_by)` is what that enforces. A count posted without an approver by the
-person who counted it answers 409 `APPROVER_REQUIRED`, and naming the counter answers 409 `SELF_APPROVAL`.
+schema's `CHECK (approved_by <> counted_by)` is what that enforces. A count with any difference posted without
+an approver answers 409 `APPROVER_REQUIRED` whoever posts it, and naming the counter answers 409 `SELF_APPROVAL`.
+A count with no difference needs no approver: it moves no stock and applies at once.
 
 Consumption is computed from the sale lines and the posted returns every time it is read. It is defined as units sold in the window, minus units returned against those sales in the same window, divided by the days in the window, so returns reduce consumption and no cached counter can drift.
 
