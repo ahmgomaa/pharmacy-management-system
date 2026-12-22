@@ -104,6 +104,7 @@ jobs:
       # at a closed port on purpose: if a screen still needs a server it renders empty and the run
       # goes red instead of shipping a picture of nothing.
       - name: Open the program and capture the till
+        id: capture
         shell: pwsh
         timeout-minutes: 15
         env:
@@ -150,8 +151,12 @@ jobs:
 
       # The till picture is kept with the branch as well as in the artifact: an artifact needs a
       # GitHub login to download, and this is the picture that shows the install worked.
+      # Only a capture that passed may become the picture on main: a blank frame committed as the proof is
+      # worse than no proof at all. Combined with the fetch-and-compare below, the picture is committed only
+      # when the proof passed and main has not moved; every other case passes quietly and leaves it in the
+      # artifact.
       - name: Keep the till picture with the branch
-        if: always()
+        if: always() && steps.capture.outcome == 'success'
         shell: pwsh
         run: |
           $till = Join-Path $PWD 'screenshots\04-sale-en.png'
