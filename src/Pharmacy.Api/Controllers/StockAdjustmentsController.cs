@@ -33,7 +33,6 @@ public sealed class StockAdjustmentsController(PmsDbContext db, ICurrentRequestC
 
         var branchId = requestContext.BranchId.Value;
         var prepared = new List<PreparedAdjustment>();
-        var seen = new HashSet<Guid>();
 
         foreach (var line in request.Lines)
         {
@@ -42,15 +41,12 @@ public sealed class StockAdjustmentsController(PmsDbContext db, ICurrentRequestC
                 return this.ProblemWithCode(StatusCodes.Status400BadRequest, "INVALID_REQUEST", "A counted quantity cannot be negative.");
             }
 
-            // Two lines for one batch would each be counted against the same starting quantity and the
-            // second would apply to a shelf the first already moved.
-            if (!seen.Add(line.BatchId))
-            {
-                return this.ProblemWithCode(StatusCodes.Status400BadRequest, "INVALID_REQUEST",
-                    "Each batch may appear once; combine its lines into one counted quantity.");
-            }
+            var onHand = await db.Database.SqlQuery<decimal>($"""
+                SELECT coalesce(sum(on_hand), 0)::numeric AS "Value"
+                FROM stock_balances WHERE batch_id = {line.BatchId} AND branch_id = {branchId}
+                """).SingleAsync(cancellationToken);
 
-            prepared.Add(new PreparedAdjustment(line.BatchId, line.CountedQuantity));
+            prepared.Add(new PreparedAdjustment(line.BatchId, onHand, line.CountedQuantity, line.CountedQuantity - onHand));
         }
 
         var adjustmentId = Guid.NewGuid();
@@ -63,40 +59,31 @@ public sealed class StockAdjustmentsController(PmsDbContext db, ICurrentRequestC
             VALUES ({adjustmentId}, {branchId}, {adjustmentNumber}, {request.Reason}, 'POSTED', {requestContext.UserId.Value}, NOW())
             """, cancellationToken);
 
-        var results = new List<AdjustmentResult>();
-
         foreach (var line in prepared)
         {
-            // Read the shelf under its own lock: two adjustments that both read ten and count twelve and
-            // eight used to leave ten, when the second count said the shelf holds eight.
-            var balances = await db.Database.SqlQuery<BalanceRow>($"""
-                SELECT on_hand AS "OnHand", reserved AS "Reserved"
-                FROM stock_balances
-                WHERE batch_id = {line.BatchId} AND branch_id = {branchId}
-                FOR UPDATE
-                """).ToListAsync(cancellationToken);
-
-            var systemQuantity = balances.Sum(balance => balance.OnHand);
-            var reserved = balances.Sum(balance => balance.Reserved);
-            var difference = line.CountedQuantity - systemQuantity;
-
             await db.Database.ExecuteSqlInterpolatedAsync($"""
                 INSERT INTO stock_adjustment_items (adjustment_id, batch_id, system_quantity, counted_quantity)
-                VALUES ({adjustmentId}, {line.BatchId}, {systemQuantity}, {line.CountedQuantity})
+                VALUES ({adjustmentId}, {line.BatchId}, {line.SystemQuantity}, {line.CountedQuantity})
                 """, cancellationToken);
 
-            results.Add(new AdjustmentResult(line.BatchId, systemQuantity, line.CountedQuantity, difference));
-
-            if (difference == 0)
+            if (line.Difference == 0)
             {
                 continue;
             }
 
-            if (balances.Count == 0)
+            // The movement has to land on a balance row. Writing it without one leaves the ledger saying units
+            // moved and the shelf with nothing, which the reconciliation then reports as drift nobody can
+            // explain. A gain on a batch this branch has never held creates the row; a loss with no row is a
+            // shortage that was never there, so it is refused rather than invented.
+            var balanced = await db.Database.ExecuteSqlInterpolatedAsync($"""
+                UPDATE stock_balances
+                SET on_hand = on_hand + {line.Difference}, row_version = row_version + 1
+                WHERE batch_id = {line.BatchId} AND branch_id = {branchId}
+                """, cancellationToken);
+
+            if (balanced == 0)
             {
-                // A loss with no balance row is a shortage that was never there: refuse it rather than
-                // invent one. A gain creates the shelf row it needs.
-                if (difference < 0)
+                if (line.Difference < 0)
                 {
                     await transaction.RollbackAsync(cancellationToken);
                     return this.ProblemWithCode(StatusCodes.Status409Conflict, "NO_BALANCE",
@@ -105,47 +92,36 @@ public sealed class StockAdjustmentsController(PmsDbContext db, ICurrentRequestC
 
                 await db.Database.ExecuteSqlInterpolatedAsync($"""
                     INSERT INTO stock_balances (branch_id, batch_id, on_hand, reserved)
-                    VALUES ({branchId}, {line.BatchId}, {difference}, 0)
-                    """, cancellationToken);
-            }
-            else
-            {
-                if (line.CountedQuantity < reserved)
-                {
-                    await transaction.RollbackAsync(cancellationToken);
-                    return this.ProblemWithCode(StatusCodes.Status409Conflict, "RESERVED_STOCK",
-                        $"The counted quantity is below the {reserved:0.###} units already reserved on this batch.");
-                }
-
-                await db.Database.ExecuteSqlInterpolatedAsync($"""
-                    UPDATE stock_balances
-                    SET on_hand = {line.CountedQuantity}, row_version = row_version + 1, updated_at = NOW(),
-                        updated_by = {requestContext.UserId.Value}
-                    WHERE batch_id = {line.BatchId} AND branch_id = {branchId}
+                    VALUES ({branchId}, {line.BatchId}, {line.Difference}, 0)
                     """, cancellationToken);
             }
 
             await db.Database.ExecuteSqlInterpolatedAsync($"""
                 INSERT INTO stock_movements (branch_id, batch_id, movement_type, quantity_change, reference_type,
                                              reference_id, reason, created_by)
-                VALUES ({branchId}, {line.BatchId}, {(difference > 0 ? "ADJUSTMENT_GAIN" : "ADJUSTMENT_LOSS")},
-                        {difference}, 'STOCK_ADJUSTMENT', {adjustmentId}, {request.Reason}, {requestContext.UserId.Value})
+                VALUES ({branchId}, {line.BatchId}, {(line.Difference > 0 ? "ADJUSTMENT_GAIN" : "ADJUSTMENT_LOSS")},
+                        {line.Difference}, 'STOCK_ADJUSTMENT', {adjustmentId}, {request.Reason}, {requestContext.UserId.Value})
                 """, cancellationToken);
         }
 
-        await AuditSql.WriteAsync(db, branchId, requestContext.UserId.Value, "STOCK_ADJUSTMENT_POSTED",
-            "stock_adjustments", adjustmentId, new { adjustmentNumber, lines = results.Count }, cancellationToken);
-
         await transaction.CommitAsync(cancellationToken);
 
-        return Ok(new { id = adjustmentId, adjustmentNumber, status = "POSTED", lines = results });
+        return Ok(new
+        {
+            id = adjustmentId,
+            adjustmentNumber,
+            status = "POSTED",
+            lines = prepared.Select(x => new
+            {
+                batchId = x.BatchId,
+                systemQuantity = x.SystemQuantity,
+                countedQuantity = x.CountedQuantity,
+                difference = x.Difference
+            })
+        });
     }
 
-    private sealed record PreparedAdjustment(Guid BatchId, decimal CountedQuantity);
-
-    private sealed record BalanceRow(decimal OnHand, decimal Reserved);
-
-    private sealed record AdjustmentResult(Guid BatchId, decimal SystemQuantity, decimal CountedQuantity, decimal Difference);
+    private sealed record PreparedAdjustment(Guid BatchId, decimal SystemQuantity, decimal CountedQuantity, decimal Difference);
 }
 
 public sealed record StockAdjustmentRequest(string? Reason, IReadOnlyList<StockAdjustmentLine> Lines);

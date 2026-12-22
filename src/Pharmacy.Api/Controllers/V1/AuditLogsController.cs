@@ -2,7 +2,6 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Pharmacy.Api.Authorization;
-using Pharmacy.Application.Abstractions;
 using Pharmacy.Contracts.Common;
 using Pharmacy.Contracts.V1.Audit;
 using Pharmacy.Infrastructure.Persistence;
@@ -13,7 +12,7 @@ namespace Pharmacy.Api.Controllers.V1;
 [Route("api/v1/audit-logs")]
 [Authorize]
 [RequirePermission("audit.view")]
-public sealed class AuditLogsController(PmsDbContext db, ICurrentRequestContext requestContext) : ControllerBase
+public sealed class AuditLogsController(PmsDbContext db) : ControllerBase
 {
     [HttpGet]
     public async Task<IActionResult> List(
@@ -27,18 +26,10 @@ public sealed class AuditLogsController(PmsDbContext db, ICurrentRequestContext 
         [FromQuery] int pageSize = 50,
         CancellationToken cancellationToken = default)
     {
-        if (requestContext.BranchId is null)
-        {
-            return BadRequest(ApiError.For("BRANCH_REQUIRED", "A branch is required to read its audit log."));
-        }
-
         page = Math.Max(1, page);
         pageSize = Math.Clamp(pageSize, 1, 200);
 
-        // The audit log is branch-scoped like the data it audits: a branch administrator reads
-        // their own branch's trail, not every branch's.
-        var branchId = requestContext.BranchId.Value;
-        var query = db.AuditLogs.AsNoTracking().Where(x => x.BranchId == branchId).AsQueryable();
+        var query = db.AuditLogs.AsNoTracking().AsQueryable();
 
         if (!string.IsNullOrWhiteSpace(entityName))
             query = query.Where(x => x.EntityName == entityName);

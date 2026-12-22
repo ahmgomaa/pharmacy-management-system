@@ -157,7 +157,7 @@ public sealed class StockCountHistoryTests(ApiFactory factory) : IClassFixture<A
         Assert.Contains(cleanNumber, scopeNumbers);
         Assert.DoesNotContain(parkedNumber, scopeNumbers);
 
-        var tomorrow = BusinessDate.Today.AddDays(1).ToString("yyyy-MM-dd");
+        var tomorrow = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(1).ToString("yyyy-MM-dd");
         var future = await admin.GetAsync($"/stock-counts?from={tomorrow}");
         using var futurePayload = JsonDocument.Parse(await future.Content.ReadAsStringAsync());
         Assert.Empty(futurePayload.RootElement.GetProperty("items").EnumerateArray());
@@ -184,12 +184,6 @@ public sealed class StockCountHistoryTests(ApiFactory factory) : IClassFixture<A
         Assert.Equal("PENDING_APPROVAL", detail.RootElement.GetProperty("status").GetString());
 
         using var approver = await SignedInClientAsync(approverName, "Approver#2026");
-
-        var firstLogin = await approver.PostAsJsonAsync("/api/v1/auth/change-password",
-
-            new { currentPassword = "Approver#2026", newPassword = "Approver#2027" });
-
-        Assert.Equal(HttpStatusCode.NoContent, firstLogin.StatusCode);
         var approved = await approver.PostAsync($"/stock-counts/{countId}/approve", null);
         Assert.Equal(HttpStatusCode.OK, approved.StatusCode);
 
@@ -245,12 +239,6 @@ public sealed class StockCountHistoryTests(ApiFactory factory) : IClassFixture<A
         Assert.Equal(HttpStatusCode.OK, parked.StatusCode);
 
         using var approver = await SignedInClientAsync(approverName, "Approver#2026");
-
-        var firstLogin = await approver.PostAsJsonAsync("/api/v1/auth/change-password",
-
-            new { currentPassword = "Approver#2026", newPassword = "Approver#2027" });
-
-        Assert.Equal(HttpStatusCode.NoContent, firstLogin.StatusCode);
         var approved = await approver.PostAsync($"/stock-counts/{quietCountId}/approve", null);
         Assert.Equal(HttpStatusCode.OK, approved.StatusCode);
 

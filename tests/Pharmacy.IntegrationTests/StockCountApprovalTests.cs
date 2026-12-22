@@ -132,12 +132,6 @@ public sealed class StockCountApprovalTests(ApiFactory factory) : IClassFixture<
         Assert.Equal(12m, await OnHandAsync(admin, productId));
 
         using var approver = await SignedInClientAsync(approverName, "Approver#2026");
-
-        var firstLogin = await approver.PostAsJsonAsync("/api/v1/auth/change-password",
-
-            new { currentPassword = "Approver#2026", newPassword = "Approver#2027" });
-
-        Assert.Equal(HttpStatusCode.NoContent, firstLogin.StatusCode);
         var approved = await approver.PostAsync($"/stock-counts/{countId}/approve", null);
         Assert.Equal(HttpStatusCode.OK, approved.StatusCode);
 
@@ -217,12 +211,6 @@ public sealed class StockCountApprovalTests(ApiFactory factory) : IClassFixture<
         Assert.Equal("PENDING_APPROVAL", recountParked.RootElement.GetProperty("status").GetString());
 
         using var approver = await SignedInClientAsync(approverName, "Approver#2026");
-
-        var firstLogin = await approver.PostAsJsonAsync("/api/v1/auth/change-password",
-
-            new { currentPassword = "Approver#2026", newPassword = "Approver#2027" });
-
-        Assert.Equal(HttpStatusCode.NoContent, firstLogin.StatusCode);
         var approved = await approver.PostAsync($"/stock-counts/{recountId}/approve", null);
         Assert.True(approved.IsSuccessStatusCode, await approved.Content.ReadAsStringAsync());
 

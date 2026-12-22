@@ -32,8 +32,7 @@ public interface IApiClient : IMedicinesGateway, Pharmacy.Desktop.Core.Modules.B
     Task<ApiResult<ShiftDto>> OpenShiftAsync(decimal openingAmount, CancellationToken cancellationToken);
 
     Task<ApiResult<SaleResultDto>> CreateSaleAsync(Guid shiftId, IReadOnlyList<SaleLineInput> lines,
-        IReadOnlyList<SalePaymentInput> payments, Guid? prescriptionId, Guid? customerId, CancellationToken cancellationToken,
-        decimal? discountPercent = null, Guid? saleId = null);
+        IReadOnlyList<SalePaymentInput> payments, Guid? prescriptionId, Guid? customerId, CancellationToken cancellationToken);
 
     Task<ApiResult<IReadOnlyList<SaleSummaryDto>>> FindSalesAsync(string receiptNo, CancellationToken cancellationToken);
 

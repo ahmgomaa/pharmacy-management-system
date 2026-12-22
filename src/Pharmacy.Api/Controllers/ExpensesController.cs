@@ -4,7 +4,6 @@ using Microsoft.EntityFrameworkCore;
 using Pharmacy.Api.Authorization;
 using Pharmacy.Api.Problems;
 using Pharmacy.Application.Abstractions;
-using Pharmacy.Domain.Rules;
 using Pharmacy.Infrastructure.Persistence;
 
 namespace Pharmacy.Api.Controllers;
@@ -49,8 +48,8 @@ public sealed class ExpensesController(PmsDbContext db, ICurrentRequestContext r
         var branchId = requestContext.BranchId.Value;
         pageSize = Math.Clamp(pageSize, 1, 200);
         var offset = (Math.Max(page, 1) - 1) * pageSize;
-        var windowFrom = from ?? CairoTime.Today.AddDays(-30);
-        var windowTo = to ?? CairoTime.Today;
+        var windowFrom = from ?? DateOnly.FromDateTime(DateTime.UtcNow.AddDays(-30));
+        var windowTo = to ?? DateOnly.FromDateTime(DateTime.UtcNow);
 
         var items = await db.Database.SqlQuery<ExpenseRow>($"""
             SELECT e.id AS "Id", e.expense_number AS "Number", e.expense_date AS "ExpenseDate",
@@ -112,8 +111,8 @@ public sealed class ExpensesController(PmsDbContext db, ICurrentRequestContext r
         }
 
         var expenseId = Guid.NewGuid();
-        var number = $"EXP-{CairoTime.Today:yyyyMMdd}-{expenseId.ToString("N")[..6].ToUpperInvariant()}";
-        var expenseDate = request.ExpenseDate ?? CairoTime.Today;
+        var number = $"EXP-{DateTime.UtcNow:yyyyMMdd}-{expenseId.ToString("N")[..6].ToUpperInvariant()}";
+        var expenseDate = request.ExpenseDate ?? DateOnly.FromDateTime(DateTime.UtcNow);
 
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
 
@@ -145,9 +144,6 @@ public sealed class ExpensesController(PmsDbContext db, ICurrentRequestContext r
                 new JournalLine(expenseAccount ?? "5095", request.Amount, 0m, request.Description.Trim()),
                 new JournalLine(paidFrom, 0m, request.Amount, request.Description.Trim())
             ], cancellationToken);
-
-        await AuditSql.WriteAsync(db, branchId, requestContext.UserId.Value, "EXPENSE_POSTED", "expenses", expenseId,
-            new { number, amount = request.Amount, method, shiftId = container.ShiftId }, cancellationToken);
 
         await transaction.CommitAsync(cancellationToken);
 
@@ -250,9 +246,6 @@ public sealed class ExpensesController(PmsDbContext db, ICurrentRequestContext r
             }
         }
 
-        await AuditSql.WriteAsync(db, branchId, requestContext.UserId.Value, "EXPENSE_UPDATED", "expenses", id,
-            new { amount = request.Amount, method }, cancellationToken);
-
         await transaction.CommitAsync(cancellationToken);
 
         return Ok(await LoadAsync(id, branchId, cancellationToken));
@@ -302,7 +295,7 @@ public sealed class ExpensesController(PmsDbContext db, ICurrentRequestContext r
         var openShift = await db.Database.SqlQuery<OpenDrawer>($"""
             SELECT s.id AS "ShiftId", s.cash_container_id AS "ContainerId"
             FROM cash_sessions s
-            WHERE s.branch_id = {branchId} AND s.status IN ('OPEN', 'REOPENED')
+            WHERE s.branch_id = {branchId} AND s.status = 'OPEN'
             ORDER BY s.opened_at DESC
             LIMIT 1
             """).FirstOrDefaultAsync(cancellationToken);

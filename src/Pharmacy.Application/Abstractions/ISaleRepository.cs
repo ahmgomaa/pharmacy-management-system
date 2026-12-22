@@ -56,7 +56,7 @@ public sealed record SaleCatalogueItem(Guid ProductId, string Sku, string NameEn
 public sealed record SaleUnit(Guid Id, string NameEn, string? NameAr, decimal Conversion, bool IsBaseUnit);
 
 public sealed record SaleBatch(Guid Id, Guid ProductId, string BatchNumber, DateOnly ExpiryDate, decimal OnHand,
-    decimal UnitCost, string Status, string ExpiryPrecision = "MONTH");
+    decimal UnitCost, string Status);
 
 public sealed record SaleSummary(Guid Id, string InvoiceNumber, DateTimeOffset SaleDate, decimal TotalAmount,
     string Status);

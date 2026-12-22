@@ -1,7 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
-using Npgsql;
 using Pharmacy.Api.Authorization;
 using Pharmacy.Api.Problems;
 using Pharmacy.Infrastructure.Persistence;
@@ -27,23 +26,14 @@ public sealed class CustomersController(PmsDbContext db) : ControllerBase
                    c.row_version AS "RowVersion"
             FROM customers c
             WHERE c.deleted_at IS NULL
-              AND (CAST({term} AS text) IS NULL OR c.full_name ILIKE '%' || {term} || '%'
+              AND ({term} IS NULL OR c.full_name ILIKE '%' || {term} || '%'
                    OR c.customer_code ILIKE '%' || {term} || '%'
                    OR c.phone ILIKE '%' || {term} || '%')
             ORDER BY c.full_name
             LIMIT {pageSize} OFFSET {offset}
             """).ToListAsync(cancellationToken);
 
-        var total = await db.Database.SqlQuery<int>($"""
-            SELECT count(*)::int AS "Value"
-            FROM customers c
-            WHERE c.deleted_at IS NULL
-              AND (CAST({term} AS text) IS NULL OR c.full_name ILIKE '%' || {term} || '%'
-                   OR c.customer_code ILIKE '%' || {term} || '%'
-                   OR c.phone ILIKE '%' || {term} || '%')
-            """).SingleAsync(cancellationToken);
-
-        return Ok(new { items, page, pageSize, totalCount = total });
+        return Ok(new { items, page, pageSize, totalCount = items.Count });
     }
 
     [HttpGet("/customers/{id:guid}")]
@@ -84,25 +74,10 @@ public sealed class CustomersController(PmsDbContext db) : ControllerBase
         }
 
         var id = Guid.NewGuid();
-        for (var attempt = 0; ; attempt++)
-        {
-            try
-            {
-                await db.Database.ExecuteSqlInterpolatedAsync($"""
-                    INSERT INTO customers (id, customer_code, full_name, phone, address, credit_limit, is_active)
-                    VALUES ({id}, {code}, {request.FullName.Trim()}, {request.Phone}, {request.Address}, {request.CreditLimit}, TRUE)
-                    """, cancellationToken);
-                break;
-            }
-            catch (PostgresException exception) when (exception.SqlState == "23505"
-                                                      && string.IsNullOrWhiteSpace(request.CustomerCode)
-                                                      && attempt < 5)
-            {
-                // Another till took the code between the read and the insert. The next one is a new
-                // number, not an error the cashier has to understand.
-                code = await NextCodeAsync(cancellationToken);
-            }
-        }
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO customers (id, customer_code, full_name, phone, address, credit_limit, is_active)
+            VALUES ({id}, {code}, {request.FullName.Trim()}, {request.Phone}, {request.Address}, {request.CreditLimit}, TRUE)
+            """, cancellationToken);
 
         return CreatedAtAction(nameof(Get), new { id }, await LoadAsync(id, cancellationToken));
     }
@@ -133,43 +108,28 @@ public sealed class CustomersController(PmsDbContext db) : ControllerBase
                 "The customer changed since it was loaded.");
         }
 
-        var updated = await db.Database.ExecuteSqlInterpolatedAsync($"""
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
             UPDATE customers
             SET full_name = {request.FullName.Trim()},
                 phone = {request.Phone},
                 address = {request.Address},
                 credit_limit = {request.CreditLimit},
-                -- Omitted means "leave it as it is": an edit used to silently reactivate an
-                -- inactive customer because null became true.
-                is_active = {request.IsActive ?? existing.IsActive},
+                is_active = {request.IsActive ?? true},
                 row_version = row_version + 1,
                 updated_at = NOW()
             WHERE id = {id}
-              AND row_version = coalesce({request.RowVersion}::int, row_version)
             """, cancellationToken);
-
-        // The check is in the UPDATE, not only in memory: two screens that loaded the same row both
-        // passed the read check and the second overwrote the first.
-        if (updated == 0)
-        {
-            return this.ProblemWithCode(StatusCodes.Status409Conflict, "ROW_VERSION_CONFLICT",
-                "The customer changed since it was loaded.");
-        }
 
         return Ok(await LoadAsync(id, cancellationToken));
     }
 
     private async Task<string> NextCodeAsync(CancellationToken cancellationToken)
     {
-        // The highest issued number, not the row count: a deleted customer or a concurrent create
-        // used to hand out a code that was already taken.
-        var next = await db.Database.SqlQuery<int>($"""
-            SELECT coalesce(max(substring(customer_code from '^CUS-([0-9]+)$')::int), 0) + 1 AS "Value"
-            FROM customers
-            WHERE customer_code ~ '^CUS-[0-9]+$'
-            """).SingleAsync(cancellationToken);
+        var count = await db.Database
+            .SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM customers")
+            .SingleAsync(cancellationToken);
 
-        return "CUS-" + next.ToString("D5");
+        return "CUS-" + (count + 1).ToString("D5");
     }
 
     private async Task<CustomerRow?> LoadAsync(Guid id, CancellationToken cancellationToken) =>

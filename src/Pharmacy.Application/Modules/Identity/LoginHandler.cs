@@ -57,16 +57,21 @@ public sealed class LoginHandler(
 
         if (!passwordHasher.Verify(request.Password, user.PasswordHash))
         {
-            // The count and the lockout are written by the directory in one atomic statement, not by
-            // incrementing this tracked entity: two parallel guesses would both read the old count.
-            await directory.RegisterFailedLoginAsync(user.Id, now, MaxFailedAttempts, LockoutDuration,
-                cancellationToken);
+            user.FailedLoginCount++;
+            if (user.FailedLoginCount >= MaxFailedAttempts)
+            {
+                user.LockedUntil = now + LockoutDuration;
+            }
+
             await directory.RecordLoginEventAsync(request.Username, user.Id, "INVALID_CREDENTIALS", "Wrong password", cancellationToken);
             await directory.SaveChangesAsync(cancellationToken);
             return new LoginResult(LoginStatus.InvalidCredentials);
         }
 
-        await directory.RegisterSuccessfulLoginAsync(user.Id, now, cancellationToken);
+        user.FailedLoginCount = 0;
+        user.LockedUntil = null;
+        user.LastLoginAt = now;
+        user.UpdatedAt = now;
 
         var permissions = await directory.GetPermissionsAsync(user.Id, cancellationToken);
         var roleNames = await directory.GetRoleNamesAsync(user.Id, cancellationToken);

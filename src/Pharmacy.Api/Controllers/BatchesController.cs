@@ -3,14 +3,13 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Pharmacy.Api.Authorization;
 using Pharmacy.Api.Problems;
-using Pharmacy.Application.Abstractions;
 using Pharmacy.Infrastructure.Persistence;
 
 namespace Pharmacy.Api.Controllers;
 
 [ApiController]
 [Authorize]
-public sealed class BatchesController(PmsDbContext db, ICurrentRequestContext requestContext) : ControllerBase
+public sealed class BatchesController(PmsDbContext db) : ControllerBase
 {
     [HttpGet("/batches")]
     [RequirePermission("inventory.view")]
@@ -26,14 +25,6 @@ public sealed class BatchesController(PmsDbContext db, ICurrentRequestContext re
             return this.ProblemWithCode(StatusCodes.Status400BadRequest, "INVALID_REQUEST", "Page must be 1 or greater.");
         }
 
-        if (requestContext.BranchId is null)
-        {
-            return this.ProblemWithCode(StatusCodes.Status401Unauthorized, "NOT_ALLOWED", "A branch is required.");
-        }
-
-        // The batch is global, its stock is not: the figures are this branch's shelf, joined in the ON
-        // clause so a batch with no stock here still lists when empty rows are asked for.
-        var branchId = requestContext.BranchId.Value;
         pageSize = Math.Clamp(pageSize, 1, 200);
         var offset = (page - 1) * pageSize;
 
@@ -47,7 +38,7 @@ public sealed class BatchesController(PmsDbContext db, ICurrentRequestContext re
                    coalesce(sum(sb.on_hand), 0)::numeric AS "OnHand",
                    b.effective_unit_cost AS "UnitCost"
             FROM batches b
-            LEFT JOIN stock_balances sb ON sb.batch_id = b.id AND sb.branch_id = {branchId}
+            LEFT JOIN stock_balances sb ON sb.batch_id = b.id
             WHERE (CAST({productId} AS uuid) IS NULL OR b.medicine_id = CAST({productId} AS uuid))
             GROUP BY b.id, b.medicine_id, b.batch_number, b.expiration_date, b.expiry_precision, b.status, b.effective_unit_cost
             HAVING {includeEmpty} OR coalesce(sum(sb.on_hand), 0) <> 0
@@ -60,7 +51,7 @@ public sealed class BatchesController(PmsDbContext db, ICurrentRequestContext re
             FROM (
                 SELECT b.id
                 FROM batches b
-                LEFT JOIN stock_balances sb ON sb.batch_id = b.id AND sb.branch_id = {branchId}
+                LEFT JOIN stock_balances sb ON sb.batch_id = b.id
                 WHERE (CAST({productId} AS uuid) IS NULL OR b.medicine_id = CAST({productId} AS uuid))
                 GROUP BY b.id
                 HAVING {includeEmpty} OR coalesce(sum(sb.on_hand), 0) <> 0

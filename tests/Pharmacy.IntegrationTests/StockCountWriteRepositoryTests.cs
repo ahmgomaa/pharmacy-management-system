@@ -150,7 +150,7 @@ public sealed class StockCountWriteRepositoryTests(ApiFactory factory) : IClassF
     private static async Task<SeededShelf> SeedShelfAsync(PmsDbContext db)
     {
         var branchId = await db.Database.SqlQuery<Guid>(
-            $"SELECT id AS \"Value\" FROM branches WHERE is_active ORDER BY created_at, id LIMIT 1").SingleAsync();
+            $"SELECT id AS \"Value\" FROM branches WHERE is_active ORDER BY name_en LIMIT 1").SingleAsync();
 
         var counterId = await db.Database.SqlQuery<Guid>(
             $"SELECT id AS \"Value\" FROM users ORDER BY id LIMIT 1").SingleAsync();

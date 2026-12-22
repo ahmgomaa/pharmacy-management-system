@@ -50,12 +50,9 @@ public sealed class ProductsController(PmsDbContext db, ICurrentRequestContext r
             WHERE m.is_active
               AND ({term} = ''
                    OR m.name_ar ILIKE '%' || {term} || '%'
-                   OR m.name_ar_normalized LIKE '%' || pms_normalize_arabic({term}) || '%'
                    OR m.name_en ILIKE '%' || {term} || '%'
                    OR m.sku ILIKE '%' || {term} || '%'
-                   OR coalesce(m.generic_name, '') ILIKE '%' || {term} || '%'
-                   OR EXISTS (SELECT 1 FROM medicine_barcodes bc
-                              WHERE bc.medicine_id = m.id AND bc.barcode = {term}))
+                   OR coalesce(m.generic_name, '') ILIKE '%' || {term} || '%')
             ORDER BY m.name_ar
             LIMIT {pageSize} OFFSET {offset}
             """).ToListAsync(cancellationToken);
@@ -66,12 +63,9 @@ public sealed class ProductsController(PmsDbContext db, ICurrentRequestContext r
             WHERE m.is_active
               AND ({term} = ''
                    OR m.name_ar ILIKE '%' || {term} || '%'
-                   OR m.name_ar_normalized LIKE '%' || pms_normalize_arabic({term}) || '%'
                    OR m.name_en ILIKE '%' || {term} || '%'
                    OR m.sku ILIKE '%' || {term} || '%'
-                   OR coalesce(m.generic_name, '') ILIKE '%' || {term} || '%'
-                   OR EXISTS (SELECT 1 FROM medicine_barcodes bc
-                              WHERE bc.medicine_id = m.id AND bc.barcode = {term}))
+                   OR coalesce(m.generic_name, '') ILIKE '%' || {term} || '%')
             """).SingleAsync(cancellationToken);
 
         return Ok(new { items, page, pageSize, totalCount });

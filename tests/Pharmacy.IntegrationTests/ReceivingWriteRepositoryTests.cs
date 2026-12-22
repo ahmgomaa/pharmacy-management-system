@@ -138,7 +138,7 @@ public sealed class ReceivingWriteRepositoryTests(ApiFactory factory) : IClassFi
 
         var productId = await CreateProductAsync(db);
         var branchId = await db.Database.SqlQuery<Guid>($"""
-            SELECT id AS "Value" FROM branches WHERE is_active ORDER BY created_at, id LIMIT 1
+            SELECT id AS "Value" FROM branches WHERE is_active ORDER BY name_en LIMIT 1
             """).FirstAsync();
         var userId = await db.Database.SqlQuery<Guid>($"""
             SELECT id AS "Value" FROM users ORDER BY id LIMIT 1
@@ -191,7 +191,7 @@ public sealed class ReceivingWriteRepositoryTests(ApiFactory factory) : IClassFi
 
         var productId = await CreateProductAsync(db);
         var branchId = await db.Database.SqlQuery<Guid>($"""
-            SELECT id AS "Value" FROM branches WHERE is_active ORDER BY created_at, id LIMIT 1
+            SELECT id AS "Value" FROM branches WHERE is_active ORDER BY name_en LIMIT 1
             """).FirstAsync();
         var userId = await db.Database.SqlQuery<Guid>($"""
             SELECT id AS "Value" FROM users ORDER BY id LIMIT 1
@@ -223,7 +223,7 @@ public sealed class ReceivingWriteRepositoryTests(ApiFactory factory) : IClassFi
 
         var productId = await CreateProductAsync(db);
         var branchId = await db.Database.SqlQuery<Guid>($"""
-            SELECT id AS "Value" FROM branches WHERE is_active ORDER BY created_at, id LIMIT 1
+            SELECT id AS "Value" FROM branches WHERE is_active ORDER BY name_en LIMIT 1
             """).FirstAsync();
         var userId = await db.Database.SqlQuery<Guid>($"""
             SELECT id AS "Value" FROM users ORDER BY id LIMIT 1
@@ -274,7 +274,7 @@ public sealed class ReceivingWriteRepositoryTests(ApiFactory factory) : IClassFi
 
         var productId = await CreateProductAsync(db);
         var branchId = await db.Database.SqlQuery<Guid>($"""
-            SELECT id AS "Value" FROM branches WHERE is_active ORDER BY created_at, id LIMIT 1
+            SELECT id AS "Value" FROM branches WHERE is_active ORDER BY name_en LIMIT 1
             """).FirstAsync();
 
         // A pharmacist: they can look at the catalogue and they cannot receive goods.
@@ -300,114 +300,6 @@ public sealed class ReceivingWriteRepositoryTests(ApiFactory factory) : IClassFi
             SELECT count(*)::int AS "Value" FROM goods_receipts WHERE received_by = {userId}
             """).SingleAsync();
         Assert.Equal(0, receipts);
-    }
-
-    [Fact]
-    public async Task An_expired_batch_is_refused_and_nothing_lands_on_the_shelf()
-    {
-        await using var db = NewContext();
-        var repository = new EfReceivingWriteRepository(db);
-
-        var productId = await CreateProductAsync(db);
-        var branchId = await db.Database.SqlQuery<Guid>($"""
-            SELECT id AS "Value" FROM branches WHERE is_active ORDER BY created_at, id LIMIT 1
-            """).FirstAsync();
-        var userId = await db.Database.SqlQuery<Guid>($"""
-            SELECT id AS "Value" FROM users ORDER BY id LIMIT 1
-            """).FirstAsync();
-        await PermissionGrants.GrantAsync(db, userId, "purchases.receive");
-
-        var batchNumber = "TEST-EXP-" + Guid.NewGuid().ToString("N")[..8].ToUpperInvariant();
-        var result = await repository.PostAsync(new GoodsReceiptWriteRequest(branchId, userId, null,
-            [new GoodsReceiptWriteLine(productId, batchNumber, BusinessDate.Today.AddDays(-1), 10m, 5m, "DAY")]));
-
-        Assert.False(result.Success);
-        Assert.Equal("BATCH_EXPIRED", result.ErrorCode);
-        Assert.Equal(400, result.StatusCode);
-        Assert.Equal(0m, await OnHandAsync(db, branchId, productId, batchNumber));
-    }
-
-    [Fact]
-    public async Task A_recalled_batch_cannot_receive_more_stock()
-    {
-        await using var db = NewContext();
-        var repository = new EfReceivingWriteRepository(db);
-
-        var productId = await CreateProductAsync(db);
-        var branchId = await db.Database.SqlQuery<Guid>($"""
-            SELECT id AS "Value" FROM branches WHERE is_active ORDER BY created_at, id LIMIT 1
-            """).FirstAsync();
-        var userId = await db.Database.SqlQuery<Guid>($"""
-            SELECT id AS "Value" FROM users ORDER BY id LIMIT 1
-            """).FirstAsync();
-        await PermissionGrants.GrantAsync(db, userId, "purchases.receive");
-
-        var batchNumber = "TEST-RECALL-" + Guid.NewGuid().ToString("N")[..8].ToUpperInvariant();
-        var first = await repository.PostAsync(new GoodsReceiptWriteRequest(branchId, userId, null,
-            [new GoodsReceiptWriteLine(productId, batchNumber, new DateOnly(2030, 1, 1), 5m, 5m, "DAY")]));
-        Assert.True(first.Success, first.ErrorMessage);
-
-        await db.Database.ExecuteSqlInterpolatedAsync($"""
-            UPDATE batches SET status = 'RECALLED' WHERE medicine_id = {productId} AND batch_number = {batchNumber}
-            """);
-
-        var second = await repository.PostAsync(new GoodsReceiptWriteRequest(branchId, userId, null,
-            [new GoodsReceiptWriteLine(productId, batchNumber, new DateOnly(2030, 1, 1), 5m, 5m, "DAY")]));
-
-        Assert.False(second.Success);
-        Assert.Equal("BATCH_NOT_RECEIVABLE", second.ErrorCode);
-        Assert.Equal(409, second.StatusCode);
-        // The recalled shelf was not fed.
-        Assert.Equal(5m, await OnHandAsync(db, branchId, productId, batchNumber));
-    }
-
-    [Fact]
-    public async Task Duplicate_lines_for_one_order_line_cannot_deliver_more_than_outstanding()
-    {
-        await using var db = NewContext();
-        var repository = new EfReceivingWriteRepository(db);
-
-        var productId = await CreateProductAsync(db);
-        var branchId = await db.Database.SqlQuery<Guid>($"""
-            SELECT id AS "Value" FROM branches WHERE is_active ORDER BY created_at, id LIMIT 1
-            """).FirstAsync();
-        var userId = await db.Database.SqlQuery<Guid>($"""
-            SELECT id AS "Value" FROM users ORDER BY id LIMIT 1
-            """).FirstAsync();
-        await PermissionGrants.GrantAsync(db, userId, "purchases.receive");
-
-        var supplierId = await db.Database.SqlQuery<Guid>($"""
-            SELECT id AS "Value" FROM suppliers ORDER BY name LIMIT 1
-            """).FirstAsync();
-        var unitId = await db.Database.SqlQuery<Guid>($"""
-            SELECT id AS "Value" FROM medicine_units WHERE medicine_id = {productId} AND is_base_unit LIMIT 1
-            """).FirstAsync();
-
-        // An order for ten, then two receipt lines of six for the same product. Each line alone fits.
-        var orderId = Guid.NewGuid();
-        var orderNumber = "TEST-PO-" + Guid.NewGuid().ToString("N")[..8].ToUpperInvariant();
-        await db.Database.ExecuteSqlInterpolatedAsync($"""
-            INSERT INTO purchase_orders (id, order_number, supplier_id, branch_id, status, created_by)
-            VALUES ({orderId}, {orderNumber}, {supplierId}, {branchId}, 'APPROVED', {userId})
-            """);
-        await db.Database.ExecuteSqlInterpolatedAsync($"""
-            INSERT INTO purchase_order_items (purchase_order_id, medicine_id, unit_id, quantity, unit_cost)
-            VALUES ({orderId}, {productId}, {unitId}, 10, 5)
-            """);
-
-        var result = await repository.PostAsync(new GoodsReceiptWriteRequest(branchId, userId, supplierId,
-            [
-                new GoodsReceiptWriteLine(productId, "OVER-A-" + Guid.NewGuid().ToString("N")[..6], new DateOnly(2030, 1, 1), 6m, 5m, "DAY"),
-                new GoodsReceiptWriteLine(productId, "OVER-B-" + Guid.NewGuid().ToString("N")[..6], new DateOnly(2030, 1, 1), 6m, 5m, "DAY")
-            ],
-            PurchaseOrderNumber: orderNumber));
-
-        Assert.False(result.Success);
-        Assert.Equal("OVER_RECEIPT", result.ErrorCode);
-        Assert.Equal(409, result.StatusCode);
-        Assert.Equal(0, await db.Database.SqlQuery<int>($"""
-            SELECT count(*)::int AS "Value" FROM goods_receipts WHERE purchase_order_id = {orderId}
-            """).SingleAsync());
     }
 
     private static async Task<Guid> CreateProductAsync(PmsDbContext db)

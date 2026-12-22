@@ -54,42 +54,6 @@ internal sealed class FakeIdentityDirectory : IIdentityDirectory
         SaveCount++;
         return Task.CompletedTask;
     }
-
-    public Task RegisterFailedLoginAsync(Guid userId, DateTimeOffset now, int maxAttempts,
-        TimeSpan lockoutDuration, CancellationToken cancellationToken)
-    {
-        if (User is null)
-        {
-            return Task.CompletedTask;
-        }
-
-        if (User.LockedUntil is not null && User.LockedUntil <= now)
-        {
-            User.FailedLoginCount = 0;
-            User.LockedUntil = null;
-        }
-
-        User.FailedLoginCount++;
-        if (User.FailedLoginCount >= maxAttempts)
-        {
-            User.LockedUntil = now + lockoutDuration;
-        }
-
-        return Task.CompletedTask;
-    }
-
-    public Task RegisterSuccessfulLoginAsync(Guid userId, DateTimeOffset now, CancellationToken cancellationToken)
-    {
-        if (User is not null)
-        {
-            User.FailedLoginCount = 0;
-            User.LockedUntil = null;
-            User.LastLoginAt = now;
-            User.UpdatedAt = now;
-        }
-
-        return Task.CompletedTask;
-    }
 }
 
 internal sealed class StubTokenIssuer(DateTimeOffset expiresAt) : ITokenIssuer

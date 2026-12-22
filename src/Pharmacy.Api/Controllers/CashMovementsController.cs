@@ -44,7 +44,7 @@ public sealed class CashMovementsController(PmsDbContext db, ICurrentRequestCont
             FROM cash_sessions s
             WHERE s.branch_id = {branchId}
               AND (CAST({request.ShiftId} AS uuid) IS NULL OR s.id = CAST({request.ShiftId} AS uuid))
-              AND s.status IN ('OPEN', 'REOPENED')
+              AND s.status = 'OPEN'
             ORDER BY s.opened_at DESC
             LIMIT 1
             """).FirstOrDefaultAsync(cancellationToken);

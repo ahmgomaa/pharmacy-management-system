@@ -4,7 +4,6 @@ using Microsoft.EntityFrameworkCore;
 using Pharmacy.Api.Authorization;
 using Pharmacy.Api.Problems;
 using Pharmacy.Application.Abstractions;
-using Pharmacy.Domain.Rules;
 using Pharmacy.Infrastructure.Persistence;
 
 namespace Pharmacy.Api.Controllers;
@@ -126,7 +125,7 @@ public sealed class PrescriptionsController(PmsDbContext db, ICurrentRequestCont
                 "The prescriber's licence number is longer than 80 characters.");
         }
 
-        var issueDate = request.IssueDate ?? CairoTime.Today;
+        var issueDate = request.IssueDate ?? DateOnly.FromDateTime(DateTime.UtcNow);
         var validUntil = request.ValidUntil ?? issueDate.AddDays(DefaultValidityDays);
         if (validUntil < issueDate)
         {
@@ -147,19 +146,12 @@ public sealed class PrescriptionsController(PmsDbContext db, ICurrentRequestCont
         }
 
         var items = new List<PricedItem>();
-        var seenMedicines = new HashSet<Guid>();
         foreach (var item in request.Items)
         {
             if (item.PrescribedQuantity <= 0)
             {
                 return this.ProblemWithCode(StatusCodes.Status400BadRequest, "INVALID_REQUEST",
                     "Every item needs a prescribed quantity above zero.");
-            }
-
-            if (!seenMedicines.Add(item.MedicineId))
-            {
-                return this.ProblemWithCode(StatusCodes.Status400BadRequest, "INVALID_REQUEST",
-                    "Each medicine may appear only once on a prescription; combine the quantities instead.");
             }
 
             var medicine = await db.Database.SqlQuery<MedicineState>($"""
@@ -196,9 +188,9 @@ public sealed class PrescriptionsController(PmsDbContext db, ICurrentRequestCont
 
         var branchId = requestContext.BranchId.Value;
         var prescriptionId = Guid.NewGuid();
+        var prescriptionNumber = await NextNumberAsync(branchId, cancellationToken);
 
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
-        var prescriptionNumber = await NextNumberAsync(branchId, cancellationToken);
 
         await db.Database.ExecuteSqlInterpolatedAsync($"""
             INSERT INTO prescriptions (id, prescription_number, branch_id, customer_id, patient_name,
@@ -239,13 +231,6 @@ public sealed class PrescriptionsController(PmsDbContext db, ICurrentRequestCont
         }
 
         var branchId = requestContext.BranchId.Value;
-        var userId = requestContext.UserId.Value;
-
-        // Everything the dispense decides on is read under a row lock, in the same transaction that writes the
-        // link, the quantities, the register and the status. Reading outside the transaction let two tills
-        // dispense the same prescription (or the same receipt twice) and over-count both the stock and the register.
-        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
-
         var prescription = await db.Database.SqlQuery<PrescriptionState>($"""
             SELECT p.id AS "Id", p.status AS "Status", p.valid_until AS "ValidUntil",
                    p.patient_name AS "PatientName", p.prescriber_name AS "PrescriberName",
@@ -253,12 +238,10 @@ public sealed class PrescriptionsController(PmsDbContext db, ICurrentRequestCont
                    p.refills_used::int AS "RefillsUsed"
             FROM prescriptions p
             WHERE p.id = {id} AND p.branch_id = {branchId}
-            FOR UPDATE
             """).FirstOrDefaultAsync(cancellationToken);
 
         if (prescription is null)
         {
-            await transaction.RollbackAsync(cancellationToken);
             return this.ProblemWithCode(StatusCodes.Status404NotFound, "NOT_FOUND", "No prescription exists with this identifier for this branch.");
         }
 
@@ -266,12 +249,10 @@ public sealed class PrescriptionsController(PmsDbContext db, ICurrentRequestCont
             SELECT s.id AS "Id", s.invoice_number AS "InvoiceNumber"
             FROM sales s
             WHERE s.id = {request.SaleId} AND s.branch_id = {branchId}
-            FOR UPDATE
             """).FirstOrDefaultAsync(cancellationToken);
 
         if (sale is null)
         {
-            await transaction.RollbackAsync(cancellationToken);
             return this.ProblemWithCode(StatusCodes.Status404NotFound, "NOT_FOUND", "No sale exists with this identifier for this branch.");
         }
 
@@ -282,14 +263,12 @@ public sealed class PrescriptionsController(PmsDbContext db, ICurrentRequestCont
 
         if (already > 0)
         {
-            await transaction.RollbackAsync(cancellationToken);
             return Ok(await LoadAsync(id, cancellationToken));
         }
 
         var refusal = CheckState(prescription);
         if (refusal is not null)
         {
-            await transaction.RollbackAsync(cancellationToken);
             return this.ProblemWithCode(StatusCodes.Status409Conflict, refusal.Value.Code, refusal.Value.Detail);
         }
 
@@ -298,7 +277,6 @@ public sealed class PrescriptionsController(PmsDbContext db, ICurrentRequestCont
                    pi.dispensed_quantity AS "DispensedQuantity"
             FROM prescription_items pi
             WHERE pi.prescription_id = {id}
-            FOR UPDATE
             """).ToListAsync(cancellationToken);
 
         var saleLines = await db.Database.SqlQuery<SaleLineState>($"""
@@ -308,12 +286,10 @@ public sealed class PrescriptionsController(PmsDbContext db, ICurrentRequestCont
             FROM sale_items si
             JOIN medicines m ON m.id = si.medicine_id
             WHERE si.sale_id = {sale.Id}
-            FOR UPDATE OF si
             """).ToListAsync(cancellationToken);
 
         if (saleLines.Count == 0)
         {
-            await transaction.RollbackAsync(cancellationToken);
             return this.ProblemWithCode(StatusCodes.Status400BadRequest, "INVALID_REQUEST", "That receipt has no lines to dispense.");
         }
 
@@ -324,17 +300,10 @@ public sealed class PrescriptionsController(PmsDbContext db, ICurrentRequestCont
         var cartRefusal = CheckCart(items, saleLines.Select(line => new CartLine(line.MedicineId, line.Quantity, line.NameEn)).ToList());
         if (cartRefusal is not null)
         {
-            await transaction.RollbackAsync(cancellationToken);
             return this.ProblemWithCode(StatusCodes.Status409Conflict, cartRefusal.Value.Code, cartRefusal.Value.Detail);
         }
 
-        var controlledLines = saleLines.Where(line => line.ControlledClass != "NONE").ToList();
-        if (controlledLines.Any(line => line.BatchId is null))
-        {
-            await transaction.RollbackAsync(cancellationToken);
-            return this.ProblemWithCode(StatusCodes.Status409Conflict, "INVALID_REQUEST",
-                "A controlled line has no batch recorded against it, so it cannot go in the register.");
-        }
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
 
         await db.Database.ExecuteSqlInterpolatedAsync($"""
             INSERT INTO sale_prescriptions (sale_id, prescription_id)
@@ -353,6 +322,7 @@ public sealed class PrescriptionsController(PmsDbContext db, ICurrentRequestCont
 
         // The register sequence is per branch and UNIQUE, so a whole block of line numbers is taken in one
         // atomic upsert. max() + 1 could hand the same number to two pharmacists dispensing at once.
+        var controlledLines = saleLines.Where(line => line.ControlledClass != "NONE").ToList();
         var nextSequence = 0L;
         if (controlledLines.Count > 0)
         {
@@ -379,6 +349,13 @@ public sealed class PrescriptionsController(PmsDbContext db, ICurrentRequestCont
 
         foreach (var line in controlledLines)
         {
+            if (line.BatchId is null)
+            {
+                await transaction.RollbackAsync(cancellationToken);
+                return this.ProblemWithCode(StatusCodes.Status409Conflict, "INVALID_REQUEST",
+                    "A controlled line has no batch recorded against it, so it cannot go in the register.");
+            }
+
             await db.Database.ExecuteSqlInterpolatedAsync($"""
                 INSERT INTO controlled_register_entries (branch_id, register_seq, sale_id, sale_item_id, prescription_id,
                                                          medicine_id, batch_id, controlled_class, quantity_dispensed,
@@ -387,7 +364,7 @@ public sealed class PrescriptionsController(PmsDbContext db, ICurrentRequestCont
                 VALUES ({branchId}, {nextSequence}, {sale.Id}, {line.Id}, {id},
                         {line.MedicineId}, {line.BatchId}, {line.ControlledClass}, {line.Quantity},
                         {prescription.PatientName}, {prescription.PrescriberName}, {prescription.PrescriberLicense},
-                        {userId}, NOW())
+                        {requestContext.UserId.Value}, NOW())
                 """, cancellationToken);
 
             nextSequence++;
@@ -422,13 +399,10 @@ public sealed class PrescriptionsController(PmsDbContext db, ICurrentRequestCont
 
         await db.Database.ExecuteSqlInterpolatedAsync($"""
             UPDATE prescriptions
-            SET status = {status}, refills_used = {(short)refillsUsed}, validated_by = {userId},
+            SET status = {status}, refills_used = {(short)refillsUsed}, validated_by = {requestContext.UserId.Value},
                 validated_at = NOW(), row_version = row_version + 1
             WHERE id = {id}
             """, cancellationToken);
-
-        await AuditSql.WriteAsync(db, branchId, userId, "PRESCRIPTION_DISPENSED", "prescriptions", id,
-            new { saleId = sale.Id, controlledEntries = controlledLines.Count, status }, cancellationToken);
 
         await transaction.CommitAsync(cancellationToken);
 
@@ -451,12 +425,6 @@ public sealed class PrescriptionsController(PmsDbContext db, ICurrentRequestCont
         if (request.Lines.Count == 0)
         {
             return this.ProblemWithCode(StatusCodes.Status400BadRequest, "INVALID_REQUEST", "There is nothing to check.");
-        }
-
-        if (request.Lines.Any(line => line.Quantity <= 0))
-        {
-            return this.ProblemWithCode(StatusCodes.Status400BadRequest, "INVALID_REQUEST",
-                "Every line needs a quantity above zero.");
         }
 
         var branchId = requestContext.BranchId.Value;
@@ -595,7 +563,7 @@ public sealed class PrescriptionsController(PmsDbContext db, ICurrentRequestCont
                 $"No refills left: {prescription.RefillsUsed} of {prescription.RefillsAllowed} refills used and everything on it was dispensed.");
         }
 
-        if (prescription.Status == "EXPIRED" || prescription.ValidUntil < CairoTime.Today)
+        if (prescription.Status == "EXPIRED" || prescription.ValidUntil < DateOnly.FromDateTime(DateTime.UtcNow))
         {
             return ("PRESCRIPTION_EXPIRED", "This prescription is past its validity date.");
         }
@@ -638,7 +606,7 @@ public sealed class PrescriptionsController(PmsDbContext db, ICurrentRequestCont
 
     private async Task<string> NextNumberAsync(Guid branchId, CancellationToken cancellationToken)
     {
-        var periodKey = CairoTime.Today.Year.ToString();
+        var periodKey = DateTime.UtcNow.Year.ToString();
 
         await db.Database.ExecuteSqlInterpolatedAsync($"""
             INSERT INTO number_sequences (document_type, branch_id, period_key, prefix, last_value)
@@ -653,7 +621,7 @@ public sealed class PrescriptionsController(PmsDbContext db, ICurrentRequestCont
             WHERE document_type = 'PRESCRIPTION' AND branch_id = {branchId} AND period_key = {periodKey}
             """).SingleAsync(cancellationToken);
 
-        return $"RX-{CairoTime.Today.Year}-{sequence:D6}";
+        return $"RX-{DateTime.UtcNow.Year}-{sequence:D6}";
     }
 
     private async Task<PrescriptionDetail?> LoadAsync(Guid id, CancellationToken cancellationToken)

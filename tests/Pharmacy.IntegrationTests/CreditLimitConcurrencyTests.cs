@@ -84,7 +84,7 @@ public sealed class CreditLimitConcurrencyTests(ApiFactory factory) : IClassFixt
         await using var db = NewContext();
 
         var branchId = await db.Database.SqlQuery<Guid>(
-            $"SELECT id AS \"Value\" FROM branches WHERE is_active ORDER BY created_at, id LIMIT 1").SingleAsync();
+            $"SELECT id AS \"Value\" FROM branches WHERE is_active ORDER BY name_en LIMIT 1").SingleAsync();
         var userId = await db.Database.SqlQuery<Guid>(
             $"SELECT id AS \"Value\" FROM users ORDER BY id LIMIT 1").SingleAsync();
 
@@ -95,8 +95,8 @@ public sealed class CreditLimitConcurrencyTests(ApiFactory factory) : IClassFixt
         {
             registerId = Guid.NewGuid();
             await db.Database.ExecuteSqlInterpolatedAsync($"""
-                INSERT INTO registers (id, branch_id, register_code, register_name, is_active)
-                VALUES ({registerId}, {branchId}, {"CRED-" + Guid.NewGuid().ToString("N")[..5]}, 'Credit register', TRUE)
+                INSERT INTO registers (id, branch_id, register_code, name_en, name_ar, is_active)
+                VALUES ({registerId}, {branchId}, {"CRED-" + Guid.NewGuid().ToString("N")[..5]}, 'Credit register', 'كاشير', TRUE)
                 """);
         }
 

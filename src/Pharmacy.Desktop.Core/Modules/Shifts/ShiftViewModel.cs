@@ -66,7 +66,7 @@ public sealed class ShiftViewModel : ObservableObject
 
     public bool HasShift => _shift is not null;
 
-    public bool IsOpen => _shift is { Status: "OPEN" or "REOPENED" };
+    public bool IsOpen => _shift is { Status: "OPEN" };
 
     /// <summary>Whether the shift has been closed, which is the only time there is a closer to name.</summary>
     public bool IsClosed => _shift is { Status: "CLOSED" };

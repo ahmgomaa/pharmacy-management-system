@@ -4,7 +4,6 @@ using Microsoft.EntityFrameworkCore;
 using Pharmacy.Api.Authorization;
 using Pharmacy.Api.Problems;
 using Pharmacy.Application.Abstractions;
-using Pharmacy.Domain.Rules;
 using Pharmacy.Infrastructure.Persistence;
 
 namespace Pharmacy.Api.Controllers;
@@ -32,7 +31,6 @@ public sealed class ConsumptionController(PmsDbContext db, ICurrentRequestContex
         var offset = (Math.Max(page, 1) - 1) * pageSize;
         var term = string.IsNullOrWhiteSpace(q) ? null : q.Trim();
         var branchId = requestContext.BranchId.Value;
-        var today = CairoTime.Today;
 
         var items = await db.Database.SqlQuery<ConsumptionRow>($"""
             WITH sold AS (
@@ -47,12 +45,11 @@ public sealed class ConsumptionController(PmsDbContext db, ICurrentRequestContex
             ),
             returned AS (
                 SELECT si.medicine_id,
-                       sum(sri.quantity) FILTER (WHERE s.sale_date >= NOW() - INTERVAL '30 days') AS qty30,
-                       sum(sri.quantity) FILTER (WHERE s.sale_date >= NOW() - INTERVAL '90 days') AS qty90
+                       sum(sri.quantity) FILTER (WHERE sr.posted_at >= NOW() - INTERVAL '30 days') AS qty30,
+                       sum(sri.quantity) FILTER (WHERE sr.posted_at >= NOW() - INTERVAL '90 days') AS qty90
                 FROM sales_return_items sri
                 JOIN sales_returns sr ON sr.id = sri.sales_return_id
                 JOIN sale_items si ON si.id = sri.sale_item_id
-                JOIN sales s ON s.id = si.sale_id
                 WHERE sr.branch_id = {branchId} AND sr.status = 'POSTED'
                 GROUP BY si.medicine_id
             )
@@ -64,9 +61,7 @@ public sealed class ConsumptionController(PmsDbContext db, ICurrentRequestContex
                    sold.last_sale AS "LastSaleDate",
                    coalesce((SELECT sum(sb.on_hand) FROM stock_balances sb
                              JOIN batches b ON b.id = sb.batch_id
-                             WHERE b.medicine_id = m.id AND sb.branch_id = {branchId}
-                               AND b.status = 'ACTIVE'
-                               AND pms_effective_expiry_date(b.expiration_date, b.expiry_precision) >= {today}), 0)::numeric AS "OnHand"
+                             WHERE b.medicine_id = m.id AND sb.branch_id = {branchId}), 0)::numeric AS "OnHand"
             FROM medicines m
             LEFT JOIN sold ON sold.medicine_id = m.id
             LEFT JOIN returned ON returned.medicine_id = m.id
@@ -79,17 +74,8 @@ public sealed class ConsumptionController(PmsDbContext db, ICurrentRequestContex
             LIMIT {pageSize} OFFSET {offset}
             """).ToListAsync(cancellationToken);
 
-        var total = await db.Database.SqlQuery<int>($"""
-            SELECT count(*)::int AS "Value"
-            FROM medicines m
-            WHERE m.is_active
-              AND (CAST({term} AS text) IS NULL
-                   OR m.name_ar ILIKE '%' || CAST({term} AS text) || '%'
-                   OR m.name_en ILIKE '%' || CAST({term} AS text) || '%'
-                   OR m.sku ILIKE '%' || CAST({term} AS text) || '%')
-            """).SingleAsync(cancellationToken);
-
-        return Ok(new { items, page, pageSize, totalCount = total, definition = ConsumptionDefinition });    }
+        return Ok(new { items, page, pageSize, totalCount = items.Count, definition = ConsumptionDefinition });
+    }
 
     private const string ConsumptionDefinition =
         "Units sold in the window, minus units returned against those sales in the same window, divided by the days in the window.";

@@ -1349,9 +1349,9 @@ public partial class DemoApiClient : IApiClient
 
     public Guid? LastSaleId { get; private set; }
 
-    public virtual Task<ApiResult<SaleResultDto>> CreateSaleAsync(Guid shiftId, IReadOnlyList<SaleLineInput> lines,
+    public Task<ApiResult<SaleResultDto>> CreateSaleAsync(Guid shiftId, IReadOnlyList<SaleLineInput> lines,
         IReadOnlyList<SalePaymentInput> payments, Guid? prescriptionId, Guid? customerId,
-        CancellationToken cancellationToken, decimal? discountPercent = null, Guid? saleId = null)
+        CancellationToken cancellationToken)
     {
         // The demo till refuses what the server refuses: a controlled medicine leaves only with a prescription.
         if (prescriptionId is null && lines.Any(line => IsControlledBatch(line.BatchId)))
@@ -1379,11 +1379,11 @@ public partial class DemoApiClient : IApiClient
             }
         }
 
-        var newSaleId = saleId ?? Guid.NewGuid();
-        LastSaleId = newSaleId;
+        var saleId = Guid.NewGuid();
+        LastSaleId = saleId;
         LastSalePrescriptionId = prescriptionId;
         return Task.FromResult(ApiResult<SaleResultDto>.Ok(
-            new SaleResultDto(newSaleId, "INV-2026-000001", DateTimeOffset.Now,
+            new SaleResultDto(saleId, "INV-2026-000001", DateTimeOffset.Now,
                 payments.Sum(x => x.Amount), "COMPLETED", Array.Empty<SaleLineResultDto>()),
             201));
     }

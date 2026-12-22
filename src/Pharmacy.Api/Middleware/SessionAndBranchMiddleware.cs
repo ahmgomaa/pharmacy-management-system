@@ -71,8 +71,7 @@ public sealed class SessionAndBranchMiddleware(RequestDelegate next)
             return;
         }
 
-        // Owner Read-Only token isolation (R2): strictly GET /api/v1/overview/summary, logout and the
-        // first-sign-in password change (a temporary password is useless if it cannot be replaced).
+        // Owner Read-Only token isolation (R2): strictly GET /api/v1/overview/summary + logout.
         if (session.TokenType == TokenTypes.OwnerReadOnly)
         {
             var path = context.Request.Path.Value ?? string.Empty;
@@ -80,35 +79,13 @@ public sealed class SessionAndBranchMiddleware(RequestDelegate next)
                 (HttpMethods.IsGet(context.Request.Method) &&
                  path.Equals("/api/v1/overview/summary", StringComparison.OrdinalIgnoreCase)) ||
                 (HttpMethods.IsPost(context.Request.Method) &&
-                 (path.Equals("/api/v1/auth/logout", StringComparison.OrdinalIgnoreCase) ||
-                  path.Equals("/api/v1/auth/change-password", StringComparison.OrdinalIgnoreCase)));
+                 path.Equals("/api/v1/auth/logout", StringComparison.OrdinalIgnoreCase));
 
             if (!isAllowedOwnerRoute)
             {
                 context.Response.StatusCode = StatusCodes.Status403Forbidden;
                 await context.Response.WriteAsJsonAsync(
                     ApiError.For("OWNER_READ_ONLY", "Owner read-only tokens can only access GET /api/v1/overview/summary."));
-                return;
-            }
-        }
-
-        // A temporary password is a password somebody else set and knows. Until it is replaced, the
-        // session may only replace it or end - nothing else, whichever role it holds.
-        if (user.MustChangePassword)
-        {
-            var path = context.Request.Path.Value ?? string.Empty;
-            var canFinishFirstLogin =
-                (HttpMethods.IsPost(context.Request.Method) &&
-                 path.Equals("/api/v1/auth/change-password", StringComparison.OrdinalIgnoreCase)) ||
-                (HttpMethods.IsPost(context.Request.Method) &&
-                 path.Equals("/api/v1/auth/logout", StringComparison.OrdinalIgnoreCase));
-
-            if (!canFinishFirstLogin)
-            {
-                context.Response.StatusCode = StatusCodes.Status403Forbidden;
-                await context.Response.WriteAsJsonAsync(
-                    ApiError.For("MUST_CHANGE_PASSWORD",
-                        "This account still uses its temporary password. Change it before doing anything else."));
                 return;
             }
         }

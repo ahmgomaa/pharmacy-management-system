@@ -21,10 +21,6 @@ public static class DependencyInjection
         services.AddScoped<ITokenIssuer, JwtTokenService>();
         services.AddScoped<IIdentityDirectory, UserDirectory>();
         services.AddScoped<IItemImportWriter, EfItemImportWriter>();
-        services.AddScoped<ISaleRepository, EfSaleRepository>();
-        services.AddScoped<ISaleWriteRepository, EfSaleWriteRepository>();
-        services.AddScoped<ISalesReturnWriteRepository, EfSalesReturnWriteRepository>();
-        services.AddScoped<IShiftRepository, EfShiftRepository>();
         return services;
     }
 }

@@ -22,7 +22,7 @@ public sealed class SaleRepositoryTests(ApiFactory factory) : IClassFixture<ApiF
     }
 
     private static async Task<Guid> BranchIdAsync(PmsDbContext db) =>
-        await db.Database.SqlQuery<Guid>($"SELECT id AS \"Value\" FROM branches WHERE is_active ORDER BY created_at, id LIMIT 1")
+        await db.Database.SqlQuery<Guid>($"SELECT id AS \"Value\" FROM branches WHERE is_active ORDER BY name_en LIMIT 1")
             .FirstAsync();
 
     private static async Task<Guid> AdminIdAsync(PmsDbContext db) =>

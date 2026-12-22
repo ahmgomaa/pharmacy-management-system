@@ -39,7 +39,7 @@ public sealed class SalesReturnGateway(
             var result = await repository.CreateAsync(new SalesReturnWriteRequest(branchId, userId, saleId, reason,
                 refundMethod,
                 lines.Select(line => new SalesReturnWriteLine(line.SaleLineId, line.Quantity, line.Restockable))
-                    .ToList(), AllowElectronicTenders: true), cancellationToken);
+                    .ToList()), cancellationToken);
 
             if (!result.Success)
             {

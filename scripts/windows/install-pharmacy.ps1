@@ -84,7 +84,6 @@ if (Test-Path Variable:PSNativeCommandUseErrorActionPreference) { $PSNativeComma
 $script:StepNumber = 0
 $script:StepTotal = 8
 $SuperuserFile = Join-Path $InstallRoot 'pg-superuser.txt'
-$PortFile = Join-Path $InstallRoot 'pg-port.txt'
 $ServiceName = 'PharmacyPostgreSQL'
 $DatabaseName = 'pms'
 $AppRole = 'pms_app'
@@ -395,96 +394,11 @@ function Wait-Postgres {
     return $false
 }
 
-# Whether something is already listening on a port. A second PostgreSQL on the same port cannot
-# bind it, and the failure it writes ("could not create any TCP/IP sockets") does not say why.
-function Test-PortListening([int]$Port) {
-    if (Get-Command Get-NetTCPConnection -ErrorAction SilentlyContinue) {
-        return [bool](Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue |
-            Select-Object -First 1)
-    }
-
-    $listener = $null
-    try {
-        $listener = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, $Port)
-        $listener.Start()
-        return $false
-    }
-    catch {
-        return $true
-    }
-    finally {
-        if ($listener) { $listener.Stop() }
-    }
-}
-
-# The program listening on a port, when that can be named. Null when it cannot.
-function Get-PortOwnerName([int]$Port) {
-    $connection = Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue |
-        Select-Object -First 1
-    if (-not $connection) { return $null }
-    $process = Get-Process -Id $connection.OwningProcess -ErrorAction SilentlyContinue
-    return $process.ProcessName
-}
-
-function Find-FreePort([int]$Start) {
-    for ($port = $Start; $port -lt $Start + 100; $port++) {
-        if (-not (Test-PortListening $port)) { return $port }
-    }
-    return $Start
-}
-
 function Ensure-Cluster {
     Write-Step "PostgreSQL on port $PostgresPort"
 
     $script:PgBin = Ensure-PostgresBinaries
     $script:SuperuserPassword = Get-SuperuserPassword
-
-    # The port has to belong to this install. A machine that already runs another PostgreSQL - a
-    # developer's copy, another pharmacy program, a server the owner installed himself - holds 5432,
-    # and a second server on it cannot bind. The install used to stop here with a log line that only
-    # said "could not create any TCP/IP sockets".
-    if (Test-PortListening $PostgresPort) {
-        $running = Get-Service -Name $ServiceName -ErrorAction SilentlyContinue
-        if (-not ($running -and $running.Status -eq 'Running')) {
-            $freePort = Find-FreePort ($PostgresPort + 1)
-            $ownerName = Get-PortOwnerName $PostgresPort
-            Write-Warn ("port {0} is already used by {1}; the pharmacy database will listen on {2}" -f
-                $PostgresPort, ($(if ($ownerName) { $ownerName } else { 'another program' })), $freePort)
-            $PostgresPort = $freePort
-            $script:PostgresPort = $freePort
-        }
-    }
-
-    # Remembered so a later -Backup, -Restore or re-run talks to the same port without being told.
-    Set-Content -Path $PortFile -Value $PostgresPort -Encoding ascii
-
-    # The service carries its port and its program path in its command line. If this install moved,
-    # or the program it points at is gone, it has to be registered again - otherwise every start
-    # keeps binding the busy port (or fails on a path that no longer exists).
-    $service = Get-Service -Name $ServiceName -ErrorAction SilentlyContinue
-    if ($service) {
-        $servicePath = (Get-CimInstance Win32_Service -Filter "Name='$ServiceName'").PathName
-        $servicePort = $null
-        if ($servicePath -match '-p\s+(\d+)') { $servicePort = [int]$Matches[1] }
-        $serviceExe = $null
-        if ($servicePath -match '^\s*"?([^"]+?\.exe)') { $serviceExe = $Matches[1] }
-
-        $portMoved = $servicePort -and $servicePort -ne $PostgresPort
-        $exeGone = $serviceExe -and -not (Test-Path $serviceExe)
-        if ($portMoved -or $exeGone) {
-            Write-Note ("re-registering {0}: {1}" -f $ServiceName,
-                $(if ($portMoved) { "port $servicePort -> $PostgresPort" } else { "its program $serviceExe is gone" }))
-            if ($service.Status -eq 'Running') {
-                Stop-Service -Name $ServiceName -Force -ErrorAction SilentlyContinue
-            }
-
-            Invoke-Native -Exe 'sc.exe' -Quiet -Arguments @('delete', $ServiceName) | Out-Null
-            for ($attempt = 0; $attempt -lt 20; $attempt++) {
-                if (-not (Get-Service -Name $ServiceName -ErrorAction SilentlyContinue)) { break }
-                Start-Sleep -Milliseconds 500
-            }
-        }
-    }
 
     if (-not (Test-Path (Join-Path $DataDirectory 'PG_VERSION'))) {
         Write-Note "creating the database cluster at $DataDirectory (this takes a minute)"
@@ -877,14 +791,6 @@ if (-not (Test-Administrator)) {
 }
 
 New-Item -ItemType Directory -Force -Path $InstallRoot | Out-Null
-
-# The install remembers the port it ended up on, so a later -Backup, -Restore or re-run uses the
-# same one. An explicitly passed -PostgresPort wins over the memory.
-if (-not $PSBoundParameters.ContainsKey('PostgresPort') -and (Test-Path $PortFile)) {
-    $savedPort = (Get-Content $PortFile -Raw).Trim()
-    if ($savedPort -match '^\d+$') { $PostgresPort = [int]$savedPort }
-}
-
 $script:Dotnet = Resolve-Dotnet
 
 if ($Backup) {

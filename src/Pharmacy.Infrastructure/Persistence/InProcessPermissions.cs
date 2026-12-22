@@ -16,7 +16,6 @@ public static class InProcessPermissions
     public const string InventoryApproveAdjustment = "inventory.approve_adjustment";
     public const string PurchasesReceive = "purchases.receive";
     public const string SalesRefund = "sales.refund";
-    public const string SalesDiscount = "sales.discount";
     public const string FinanceManagePayments = "finance.manage_payments";
     public const string MedicinesEdit = "medicines.edit";
     public const string BasicDataView = "basicdata.view";

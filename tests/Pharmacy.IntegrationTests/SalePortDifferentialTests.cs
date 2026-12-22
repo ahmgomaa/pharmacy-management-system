@@ -91,7 +91,7 @@ public sealed class SalePortDifferentialTests(ApiFactory factory) : IClassFixtur
     {
         await using var db = NewContext();
         var branchId = await db.Database
-            .SqlQuery<Guid>($"SELECT id AS \"Value\" FROM branches WHERE is_active ORDER BY created_at, id LIMIT 1")
+            .SqlQuery<Guid>($"SELECT id AS \"Value\" FROM branches WHERE is_active ORDER BY name_en LIMIT 1")
             .FirstAsync();
         var userId = await db.Database
             .SqlQuery<Guid>($"SELECT id AS \"Value\" FROM users WHERE username = 'admin' LIMIT 1").FirstAsync();

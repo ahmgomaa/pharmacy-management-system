@@ -4,7 +4,6 @@ using Microsoft.EntityFrameworkCore;
 using Pharmacy.Api.Authorization;
 using Pharmacy.Api.Problems;
 using Pharmacy.Application.Abstractions;
-using Pharmacy.Domain.Rules;
 using Pharmacy.Contracts.Common;
 using Pharmacy.Infrastructure.Persistence;
 
@@ -65,7 +64,7 @@ public sealed class StockCountsController(PmsDbContext db, ICurrentRequestContex
         }
 
         var countId = Guid.NewGuid();
-        var countNumber = $"CNT-{CairoTime.Today:yyyyMMdd}-{Guid.NewGuid().ToString("N")[..6].ToUpperInvariant()}";
+        var countNumber = $"CNT-{DateTime.UtcNow:yyyyMMdd}-{Guid.NewGuid().ToString("N")[..6].ToUpperInvariant()}";
 
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
 
@@ -292,8 +291,8 @@ public sealed class StockCountsController(PmsDbContext db, ICurrentRequestContex
             SELECT count(*)::int AS "Value"
             FROM stock_counts c
             WHERE c.branch_id = {branchId.Value}
-              AND ({from}::date IS NULL OR (c.created_at AT TIME ZONE 'Africa/Cairo')::date >= {from}::date)
-              AND ({to}::date IS NULL OR (c.created_at AT TIME ZONE 'Africa/Cairo')::date <= {to}::date)
+              AND ({from}::date IS NULL OR c.created_at::date >= {from}::date)
+              AND ({to}::date IS NULL OR c.created_at::date <= {to}::date)
               AND ({wanted}::text IS NULL OR c.status = {wanted}::text)
               AND ({text}::text IS NULL
                    OR coalesce(c.scope_description, '') ILIKE '%' || {text}::text || '%'
@@ -314,8 +313,8 @@ public sealed class StockCountsController(PmsDbContext db, ICurrentRequestContex
             LEFT JOIN users au ON au.id = c.approved_by
             LEFT JOIN stock_counts p ON p.id = c.parent_count_id
             WHERE c.branch_id = {branchId.Value}
-              AND ({from}::date IS NULL OR (c.created_at AT TIME ZONE 'Africa/Cairo')::date >= {from}::date)
-              AND ({to}::date IS NULL OR (c.created_at AT TIME ZONE 'Africa/Cairo')::date <= {to}::date)
+              AND ({from}::date IS NULL OR c.created_at::date >= {from}::date)
+              AND ({to}::date IS NULL OR c.created_at::date <= {to}::date)
               AND ({wanted}::text IS NULL OR c.status = {wanted}::text)
               AND ({text}::text IS NULL
                    OR coalesce(c.scope_description, '') ILIKE '%' || {text}::text || '%'
@@ -333,11 +332,6 @@ public sealed class StockCountsController(PmsDbContext db, ICurrentRequestContex
     [RequirePermission("inventory.view")]
     public async Task<IActionResult> Get(Guid id, CancellationToken cancellationToken)
     {
-        if (requestContext.BranchId is null)
-        {
-            return this.ProblemWithCode(StatusCodes.Status401Unauthorized, "NOT_ALLOWED", "A branch is required.");
-        }
-
         var count = await LoadAsync(id, cancellationToken);
         return count is null
             ? this.ProblemWithCode(StatusCodes.Status404NotFound, "NOT_FOUND", "No stock count exists with this identifier.")
@@ -393,21 +387,13 @@ public sealed class StockCountsController(PmsDbContext db, ICurrentRequestContex
 
     private async Task<StockCountDetail?> LoadAsync(Guid id, CancellationToken cancellationToken)
     {
-        // Branch-scoped: a count id from another branch answers as if it did not exist, so posting or
-        // approving it can never move this branch's stock by another branch's sheet.
-        var branchId = requestContext.BranchId;
-        if (branchId is null)
-        {
-            return null;
-        }
-
         var header = await db.Database.SqlQuery<StockCountHeader>($"""
             SELECT c.id AS "Id", c.count_number AS "CountNumber", c.status AS "Status", c.scope_description AS "Scope",
                    c.created_at AS "CreatedAt", c.parent_count_id AS "ParentCountId",
                    p.count_number AS "ParentCountNumber", c.counted_by AS "CountedByUserId"
             FROM stock_counts c
             LEFT JOIN stock_counts p ON p.id = c.parent_count_id
-            WHERE c.id = {id} AND c.branch_id = {branchId.Value}
+            WHERE c.id = {id}
             """).FirstOrDefaultAsync(cancellationToken);
 
         if (header is null)

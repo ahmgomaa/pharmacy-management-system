@@ -24,7 +24,7 @@ public sealed class PurchasingDbGatewayTests(ApiFactory factory) : IClassFixture
     {
         await using var db = NewContext();
         return await db.Database
-            .SqlQuery<Guid>($"SELECT id AS \"Value\" FROM branches WHERE is_active ORDER BY created_at, id LIMIT 1")
+            .SqlQuery<Guid>($"SELECT id AS \"Value\" FROM branches WHERE is_active ORDER BY name_en LIMIT 1")
             .FirstAsync();
     }
 
