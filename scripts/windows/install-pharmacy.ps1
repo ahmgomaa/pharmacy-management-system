@@ -75,6 +75,12 @@ $ProgressPreference = 'SilentlyContinue'
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 
+# A native program that writes to stderr is not a failure: initdb and pg_ctl say everything they do
+# that way. With $ErrorActionPreference at Stop, PowerShell 7.5 turns the first such line into a
+# terminating error and kills the program halfway through, which is what a long initdb looked like on
+# the runner. Every native call below goes through Invoke-Native, which switches that off for its run.
+if (Test-Path Variable:PSNativeCommandUseErrorActionPreference) { $PSNativeCommandUseErrorActionPreference = $false }
+
 $script:StepNumber = 0
 $script:StepTotal = 8
 $SuperuserFile = Join-Path $InstallRoot 'pg-superuser.txt'
@@ -145,6 +151,22 @@ function Get-File([string]$Url, [string]$Destination) {
 function Expand-Zip([string]$Zip, [string]$Destination) {
     if (Test-Path $Destination) { Remove-Item $Destination -Recurse -Force }
     [IO.Compression.ZipFile]::ExtractToDirectory($Zip, $Destination)
+}
+
+# Runs a program and returns its exit code and output, without letting its stderr end the script.
+function Invoke-Native {
+    param([string]$Exe, [string[]]$Arguments, [switch]$Quiet)
+
+    $previous = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        $lines = & $Exe @Arguments 2>&1 | ForEach-Object { "$_" }
+        $code = $LASTEXITCODE
+    }
+    finally { $ErrorActionPreference = $previous }
+
+    if (-not $Quiet) { foreach ($line in $lines) { Write-Note $line } }
+    return [pscustomobject]@{ Output = @($lines); Code = $code }
 }
 
 # ---------------------------------------------------------------- .NET
@@ -290,7 +312,8 @@ function Save-SuperuserPassword([string]$Password) {
     New-Item -ItemType Directory -Force -Path (Split-Path -Parent $SuperuserFile) | Out-Null
     Set-Content -Path $SuperuserFile -Value $Password -NoNewline -Encoding ascii
     # Only administrators and the system may read it: it is the key to every other account.
-    & icacls.exe $SuperuserFile /inheritance:r /grant:r 'Administrators:F' 'SYSTEM:F' | Out-Null
+    Invoke-Native -Exe 'icacls.exe' -Quiet -Arguments @(
+        $SuperuserFile, '/inheritance:r', '/grant:r', 'Administrators:F', 'SYSTEM:F') | Out-Null
 }
 
 function Invoke-Psql {
@@ -309,8 +332,9 @@ function Invoke-Psql {
     if ($Sql) { $arguments += @('-c', $Sql) }
 
     $env:PGPASSWORD = $script:SuperuserPassword
-    $output = & $psql @arguments 2>&1
-    $code = $LASTEXITCODE
+    $run = Invoke-Native -Exe $psql -Arguments $arguments -Quiet
+    $output = $run.Output
+    $code = $run.Code
     if ($code -ne 0 -and -not $AllowFailure) {
         Write-Host ($output | Out-String)
         Stop-WithError "psql failed (exit $code) on: $(if ($File) { $File } else { $Sql })"
@@ -341,9 +365,10 @@ function Ensure-Cluster {
         Set-Content -Path $passwordFile -Value $script:SuperuserPassword -NoNewline -Encoding ascii
         try {
             $initdb = Join-Path $script:PgBin 'initdb.exe'
-            & $initdb -D $DataDirectory -U postgres "--pwfile=$passwordFile" -A scram-sha-256 -E UTF8 --locale=C 2>&1 |
-                ForEach-Object { Write-Note $_ }
-            if ($LASTEXITCODE -ne 0) { Stop-WithError "initdb failed (exit $LASTEXITCODE)." }
+            $run = Invoke-Native -Exe $initdb -Arguments @(
+                '-D', $DataDirectory, '-U', 'postgres', "--pwfile=$passwordFile",
+                '-A', 'scram-sha-256', '-E', 'UTF8', '--locale=C')
+            if ($run.Code -ne 0) { Stop-WithError "initdb failed (exit $($run.Code))." }
         }
         finally { Remove-Item $passwordFile -Force -ErrorAction SilentlyContinue }
 
@@ -364,11 +389,11 @@ function Ensure-Cluster {
     if (-not $service) {
         Write-Note "registering the Windows service $ServiceName"
         $pgctl = Join-Path $script:PgBin 'pg_ctl.exe'
-        & $pgctl register -N $ServiceName -D $DataDirectory -S auto -o "-p $PostgresPort" 2>&1 |
-            ForEach-Object { Write-Note $_ }
-        if ($LASTEXITCODE -eq 0) {
-            & icacls.exe $DataDirectory /grant 'NETWORK SERVICE:(OI)(CI)F' /T | Out-Null
-            & icacls.exe $LogDirectory /grant 'NETWORK SERVICE:(OI)(CI)F' /T | Out-Null
+        $register = Invoke-Native -Exe $pgctl -Arguments @(
+            'register', '-N', $ServiceName, '-D', $DataDirectory, '-S', 'auto', '-o', "-p $PostgresPort")
+        if ($register.Code -eq 0) {
+            Invoke-Native -Exe 'icacls.exe' -Quiet -Arguments @($DataDirectory, '/grant', 'NETWORK SERVICE:(OI)(CI)F', '/T') | Out-Null
+            Invoke-Native -Exe 'icacls.exe' -Quiet -Arguments @($LogDirectory, '/grant', 'NETWORK SERVICE:(OI)(CI)F', '/T') | Out-Null
             Write-Done "service $ServiceName registered"
         }
         else {
@@ -390,9 +415,10 @@ function Ensure-Cluster {
     if (-not $started) {
         $pgctl = Join-Path $script:PgBin 'pg_ctl.exe'
         Write-Note 'starting PostgreSQL directly'
-        & $pgctl start -D $DataDirectory -l (Join-Path $LogDirectory 'postgres.log') -o "-p $PostgresPort" -w 2>&1 |
-            ForEach-Object { Write-Note $_ }
-        if ($LASTEXITCODE -ne 0) { Stop-WithError "PostgreSQL would not start. Its log is in $LogDirectory." }
+        $started = Invoke-Native -Exe $pgctl -Arguments @(
+            'start', '-D', $DataDirectory, '-l', (Join-Path $LogDirectory 'postgres.log'),
+            '-o', "-p $PostgresPort", '-w')
+        if ($started.Code -ne 0) { Stop-WithError "PostgreSQL would not start. Its log is in $LogDirectory." }
     }
 
     if (-not (Wait-Postgres)) { Stop-WithError "PostgreSQL did not answer on 127.0.0.1:$PostgresPort. Check the service $ServiceName and the log in $LogDirectory." }
@@ -461,7 +487,8 @@ function Ensure-Tools {
             'tools\Pharmacy.Seeder\Pharmacy.Seeder.csproj',
             'tools\Pharmacy.Admin\Pharmacy.Admin.csproj',
             'tools\Pharmacy.Importer\Pharmacy.Importer.csproj')) {
-        $output = & $script:Dotnet build (Join-Path $script:SourcePath $tool) -c Release --nologo 2>&1
+        $output = (Invoke-Native -Exe $script:Dotnet -Quiet -Arguments @(
+            'build', (Join-Path $script:SourcePath $tool), '-c', 'Release', '--nologo')).Output
         if ($LASTEXITCODE -ne 0) {
             Write-Host ($output | Out-String)
             Stop-WithError "building $tool failed."
@@ -476,8 +503,10 @@ function Ensure-Seed {
     $env:ConnectionStrings__Pms = "Host=127.0.0.1;Port=$PostgresPort;Database=$DatabaseName;Username=postgres;Password=$($script:SuperuserPassword)"
 
     $seeder = Join-Path $script:SourcePath 'tools\Pharmacy.Seeder\Pharmacy.Seeder.csproj'
-    $output = & $script:Dotnet run --project $seeder -c Release --no-build 2>&1
-    if ($LASTEXITCODE -ne 0) {
+    $run = Invoke-Native -Exe $script:Dotnet -Quiet -Arguments @(
+        'run', '--project', $seeder, '-c', 'Release', '--no-build')
+    $output = $run.Output
+    if ($run.Code -ne 0) {
         Write-Host ($output | Out-String)
         Stop-WithError 'the seeder failed. Its output is above.'
     }
@@ -506,8 +535,10 @@ function Ensure-Admin {
 
     $env:PMS_ADMIN_PASSWORD = $AdminPassword
     $admin = Join-Path $script:SourcePath 'tools\Pharmacy.Admin\Pharmacy.Admin.csproj'
-    $output = & $script:Dotnet run --project $admin -c Release --no-build -- --username $AdminUser 2>&1
-    $code = $LASTEXITCODE
+    $run = Invoke-Native -Exe $script:Dotnet -Quiet -Arguments @(
+        'run', '--project', $admin, '-c', 'Release', '--no-build', '--', '--username', $AdminUser)
+    $output = $run.Output
+    $code = $run.Code
     $env:PMS_ADMIN_PASSWORD = $null
     if ($code -ne 0) {
         Write-Host ($output | Out-String)
@@ -526,8 +557,10 @@ function Ensure-App {
     else {
         $project = Join-Path $script:SourcePath 'src\Pharmacy.Desktop\Pharmacy.Desktop.csproj'
         Write-Note 'publishing the desktop program (the first time takes a few minutes)'
-        $output = & $script:Dotnet publish $project -c Release -o $AppDirectory --nologo 2>&1
-        if ($LASTEXITCODE -ne 0) {
+        $run = Invoke-Native -Exe $script:Dotnet -Arguments @(
+            'publish', $project, '-c', 'Release', '-o', $AppDirectory, '--nologo')
+        $output = $run.Output
+        if ($run.Code -ne 0) {
             Write-Host ($output | Out-String)
             Stop-WithError 'publishing the desktop program failed.'
         }
@@ -577,8 +610,10 @@ function Invoke-Import([string]$File) {
     $env:ConnectionStrings__Pms = "Host=127.0.0.1;Port=$PostgresPort;Database=$DatabaseName;Username=postgres;Password=$($script:SuperuserPassword)"
 
     $importer = Join-Path $script:SourcePath 'tools\Pharmacy.Importer\Pharmacy.Importer.csproj'
-    $output = & $script:Dotnet run --project $importer -c Release --no-build -- --file $File 2>&1
-    $code = $LASTEXITCODE
+    $run = Invoke-Native -Exe $script:Dotnet -Arguments @(
+        'run', '--project', $importer, '-c', 'Release', '--no-build', '--', '--file', $File)
+    $output = $run.Output
+    $code = $run.Code
     $output | ForEach-Object { Write-Note $_ }
     if ($code -ne 0) { Stop-WithError 'the import reported rows it could not write (above). The rows it did write are in the catalogue.' }
     Write-Done 'the item file is in the catalogue'
@@ -604,8 +639,9 @@ function Invoke-Backup {
     $env:PGPASSWORD = $script:SuperuserPassword
     $dump = Join-Path $script:PgBin 'pg_dump.exe'
     Write-Note "writing $file"
-    & $dump -h 127.0.0.1 -p $PostgresPort -U postgres -d $DatabaseName -Fc -f $file 2>&1 | ForEach-Object { Write-Note $_ }
-    if ($LASTEXITCODE -ne 0 -or -not (Test-Path $file)) { Stop-WithError 'pg_dump failed; there is no backup.' }
+    $run = Invoke-Native -Exe $dump -Arguments @(
+        '-h', '127.0.0.1', '-p', "$PostgresPort", '-U', 'postgres', '-d', $DatabaseName, '-Fc', '-f', $file)
+    if ($run.Code -ne 0 -or -not (Test-Path $file)) { Stop-WithError 'pg_dump failed; there is no backup.' }
 
     $size = (Get-Item $file).Length
     if ($size -lt 1024) { Stop-WithError "the backup is only $size bytes, which is not a database. Nothing was kept." }
@@ -630,9 +666,10 @@ function Invoke-Restore([string]$File) {
 
     $env:PGPASSWORD = $script:SuperuserPassword
     $restore = Join-Path $script:PgBin 'pg_restore.exe'
-    & $restore -h 127.0.0.1 -p $PostgresPort -U postgres -d $DatabaseName --clean --if-exists --no-owner --single-transaction $File 2>&1 |
-        ForEach-Object { Write-Note $_ }
-    if ($LASTEXITCODE -ne 0) { Stop-WithError 'pg_restore failed. The database was left as it was (the restore runs in one transaction).' }
+    $run = Invoke-Native -Exe $restore -Arguments @(
+        '-h', '127.0.0.1', '-p', "$PostgresPort", '-U', 'postgres', '-d', $DatabaseName,
+        '--clean', '--if-exists', '--no-owner', '--single-transaction', $File)
+    if ($run.Code -ne 0) { Stop-WithError 'pg_restore failed. The database was left as it was (the restore runs in one transaction).' }
 
     # The dump carries the rows, not the role's rights: put them back, or the program cannot read its
     # own tables. The password is the one the terminal already has.
