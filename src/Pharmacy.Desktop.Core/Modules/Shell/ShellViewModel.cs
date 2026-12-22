@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using Pharmacy.Desktop.Core.Infrastructure;
 using Pharmacy.Desktop.Core.Localization;
+using Pharmacy.Desktop.Core.Modules.Admin;
 using Pharmacy.Desktop.Core.Navigation;
 
 namespace Pharmacy.Desktop.Core.Modules.Shell;
@@ -164,6 +165,11 @@ public sealed class ShellViewModel : ObservableObject, IDisposable
         if (e.PropertyName == nameof(NavigationService.CurrentContent))
         {
             OnPropertyChanged(nameof(CurrentContent));
+        }
+
+        if (e.PropertyName == nameof(NavigationService.CurrentId) && Navigation.CurrentId is { Length: > 0 } screenId)
+        {
+            _ = TelemetryReporter.ScreenChanged(screenId);
         }
     }
 

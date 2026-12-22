@@ -3,6 +3,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using Pharmacy.Desktop.Core.Infrastructure;
 using Pharmacy.Desktop.Core.Localization;
+using Pharmacy.Desktop.Core.Modules.Admin;
 using Pharmacy.Desktop.Core.Modules.Labels;
 using Pharmacy.Desktop.Core.Modules.Products;
 using Pharmacy.Desktop.Core.Printing;
@@ -100,7 +101,11 @@ public partial class ProductsView : UserControl
             return;
         }
 
-        var window = new BarcodeLabelWindow(new LabelPrintViewModel(labels, new LabelSpec(), Loc.Instance))
+        // The roll and the printer are the terminal's own settings, set once on the Printers tab.
+        var terminal = new ClientSettingsStore().Load();
+        var spec = new LabelSpec(terminal.LabelWidthMm, terminal.LabelHeightMm);
+        var window = new BarcodeLabelWindow(new LabelPrintViewModel(labels, spec, Loc.Instance),
+            terminal.LabelPrinterName)
         {
             Owner = Window.GetWindow(this)
         };

@@ -1,3 +1,4 @@
+using System.Printing;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -14,10 +15,13 @@ public partial class BarcodeLabelWindow : Window
     /// <summary>Turned off by the screenshot harness so a headless run never opens a print dialog.</summary>
     public static bool PrintingEnabled { get; set; } = true;
 
-    public BarcodeLabelWindow(LabelPrintViewModel viewModel)
+    private readonly string _printerName;
+
+    public BarcodeLabelWindow(LabelPrintViewModel viewModel, string? printerName = null)
     {
         InitializeComponent();
         DataContext = viewModel;
+        _printerName = (printerName ?? string.Empty).Trim();
     }
 
     private LabelPrintViewModel? ViewModel => DataContext as LabelPrintViewModel;
@@ -38,6 +42,19 @@ public partial class BarcodeLabelWindow : Window
         try
         {
             var dialog = new PrintDialog();
+            if (_printerName.Length > 0)
+            {
+                // The queue set on the Printers tab is preselected; the operator can still change it.
+                try
+                {
+                    dialog.PrintQueue = new PrintQueue(new LocalPrintServer(), _printerName);
+                }
+                catch (Exception)
+                {
+                    // That queue is not installed on this machine: the dialog opens on the default one.
+                }
+            }
+
             if (dialog.ShowDialog() != true)
             {
                 return;

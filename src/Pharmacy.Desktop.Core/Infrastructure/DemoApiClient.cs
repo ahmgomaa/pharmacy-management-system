@@ -1,3 +1,4 @@
+using Pharmacy.Desktop.Core.Modules.Admin;
 using Pharmacy.Domain.Rules;
 
 namespace Pharmacy.Desktop.Core.Infrastructure;
@@ -811,5 +812,114 @@ public class DemoApiClient : IApiClient
         }
 
         return false;
+    }
+
+    private readonly List<AdminUserDto> _adminUsers =
+    [
+        new(Guid.Parse("aaaaaaaa-0000-0000-0000-000000000001"), "admin", "System Administrator", "01000000001", null,
+            true, false, null, DateTimeOffset.Now.AddHours(-1), 3, ["Administrator"]),
+        new(Guid.Parse("aaaaaaaa-0000-0000-0000-000000000002"), "s.mahmoud", "Sara Mahmoud", "01111111112", "PH-4471",
+            true, false, null, DateTimeOffset.Now.AddHours(-4), 2, ["Pharmacist", "Cashier"]),
+        new(Guid.Parse("aaaaaaaa-0000-0000-0000-000000000003"), "k.hassan", "Karim Hassan", "01222222223", null,
+            true, true, null, DateTimeOffset.Now.AddDays(-2), 1, ["Cashier"]),
+        new(Guid.Parse("aaaaaaaa-0000-0000-0000-000000000004"), "n.fathy", "Nour Fathy", "01333333334", "PH-5120",
+            false, false, DateTimeOffset.Now.AddHours(-30), DateTimeOffset.Now.AddDays(-6), 4, ["Pharmacist"]),
+        new(Guid.Parse("aaaaaaaa-0000-0000-0000-000000000005"), "store.keeper", "Mostafa Adel", null, null,
+            true, false, null, null, 1, ["Storekeeper"])
+    ];
+
+    public Task<ApiResult<AdminUserPage>> GetUsersAsync(string? query, int page, int pageSize, CancellationToken cancellationToken)
+    {
+        var matches = string.IsNullOrWhiteSpace(query)
+            ? _adminUsers
+            : _adminUsers.Where(user =>
+                user.Username.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+                user.FullName.Contains(query, StringComparison.OrdinalIgnoreCase)).ToList();
+
+        var paged = matches.Skip((Math.Max(1, page) - 1) * pageSize).Take(pageSize).ToList();
+        return Task.FromResult(ApiResult<AdminUserPage>.Ok(
+            new AdminUserPage(paged, Math.Max(1, page), pageSize, matches.Count), 200));
+    }
+
+    public Task<ApiResult<RoleCatalogDto>> GetRolesAsync(CancellationToken cancellationToken)
+    {
+        var permissions = new List<AdminPermissionDto>
+        {
+            new(Guid.NewGuid(), "sales.create", "Sales", "Ring up a sale"),
+            new(Guid.NewGuid(), "sales.view", "Sales", "Read sales"),
+            new(Guid.NewGuid(), "sales.refund", "Sales", "Post a return"),
+            new(Guid.NewGuid(), "medicines.view", "Catalogue", "Read the catalogue"),
+            new(Guid.NewGuid(), "medicines.create", "Catalogue", "Create a product"),
+            new(Guid.NewGuid(), "medicines.edit", "Catalogue", "Edit a product"),
+            new(Guid.NewGuid(), "inventory.view", "Inventory", "Read stock"),
+            new(Guid.NewGuid(), "inventory.adjust", "Inventory", "Adjust stock"),
+            new(Guid.NewGuid(), "purchases.create", "Purchases", "Raise a purchase order"),
+            new(Guid.NewGuid(), "purchases.receive", "Purchases", "Receive stock"),
+            new(Guid.NewGuid(), "customers.view", "Customers", "Read customers"),
+            new(Guid.NewGuid(), "customers.manage", "Customers", "Create and edit customers"),
+            new(Guid.NewGuid(), "finance.view", "Finance", "Read cash movements"),
+            new(Guid.NewGuid(), "finance.manage_payments", "Finance", "Record cash movements"),
+            new(Guid.NewGuid(), "users.manage", "System", "Manage users, roles and settings"),
+            new(Guid.NewGuid(), "settings.manage", "System", "Read and change settings")
+        };
+
+        var roles = new List<AdminRoleDto>
+        {
+            new(Guid.Parse("bbbbbbbb-0000-0000-0000-000000000001"), "Administrator", "Full access to every module", true,
+                permissions.Select(permission => permission.Code).ToList()),
+            new(Guid.Parse("bbbbbbbb-0000-0000-0000-000000000002"), "Pharmacist", "Dispense, advise and receive stock", true,
+                ["sales.create", "sales.view", "sales.refund", "medicines.view", "medicines.edit", "inventory.view",
+                 "purchases.create", "purchases.receive", "customers.view", "customers.manage"]),
+            new(Guid.Parse("bbbbbbbb-0000-0000-0000-000000000003"), "Cashier", "Ring up sales and handle returns", false,
+                ["sales.create", "sales.view", "medicines.view", "customers.view"]),
+            new(Guid.Parse("bbbbbbbb-0000-0000-0000-000000000004"), "Storekeeper", "Receive stock and count the shelves", false,
+                ["inventory.view", "inventory.adjust", "purchases.receive", "medicines.view"])
+        };
+
+        return Task.FromResult(ApiResult<RoleCatalogDto>.Ok(new RoleCatalogDto(roles, permissions), 200));
+    }
+
+    private readonly List<SystemSettingDto> _settings =
+    [
+        new("catalog.ref_price_variance_pct", null, "5.0", "Reference price variance warning threshold percentage", 1, DateTimeOffset.Now.AddDays(-30)),
+        new("clinical.interaction_block_severity", null, "\"CONTRAINDICATED\"", "Minimum interaction severity requiring override permission", 1, DateTimeOffset.Now.AddDays(-30)),
+        new("currency.code", null, "\"EGP\"", "Branch currency code", 1, DateTimeOffset.Now.AddDays(-30)),
+        new("inventory.dead_stock_idle_days", null, "90", "Idle days threshold for dead-stock (rawakid) report", 1, DateTimeOffset.Now.AddDays(-30)),
+        new("locale.default", null, "\"ar-EG\"", "Default UI language (ar-EG or en-US)", 1, DateTimeOffset.Now.AddDays(-30)),
+        new("pos.cash_rounding_increment", null, "0.00", "Optional cash rounding increment (e.g. 0.05 or 0.25; 0.00 disabled)", 1, DateTimeOffset.Now.AddDays(-30)),
+        new("pos.max_cashier_discount_pct", null, "0.00", "Maximum discount % a cashier can apply without approval", 1, DateTimeOffset.Now.AddDays(-30)),
+        new("returns.standard_window_days", null, "14", "Default return eligibility window in days", 2, DateTimeOffset.Now.AddDays(-9)),
+        new("security.session_idle_timeout_minutes", null, "15", "Default terminal lock/idle timeout in minutes", 1, DateTimeOffset.Now.AddDays(-30))
+    ];
+
+    public Task<ApiResult<IReadOnlyList<SystemSettingDto>>> GetSettingsAsync(CancellationToken cancellationToken) =>
+        Task.FromResult(ApiResult<IReadOnlyList<SystemSettingDto>>.Ok(
+            _settings.OrderBy(setting => setting.Key, StringComparer.Ordinal).ToList(), 200));
+
+    public Task<ApiResult<SystemSettingDto>> UpdateSettingAsync(string key, string valueJson, int rowVersion,
+        CancellationToken cancellationToken)
+    {
+        var index = _settings.FindIndex(setting => setting.Key == key);
+        if (index < 0)
+        {
+            return Task.FromResult(ApiResult<SystemSettingDto>.Fail(
+                new ApiErrorBody("SETTING_NOT_FOUND", $"Setting '{key}' not found.", null), 404));
+        }
+
+        if (_settings[index].RowVersion != rowVersion)
+        {
+            return Task.FromResult(ApiResult<SystemSettingDto>.Fail(
+                new ApiErrorBody("ROW_VERSION_CONFLICT", "Record was modified by another user.", null), 409));
+        }
+
+        var updated = _settings[index] with
+        {
+            ValueJson = valueJson,
+            RowVersion = _settings[index].RowVersion + 1,
+            UpdatedAt = DateTimeOffset.Now
+        };
+
+        _settings[index] = updated;
+        return Task.FromResult(ApiResult<SystemSettingDto>.Ok(updated, 200));
     }
 }
