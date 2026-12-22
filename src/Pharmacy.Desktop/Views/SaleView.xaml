@@ -190,9 +190,21 @@
                     <Border Grid.Column="4" Style="{StaticResource StripCell}"><TextBlock Style="{StaticResource Caption}" TextTrimming="CharacterEllipsis" Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[sale.afterDiscount]}" /></Border>
                     <Border Grid.Column="5" Style="{StaticResource StripCell}"><TextBlock Style="{StaticResource StripValue}" Text="{Binding NetLabel}" /></Border>
                     <Border Grid.Column="6" Style="{StaticResource StripCell}"><TextBlock Style="{StaticResource Caption}" TextTrimming="CharacterEllipsis" Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[sale.discountPercent]}" /></Border>
-                    <Border Grid.Column="7" Style="{StaticResource StripCell}"><TextBlock Style="{StaticResource StripValue}" Text="{Binding DiscPercentLabel}" /></Border>
+                    <Border Grid.Column="7" Style="{StaticResource StripCell}">
+                        <!-- Both cells take typing: the percent here, the money beside it, and each moves the
+                             other once. The suffix says which is which, so nobody types 10 meaning ten pounds. -->
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBox x:Name="DiscountPercentBox" Width="46" Text="{Binding DiscountPercent, UpdateSourceTrigger=PropertyChanged, TargetNullValue=''}" />
+                            <TextBlock Style="{StaticResource Caption}" Margin="2,0,0,0" VerticalAlignment="Center" Text="%" />
+                        </StackPanel>
+                    </Border>
                     <Border Grid.Column="8" Style="{StaticResource StripCell}"><TextBlock Style="{StaticResource Caption}" TextTrimming="CharacterEllipsis" Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.discValue]}" /></Border>
-                    <Border Grid.Column="9" Style="{StaticResource StripCell}"><TextBox x:Name="DiscountBox" Text="{Binding Discount, UpdateSourceTrigger=PropertyChanged}" /></Border>
+                    <Border Grid.Column="9" Style="{StaticResource StripCell}">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBox x:Name="DiscountBox" Width="56" Text="{Binding Discount, UpdateSourceTrigger=PropertyChanged}" />
+                            <TextBlock Style="{StaticResource Caption}" Margin="2,0,0,0" VerticalAlignment="Center" Text="EGP" />
+                        </StackPanel>
+                    </Border>
                     <Border Grid.Column="10" Style="{StaticResource StripCell}"><TextBlock Style="{StaticResource Caption}" TextTrimming="CharacterEllipsis" Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[sale.rounding]}" /></Border>
                     <Border Grid.Column="11" Style="{StaticResource StripCell}"><TextBlock Style="{StaticResource StripValue}" Text="{Binding RoundingLabel}" /></Border>
                     <Border Grid.Column="12" Style="{StaticResource StripCell}"><TextBlock Style="{StaticResource Caption}" TextTrimming="CharacterEllipsis" Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[sale.net]}" /></Border>

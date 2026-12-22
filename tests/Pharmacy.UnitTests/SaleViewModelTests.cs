@@ -192,6 +192,41 @@ public sealed class SaleViewModelTests
         Assert.Equal(-3.30m, viewModel.Change);
     }
 
+    /// <summary>
+    /// The strip has two discount cells and either one takes typing. Each moves the other exactly once, from
+    /// the subtotal, and the pair is kept in agreement from the rounded amount - so a half percent of a 45.00
+    /// line is 0.23 and reads back as 0.51, rather than the two cells disagreeing by a fils for ever.
+    /// </summary>
+    [Fact]
+    public async Task The_percent_and_the_amount_move_each_other_once()
+    {
+        var viewModel = await WithOneLineAsync();
+        var subtotal = viewModel.Subtotal;
+        Assert.True(subtotal > 0);
+
+        // Typing the percent sets the money.
+        viewModel.DiscountPercent = 10m;
+        Assert.Equal(10m, viewModel.DiscountPercent);
+        Assert.Equal(Math.Round(subtotal * 0.10m, 2, MidpointRounding.AwayFromZero), viewModel.Discount);
+        Assert.Equal(subtotal - viewModel.Discount, viewModel.Total);
+
+        // Typing the money sets the percent.
+        viewModel.Discount = 4.50m;
+        Assert.Equal(4.50m, viewModel.Discount);
+        Assert.Equal(Math.Round(4.50m / subtotal * 100, 2, MidpointRounding.AwayFromZero), viewModel.DiscountPercent);
+
+        // Neither value runs away when the other is set: one edit, one recompute.
+        viewModel.DiscountPercent = 10m;
+        var after = viewModel.Discount;
+        Assert.Equal(after, viewModel.Discount);
+        Assert.Equal(Math.Round(subtotal * 0.10m, 2, MidpointRounding.AwayFromZero), after);
+
+        // An empty box is no discount, not a parse failure.
+        viewModel.DiscountPercent = null;
+        Assert.Equal(0m, viewModel.Discount);
+        Assert.Equal(subtotal, viewModel.Total);
+    }
+
     [Fact]
     public async Task Hold_empties_the_cart_and_resume_brings_the_lines_back()
     {

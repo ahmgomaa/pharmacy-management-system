@@ -17,6 +17,8 @@ public sealed class SaleViewModel : ObservableObject
     private string? _statusMessage;
     private bool _isBusy;
     private decimal _discount;
+    private decimal? _discountPercent;
+    private bool _syncingDiscount;
     private decimal _tendered;
     private string _paymentMethod = "CASH";
     private ShiftDto? _shift;
@@ -152,15 +154,87 @@ public sealed class SaleViewModel : ObservableObject
         }
     }
 
+    /// <summary>
+    /// The discount as money. Typing here moves the percent; typing the percent moves this. The two are kept
+    /// in agreement from the rounded amount, so a half percent of 45.00 shows as 0.23 and 0.23 shows as 0.51 -
+    /// never a pair that disagree by a fils.
+    /// </summary>
     public decimal Discount
     {
         get => _discount;
         set
         {
-            if (SetProperty(ref _discount, value < 0 ? 0 : value))
+            var clean = value < 0 ? 0m : Math.Round(value, 2, MidpointRounding.AwayFromZero);
+            if (SetProperty(ref _discount, clean))
             {
+                SyncPercentFromDiscount();
                 RaiseTotals();
             }
+        }
+    }
+
+    /// <summary>
+    /// The discount as a percentage, editable the same way. An empty box is no discount, not a parse failure.
+    /// </summary>
+    public decimal? DiscountPercent
+    {
+        get => _discountPercent;
+        set
+        {
+            var clean = value is null or < 0 ? 0m : Math.Round(value.Value, 2, MidpointRounding.AwayFromZero);
+            if (SetProperty(ref _discountPercent, clean))
+            {
+                SyncDiscountFromPercent();
+                RaiseTotals();
+            }
+        }
+    }
+
+    /// <summary>The percent for the money on screen. Guarded so the pair cannot chase each other.</summary>
+    private void SyncPercentFromDiscount()
+    {
+        if (_syncingDiscount)
+        {
+            return;
+        }
+
+        _syncingDiscount = true;
+        try
+        {
+            var percent = Subtotal <= 0 ? 0m : Math.Round(_discount / Subtotal * 100, 2, MidpointRounding.AwayFromZero);
+            if (SetProperty(ref _discountPercent, percent, nameof(DiscountPercent)))
+            {
+                // The label follows the same number.
+            }
+        }
+        finally
+        {
+            _syncingDiscount = false;
+        }
+    }
+
+    /// <summary>The money for the percent on screen, derived from the rounded amount so the pair agrees.</summary>
+    private void SyncDiscountFromPercent()
+    {
+        if (_syncingDiscount)
+        {
+            return;
+        }
+
+        _syncingDiscount = true;
+        try
+        {
+            var amount = Math.Round(Subtotal * (_discountPercent ?? 0m) / 100m, 2, MidpointRounding.AwayFromZero);
+            if (SetProperty(ref _discount, amount, nameof(Discount)))
+            {
+                // Show the percent the money actually came to, so the two cells never disagree.
+                var shown = Subtotal <= 0 ? 0m : Math.Round(amount / Subtotal * 100, 2, MidpointRounding.AwayFromZero);
+                SetProperty(ref _discountPercent, shown, nameof(DiscountPercent));
+            }
+        }
+        finally
+        {
+            _syncingDiscount = false;
         }
     }
 
@@ -893,6 +967,7 @@ public sealed class SaleViewModel : ObservableObject
         OnPropertyChanged(nameof(Change));
         OnPropertyChanged(nameof(ChangeLabel));
         OnPropertyChanged(nameof(DiscPercentLabel));
+        SyncPercentFromDiscount();
         OnPropertyChanged(nameof(TotalUnits));
         OnPropertyChanged(nameof(TotalUnitsLabel));
         OnPropertyChanged(nameof(DiscLabel));
