@@ -1,3 +1,4 @@
+using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -148,6 +149,20 @@ public sealed class FirstRunWindow : Window
     {
         _detail.Text = _status.Text;
         _status.Text = message;
+
+        // The window is the only thing a pharmacist sees during a first run, and a capture has nobody to read it:
+        // every line it shows is also written down, so a setup that stops can say where it stopped.
+        try
+        {
+            Directory.CreateDirectory(_engine.LogDir);
+            File.AppendAllText(
+                Path.Combine(_engine.LogDir, "setup.log"),
+                $"{DateTime.Now:yyyy-MM-dd HH:mm:ss} {message}{Environment.NewLine}");
+        }
+        catch (IOException)
+        {
+            // The window still says it; the file is a convenience.
+        }
     }
 
     private Task<string?> AskPasswordAsync()
