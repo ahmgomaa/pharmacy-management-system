@@ -15,7 +15,7 @@ on:
       - '.github/workflows/windows-portable.yml'
 
 concurrency:
-  group: windows-portable-${{ github.ref }}
+  group: windows-portable-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: true
 
 jobs:
@@ -31,16 +31,27 @@ jobs:
 
       # The runner image ships PostgreSQL 14, and the schema this program carries needs 15 or newer. The
       # portable folder is built from an engine the proof installs itself, so the build is the same everywhere.
+      # The engine the folder carries, kept between runs: the install is ten minutes of an MSI, and the folder
+      # it produces is the same every time. Restored to C:\pg16 so the build reads it without touching Program Files.
+      - uses: actions/cache@v4
+        id: engine
+        with:
+          path: C:\pg16
+          key: postgresql-16.16.4-windows-x64
+
       - name: A PostgreSQL new enough for the schema
+        if: steps.engine.outputs.cache-hit != 'true'
         shell: pwsh
         run: |
           choco install postgresql16 --no-progress -y --params '/Password:build-only'
-          & 'C:\Program Files\PostgreSQL\16\bin\postgres.exe' --version
+          New-Item -ItemType Directory -Force -Path C:\pg16 | Out-Null
+          Copy-Item 'C:\Program Files\PostgreSQL\16\*' C:\pg16 -Recurse -Force
 
       - name: Build it
         shell: pwsh
         run: |
-          .\scripts\windows\build-portable.ps1 -Output "$PWD\portable" -PostgresSource 'C:\Program Files\PostgreSQL\16'
+          & 'C:\pg16\bin\postgres.exe' --version
+          .\scripts\windows\build-portable.ps1 -Output "$PWD\portable" -PostgresSource 'C:\pg16'
           if ($LASTEXITCODE -ne 0) { throw "the build exited with $LASTEXITCODE" }
           Get-ChildItem "$PWD\portable" | Select-Object Name, Length | Format-Table | Out-String | Write-Host
 
