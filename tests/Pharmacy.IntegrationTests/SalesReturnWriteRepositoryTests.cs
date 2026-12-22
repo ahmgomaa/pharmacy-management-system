@@ -12,6 +12,8 @@ namespace Pharmacy.IntegrationTests;
 [Collection(ShiftCollection.Name)]
 public sealed class SalesReturnWriteRepositoryTests(ApiFactory factory) : IClassFixture<ApiFactory>
 {
+    private const decimal OpeningOnHand = 5m;
+
     private static string ConnectionString =>
         Environment.GetEnvironmentVariable("ConnectionStrings__Pms")
         ?? "Host=localhost;Port=5432;Database=pms;Username=postgres;Password=postgres";
@@ -56,6 +58,24 @@ public sealed class SalesReturnWriteRepositoryTests(ApiFactory factory) : IClass
             """).SingleAsync();
         Assert.Equal(1m, movement.Quantity);
         Assert.Equal(result.ReturnId, movement.ReferenceId);
+
+        // The shelf got its units back. Without this the movement above is a ledger that says the piece is on
+        // the shelf while the shelf still says it is not - the audit's C-02.
+        var balance = await db.Database.SqlQuery<BalanceRow>($"""
+            SELECT on_hand AS "OnHand" FROM stock_balances
+            WHERE batch_id = {sale.BatchId} AND branch_id = {sale.BranchId}
+            """).SingleAsync();
+        Assert.Equal(OpeningOnHand + 1m, balance.OnHand);
+
+        // And the batch reconciles: the shelf equals everything the ledger ever moved for it.
+        var drift = await db.Database.SqlQuery<Guid>($"""
+            SELECT sb.batch_id AS "Value" FROM stock_balances sb
+            LEFT JOIN (SELECT branch_id, batch_id, SUM(quantity_change) AS s FROM stock_movements
+                       GROUP BY branch_id, batch_id) m
+              ON m.branch_id = sb.branch_id AND m.batch_id = sb.batch_id
+            WHERE sb.batch_id = {sale.BatchId} AND sb.on_hand <> COALESCE(m.s, 0)
+            """).ToListAsync();
+        Assert.Empty(drift);
 
         // And the drawer carries the refund out as a signed movement.
         var cash = await db.Database.SqlQuery<decimal>($"""
@@ -146,6 +166,18 @@ public sealed class SalesReturnWriteRepositoryTests(ApiFactory factory) : IClass
             VALUES ({batchId}, {productId}, 'RET-BATCH', DATE '2030-01-01', 'DAY', 30, 'ACTIVE')
             """);
 
+        // The shelf the piece comes back to, and the movement that put it there: a batch with a balance but
+        // no opening movement is already drift, and the reconciliation would blame this test's own setup.
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO stock_balances (branch_id, batch_id, on_hand)
+            VALUES ({branchId}, {batchId}, {OpeningOnHand})
+            """);
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO stock_movements (branch_id, batch_id, movement_type, quantity_change, reference_type,
+                                         reference_id, reason, created_by)
+            VALUES ({branchId}, {batchId}, 'OPENING_BALANCE', {OpeningOnHand}, 'TEST', {batchId}, 'test opening', {userId})
+            """);
+
         var saleId = Guid.NewGuid();
         await db.Database.ExecuteSqlInterpolatedAsync($"""
             INSERT INTO sales (id, invoice_number, branch_id, register_id, cash_session_id, cashier_id, subtotal,
@@ -165,12 +197,14 @@ public sealed class SalesReturnWriteRepositoryTests(ApiFactory factory) : IClass
             VALUES ({saleItemId}, {batchId}, 2, 30)
             """);
 
-        return new SeededSale(branchId, userId, saleId, saleItemId);
+        return new SeededSale(branchId, userId, saleId, saleItemId, batchId);
     }
 
-    private sealed record SeededSale(Guid BranchId, Guid UserId, Guid SaleId, Guid SaleItemId);
+    private sealed record SeededSale(Guid BranchId, Guid UserId, Guid SaleId, Guid SaleItemId, Guid BatchId);
 
     private sealed record ReturnNumbers(decimal TotalRefund, string Status);
 
     private sealed record MovementRow(string MovementType, decimal Quantity, Guid ReferenceId);
+
+    private sealed record BalanceRow(decimal OnHand);
 }

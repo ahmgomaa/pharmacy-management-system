@@ -133,7 +133,14 @@ public sealed class EfSalesReturnWriteRepository(PmsDbContext db) : ISalesReturn
                 continue;
             }
 
-            // The stock comes back to the batch it left from, and the movement says which return put it there.
+            // The stock comes back to the batch it left from. The balance is the shelf and the movement is the
+            // ledger, and a return that writes one without the other is a shelf that never gets its units back
+            // - the copy this repository was made from had this statement and the copy lost it.
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                UPDATE stock_balances SET on_hand = on_hand + {line.Quantity}, row_version = row_version + 1
+                WHERE batch_id = {line.BatchId} AND branch_id = {branchId}
+                """, cancellationToken);
+
             await db.Database.ExecuteSqlInterpolatedAsync($"""
                 INSERT INTO stock_movements (branch_id, batch_id, movement_type, quantity_change, reference_type,
                                              reference_id, reason, created_by)
