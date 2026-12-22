@@ -29,6 +29,19 @@ public sealed class IntegrationQueueViewModelTests
     }
 
     [Fact]
+    public async Task The_all_segment_shows_every_state_at_once()
+    {
+        var viewModel = Create(out _);
+
+        await viewModel.LoadAsync();
+        viewModel.SetFilter(IntegrationQueueViewModel.FilterAll);
+
+        Assert.True(viewModel.ShowAll);
+        Assert.Equal(viewModel.TotalCount, viewModel.Messages.Count);
+        Assert.True(viewModel.Messages.Select(row => row.Status).Distinct().Count() > 1);
+    }
+
+    [Fact]
     public async Task A_filter_shows_only_that_state_but_keeps_the_whole_count()
     {
         var viewModel = Create(out _);

@@ -34,6 +34,27 @@ public sealed class AdminApiClientTests
     }
 
     [Fact]
+    public async Task The_unfiltered_queue_call_sends_no_status_parameter()
+    {
+        var handler = new FakeHttpHandler(HttpStatusCode.OK, """{"items":[]}""");
+
+        await CreateClient(handler).GetIntegrationMessagesAsync(null, CancellationToken.None);
+
+        var request = Assert.Single(handler.Requests);
+        Assert.Equal("http://localhost:5443/integration/messages", request.RequestUri!.ToString());
+    }
+
+    [Fact]
+    public async Task An_empty_status_leaves_the_parameter_off_too()
+    {
+        var handler = new FakeHttpHandler(HttpStatusCode.OK, """{"items":[]}""");
+
+        await CreateClient(handler).GetIntegrationMessagesAsync(string.Empty, CancellationToken.None);
+
+        Assert.Equal("http://localhost:5443/integration/messages", Assert.Single(handler.Requests).RequestUri!.ToString());
+    }
+
+    [Fact]
     public async Task A_status_filter_is_sent_as_a_query_parameter()
     {
         var handler = new FakeHttpHandler(HttpStatusCode.OK, """{"items":[]}""");

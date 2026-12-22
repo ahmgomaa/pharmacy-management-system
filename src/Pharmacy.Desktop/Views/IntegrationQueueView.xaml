@@ -38,6 +38,15 @@
             </Style.Triggers>
         </Style>
 
+        <Style x:Key="TotalsValueBox" TargetType="Border">
+            <Setter Property="Background" Value="{StaticResource PanelBrush}" />
+            <Setter Property="BorderBrush" Value="{StaticResource OutlineVariantBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="{StaticResource ShapeExtraSmall}" />
+            <Setter Property="Padding" Value="4,0" />
+            <Setter Property="Margin" Value="0,2,0,0" />
+        </Style>
+
         <Style x:Key="Num" TargetType="TextBlock">
             <Setter Property="FlowDirection" Value="LeftToRight" />
             <Setter Property="HorizontalAlignment" Value="Right" />
@@ -127,7 +136,14 @@
                             </DataGridTextColumn.ElementStyle>
                         </DataGridTextColumn>
                         <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[integration.column.error]}"
-                                            Binding="{Binding ErrorLabel}" Width="*" MinWidth="240" />
+                                            Binding="{Binding ErrorLabel}" Width="*" MinWidth="240">
+                            <DataGridTextColumn.ElementStyle>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+                                    <Setter Property="ToolTip" Value="{Binding ErrorLabel}" />
+                                </Style>
+                            </DataGridTextColumn.ElementStyle>
+                        </DataGridTextColumn>
                     </DataGrid.Columns>
                 </DataGrid>
             </Grid>
@@ -139,35 +155,45 @@
                     <StackPanel>
                         <TextBlock Style="{StaticResource TotalsLabel}"
                                    Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[integration.total]}" />
-                        <TextBlock Style="{StaticResource TotalsValue}" Text="{Binding TotalCount}" />
+                        <Border Style="{StaticResource TotalsValueBox}">
+                            <TextBlock Style="{StaticResource TotalsValue}" Text="{Binding TotalCount}" />
+                        </Border>
                     </StackPanel>
                 </Border>
                 <Border Style="{StaticResource TotalsCell}">
                     <StackPanel>
                         <TextBlock Style="{StaticResource TotalsLabel}"
                                    Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[integration.status.pending]}" />
-                        <TextBlock Style="{StaticResource TotalsValue}" Text="{Binding PendingCount}" />
+                        <Border Style="{StaticResource TotalsValueBox}">
+                            <TextBlock Style="{StaticResource TotalsValue}" Text="{Binding PendingCount}" />
+                        </Border>
                     </StackPanel>
                 </Border>
                 <Border Style="{StaticResource TotalsCell}">
                     <StackPanel>
                         <TextBlock Style="{StaticResource TotalsLabel}"
                                    Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[integration.status.inFlight]}" />
-                        <TextBlock Style="{StaticResource TotalsValue}" Text="{Binding InFlightCount}" />
+                        <Border Style="{StaticResource TotalsValueBox}">
+                            <TextBlock Style="{StaticResource TotalsValue}" Text="{Binding InFlightCount}" />
+                        </Border>
                     </StackPanel>
                 </Border>
                 <Border Style="{StaticResource TotalsCell}">
                     <StackPanel>
                         <TextBlock Style="{StaticResource TotalsLabel}"
                                    Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[integration.status.succeeded]}" />
-                        <TextBlock Style="{StaticResource TotalsValue}" Text="{Binding SucceededCount}" />
+                        <Border Style="{StaticResource TotalsValueBox}">
+                            <TextBlock Style="{StaticResource TotalsValue}" Text="{Binding SucceededCount}" />
+                        </Border>
                     </StackPanel>
                 </Border>
                 <Border Style="{StaticResource TotalsCell}">
                     <StackPanel>
                         <TextBlock Style="{StaticResource TotalsLabel}"
                                    Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[integration.filter.rejected]}" />
-                        <TextBlock Style="{StaticResource TotalsValue}" Text="{Binding RejectedCount}" />
+                        <Border Style="{StaticResource TotalsValueBox}">
+                            <TextBlock Style="{StaticResource TotalsValue}" Text="{Binding RejectedCount}" />
+                        </Border>
                     </StackPanel>
                 </Border>
             </StackPanel>
