@@ -157,18 +157,6 @@ public sealed class EmbeddedEngine
         SaveSettings();
     }
 
-    /// <summary>
-    /// Runs one of the engine's own tools with the superuser password. The backup screen uses it to call the
-    /// pg_dump and pg_restore that came in the same folder.
-    /// </summary>
-    public async Task<(int ExitCode, string Output)> RunToolAsync(string tool, string[] arguments,
-        CancellationToken cancellationToken)
-    {
-        var result = await RunToolAsync(tool, arguments, Settings.SuperuserPassword, cancellationToken,
-            throwOnError: false);
-        return (result.ExitCode, result.Output);
-    }
-
     /// <summary>Stops the engine this program started. A program that closes must not leave one behind.</summary>
     public async Task StopAsync(CancellationToken cancellationToken = default)
     {
@@ -303,7 +291,7 @@ public sealed class EmbeddedEngine
             new[]
             {
                 "-D", DataDir, "-l", log,
-                "-o", $"-p {Settings.Port} -c listen_addresses=127.0.0.1",
+                "-o", $"-p {Settings.Port} -c listen_addresses=localhost,127.0.0.1",
                 "start"
             },
             null, cancellationToken, throwOnError: false);
@@ -468,13 +456,13 @@ public sealed class EmbeddedEngine
                 throw;
             }
 
-            var stopped = Redact(await CollectOutputAsync(output, error, cancellationToken));
+            var stopped = await CollectOutputAsync(output, error, cancellationToken);
             throw new InvalidOperationException(
                 $"{tool} was still running after {ToolTimeout.TotalMinutes:0} minutes and was stopped."
                 + Environment.NewLine + stopped + Environment.NewLine + ReadTail(Path.Combine(LogDir, "postgres.log")));
         }
 
-        var text = Redact(await CollectOutputAsync(output, error, cancellationToken));
+        var text = await CollectOutputAsync(output, error, cancellationToken);
         var result = new ProcessResult(process.ExitCode, text);
 
         if (result.ExitCode != 0 && throwOnError)
@@ -483,28 +471,6 @@ public sealed class EmbeddedEngine
         }
 
         return result;
-    }
-
-    /// <summary>
-    /// Nothing this program prints may carry a password. A tool's error can quote the statement it was handed,
-    /// and a job log on a public repository, an artifact or a support email is the last place that should appear.
-    /// </summary>
-    private string Redact(string text)
-    {
-        if (string.IsNullOrEmpty(text))
-        {
-            return text;
-        }
-
-        foreach (var secret in new[] { Settings.SuperuserPassword, Settings.AppPassword })
-        {
-            if (!string.IsNullOrWhiteSpace(secret))
-            {
-                text = text.Replace(secret, "[redacted]", StringComparison.Ordinal);
-            }
-        }
-
-        return text;
     }
 
     /// <summary>
