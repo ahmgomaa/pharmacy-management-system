@@ -299,16 +299,28 @@ public static class ScreenshotHarness
 
             await Task.Delay(150);
         });
-        await RenderAsync(reportsWindow, 1280, 760, Path.Combine(directory, "16-reports-items-en.png"), async () =>
+        reportsShellViewModel.Dispose();
+
+        var itemsNavigation = new NavigationService();
+        ModuleRegistry.Register(itemsNavigation, apiClient, loc);
+        var itemsShellViewModel = new ShellViewModel(AppConfig.FromEnvironment(), session, itemsNavigation, loc, new DemoApiClient());
+        var itemsWindow = new ShellWindow { DataContext = itemsShellViewModel };
+
+        await RenderAsync(itemsWindow, 1280, 760, Path.Combine(directory, "16-reports-items-en.png"), async () =>
         {
-            if (reportsNavigation.CurrentContent is ReportsView { DataContext: ReportsViewModel items })
+            itemsNavigation.Select("reports.center");
+            if (itemsNavigation.CurrentContent is ReportsView { DataContext: ReportsViewModel items })
             {
+                await items.LoadAsync();
                 items.SelectedTab = 2;
+                await Task.Delay(120);
+                items.SelectedItem = items.ItemRows.FirstOrDefault();
+                await items.LoadItemLinesAsync();
             }
 
             await Task.Delay(150);
         });
-        reportsShellViewModel.Dispose();
+        itemsShellViewModel.Dispose();
         var ordersNavigation = new NavigationService();
         ModuleRegistry.Register(ordersNavigation, apiClient, loc);
         var ordersShellViewModel = new ShellViewModel(AppConfig.FromEnvironment(), session, ordersNavigation, loc, new DemoApiClient());
