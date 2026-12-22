@@ -35,9 +35,18 @@ public sealed class ProductsController(PmsDbContext db, ICurrentRequestContext r
                    m.units_per_pack::int AS "UnitsPerPack", m.selling_price AS "SellingPrice",
                    m.prescription_required AS "RequiresRx", m.controlled_class AS "ControlSchedule",
                    m.is_active AS "IsActive", m.row_version AS "RowVersion",
-                   location.location_code AS "DefaultLocationCode"
+                   location.location_code AS "DefaultLocationCode",
+                   history.selling_price AS "LastPrice", history.previous_price AS "PreviousPrice",
+                   history.reason AS "LastPriceReason", history.effective_from AS "LastPriceChangedAt"
             FROM medicines m
             LEFT JOIN storage_locations location ON location.id = m.default_location_id
+            LEFT JOIN LATERAL (
+                SELECT selling_price, previous_price, reason, effective_from
+                FROM medicine_price_history
+                WHERE medicine_id = m.id
+                ORDER BY effective_from DESC
+                LIMIT 1
+            ) history ON TRUE
             WHERE m.is_active
               AND ({term} = ''
                    OR m.name_ar ILIKE '%' || {term} || '%'
