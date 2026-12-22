@@ -591,6 +591,7 @@ CREATE TABLE stock_counts (
     counted_by UUID REFERENCES users(id),
     approved_by UUID REFERENCES users(id),
     approved_at TIMESTAMPTZ,
+    parent_count_id UUID REFERENCES stock_counts(id), -- a recount of the variances of this count
     row_version INTEGER NOT NULL DEFAULT 1,
     created_by UUID NOT NULL REFERENCES users(id),
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -598,6 +599,9 @@ CREATE TABLE stock_counts (
     CHECK (status IN ('OPEN','COUNTING','PENDING_APPROVAL','APPROVED','CANCELLED')),
     CHECK (approved_by IS NULL OR counted_by IS NULL OR approved_by <> counted_by)
 );
+
+-- A count has at most one recount, so two recounts can never both apply against the same sheet.
+CREATE UNIQUE INDEX stock_counts_one_recount ON stock_counts (parent_count_id) WHERE parent_count_id IS NOT NULL;
 
 -- BUG FIX: difference evaluates to NULL when uncounted (never silently 0!)
 CREATE TABLE stock_count_items (
@@ -949,7 +953,7 @@ CREATE TABLE sale_payments (
     payment_date TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     received_by UUID NOT NULL REFERENCES users(id),
     CHECK (amount > 0),
-    CHECK (payment_method IN ('CASH','CARD','WALLET','CREDIT','INSURANCE')),
+    CHECK (payment_method IN ('CASH','INSTAPAY','WALLET','CREDIT')),
     CHECK (tendered_amount IS NULL OR tendered_amount >= amount),
     CHECK (change_amount IS NULL OR change_amount >= 0)
 );
@@ -1106,7 +1110,7 @@ CREATE TABLE sales_return_payments (
     amount NUMERIC(18,2) NOT NULL,
     reference_number VARCHAR(100),
     CHECK (amount > 0),
-    CHECK (payment_method IN ('CASH','CARD','WALLET','CREDIT'))
+    CHECK (payment_method IN ('CASH','INSTAPAY','WALLET','CREDIT'))
 );
 
 CREATE TABLE sales_return_items (
@@ -1206,7 +1210,7 @@ CREATE TABLE expenses (
     row_version INTEGER NOT NULL DEFAULT 1,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     CHECK (amount > 0),
-    CHECK (payment_method IN ('CASH','CARD','WALLET','BANK_TRANSFER')),
+    CHECK (payment_method IN ('CASH','INSTAPAY','WALLET')),
     CHECK (status IN ('PENDING','APPROVED','POSTED','CANCELLED'))
 );
 
@@ -1229,7 +1233,7 @@ CREATE TABLE payments (
     row_version INTEGER NOT NULL DEFAULT 1,
     CHECK (amount > 0),
     CHECK (payment_direction IN ('CUSTOMER_IN','SUPPLIER_OUT')),
-    CHECK (payment_method IN ('CASH','CARD','WALLET','BANK_TRANSFER','CHEQUE')),
+    CHECK (payment_method IN ('CASH','INSTAPAY','WALLET')),
     CHECK (
         (payment_direction = 'CUSTOMER_IN' AND customer_id IS NOT NULL AND supplier_id IS NULL) OR
         (payment_direction = 'SUPPLIER_OUT' AND supplier_id IS NOT NULL AND customer_id IS NULL)
@@ -1476,29 +1480,8 @@ CREATE TABLE loyalty_point_transactions (
 );
 
 -- ============================================================================
--- 13. RELEASE 3 EXTENSIONS: UNIFIED OUTBOX, ETA & EDA DTTS
+-- 13. RELEASE 3 EXTENSIONS: ETA & EDA DTTS (local reference data only, nothing is sent)
 -- ============================================================================
-
--- Collapsed single typed outbox (replaces SRS duplicate outbox/external_documents overlap)
-CREATE TABLE integration_outbox (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    target_system VARCHAR(30) NOT NULL, -- 'ETA', 'EDA_DTTS', 'E_RX', 'WEBHOOK'
-    event_type VARCHAR(80) NOT NULL,
-    internal_reference_type VARCHAR(40) NOT NULL,
-    internal_reference_id UUID NOT NULL,
-    external_reference VARCHAR(150),
-    request_payload JSONB NOT NULL,
-    response_payload JSONB,
-    status VARCHAR(20) NOT NULL DEFAULT 'PENDING',
-    retry_count INTEGER NOT NULL DEFAULT 0,
-    next_attempt_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    last_error TEXT,
-    submitted_at TIMESTAMPTZ,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    CHECK (target_system IN ('ETA','EDA_DTTS','E_RX','WEBHOOK')),
-    CHECK (status IN ('PENDING','IN_FLIGHT','SUCCEEDED','REJECTED','DEAD_LETTER')),
-    CHECK (retry_count >= 0)
-);
 
 CREATE TABLE tax_document_submissions (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -1579,7 +1562,6 @@ CREATE INDEX idx_controlled_reg_date ON controlled_register_entries (branch_id, 
 CREATE INDEX idx_audit_entity ON audit_logs (entity_name, entity_id);
 CREATE INDEX idx_audit_created ON audit_logs (created_at DESC);
 CREATE INDEX idx_notifications_unread ON notifications (user_id, created_at DESC) WHERE is_read = FALSE;
-CREATE INDEX idx_outbox_pending ON integration_outbox (status, next_attempt_at) WHERE status IN ('PENDING','IN_FLIGHT');
 CREATE INDEX idx_lost_sales_open ON lost_sales (branch_id, created_at DESC) WHERE status = 'OPEN';
 
 -- Updated-at triggers on mutable master tables

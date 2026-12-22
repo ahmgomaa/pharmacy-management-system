@@ -245,7 +245,7 @@ public class DemoApiClient : IApiClient
     private StockCountDetailDto? _stockCount;
 
     public Task<ApiResult<StockCountDetailDto>> CreateStockCountAsync(IReadOnlyList<StockCountLineInput> lines,
-        string? scope, CancellationToken cancellationToken)
+        string? scope, Guid? parentCountId, CancellationToken cancellationToken)
     {
         if (lines.Count == 0)
         {
@@ -266,13 +266,32 @@ public class DemoApiClient : IApiClient
             "COUNTING",
             scope,
             DateTimeOffset.Now,
+            parentCountId,
+            parentCountId is null ? null : "CNT-DEMO-PARENT",
+            Guid.Parse("77777777-7777-7777-7777-777777777701"),
             rows);
 
         return Task.FromResult(ApiResult<StockCountDetailDto>.Ok(_stockCount, 201));
     }
 
-    public Task<ApiResult<StockCountDetailDto>> PostStockCountAsync(Guid stockCountId, CancellationToken cancellationToken)
+    /// <summary>The approver the demo count was posted with, so a test can see the screen named one.</summary>
+    public Guid? LastApproverId { get; private set; }
+
+    private static readonly List<ApproverDto> _approvers =
+    [
+        new(Guid.Parse("77777777-7777-7777-7777-777777777701"), "admin", "Ahmed Gomaa"),
+        new(Guid.Parse("77777777-7777-7777-7777-777777777702"), "sherif", "Dr. Sherif Kamal"),
+        new(Guid.Parse("77777777-7777-7777-7777-777777777703"), "mona", "Mona Salah")
+    ];
+
+    public Task<ApiResult<IReadOnlyList<ApproverDto>>> GetApproversAsync(CancellationToken cancellationToken) =>
+        Task.FromResult(ApiResult<IReadOnlyList<ApproverDto>>.Ok(_approvers, 200));
+
+    public Task<ApiResult<StockCountDetailDto>> PostStockCountAsync(Guid stockCountId, Guid? approverId,
+        CancellationToken cancellationToken)
     {
+        LastApproverId = approverId;
+
         if (_stockCount is null || _stockCount.Id != stockCountId)
         {
             return Task.FromResult(ApiResult<StockCountDetailDto>.Fail(
@@ -283,6 +302,31 @@ public class DemoApiClient : IApiClient
         {
             return Task.FromResult(ApiResult<StockCountDetailDto>.Fail(
                 new ApiErrorBody("COUNT_ALREADY_POSTED", "This count has already been posted.", null), 409));
+        }
+
+        // A count that found a difference is parked for its approver, exactly as the server does.
+        if (_stockCount.Lines.Any(line => line.Difference != 0))
+        {
+            _stockCount = _stockCount with { Status = "PENDING_APPROVAL" };
+            return Task.FromResult(ApiResult<StockCountDetailDto>.Ok(_stockCount, 200));
+        }
+
+        _stockCount = _stockCount with { Status = "APPROVED" };
+        return Task.FromResult(ApiResult<StockCountDetailDto>.Ok(_stockCount, 200));
+    }
+
+    public Task<ApiResult<StockCountDetailDto>> ApproveStockCountAsync(Guid stockCountId, CancellationToken cancellationToken)
+    {
+        if (_stockCount is null || _stockCount.Id != stockCountId)
+        {
+            return Task.FromResult(ApiResult<StockCountDetailDto>.Fail(
+                new ApiErrorBody("NOT_FOUND", "No stock count exists with this identifier.", null), 404));
+        }
+
+        if (!string.Equals(_stockCount.Status, "PENDING_APPROVAL", StringComparison.OrdinalIgnoreCase))
+        {
+            return Task.FromResult(ApiResult<StockCountDetailDto>.Fail(
+                new ApiErrorBody("NOT_PENDING_APPROVAL", "Only a count waiting for approval can be approved.", null), 409));
         }
 
         _stockCount = _stockCount with { Status = "APPROVED" };
@@ -300,17 +344,6 @@ public class DemoApiClient : IApiClient
         return Task.FromResult(ApiResult<StockCountDetailDto>.Ok(_stockCount, 200));
     }
 
-    private readonly List<IntegrationMessageDto> _integrationMessages =
-    [
-        new(Guid.Parse("99999999-9999-9999-9999-999999999901"), "ETA", "INVOICE_SUBMITTED", "REJECTED", 2,
-            "The tax authority refused the invoice: the seller registration is not active.", DateTimeOffset.Now.AddHours(-3)),
-        new(Guid.Parse("99999999-9999-9999-9999-999999999902"), "EDA_DTTS", "PRESCRIPTION_DISPENSED", "REJECTED", 1,
-            "The national code was not found in the drug directory.", DateTimeOffset.Now.AddHours(-6)),
-        new(Guid.Parse("99999999-9999-9999-9999-999999999903"), "WEBHOOK", "STOCK_SNAPSHOT", "DEAD_LETTER", 5,
-            "The endpoint answered 500 five times.", DateTimeOffset.Now.AddDays(-1)),
-        new(Guid.Parse("99999999-9999-9999-9999-999999999904"), "ETA", "CREDIT_NOTE", "PENDING", 0,
-            null, DateTimeOffset.Now.AddMinutes(-40))
-    ];
 
     public Task<ApiResult<IReadOnlyList<SalesSummaryRowDto>>> GetSalesSummaryAsync(DateOnly from, DateOnly to,
         CancellationToken cancellationToken)
@@ -396,15 +429,6 @@ public class DemoApiClient : IApiClient
         return Task.FromResult(ApiResult<IReadOnlyList<ExpiryAlertDto>>.Ok(withinWindow, 200));
     }
 
-    public Task<ApiResult<IReadOnlyList<IntegrationMessageDto>>> GetIntegrationMessagesAsync(string? status,
-        CancellationToken cancellationToken)
-    {
-        var matches = string.IsNullOrWhiteSpace(status)
-            ? _integrationMessages.ToList()
-            : _integrationMessages.Where(message => message.Status == status.Trim().ToUpperInvariant()).ToList();
-
-        return Task.FromResult(ApiResult<IReadOnlyList<IntegrationMessageDto>>.Ok(matches, 200));
-    }
 
     private static Guid StableId(Guid productId, byte suffix)
     {
@@ -412,6 +436,14 @@ public class DemoApiClient : IApiClient
         bytes[^1] ^= suffix;
         return new Guid(bytes);
     }
+
+    public Task<ApiResult<IReadOnlyList<MedicineUnitDto>>> GetUnitsAsync(Guid productId, CancellationToken cancellationToken) =>
+        Task.FromResult(ApiResult<IReadOnlyList<MedicineUnitDto>>.Ok(
+        [
+            new MedicineUnitDto(Guid.Parse("11111111-1111-1111-1111-111111111101"), "Piece", "قطعة", 1m, true),
+            new MedicineUnitDto(Guid.Parse("11111111-1111-1111-1111-111111111102"), "Strip", "شريط", 10m, false),
+            new MedicineUnitDto(Guid.Parse("11111111-1111-1111-1111-111111111103"), "Box", "علبة", 240m, false)
+        ], 200));
 
     public Task<ApiResult<IReadOnlyList<MedicineDto>>> GetAlternativesAsync(Guid productId, CancellationToken cancellationToken) =>
         Task.FromResult(ApiResult<IReadOnlyList<MedicineDto>>.Ok(Array.Empty<MedicineDto>(), 200));
@@ -645,178 +677,6 @@ public class DemoApiClient : IApiClient
     public int DispenseCallCount { get; private set; }
 
     public Guid? LastSaleId { get; private set; }
-    private readonly List<TaxDocumentDto> _taxDocuments =
-    [
-        new(Guid.Parse("cccccccc-cccc-cccc-cccc-cccccccccc01"), "RECEIPT", Guid.Parse("dddddddd-dddd-dddd-dddd-dddddddddd01"),
-            "ETA-6F2A91C4", "PENDING", null, null, DateTimeOffset.Now.AddMinutes(-4), "INV-2026-000042", 186.50m, "Mona Salah"),
-        new(Guid.Parse("cccccccc-cccc-cccc-cccc-cccccccccc02"), "RECEIPT", Guid.Parse("dddddddd-dddd-dddd-dddd-dddddddddd02"),
-            "ETA-6F2A8B10", "SUBMITTED", null, DateTimeOffset.Now.AddMinutes(-12), DateTimeOffset.Now.AddMinutes(-12),
-            "INV-2026-000041", 92.00m, "Ahmed Gamal"),
-        new(Guid.Parse("cccccccc-cccc-cccc-cccc-cccccccccc03"), "INVOICE", Guid.Parse("dddddddd-dddd-dddd-dddd-dddddddddd03"),
-            "ETA-6F2A7E33", "VALID", null, DateTimeOffset.Now.AddHours(-1), DateTimeOffset.Now.AddHours(-1),
-            "INV-2026-000040", 412.75m, "Mostafa Kamel"),
-        new(Guid.Parse("cccccccc-cccc-cccc-cccc-cccccccccc04"), "RECEIPT", Guid.Parse("dddddddd-dddd-dddd-dddd-dddddddddd04"),
-            "ETA-6F2A6D02", "REJECTED", "Invalid issuer registration number (RIN)", DateTimeOffset.Now.AddHours(-2),
-            DateTimeOffset.Now.AddHours(-2), "INV-2026-000039", 64.25m, "Nour El Din"),
-        new(Guid.Parse("cccccccc-cccc-cccc-cccc-cccccccccc05"), "CREDIT_NOTE", Guid.Parse("dddddddd-dddd-dddd-dddd-dddddddddd05"),
-            "ETA-6F2A51B7", "INVALID", "Line total does not match the tax breakdown", DateTimeOffset.Now.AddHours(-5),
-            DateTimeOffset.Now.AddHours(-5), "INV-2026-000031", 27.00m, null)
-    ];
-
-    private TaxSettingsDto _taxSettings = new("556-778-991", "TEST", new[] { "TEST", "PRODUCTION" }, true);
-
-    private readonly List<TraceabilityEventDto> _traceabilityEvents =
-    [
-        new(Guid.Parse("eeeeeeee-eeee-eeee-eeee-eeeeeeeeee01"), "DISPENSE", DateTimeOffset.Now.AddMinutes(-8), "PENDING",
-            "POS-1", Guid.Parse("ffffffff-ffff-ffff-ffff-ffffffffff01"), "B-TRM-2411", "ACTIVE", "TRM-50",
-            "ترامال 50 مجم 20 كبسولة", "Tramal 50mg 20 caps", "0100A2B4C6D8"),
-        new(Guid.Parse("eeeeeeee-eeee-eeee-eeee-eeeeeeeeee02"), "DISPENSE", DateTimeOffset.Now.AddMinutes(-25), "ACCEPTED",
-            "POS-1", Guid.Parse("ffffffff-ffff-ffff-ffff-ffffffffff02"), "B-AUG-2408", "ACTIVE", "AUG-1G14",
-            "أوجمنتين 1 جم 14 قرص", "Augmentin 1g 14 tabs", "0100A2B4C6E1"),
-        new(Guid.Parse("eeeeeeee-eeee-eeee-eeee-eeeeeeeeee03"), "RECEIVE", DateTimeOffset.Now.AddHours(-1), "ACCEPTED",
-            "MAIN", Guid.Parse("ffffffff-ffff-ffff-ffff-ffffffffff03"), "B-PND-2412", "ACTIVE", "PND-024",
-            "بنادول إكسترا 24 قرص", "Panadol Extra 24 tabs", "0100A2B4C7A9"),
-        new(Guid.Parse("eeeeeeee-eeee-eeee-eeee-eeeeeeeeee04"), "DISPENSE", DateTimeOffset.Now.AddHours(-2), "REJECTED",
-            "POS-1", Guid.Parse("ffffffff-ffff-ffff-ffff-ffffffffff04"), "B-LYR-2408", "QUARANTINED", "LYR-75",
-            "ليريكا 75 مجم 14 كبسولة", "Lyrica 75mg 14 caps", "0100A2B4C812"),
-        new(Guid.Parse("eeeeeeee-eeee-eeee-eeee-eeeeeeeeee05"), "RETURN", DateTimeOffset.Now.AddHours(-4), "REJECTED",
-            "POS-1", Guid.Parse("ffffffff-ffff-ffff-ffff-ffffffffff05"), "B-CNG-2405", "ACTIVE", "CNG-20",
-            "كونجستال 20 قرص", "Congestal 20 tabs", "0100A2B4C930")
-    ];
-
-    public Task<ApiResult<IReadOnlyList<TaxDocumentDto>>> GetTaxDocumentsAsync(string? query, string? status,
-        CancellationToken cancellationToken)
-    {
-        IEnumerable<TaxDocumentDto> matches = _taxDocuments;
-
-        if (!string.IsNullOrWhiteSpace(query))
-        {
-            var term = query.Trim();
-            matches = matches.Where(document =>
-                document.Reference.Contains(term, StringComparison.OrdinalIgnoreCase) ||
-                (document.ExternalUuid?.Contains(term, StringComparison.OrdinalIgnoreCase) ?? false) ||
-                (document.CustomerName?.Contains(term, StringComparison.OrdinalIgnoreCase) ?? false) ||
-                (document.ErrorMessage?.Contains(term, StringComparison.OrdinalIgnoreCase) ?? false));
-        }
-
-        if (!string.IsNullOrWhiteSpace(status))
-        {
-            matches = matches.Where(document => document.Status == status.Trim().ToUpperInvariant());
-        }
-
-        return Task.FromResult(ApiResult<IReadOnlyList<TaxDocumentDto>>.Ok(matches.ToList(), 200));
-    }
-
-    public Task<ApiResult<bool>> RetryTaxDocumentAsync(Guid id, CancellationToken cancellationToken)
-    {
-        var index = _taxDocuments.FindIndex(document => document.Id == id);
-        if (index < 0)
-        {
-            return Task.FromResult(ApiResult<bool>.Fail(
-                new ApiErrorBody("NOT_FOUND", "No tax document exists with this identifier.", null), 404));
-        }
-
-        if (!_taxDocuments[index].IsRetryable)
-        {
-            return Task.FromResult(ApiResult<bool>.Fail(
-                new ApiErrorBody("ALREADY_ACCEPTED", "The Tax Authority already accepted this document.", null), 409));
-        }
-
-        _taxDocuments[index] = _taxDocuments[index] with
-        {
-            Status = "PENDING",
-            ErrorMessage = null,
-            SubmittedAt = null,
-            LastUpdated = DateTimeOffset.Now
-        };
-
-        return Task.FromResult(ApiResult<bool>.Ok(true, 200));
-    }
-
-    public Task<ApiResult<TaxSettingsDto>> GetTaxSettingsAsync(CancellationToken cancellationToken) =>
-        Task.FromResult(ApiResult<TaxSettingsDto>.Ok(_taxSettings, 200));
-
-    public Task<ApiResult<TaxSettingsDto>> SaveTaxSettingsAsync(string taxpayerRegistration, string environment,
-        CancellationToken cancellationToken)
-    {
-        if (environment is not ("TEST" or "PRODUCTION"))
-        {
-            return Task.FromResult(ApiResult<TaxSettingsDto>.Fail(
-                new ApiErrorBody("INVALID_REQUEST", "The environment is TEST or PRODUCTION.", null), 400));
-        }
-
-        _taxSettings = new TaxSettingsDto(taxpayerRegistration, environment, _taxSettings.Environments,
-            !string.IsNullOrWhiteSpace(taxpayerRegistration));
-        return Task.FromResult(ApiResult<TaxSettingsDto>.Ok(_taxSettings, 200));
-    }
-
-    public Task<ApiResult<IReadOnlyList<TraceabilityEventDto>>> GetTraceabilityEventsAsync(string? query, string? status,
-        CancellationToken cancellationToken)
-    {
-        IEnumerable<TraceabilityEventDto> matches = _traceabilityEvents;
-
-        if (!string.IsNullOrWhiteSpace(query))
-        {
-            var term = query.Trim();
-            matches = matches.Where(trace =>
-                trace.Serial.Contains(term, StringComparison.OrdinalIgnoreCase) ||
-                trace.BatchNumber.Contains(term, StringComparison.OrdinalIgnoreCase) ||
-                trace.MedicineName.Contains(term, StringComparison.OrdinalIgnoreCase) ||
-                trace.Sku.Contains(term, StringComparison.OrdinalIgnoreCase));
-        }
-
-        if (!string.IsNullOrWhiteSpace(status))
-        {
-            matches = matches.Where(trace => trace.SubmittedStatus == status.Trim().ToUpperInvariant());
-        }
-
-        return Task.FromResult(ApiResult<IReadOnlyList<TraceabilityEventDto>>.Ok(matches.ToList(), 200));
-    }
-
-    public Task<ApiResult<bool>> RetryTraceabilityEventAsync(Guid id, CancellationToken cancellationToken)
-    {
-        var index = _traceabilityEvents.FindIndex(trace => trace.Id == id);
-        if (index < 0)
-        {
-            return Task.FromResult(ApiResult<bool>.Fail(
-                new ApiErrorBody("NOT_FOUND", "No traceability event exists with this identifier.", null), 404));
-        }
-
-        if (!_traceabilityEvents[index].IsRetryable)
-        {
-            return Task.FromResult(ApiResult<bool>.Fail(
-                new ApiErrorBody("ALREADY_PENDING", "The event is already queued.", null), 409));
-        }
-
-        _traceabilityEvents[index] = _traceabilityEvents[index] with { SubmittedStatus = "PENDING" };
-        return Task.FromResult(ApiResult<bool>.Ok(true, 200));
-    }
-
-    public Task<ApiResult<bool>> QuarantineBatchAsync(Guid batchId, string reason, CancellationToken cancellationToken)
-    {
-        var matches = _traceabilityEvents.Where(trace => trace.BatchId == batchId).ToList();
-        if (matches.Count == 0)
-        {
-            return Task.FromResult(ApiResult<bool>.Fail(
-                new ApiErrorBody("NOT_FOUND", "No batch exists with this identifier.", null), 404));
-        }
-
-        if (matches.All(trace => trace.BatchBlocked))
-        {
-            return Task.FromResult(ApiResult<bool>.Fail(
-                new ApiErrorBody("BATCH_BLOCKED", "This batch is already quarantined or recalled.", null), 409));
-        }
-
-        for (var index = 0; index < _traceabilityEvents.Count; index++)
-        {
-            if (_traceabilityEvents[index].BatchId == batchId)
-            {
-                _traceabilityEvents[index] = _traceabilityEvents[index] with { BatchStatus = "QUARANTINED" };
-            }
-        }
-
-        return Task.FromResult(ApiResult<bool>.Ok(true, 200));
-    }
 
     public Task<ApiResult<SaleResultDto>> CreateSaleAsync(Guid shiftId, IReadOnlyList<SaleLineInput> lines,
         IReadOnlyList<SalePaymentInput> payments, Guid? prescriptionId, CancellationToken cancellationToken)

@@ -153,6 +153,41 @@ public sealed class OrdersViewModelTests
     }
 
     [Fact]
+    public async Task Receiving_collects_the_batch_bonus_shelf_and_supplier_invoice()
+    {
+        var viewModel = await LoadedAsync();
+        viewModel.SelectedOrder = viewModel.Orders.Single(order => order.Status == "PARTIALLY_RECEIVED");
+        await viewModel.LoadSelectedOrderAsync();
+
+        viewModel.ReceiveLines[0].BatchNumber = "B2612";
+        viewModel.ReceiveLines[0].BonusQuantity = 2;
+        viewModel.ReceiveLines[0].ShelfLocation = "A-03";
+        viewModel.SupplierInvoiceNumber = "INV-8891";
+        viewModel.SupplierInvoiceDateText = "2026-12-21";
+
+        var received = await viewModel.ReceiveAsync();
+
+        Assert.True(received);
+        Assert.Contains("Receipt posted", viewModel.StatusMessage);
+        Assert.Equal(string.Empty, viewModel.SupplierInvoiceNumber);
+    }
+
+    [Fact]
+    public async Task A_bad_supplier_invoice_date_is_refused_before_the_server_sees_it()
+    {
+        var viewModel = await LoadedAsync();
+        viewModel.SelectedOrder = viewModel.Orders.Single(order => order.Status == "PARTIALLY_RECEIVED");
+        await viewModel.LoadSelectedOrderAsync();
+        viewModel.SupplierInvoiceNumber = "INV-8891";
+        viewModel.SupplierInvoiceDateText = "not a date";
+
+        var received = await viewModel.ReceiveAsync();
+
+        Assert.False(received);
+        Assert.Equal("The expected date is not valid (yyyy-MM-dd).", viewModel.StatusMessage);
+    }
+
+    [Fact]
     public async Task Receiving_more_than_is_outstanding_is_refused_inline()
     {
         var viewModel = await LoadedAsync();

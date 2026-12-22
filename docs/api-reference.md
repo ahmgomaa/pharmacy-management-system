@@ -15,8 +15,6 @@ Conventions:
 | `POST /cash-movements` | POST | `/cash-movements` | `finance.manage_payments` | Pay-in, pay-out or expense against the open shift | `CashMovementRequest` | 201 with the created record, or 200 for actions | `INVALID_REQUEST`, `NOT_ALLOWED`, `NO_OPEN_SHIFT` |
 | `GET /cash-movements` | GET | `/cash-movements` | `finance.view` | Cash movements, newest first | - | 200 with the rows, or `{ items: [...] }` for lists | `NOT_ALLOWED` |
 | `POST /goods-receipts` | POST | `/goods-receipts` | `purchases.receive` | Receive stock from a supplier invoice, creating batches | `GoodsReceiptRequest` | 201 with the created record, or 200 for actions | `INVALID_REQUEST`, `NOT_ALLOWED`, `NOT_FOUND` |
-| `GET /integration/messages` | GET | `/integration/messages` | `settings.manage` | Pending and rejected integration messages | - | 200 with the rows, or `{ items: [...] }` for lists | - |
-| `POST /integration/messages/{id:guid}/retry` | POST | `/integration/messages/{id:guid}/retry` | `settings.manage` | Queue a rejected message again | - | 201 with the created record, or 200 for actions | `ALREADY_PENDING`, `NOT_FOUND` |
 | `GET /products` | GET | `/products` | `medicines.view` | Search the catalogue by name, code or generic | - | 200 with the rows, or `{ items: [...] }` for lists | `INVALID_REQUEST` |
 | `GET /products/{id:guid}` | GET | `/products/{id:guid}` | `medicines.view` | One product with its pricing and flags | - | 200 with the rows, or `{ items: [...] }` for lists | `NOT_FOUND` |
 | `POST /products` | POST | `/products` | `medicines.create` | Create a product | `ProductWriteRequest` | 201 with the created record, or 200 for actions | `DUPLICATE_SKU`, `INVALID_REQUEST` |
@@ -24,7 +22,7 @@ Conventions:
 | `POST /purchase-orders` | POST | `/purchase-orders` | `purchases.create` | Raise a purchase order with lines | `PurchaseOrderRequest` | 201 with the created record, or 200 for actions | `INVALID_REQUEST`, `NOT_ALLOWED`, `NOT_FOUND` |
 | `GET /purchase-orders` | GET | `/purchase-orders?status=&supplierId=&from=&to=&page=&pageSize=` | `purchases.create` | Paged purchase orders for the branch | - | 200 `PagedResult<PurchaseOrderRow>` | `NOT_ALLOWED` |
 | `GET /purchase-orders/{id}` | GET | `/purchase-orders/{id}` | `purchases.create` | One purchase order with its lines and received quantities | - | 200 `{ order, lines }` | `NOT_ALLOWED`, `NOT_FOUND` |
-| `POST /purchase-orders/{id}/receive` | POST | `/purchase-orders/{id}/receive` | `purchases.receive` | Receive lines into batches and stock in one transaction | `ReceiveOrderRequest` | 200 receipt with `purchaseOrderStatus` and `outstandingQuantity` | `INVALID_REQUEST`, `INVALID_STATE`, `OVER_RECEIPT`, `NOT_FOUND` |
+| `POST /traceability/batches/{id}/release` | POST | `/traceability/batches/{id}/release` | `inventory.adjust` | Undo a quarantine taken by mistake: the batch goes back on sale and the units come back | `{ reason }` | 200 with `{ id, batchNumber, status, restored, reason }` | `NOT_FOUND`, `NOT_QUARANTINED` |
 | `GET /supplier-returns` | GET | `/supplier-returns?supplierId=&from=&to=&page=&pageSize=` | `purchases.create` | Paged supplier returns | - | 200 `PagedResult<SupplierReturnRow>` | `NOT_ALLOWED` |
 | `GET /suppliers` | GET | `/suppliers?q=&page=&pageSize=` | `inventory.view` | Suppliers with phone, tax number and ledger balance | - | 200 `PagedResult<SupplierRow>` | `NOT_ALLOWED` |
 | `POST /supplier-returns` | POST | `/supplier-returns` | `purchases.create` | Return stock to a supplier | `SupplierReturnRequest` | 201 with the created record, or 200 for actions | `INVALID_REQUEST`, `NOT_ALLOWED`, `OUT_OF_STOCK` |
@@ -39,8 +37,9 @@ Conventions:
 | `POST /shifts/{id:guid}/close` | POST | `/shifts/{id:guid}/close` | `sales.create` | Close a shift and record the counted cash | `CloseShiftRequest` | 201 with the created record, or 200 for actions | `INVALID_REQUEST`, `NOT_ALLOWED`, `NOT_FOUND`, `SHIFT_ALREADY_CLOSED` |
 | `GET /shifts/current` | GET | `/shifts/current` | `sales.view` | The signed-in user's open shift | - | 200 with the rows, or `{ items: [...] }` for lists | `NOT_ALLOWED`, `NO_OPEN_SHIFT` |
 | `POST /stock-adjustments` | POST | `/stock-adjustments` | `inventory.adjust` | Adjust or destroy stock with a reason | `StockAdjustmentRequest` | 201 with the created record, or 200 for actions | `INVALID_REQUEST`, `NOT_ALLOWED` |
-| `POST /stock-counts` | POST | `/stock-counts` | `inventory.adjust` | Start a stock count with counted quantities | `StockCountRequest` | 201 with the created record, or 200 for actions | `INVALID_REQUEST`, `NOT_ALLOWED` |
-| `POST /stock-counts/{id:guid}/post` | POST | `/stock-counts/{id:guid}/post` | `inventory.adjust` | Post the differences of a count | - | 201 with the created record, or 200 for actions | `COUNT_ALREADY_POSTED`, `NOT_ALLOWED`, `NOT_FOUND` |
+| `POST /stock-counts` | POST | `/stock-counts` | `inventory.adjust` | Start a stock count with counted quantities, or a recount of another count's variances with `parentCountId` | `StockCountRequest` | 201 with the created record, or 200 for actions | `ALREADY_RECOUNTED`, `INVALID_REQUEST`, `NOT_ALLOWED`, `NOT_FOUND`, `PARENT_NOT_OPEN` |
+| `POST /stock-counts/{id:guid}/post` | POST | `/stock-counts/{id:guid}/post` | `inventory.adjust` | Post a count: a count with any difference parks in `PENDING_APPROVAL` for the named approver and moves no stock; a count with no difference applies at once | `{ approverId }` | 201 with the created record, or 200 for actions | `APPROVER_REQUIRED`, `AWAITING_APPROVAL`, `COUNT_ALREADY_POSTED`, `NOT_ALLOWED`, `NOT_FOUND`, `SELF_APPROVAL`, `SUPERSEDED` |
+| `POST /stock-counts/{id:guid}/approve` | POST | `/stock-counts/{id:guid}/approve` | `inventory.approve_adjustment` | The named approver applies a parked count's differences and closes its original as superseded | - | 200 with the count | `NOT_ALLOWED`, `NOT_FOUND`, `NOT_PENDING_APPROVAL`, `NOT_THE_APPROVER`, `SELF_APPROVAL`, `SUPERSEDED` |
 | `GET /stock-counts/{id:guid}` | GET | `/stock-counts/{id:guid}` | `inventory.view` | One count with its differences | - | 200 with the rows, or `{ items: [...] }` for lists | `NOT_FOUND` |
 
 ## Added after the first alignment
@@ -59,19 +58,11 @@ Conventions:
 | POST | `/prescriptions/{id}/dispense` | `prescriptions.validate` | Dispense a receipt against a prescription: link the sale, move the dispensed quantities, write the controlled register entries. Idempotent on the sale | `{ saleId }` | 200 with `{ header, items }` | `NOT_FOUND`, `PRESCRIPTION_MISMATCH`, `OVER_DISPENSED`, `PRESCRIPTION_EXPIRED`, `PRESCRIPTION_REJECTED`, `PRESCRIPTION_EXHAUSTED` |
 | GET | `/controlled-register` | `clinical.view_controlled` | The append-only MED-014 register, filterable by text and date range | - | 200 with `{ items, page, pageSize, totalCount }` | `NOT_ALLOWED` |
 
-## Compliance: ETA documents and EDA track and trace
+## Traceability: batch quarantine
 
 | Method | Path | Permission | Purpose | Request body | Success | Error codes |
 | --- | --- | --- | --- | --- | --- | --- |
-| GET | `/tax-documents` | `finance.view` | The e-invoice and e-receipt documents with their state, searchable by invoice, authority UUID or error | - | 200 with `{ items, page, pageSize, totalCount }` | `NOT_ALLOWED` |
-| POST | `/tax-documents/{id}/retry` | `settings.manage` | Put a refused document back to PENDING and queue it again in the outbox | - | 200 with `{ id, status, queued }` | `NOT_FOUND`, `ALREADY_PENDING`, `ALREADY_ACCEPTED` |
-| GET | `/tax-settings` | `settings.manage` | The taxpayer registration and the environment | - | 200 with `{ taxpayerRegistration, environment, environments, ready }` | `NOT_ALLOWED` |
-| PUT | `/tax-settings` | `settings.manage` | Save the taxpayer registration and the environment | `{ taxpayerRegistration, environment }` | 200 with the saved settings | `INVALID_REQUEST` |
-| GET | `/traceability/events` | `inventory.view` | The DataMatrix reporting events with serial, batch, medicine and reported state | - | 200 with `{ items, page, pageSize, totalCount }` | `NOT_ALLOWED` |
-| POST | `/traceability/events/{id}/retry` | `settings.manage` | Queue a refused reporting event again | - | 200 with `{ id, submittedStatus, queued }` | `NOT_FOUND`, `ALREADY_PENDING` |
 | POST | `/traceability/batches/{id}/quarantine` | `inventory.adjust` | Block a batch the authority will not accept: quarantine the batch and its serials, take its stock off the shelf | `{ reason }` | 200 with `{ id, batchNumber, status, quarantined, reason }` | `NOT_FOUND`, `BATCH_BLOCKED` |
-
-A retry is never a state the sender cannot see: it puts the document or event back to PENDING and inserts a row in `integration_outbox` for `ETA` or `EDA_DTTS`, which is the queue the sender reads. An accepted document is refused a retry, because the authority has already registered it.
 
 `GET /reports/stock-on-hand` answers one row per active medicine with `sku`, `nameAr`, `nameEn`, `onHand`,
 `available`, `quarantined`, `expired` and `minimumStock`, plus a `definition` string. `onHand` is every unit on
@@ -80,11 +71,16 @@ expired less what is reserved; `quarantined` covers quarantined and recalled bat
 their expiry date. Quarantined and expired units are also part of `onHand`, so the columns are not additive.
 `GET /reports/expiry` takes `days` (default 90) and lists the batches that run out inside that window.
 
+A stock count records the person who counted it (`counted_by`) when it is created, and posting names the
+approver in `{ "approverId": "..." }`. The approver has to be an active user other than the counter; the
+schema's `CHECK (approved_by <> counted_by)` is what that enforces. A count posted without an approver by the
+person who counted it answers 409 `APPROVER_REQUIRED`, and naming the counter answers 409 `SELF_APPROVAL`.
+
 Consumption is computed from the sale lines and the posted returns every time it is read. It is defined as units sold in the window, minus units returned against those sales in the same window, divided by the days in the window, so returns reduce consumption and no cached counter can drift.
 
 ## Coverage against section 12
 
-Every request listed in section 12 of the design document now has a route: login, product search, alternatives, product create and update, batch stock, goods receipts, sales create and lookup, sales returns, shift open and close, cash movements, stock adjustments, stock counts and posting, purchase orders, supplier returns, batch recall, reports, the integration queue and health.
+Every request listed in section 12 of the design document now has a route: login, product search, alternatives, product create and update, batch stock, goods receipts, sales create and lookup, sales returns, shift open and close, cash movements, stock adjustments, stock counts and posting, purchase orders, supplier returns, batch recall, reports, batch quarantine and health.
 
 ## Deliberate deviations from the spec
 
@@ -92,9 +88,9 @@ These are the places where the implementation knowingly differs from the documen
 
 | Area | Spec says | We do | Why |
 | --- | --- | --- | --- |
-| Identifiers | Integer keys in the example payloads | UUID keys everywhere | The shipped schema (`database/02_Database_Schema_PostgreSQL.sql`) uses UUID primary keys on all 90 tables. Changing the key type is a destructive migration and is waiting on the owner's decision. |
+| Identifiers | Integer keys in the example payloads | UUID keys everywhere | The shipped schema (`database/02_Database_Schema_PostgreSQL.sql`) uses UUID primary keys on all 89 tables. Changing the key type is a destructive migration and is waiting on the owner's decision. |
 | Sale request `shiftId` | `12` (an integer) | A shift UUID | Same reason as above: `cash_sessions.id` is a UUID. |
-| Payment method | `"cash"` | `"CASH"`, `"CARD"`, `"INSURANCE"` in upper case | The column is upper case throughout the database and reports compare against it. The API accepts either case and stores the upper-case form. |
+| Payment method | `"cash"` | `"CASH"`, `"INSTAPAY"`, `"WALLET"`, `"CREDIT"` in upper case | The column is upper case throughout the database and reports compare against it. The API accepts either case, stores the upper-case form, and refuses anything else with 400 `INVALID_TENDER`. Cash, InstaPay and wallet are label-only tenders that post like cash; credit writes a customer receivable. Visa and card are not tenders this till accepts. |
 | Errors from the pre-existing controllers | One RFC 9457 format everywhere | The routes in this reference return RFC 9457 with a `code` extension; the older controllers (users, roles, settings, audit logs, auth) still return their original envelope | Those controllers belong to the previous phase and are unchanged so nothing already working breaks. They are scheduled for the same format. |
 | Shift expected cash | Not specified | Opening float plus cash sales, plus pay-ins, minus pay-outs and expenses | The cash movements belong to the shift, so a drawer that is short because of an expense must not look short by that amount. The screen and the close response use this figure. |
 | Rounding | Not specified | Sale line totals round half away from zero at two decimals, and the sale total is the sum of the lines | Matches what the cash drawer expects and what the reconciliation query checks. |
@@ -115,15 +111,14 @@ These are the places where the implementation knowingly differs from the documen
 `expectedDate`, `status`, `notes`, `total`) and `lines[]` (`lineId`, `productId`, `productName`, `unitId`,
 `quantity`, `unitCost`, `receivedQuantity`, `remainingQuantity`).
 
-`POST /purchase-orders/{id}/receive` takes `lines[]` of `lineId`, `batchNumber`, `expiry`, `quantity`,
-`unitCost`, optional `expiryPrecision`. It returns `id`, `receiptNumber`, `purchaseOrderId`, `status`
-(`POSTED`), `purchaseOrderStatus` (`PARTIALLY_RECEIVED` or `RECEIVED`), `outstandingQuantity` and the
-accepted `lines[]` (`lineId`, `productId`, `quantity`, `unitCost`). Over-receipt answers 409 `OVER_RECEIPT`
-with the outstanding quantity in the detail; a cancelled order answers 409 `INVALID_STATE`. Batches are
-created or reused on `(medicine_id, batch_number, expiration_date)`, stock balances are incremented and a
-`PURCHASE_RECEIPT` stock movement is written for every line, all in one transaction.
+Receiving is a goods receipt: `POST /goods-receipts` with `purchaseOrderNumber` is the only receive path,
+and it refuses an over-receipt with 409 `OVER_RECEIPT`.
 
 `SupplierReturnRow`: `id`, `number`, `returnType`, `supplierId`, `supplierName`, `returnDate`, `status`, `totalCredit`.
 
 `SupplierRow`: `id`, `supplierCode`, `name`, `phone`, `taxRegNo`, `openingBalance`, `balance`
 (`balance` = opening balance + ledger credits - ledger debits).
+
+`POST /goods-receipts` accepts `purchaseOrderNumber`; the receipt is linked to that order and the order's
+status is recomputed from received quantities inside the same transaction, so the response carries
+`purchaseOrderId` and `purchaseOrderStatus` (`PARTIALLY_RECEIVED` or `RECEIVED`).

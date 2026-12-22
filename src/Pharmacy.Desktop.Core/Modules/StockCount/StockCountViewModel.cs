@@ -21,14 +21,19 @@ public sealed class StockCountViewModel : ObservableObject
     private string? _statusMessage;
     private MedicineDto? _selectedResult;
     private Guid? _countId;
+    private Guid? _parentCountId;
+    private string _parentCountNumber = string.Empty;
+    private Guid? _countedByUserId;
+    private readonly Guid? _currentUserId;
     private string _countNumber = string.Empty;
     private string _status = string.Empty;
     private bool _isBusy;
 
-    public StockCountViewModel(IApiClient apiClient, Loc loc)
+    public StockCountViewModel(IApiClient apiClient, Loc loc, Guid? currentUserId = null)
     {
         _apiClient = apiClient;
         _loc = loc;
+        _currentUserId = currentUserId;
 
         Lines = new ObservableCollection<StockCountLine>();
         Results = new ObservableCollection<MedicineDto>();
@@ -38,7 +43,9 @@ public sealed class StockCountViewModel : ObservableObject
         RemoveLineCommand = new RelayCommand<StockCountLine>(RemoveLine);
         ClearCommand = new RelayCommand(Clear, () => !IsBusy && (!HasCount || IsPosted));
         StartCommand = new AsyncRelayCommand(StartAsync, () => !IsBusy && IsEditable && Lines.Count > 0);
-        PostCommand = new AsyncRelayCommand(PostAsync, () => !IsBusy && HasCount && !IsPosted);
+        PostCommand = new AsyncRelayCommand(PostAsync, () => !IsBusy && HasCount && !IsPosted && !IsPendingApproval);
+        ApproveCommand = new AsyncRelayCommand(ApproveAsync, () => !IsBusy && CanApprove);
+        RecountCommand = new RelayCommand(RecountVariances, () => !IsBusy && CanRecount);
         RefreshCommand = new AsyncRelayCommand(RefreshAsync, () => !IsBusy && HasCount);
 
         Lines.CollectionChanged += OnLinesChanged;
@@ -49,12 +56,39 @@ public sealed class StockCountViewModel : ObservableObject
 
     public ObservableCollection<MedicineDto> Results { get; }
 
+    public ObservableCollection<ApproverDto> Approvers { get; } = new();
+
+    private ApproverDto? _selectedApprover;
+
+    /// <summary>
+    /// Who signs the count off. The server refuses a count posted by the person who counted it, so the screen
+    /// asks for the approver instead of quietly sending the signed-in user.
+    /// </summary>
+    public ApproverDto? SelectedApprover
+    {
+        get => _selectedApprover;
+        set
+        {
+            if (SetProperty(ref _selectedApprover, value))
+            {
+                OnPropertyChanged(nameof(HasApprover));
+                PostCommand.RaiseCanExecuteChanged();
+            }
+        }
+    }
+
+    public bool HasApprover => SelectedApprover is not null;
+
+    public string ApproverLabel => SelectedApprover?.Label ?? _loc["stockcount.approverNone"];
+
     public AsyncRelayCommand SearchCommand { get; }
     public AsyncRelayCommand AddResultCommand { get; }
     public RelayCommand<StockCountLine> RemoveLineCommand { get; }
     public RelayCommand ClearCommand { get; }
     public AsyncRelayCommand StartCommand { get; }
     public AsyncRelayCommand PostCommand { get; }
+    public AsyncRelayCommand ApproveCommand { get; }
+    public RelayCommand RecountCommand { get; }
     public AsyncRelayCommand RefreshCommand { get; }
 
     public string SearchText
@@ -104,6 +138,26 @@ public sealed class StockCountViewModel : ObservableObject
 
     public bool IsPosted => string.Equals(_status, "APPROVED", StringComparison.OrdinalIgnoreCase);
 
+    public bool IsPendingApproval => string.Equals(_status, "PENDING_APPROVAL", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>The sheet found at least one difference, so the server will not let the counter apply it.</summary>
+    public bool HasVariance => Lines.Any(line => line.Difference != 0);
+
+    /// <summary>
+    /// Approving is the other person's job: the server refuses a count approved by the person who counted it,
+    /// so the button is off for them rather than failing on the way back.
+    /// </summary>
+    public bool CanApprove => IsPendingApproval && (_currentUserId is null || _currentUserId != _countedByUserId);
+
+    /// <summary>A parked count can be recounted from its differing lines, which replaces it.</summary>
+    public bool CanRecount => IsPendingApproval && HasVariance;
+
+    public string ParentCountLabel => string.IsNullOrWhiteSpace(_parentCountNumber)
+        ? string.Empty
+        : _loc["stockcount.recountOf"] + " " + _parentCountNumber;
+
+    public bool IsRecount => !string.IsNullOrWhiteSpace(_parentCountNumber);
+
     public string CountNumber
     {
         get => _countNumber;
@@ -128,6 +182,9 @@ public sealed class StockCountViewModel : ObservableObject
                 OnPropertyChanged(nameof(StatusLabel));
                 OnPropertyChanged(nameof(StatusTone));
                 OnPropertyChanged(nameof(IsPosted));
+                OnPropertyChanged(nameof(IsPendingApproval));
+                OnPropertyChanged(nameof(CanApprove));
+                OnPropertyChanged(nameof(CanRecount));
             }
         }
     }
@@ -143,7 +200,8 @@ public sealed class StockCountViewModel : ObservableObject
 
     public string StatusTone => Status.ToUpperInvariant() switch
     {
-        "COUNTING" or "OPEN" or "PENDING_APPROVAL" => "counting",
+        "COUNTING" or "OPEN" => "counting",
+        "PENDING_APPROVAL" => "pending",
         "APPROVED" => "posted",
         _ => "draft"
     };
@@ -180,6 +238,8 @@ public sealed class StockCountViewModel : ObservableObject
                 ClearCommand.RaiseCanExecuteChanged();
                 StartCommand.RaiseCanExecuteChanged();
                 PostCommand.RaiseCanExecuteChanged();
+                ApproveCommand.RaiseCanExecuteChanged();
+                RecountCommand.RaiseCanExecuteChanged();
                 RefreshCommand.RaiseCanExecuteChanged();
             }
         }
@@ -205,13 +265,14 @@ public sealed class StockCountViewModel : ObservableObject
 
     public string DifferenceTotalSign => DifferenceTotal < 0 ? "short" : DifferenceTotal > 0 ? "over" : "even";
 
-    public string VarianceLabel => VarianceCount + " " + _loc["stockcount.variances"];
+    public string VarianceLabel => VarianceCount.ToString(CultureInfo.InvariantCulture);
 
     /// <summary>
     /// F9 on the screen and the primary button both come through here: start the count when it has
     /// not been started, post it once it has.
     /// </summary>
-    public Task<bool> AdvanceAsync() => HasCount ? PostAsync() : StartAsync();
+    public Task<bool> AdvanceAsync() =>
+        CanApprove ? ApproveAsync() : HasCount ? PostAsync() : StartAsync();
 
     public async Task SearchAsync()
     {
@@ -363,6 +424,9 @@ public sealed class StockCountViewModel : ObservableObject
         CountId = null;
         CountNumber = string.Empty;
         Status = string.Empty;
+        _parentCountId = null;
+        _parentCountNumber = string.Empty;
+        _countedByUserId = null;
         StatusMessage = null;
         RaiseTotals();
         OnPropertyChanged(nameof(IsEmpty));
@@ -395,7 +459,7 @@ public sealed class StockCountViewModel : ObservableObject
                 .ToList();
             var scope = string.IsNullOrWhiteSpace(Scope) ? null : Scope.Trim();
 
-            var result = await _apiClient.CreateStockCountAsync(inputs, scope, CancellationToken.None);
+            var result = await _apiClient.CreateStockCountAsync(inputs, scope, _parentCountId, CancellationToken.None);
             if (!result.IsSuccess || result.Value is null)
             {
                 StatusMessage = DescribeError(result.Error, _loc["stockcount.startFailed"]);
@@ -409,6 +473,22 @@ public sealed class StockCountViewModel : ObservableObject
         finally
         {
             IsBusy = false;
+        }
+    }
+
+    /// <summary>Fills the approver picker with the active users of this branch.</summary>
+    public async Task LoadApproversAsync()
+    {
+        var approvers = await _apiClient.GetApproversAsync(CancellationToken.None);
+        if (!approvers.IsSuccess || approvers.Value is null)
+        {
+            return;
+        }
+
+        Approvers.Clear();
+        foreach (var approver in approvers.Value)
+        {
+            Approvers.Add(approver);
         }
     }
 
@@ -426,10 +506,17 @@ public sealed class StockCountViewModel : ObservableObject
             return false;
         }
 
+        // A count that found nothing to correct does not need an approver: it moves no stock.
+        if (HasVariance && SelectedApprover is null)
+        {
+            StatusMessage = _loc["stockcount.approverRequired"];
+            return false;
+        }
+
         IsBusy = true;
         try
         {
-            var result = await _apiClient.PostStockCountAsync(countId, CancellationToken.None);
+            var result = await _apiClient.PostStockCountAsync(countId, SelectedApprover?.Id, CancellationToken.None);
             if (!result.IsSuccess || result.Value is null)
             {
                 StatusMessage = DescribeError(result.Error, _loc["stockcount.postFailed"]);
@@ -437,13 +524,81 @@ public sealed class StockCountViewModel : ObservableObject
             }
 
             Apply(result.Value);
-            StatusMessage = _loc["stockcount.posted"] + " " + CountNumber;
+            StatusMessage = IsPendingApproval
+                ? _loc["stockcount.waitingApproval"] + " " + ApproverLabel
+                : _loc["stockcount.posted"] + " " + CountNumber;
             return true;
         }
         finally
         {
             IsBusy = false;
         }
+    }
+
+    /// <summary>The approver signs the parked count off; the server applies the differences at that point.</summary>
+    public async Task<bool> ApproveAsync()
+    {
+        if (CountId is not { } countId)
+        {
+            StatusMessage = _loc["stockcount.notStarted"];
+            return false;
+        }
+
+        if (!IsPendingApproval)
+        {
+            StatusMessage = _loc["stockcount.notPending"];
+            return false;
+        }
+
+        IsBusy = true;
+        try
+        {
+            var result = await _apiClient.ApproveStockCountAsync(countId, CancellationToken.None);
+            if (!result.IsSuccess || result.Value is null)
+            {
+                StatusMessage = DescribeError(result.Error, _loc["stockcount.approveFailed"]);
+                return false;
+            }
+
+            Apply(result.Value);
+            StatusMessage = _loc["stockcount.approved"] + " " + CountNumber;
+            return true;
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    /// <summary>
+    /// Counts the differing lines again: the sheet keeps only those lines, with their counted quantities as
+    /// they stand, and the next Start posts a new count linked to this one. The server closes this count as
+    /// superseded when the recount is approved, so the two can never both move stock.
+    /// </summary>
+    public void RecountVariances()
+    {
+        if (!CanRecount)
+        {
+            return;
+        }
+
+        var differing = Lines.Where(line => line.Difference != 0).ToList();
+        var parentNumber = CountNumber;
+
+        Lines.Clear();
+        foreach (var line in differing)
+        {
+            Lines.Add(new StockCountLine(line, line.CountedQuantity));
+        }
+
+        _parentCountId = CountId;
+        _parentCountNumber = parentNumber;
+        CountId = null;
+        CountNumber = string.Empty;
+        Status = string.Empty;
+        StatusMessage = _loc["stockcount.recountReady"] + " " + parentNumber;
+        RaiseTotals();
+        RaiseCountState();
     }
 
     public async Task<bool> RefreshAsync()
@@ -478,6 +633,12 @@ public sealed class StockCountViewModel : ObservableObject
         CountId = detail.Id;
         CountNumber = detail.CountNumber;
         Status = detail.Status;
+        _parentCountId = detail.ParentCountId;
+        _parentCountNumber = detail.ParentCountNumber ?? string.Empty;
+        _countedByUserId = detail.CountedByUserId;
+        OnPropertyChanged(nameof(ParentCountLabel));
+        OnPropertyChanged(nameof(IsRecount));
+        OnPropertyChanged(nameof(CanApprove));
 
         if (!string.IsNullOrWhiteSpace(detail.Scope))
         {
@@ -530,6 +691,13 @@ public sealed class StockCountViewModel : ObservableObject
         OnPropertyChanged(nameof(IsLocked));
         OnPropertyChanged(nameof(IsEditable));
         OnPropertyChanged(nameof(IsPosted));
+        OnPropertyChanged(nameof(IsPendingApproval));
+        OnPropertyChanged(nameof(CanApprove));
+        OnPropertyChanged(nameof(CanRecount));
+        OnPropertyChanged(nameof(ParentCountLabel));
+        OnPropertyChanged(nameof(IsRecount));
+        ApproveCommand.RaiseCanExecuteChanged();
+        RecountCommand.RaiseCanExecuteChanged();
         AddResultCommand.RaiseCanExecuteChanged();
         StartCommand.RaiseCanExecuteChanged();
         PostCommand.RaiseCanExecuteChanged();
@@ -552,6 +720,8 @@ public sealed class StockCountViewModel : ObservableObject
         OnPropertyChanged(nameof(VarianceLabel));
         ClearCommand.RaiseCanExecuteChanged();
         StartCommand.RaiseCanExecuteChanged();
+        PostCommand.RaiseCanExecuteChanged();
+        OnPropertyChanged(nameof(HasVariance));
     }
 
     private static string FormatQuantity(decimal value) => value.ToString("0.###", CultureInfo.InvariantCulture);

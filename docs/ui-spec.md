@@ -101,7 +101,7 @@ Each screen uses the same four regions: header block, main grid, totals strip, a
 Purpose: sign in. Regions: a single card, no grid. Fields: username, password, server address (read-only). Buttons: Sign in. Refuses: nothing; a failed sign-in shows the server's message inline. Quick-PIN unlock is not built.
 
 ### 2. Sale (Point of sale): built
-Purpose: sell, take payment, print. Header: Invoice No, Date, Time, Box, Notes, Receiver, Supplier (empty, no model), User, Customer, general search, and the four invoice-type radios (Cash default, Visa live, Credit and Home delivery disabled). Grid columns in order: Bar Code, Item Name, Unit, Expiry, Qty, Sale price, Balance, Total. Balance is real on-hand across the item's active batches, read-only, red at zero. Totals strip: Count, Gross, After discount, Disc %, Disc Value, Rounding, Net, Available. Action row: Save (F9), Clear all, Gridview, Suspended (F8), Package (disabled), Kobon (disabled), Exit, plus tendered and change. Rail: New, Save, Print, Add item, Remove item, Held invoices, Restore invoices, Exit. Refuses: paying an empty sale, selling a batch past expiry, selling more than the batch holds, a prescription-only item without a prescription.
+Purpose: sell, take payment, print. Header: Invoice No, Date, Time, Box, Notes, Receiver, Supplier (empty, no model), User, Customer, general search, and the invoice-type segmented group (Cash, InstaPay, Wallet, Credit; Credit is enabled once a customer is picked). Grid columns in order: Bar Code, Item Name, Unit, Expiry, Qty, Sale price, Balance, Total. Balance is real on-hand across the item's active batches, read-only, red at zero. Totals strip: Count, Gross, After discount, Disc %, Disc Value, Rounding, Net, Available. Action row: Pay (F9) as the primary control, Save as the secondary that posts the invoice without payment, Clear all, Gridview, Suspended (F8), Exit, plus tendered and change. The dead Package and Kobon buttons are removed. Rail: New, Save, Print, Add item, Remove item, Held invoices, Restore invoices, Exit. Refuses: paying an empty sale, selling a batch past expiry, selling more than the batch holds, a prescription-only item without a prescription, and a tender the till does not accept (only cash, InstaPay, wallet and credit).
 
 ### 3. Product search: built, inside Sale
 Purpose: find an item and add it. F2 focuses the search, Enter searches, double-click adds the earliest-expiring sellable batch. Gridview returns the cursor here.
@@ -115,24 +115,28 @@ Purpose: open, move cash, close. Regions: shift summary, cash movement grid, ope
 ### 6. Goods receiving / purchase invoice: built
 Purpose: receive stock. Header: Serial, Invoice No, Store, Pharmacy, Supplier (disabled, defaults server-side), Supplier for the pharmacy (empty, no model), Invoice date, Notes, search. Settlement block: Discount value, Extra tax %, Total, Balances (disabled), Supplier balance (empty). Grid: Code, Item Name, Unit, Qty, Expiry, Bonus, Current balance, Sale price, Cost. Footer: items count, barcode quantity, total. Actions: Save (F9), New invoice, Close. Refuses: a line without a batch number or with a quantity of zero.
 
-### 7. Orders and suppliers: not built
-Purpose: purchase orders, supplier returns, balances. The APIs exist.
+### 7. Orders and suppliers: built
+Purpose: purchase orders, supplier returns, balances. Tabs: a new order with its lines, an existing order with its receiving, supplier returns, supplier balances. Header: the date window and the filters. Actions: post the order, receive it, post the return.
 
 ### 8. Products and batches: partly built
 The catalogue grid lists products with prices and flags. Creating and editing products, the batch list and the consumption column are API-only today.
 
-### 9. Stock count: not built
-Purpose: count and post differences. APIs exist.
+### 9. Stock count: built
+Purpose: count and post differences. Header: count number, status, scope, date, item search, and the number of the count this one recounts. Grid: code, item, batch, expiry, system qty, counted qty, difference. Totals: lines, system total, counted total, net difference, variances. Actions: Start count (F9), Post count, Approve (F9), Recount variances, New count, Refresh (F5), Exit; rail with new, start, post, approve, recount, add item, remove item, exit. Refuses: an empty sheet, a negative counted quantity, posting a difference without naming an approver, approving your own count, a second post.
+
+A count that found any difference never applies itself: posting it parks it as Pending approval for the named approver, and Approve applies the differences. A count with no difference posts straight through. Recount variances keeps the differing lines only and starts a new count linked to the original; approving the recount closes the original as superseded, so the two can never both move stock.
 
 ### 10. Dashboard: built
 Purpose: what needs attention before the counter opens. Regions: header with the working date and the last refresh, a 2x2 block of panels (batches expiring inside 90 days with days left, items at or under minimum stock with the shortfall, the last seven days of sales, rejected and dead-lettered integration messages), the totals strip (expiring, below minimum, today's receipts, today's money, failed messages) and the action row. F5 refreshes every panel; a panel that fails says so in the action row and leaves the others on screen.
 
-### 11. Prescriptions and register: not built
-### 12. Customers and delivery: API only
-The customers API (list, get, create, update with row-version check) exists; the list screen and the edit dialog with its tab strip are next.
+### 11. Prescriptions and register: built
+Purpose: record, dispense and review prescriptions, and read the controlled register. Two tabs: prescriptions (record against a customer with its items in a dialog, list with validity and status, the selected prescription's prescribed, dispensed and remaining quantities, dispense a receipt with F9) and the append-only controlled register (sequence, date and time, medicine, class, quantity, batch, patient, prescriber and licence, pharmacist, prescription and invoice).
+### 12. Customers and delivery: built, list and edit dialog
+The customer list searches by name, code or mobile and the edit dialog is a tabbed card (general, discounts, contracts, extra data) saving through the customers API with a row-version guard. Delivery status and the remaining tabs are not built.
 ### 13. Reports: built
 Purpose: read the named reports. Regions: header with the date range (yyyy-MM-dd, `from` and `to`) and Run, a tab strip with one tab per report (sales summary, stock on hand, profit), a grid and its own totals strip inside each tab, and the action row. Stock on hand is a snapshot and ignores the range. The profit tab's net figure uses the Net cell style.
-### 14. Integration queue: not built
+### 14. Integration queue: dropped
+The application is fully local: nothing is queued or sent to an authority.
 APIs exist.
 ### 15. Admin: not built
 User, role and setting APIs exist from the previous phase.
@@ -157,7 +161,7 @@ The grid is dense on purpose: 22px rows, thin separators, no vertical lines, no 
 
 ### Invoice type: segmented button group
 
-The four invoice types (Cash, Credit, Visa, Delivery) render as one Material 3 segmented
+The tender group (Cash, InstaPay, Wallet, Credit) renders as one Material 3 segmented
 button group: connected segments sharing a single outline, the selected segment filled with
 the primary colour and white text, the others outlined on a transparent surface. Left and
 right arrow keys move the selection. Discount stays invoice level only.

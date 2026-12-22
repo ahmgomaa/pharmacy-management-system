@@ -11,6 +11,8 @@ public interface IApiClient : IMedicinesGateway
 
     Task<ApiResult<IReadOnlyList<MedicineDto>>> GetAlternativesAsync(Guid productId, CancellationToken cancellationToken);
 
+    Task<ApiResult<IReadOnlyList<MedicineUnitDto>>> GetUnitsAsync(Guid productId, CancellationToken cancellationToken);
+
     Task<ApiResult<ShiftDto>> GetCurrentShiftAsync(CancellationToken cancellationToken);
 
     Task<ApiResult<ShiftDto>> OpenShiftAsync(decimal openingAmount, CancellationToken cancellationToken);
@@ -44,6 +46,8 @@ public interface IApiClient : IMedicinesGateway
 
     Task<ApiResult<IReadOnlyList<CustomerDto>>> GetCustomersAsync(string? query, CancellationToken cancellationToken);
 
+    Task<ApiResult<IReadOnlyList<ApproverDto>>> GetApproversAsync(CancellationToken cancellationToken);
+
     Task<ApiResult<CustomerDto>> GetCustomerAsync(Guid id, CancellationToken cancellationToken);
 
     Task<ApiResult<CustomerDto>> SaveCustomerAsync(CustomerWrite customer, CancellationToken cancellationToken);
@@ -52,9 +56,11 @@ public interface IApiClient : IMedicinesGateway
         CancellationToken cancellationToken);
 
     Task<ApiResult<StockCountDetailDto>> CreateStockCountAsync(IReadOnlyList<StockCountLineInput> lines, string? scope,
-        CancellationToken cancellationToken);
+        Guid? parentCountId, CancellationToken cancellationToken);
 
-    Task<ApiResult<StockCountDetailDto>> PostStockCountAsync(Guid stockCountId, CancellationToken cancellationToken);
+    Task<ApiResult<StockCountDetailDto>> PostStockCountAsync(Guid stockCountId, Guid? approverId, CancellationToken cancellationToken);
+
+    Task<ApiResult<StockCountDetailDto>> ApproveStockCountAsync(Guid stockCountId, CancellationToken cancellationToken);
 
     Task<ApiResult<StockCountDetailDto>> GetStockCountAsync(Guid stockCountId, CancellationToken cancellationToken);
     Task<ApiResult<IReadOnlyList<SalesSummaryRowDto>>> GetSalesSummaryAsync(DateOnly from, DateOnly to,
@@ -66,9 +72,6 @@ public interface IApiClient : IMedicinesGateway
         CancellationToken cancellationToken);
 
     Task<ApiResult<IReadOnlyList<ExpiryAlertDto>>> GetExpiryAlertsAsync(int days, CancellationToken cancellationToken);
-
-    Task<ApiResult<IReadOnlyList<IntegrationMessageDto>>> GetIntegrationMessagesAsync(string? status,
-        CancellationToken cancellationToken);
     Task<ApiResult<IReadOnlyList<PrescriptionDto>>> GetPrescriptionsAsync(string? query, string? status,
         CancellationToken cancellationToken);
 
@@ -84,23 +87,6 @@ public interface IApiClient : IMedicinesGateway
 
     Task<ApiResult<IReadOnlyList<ControlledRegisterEntryDto>>> GetControlledRegisterAsync(string? query,
         DateOnly? from, DateOnly? to, CancellationToken cancellationToken);
-
-    Task<ApiResult<IReadOnlyList<TaxDocumentDto>>> GetTaxDocumentsAsync(string? query, string? status,
-        CancellationToken cancellationToken);
-
-    Task<ApiResult<bool>> RetryTaxDocumentAsync(Guid id, CancellationToken cancellationToken);
-
-    Task<ApiResult<TaxSettingsDto>> GetTaxSettingsAsync(CancellationToken cancellationToken);
-
-    Task<ApiResult<TaxSettingsDto>> SaveTaxSettingsAsync(string taxpayerRegistration, string environment,
-        CancellationToken cancellationToken);
-
-    Task<ApiResult<IReadOnlyList<TraceabilityEventDto>>> GetTraceabilityEventsAsync(string? query, string? status,
-        CancellationToken cancellationToken);
-
-    Task<ApiResult<bool>> RetryTraceabilityEventAsync(Guid id, CancellationToken cancellationToken);
-
-    Task<ApiResult<bool>> QuarantineBatchAsync(Guid batchId, string reason, CancellationToken cancellationToken);
 
     Task<ApiResult<AdminUserPage>> GetUsersAsync(string? query, int page, int pageSize, CancellationToken cancellationToken);
 

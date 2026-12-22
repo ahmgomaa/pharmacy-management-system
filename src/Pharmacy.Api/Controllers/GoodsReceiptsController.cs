@@ -76,18 +76,81 @@ public sealed class GoodsReceiptsController(PmsDbContext db, ICurrentRequestCont
             prepared.Add(new PreparedLine(line, unitId, locationId, unit.NameEn));
         }
 
+        // A receipt raised against an order is linked to it, so the order's status is the server's view
+        // and not something only the screen knows.
+        Guid? purchaseOrderId = null;
+        if (!string.IsNullOrWhiteSpace(request.PurchaseOrderNumber))
+        {
+            var orderNumber = request.PurchaseOrderNumber.Trim();
+            purchaseOrderId = await db.Database.SqlQuery<Guid>($"""
+                SELECT id AS "Value" FROM purchase_orders
+                WHERE branch_id = {branchId} AND order_number = {orderNumber}
+                """).FirstOrDefaultAsync(cancellationToken);
+
+            if (purchaseOrderId == Guid.Empty)
+            {
+                return this.ProblemWithCode(StatusCodes.Status404NotFound, "NOT_FOUND", "No purchase order carries that number.");
+            }
+        }
+
+        if (purchaseOrderId is not null)
+        {
+            // A receipt cannot deliver more than the order still has outstanding for that product.
+            var openLines = await db.Database.SqlQuery<OpenOrderLine>($"""
+                SELECT poi.medicine_id AS "ProductId",
+                       sum(poi.quantity - coalesce(rec.received, 0))::numeric AS "Remaining"
+                FROM purchase_order_items poi
+                LEFT JOIN (
+                    SELECT gri.purchase_order_item_id, sum(gri.quantity_received) AS received
+                    FROM goods_receipt_items gri
+                    JOIN goods_receipts gr ON gr.id = gri.goods_receipt_id AND gr.status = 'POSTED'
+                    GROUP BY gri.purchase_order_item_id
+                ) rec ON rec.purchase_order_item_id = poi.id
+                WHERE poi.purchase_order_id = {purchaseOrderId.Value}
+                GROUP BY poi.medicine_id
+                """).ToListAsync(cancellationToken);
+
+            foreach (var line in request.Lines)
+            {
+                var remaining = openLines.FirstOrDefault(x => x.ProductId == line.ProductId)?.Remaining ?? 0m;
+                if (line.Quantity > remaining)
+                {
+                    return this.ProblemWithCode(StatusCodes.Status409Conflict, "OVER_RECEIPT",
+                        $"Product {line.ProductId} has {remaining:0.###} units outstanding and {line.Quantity:0.###} were received.");
+                }
+            }
+        }
+
+        var orderLines = new Dictionary<Guid, Guid>();
+        if (purchaseOrderId is not null)
+        {
+            var lines = await db.Database.SqlQuery<OrderLineRef>($"""
+                SELECT id AS "LineId", medicine_id AS "ProductId"
+                FROM purchase_order_items WHERE purchase_order_id = {purchaseOrderId.Value}
+                ORDER BY id
+                """).ToListAsync(cancellationToken);
+
+            foreach (var line in lines)
+            {
+                orderLines.TryAdd(line.ProductId, line.LineId);
+            }
+        }
+
         var receiptId = Guid.NewGuid();
         var receiptNumber = $"GRN-{DateTime.UtcNow:yyyyMMdd}-{Guid.NewGuid().ToString("N")[..6].ToUpperInvariant()}";
 
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
 
         await db.Database.ExecuteSqlInterpolatedAsync($"""
-            INSERT INTO goods_receipts (id, receipt_number, supplier_id, branch_id, status, posted_at, received_by)
-            VALUES ({receiptId}, {receiptNumber}, {supplierId.Value}, {branchId}, 'POSTED', NOW(), {requestContext.UserId.Value})
+            INSERT INTO goods_receipts (id, receipt_number, purchase_order_id, supplier_id, branch_id, status, posted_at, received_by)
+            VALUES ({receiptId}, {receiptNumber}, {purchaseOrderId}, {supplierId.Value}, {branchId}, 'POSTED', NOW(), {requestContext.UserId.Value})
             """, cancellationToken);
 
         foreach (var (line, unitId, locationId, _) in prepared)
         {
+            // A line of a linked receipt points at the order line it fulfils, so received quantities and the
+            // order's status come from the same rows.
+            Guid? orderLineId = orderLines.TryGetValue(line.ProductId, out var orderLine) ? orderLine : null;
             // A distributor's 3 + 1 is priced on the units paid for, so the free units are stock too and the cost
             // of the whole delivery is spread over everything that arrived. Without this the shelf is short by
             // the bonus and the margin on that line is wrong for as long as the batch lives.
@@ -114,9 +177,9 @@ public sealed class GoodsReceiptsController(PmsDbContext db, ICurrentRequestCont
                 """).SingleAsync(cancellationToken);
 
             await db.Database.ExecuteSqlInterpolatedAsync($"""
-                INSERT INTO goods_receipt_items (goods_receipt_id, medicine_id, batch_id, batch_number, expiration_date,
-                                                 expiry_precision, unit_id, quantity_received, bonus_quantity, unit_cost)
-                VALUES ({receiptId}, {line.ProductId}, {batchId}, {batchNumber}, {line.ExpiryDate},
+                INSERT INTO goods_receipt_items (goods_receipt_id, purchase_order_item_id, medicine_id, batch_id, batch_number,
+                                                 expiration_date, expiry_precision, unit_id, quantity_received, bonus_quantity, unit_cost)
+                VALUES ({receiptId}, {orderLineId}, {line.ProductId}, {batchId}, {batchNumber}, {line.ExpiryDate},
                         {line.ExpiryPrecision ?? "MONTH"}, {unitId}, {line.Quantity}, {line.BonusQuantity}, {line.UnitCost})
                 """, cancellationToken);
 
@@ -173,6 +236,28 @@ public sealed class GoodsReceiptsController(PmsDbContext db, ICurrentRequestCont
             }
         }
 
+        string? purchaseOrderStatus = null;
+        if (purchaseOrderId is not null)
+        {
+            var outstanding = await db.Database.SqlQuery<decimal>($"""
+                SELECT coalesce(sum(poi.quantity - coalesce(rec.received, 0)), 0)::numeric AS "Value"
+                FROM purchase_order_items poi
+                LEFT JOIN (
+                    SELECT gri.purchase_order_item_id, sum(gri.quantity_received) AS received
+                    FROM goods_receipt_items gri
+                    JOIN goods_receipts gr ON gr.id = gri.goods_receipt_id AND gr.status = 'POSTED'
+                    GROUP BY gri.purchase_order_item_id
+                ) rec ON rec.purchase_order_item_id = poi.id
+                WHERE poi.purchase_order_id = {purchaseOrderId.Value}
+                """).SingleAsync(cancellationToken);
+
+            purchaseOrderStatus = outstanding <= 0 ? "RECEIVED" : "PARTIALLY_RECEIVED";
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                UPDATE purchase_orders SET status = {purchaseOrderStatus}, row_version = row_version + 1, updated_at = NOW()
+                WHERE id = {purchaseOrderId.Value}
+                """, cancellationToken);
+        }
+
         await transaction.CommitAsync(cancellationToken);
 
         var batches = await db.Database.SqlQuery<BatchRow>($"""
@@ -185,7 +270,7 @@ public sealed class GoodsReceiptsController(PmsDbContext db, ICurrentRequestCont
             GROUP BY b.id, b.medicine_id, b.batch_number, b.expiration_date, b.expiry_precision, b.status, b.effective_unit_cost
             """).ToListAsync(cancellationToken);
 
-        return Ok(new { id = receiptId, receiptNumber, status = "POSTED", batches });
+        return Ok(new { id = receiptId, receiptNumber, status = "POSTED", purchaseOrderId, purchaseOrderStatus, batches });
     }
 
     private async Task<Guid?> ResolveSupplierAsync(Guid? supplierId, Guid branchId, CancellationToken cancellationToken)
@@ -229,6 +314,10 @@ public sealed class GoodsReceiptsController(PmsDbContext db, ICurrentRequestCont
     }
 
     private sealed record PreparedLine(GoodsReceiptLineRequest Line, Guid UnitId, Guid? LocationId, string NameEn);
+
+    internal sealed record OpenOrderLine(Guid ProductId, decimal Remaining);
+
+    internal sealed record OrderLineRef(Guid LineId, Guid ProductId);
 
     private sealed record UnitRow(Guid Id, string NameEn, string NameAr);
 }

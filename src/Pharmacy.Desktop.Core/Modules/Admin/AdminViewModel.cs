@@ -603,8 +603,12 @@ public sealed class AdminViewModel : ObservableObject
     {
         if (_updateChecker is null)
         {
-            UpdateMessage = _loc["admin.update.unavailable"];
             UpdateAvailable = false;
+            LatestVersion = null;
+            UpdateLink = null;
+            UpdateMessage = string.IsNullOrWhiteSpace(UpdateFeedUrl)
+                ? _loc["admin.update.notConfigured"]
+                : _loc["admin.update.unavailable"];
             return;
         }
 

@@ -79,7 +79,8 @@ var roleGrants = new Dictionary<string, string[]>
     [
         "sales.view", "sales.create", "sales.discount", "sales.refund", "sales.cancel",
         "medicines.view", "medicines.create", "medicines.edit", "medicines.change_price",
-        "inventory.view", "customers.view", "customers.manage",
+        "inventory.view", "inventory.approve_adjustment",
+        "customers.view", "customers.manage",
         "prescriptions.view", "prescriptions.manage", "prescriptions.validate",
         "clinical.override_interaction", "clinical.view_controlled", "approvals.view"
     ],

@@ -29,14 +29,14 @@ public sealed record ClientSettings
     /// <summary>Off unless the owner turns it on. The only outbound call besides the update check.</summary>
     public bool TelemetryEnabled { get; init; }
 
-    /// <summary>The version endpoint the update check asks. Empty turns the check off.</summary>
-    public string UpdateFeedUrl { get; init; } = DefaultUpdateFeedUrl;
+    /// <summary>
+    /// The version endpoint the update check asks, set on the machine that runs it. It is empty by
+    /// default: no address outside the shop is compiled into the product.
+    /// </summary>
+    public string UpdateFeedUrl { get; init; } = string.Empty;
 
     /// <summary>Where a telemetry payload goes when the switch is on. Empty keeps it on this machine.</summary>
     public string TelemetryEndpoint { get; init; } = string.Empty;
-
-    public const string DefaultUpdateFeedUrl =
-        "https://api.github.com/repos/ahmgomaa/pharmacy-management-system/releases/latest";
 }
 
 /// <summary>Reads and writes the terminal's client settings file.</summary>
