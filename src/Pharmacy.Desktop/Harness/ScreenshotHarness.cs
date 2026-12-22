@@ -52,9 +52,45 @@ public static class ScreenshotHarness
     private static void RecordFailure(string path, Exception exception)
     {
         Failures++;
-        File.WriteAllText(path, exception.ToString());
+        File.AppendAllText(path, exception + Environment.NewLine);
         // The sidecar says why on disk; the log says why to whoever is reading the run.
         Console.Error.WriteLine($"screenshot {Path.GetFileName(path)} failed: {exception.Message}");
+    }
+
+    /// <summary>Smallest frame that counts as a screen with something on it rather than an empty window.</summary>
+    private const long MinimumProofBytes = 20_000;
+
+    /// <summary>
+    /// The frames a capture cannot pass without, checked here rather than only in the workflow that calls it.
+    /// A workflow edit can drop a step without anyone noticing; the door and the till are what the proof is
+    /// for, and the import frame is required only in a mode that was given a file to import.
+    /// </summary>
+    private static void CheckProofFrames(string directory)
+    {
+        var required = new List<string> { "01-login-en.png", "04-sale-en.png" };
+        var importFile = Environment.GetEnvironmentVariable("PMS_IMPORT_FILE");
+        if (!string.IsNullOrWhiteSpace(importFile) && File.Exists(importFile))
+        {
+            required.Add("03-import-en.png");
+        }
+
+        foreach (var frame in required)
+        {
+            var path = Path.Combine(directory, frame);
+            if (!File.Exists(path))
+            {
+                RecordFailure(Path.Combine(directory, "proof.txt"),
+                    new InvalidOperationException($"{frame} was not captured"));
+                continue;
+            }
+
+            var size = new FileInfo(path).Length;
+            if (size < MinimumProofBytes)
+            {
+                RecordFailure(Path.Combine(directory, "proof.txt"),
+                    new InvalidOperationException($"{frame} is only {size} bytes, which is not a screen with data"));
+            }
+        }
     }
 
     public static string ResolveOutputDirectory(string[] args)
@@ -74,6 +110,7 @@ public static class ScreenshotHarness
         try
         {
             await CaptureAsync(directory);
+            CheckProofFrames(directory);
         }
         catch (Exception exception)
         {
