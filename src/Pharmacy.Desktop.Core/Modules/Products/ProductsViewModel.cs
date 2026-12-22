@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
+using Pharmacy.Desktop.Core.Data;
 using Pharmacy.Desktop.Core.Infrastructure;
 using Pharmacy.Desktop.Core.Localization;
 using Pharmacy.Desktop.Core.Printing;
@@ -25,10 +26,13 @@ public sealed class ProductsViewModel : ObservableObject
     private BatchDto? _selectedBatch;
     private string _quarantineReason = string.Empty;
 
-    public ProductsViewModel(IApiClient apiClient, Loc loc)
+    private readonly CatalogueGateway? _catalogue;
+
+    public ProductsViewModel(IApiClient apiClient, Loc loc, CatalogueGateway? catalogue = null)
     {
         _apiClient = apiClient;
         _loc = loc;
+        _catalogue = catalogue;
 
         Products = new ObservableCollection<ConsumptionDto>();
         SelectedProducts = new ObservableCollection<ConsumptionDto>();
@@ -401,14 +405,14 @@ public sealed class ProductsViewModel : ObservableObject
         IsBusy = true;
         try
         {
-            var code = await _apiClient.GetNextProductCodeAsync(CancellationToken.None);
-            if (!code.IsSuccess || string.IsNullOrWhiteSpace(code.Value))
+            var code = _catalogue is null ? null : await _catalogue.NextProductCodeAsync(CancellationToken.None);
+            if (string.IsNullOrWhiteSpace(code))
             {
-                StatusMessage = code.Error?.Message ?? _loc["products.newFailed"];
+                StatusMessage = _loc["products.newFailed"];
                 return;
             }
 
-            EditRequested?.Invoke(ProductEditViewModel.ForNew(_apiClient, _loc, code.Value!));
+            EditRequested?.Invoke(ProductEditViewModel.ForNew(_apiClient, _loc, code));
         }
         finally
         {

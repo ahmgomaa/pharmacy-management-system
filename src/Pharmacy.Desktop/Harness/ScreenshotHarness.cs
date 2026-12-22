@@ -291,6 +291,12 @@ public static class ScreenshotHarness
         var dialog = new CustomerDialog { DataContext = dialogEditor };
         Render(dialog, 640, 430, Path.Combine(directory, "10-customer-dialog-en.png"));
 
+        // The blank New product editor, opened the way the rail opens it: with the code the catalogue
+        // hands out next. The harness has no database, so a fixed code stands in for it here.
+        var newProductEditor = ProductEditViewModel.ForNew(apiClient, loc, "MED-0013");
+        var newProductDialog = new ProductDialog { DataContext = newProductEditor };
+        Render(newProductDialog, 720, 560, Path.Combine(directory, "10c-new-product-en.png"));
+
         var ordersNavigation = new NavigationService();
         ModuleRegistry.Register(ordersNavigation, apiClient, loc);
         var ordersShellViewModel = new ShellViewModel(AppConfig.FromEnvironment(), session, ordersNavigation, loc, new DemoApiClient());

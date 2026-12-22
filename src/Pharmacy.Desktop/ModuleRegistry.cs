@@ -29,7 +29,12 @@ public static class ModuleRegistry
     public static void Register(NavigationService navigation, IApiClient apiClient, Loc loc)
     {
         navigation.Register(new ScreenDefinition("catalog.medicines", "screen.medicines",
-            () => new ProductsView { DataContext = new ProductsViewModel(apiClient, loc) }));
+            () => new ProductsView
+            {
+                DataContext = new ProductsViewModel(apiClient, loc,
+                    new Pharmacy.Desktop.Core.Data.CatalogueGateway(
+                        () => new Pharmacy.Infrastructure.Persistence.EfCatalogueRepository(AppHost.Database.CreateContext())))
+            }));
 
         navigation.Register(new ScreenDefinition("sales.pos", "menu.sales",
             () => new SaleView

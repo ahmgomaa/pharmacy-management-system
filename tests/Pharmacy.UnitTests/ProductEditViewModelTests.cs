@@ -180,11 +180,10 @@ public sealed class ProductEditViewModelTests
         var loc = new Loc();
         loc.SetLanguage(false);
         var client = new DemoApiClient();
-        var code = await client.GetNextProductCodeAsync(CancellationToken.None);
 
-        var editor = ProductEditViewModel.ForNew(client, loc, code.Value!);
+        var editor = ProductEditViewModel.ForNew(client, loc, "MED-0007");
         Assert.True(editor.IsNew);
-        Assert.Equal(code.Value, editor.Sku);
+        Assert.Equal("MED-0007", editor.Sku);
         Assert.Equal("New product", editor.Title);
 
         var saved = false;

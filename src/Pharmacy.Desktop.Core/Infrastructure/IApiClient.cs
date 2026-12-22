@@ -63,8 +63,6 @@ public interface IApiClient : IMedicinesGateway
 
     Task<ApiResult<CustomerDto>> SaveCustomerAsync(CustomerWrite customer, CancellationToken cancellationToken);
 
-    Task<ApiResult<string>> GetNextProductCodeAsync(CancellationToken cancellationToken);
-
     Task<ApiResult<ProductEditDto>> GetProductAsync(Guid id, CancellationToken cancellationToken);
 
     Task<ApiResult<ProductEditDto>> SaveProductAsync(ProductWrite product, CancellationToken cancellationToken);

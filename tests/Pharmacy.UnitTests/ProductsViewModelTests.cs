@@ -10,7 +10,8 @@ public sealed class ProductsViewModelTests
     {
         var loc = new Loc();
         loc.SetLanguage(false);
-        return new ProductsViewModel(new DemoApiClient(), loc);
+        return new ProductsViewModel(new DemoApiClient(), loc,
+            new Pharmacy.Desktop.Core.Data.CatalogueGateway(() => new FixedCatalogue("MED-0042")));
     }
 
     [Fact]
@@ -222,6 +223,26 @@ public sealed class ProductsViewModelTests
 
         Assert.NotNull(opened);
         Assert.True(opened!.IsNew);
-        Assert.StartsWith("MED-", opened.Sku);
+        Assert.Equal("MED-0042", opened.Sku);
+    }
+
+    [Fact]
+    public async Task With_no_catalogue_the_new_product_action_says_so_instead_of_opening()
+    {
+        var loc = new Loc();
+        loc.SetLanguage(false);
+        var viewModel = new ProductsViewModel(new DemoApiClient(), loc);
+        ProductEditViewModel? opened = null;
+        viewModel.EditRequested += editor => opened = editor;
+
+        await viewModel.NewProductAsync();
+
+        Assert.Null(opened);
+        Assert.Equal("The new item code could not be read from the server.", viewModel.StatusMessage);
+    }
+
+    private sealed class FixedCatalogue(string code) : Pharmacy.Application.Abstractions.ICatalogueRepository
+    {
+        public Task<string> NextProductCodeAsync(CancellationToken cancellationToken) => Task.FromResult(code);
     }
 }
