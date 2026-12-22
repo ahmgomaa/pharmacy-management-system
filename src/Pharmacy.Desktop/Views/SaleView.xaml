@@ -160,50 +160,47 @@
                 </StackPanel>
             </Border>
 
-            <!-- Totals strip: one row; if the window is too narrow it scrolls instead of clipping a figure -->
+            <!-- Totals strip: one row that lays out to the width it has. Cells give way before a figure does. -->
             <Border Grid.Row="2" Margin="0,0,0,3">
-                <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled"
-                              HorizontalAlignment="Right" PanningMode="HorizontalOnly">
-                <Grid HorizontalAlignment="Right">
+                <Grid>
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" MinWidth="42" />
+                        <ColumnDefinition Width="Auto" MinWidth="46" />
+                        <ColumnDefinition Width="*" MinWidth="42" />
+                        <ColumnDefinition Width="Auto" MinWidth="46" />
+                        <ColumnDefinition Width="*" MinWidth="42" />
+                        <ColumnDefinition Width="Auto" MinWidth="46" />
+                        <ColumnDefinition Width="*" MinWidth="42" />
+                        <ColumnDefinition Width="Auto" MinWidth="46" />
+                        <ColumnDefinition Width="*" MinWidth="42" />
+                        <ColumnDefinition Width="Auto" MinWidth="46" />
+                        <ColumnDefinition Width="*" MinWidth="42" />
+                        <ColumnDefinition Width="Auto" MinWidth="46" />
+                        <ColumnDefinition Width="*" MinWidth="42" />
+                        <ColumnDefinition Width="Auto" MinWidth="46" />
+                        <ColumnDefinition Width="*" MinWidth="42" />
+                        <ColumnDefinition Width="Auto" MinWidth="46" />
                     </Grid.ColumnDefinitions>
                     <Grid.Resources>
                         <Style TargetType="Border" BasedOn="{StaticResource StripCell}" />
                     </Grid.Resources>
-                    <Border Grid.Column="0" Style="{StaticResource StripCell}" Width="40"><TextBlock Style="{StaticResource Caption}" Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[sale.count]}" /></Border>
-                    <Border Grid.Column="1" Style="{StaticResource StripCell}" Width="34"><TextBlock Style="{StaticResource StripValue}" Text="{Binding TotalUnitsLabel}" /></Border>
-                    <Border Grid.Column="2" Style="{StaticResource StripCell}" Width="36"><TextBlock Style="{StaticResource Caption}" Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[sale.gross]}" /></Border>
-                    <Border Grid.Column="3" Style="{StaticResource StripCell}" Width="74"><TextBlock Style="{StaticResource StripValue}" Text="{Binding SubtotalLabel}" /></Border>
-                    <Border Grid.Column="4" Style="{StaticResource StripCell}" Width="96"><TextBlock Style="{StaticResource Caption}" TextTrimming="CharacterEllipsis" Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[sale.afterDiscount]}" /></Border>
-                    <Border Grid.Column="5" Style="{StaticResource StripCell}" Width="74"><TextBlock Style="{StaticResource StripValue}" Text="{Binding NetLabel}" /></Border>
-                    <Border Grid.Column="6" Style="{StaticResource StripCell}" Width="56"><TextBlock Style="{StaticResource Caption}" Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[sale.discountPercent]}" /></Border>
-                    <Border Grid.Column="7" Style="{StaticResource StripCell}" Width="44"><TextBlock Style="{StaticResource StripValue}" Text="{Binding DiscPercentLabel}" /></Border>
-                    <Border Grid.Column="8" Style="{StaticResource StripCell}" Width="74"><TextBlock Style="{StaticResource Caption}" TextTrimming="CharacterEllipsis" Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.discValue]}" /></Border>
-                    <Border Grid.Column="9" Style="{StaticResource StripCell}" Width="58"><TextBox x:Name="DiscountBox" Text="{Binding Discount, UpdateSourceTrigger=PropertyChanged}" /></Border>
-                    <Border Grid.Column="10" Style="{StaticResource StripCell}" Width="52"><TextBlock Style="{StaticResource Caption}" Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[sale.rounding]}" /></Border>
-                    <Border Grid.Column="11" Style="{StaticResource StripCell}" Width="52"><TextBlock Style="{StaticResource StripValue}" Text="{Binding RoundingLabel}" /></Border>
-                    <Border Grid.Column="12" Style="{StaticResource StripCell}" Width="26"><TextBlock Style="{StaticResource Caption}" Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[sale.net]}" /></Border>
-                    <Border Grid.Column="13" Style="{StaticResource StripCell}" Width="74"><TextBlock Style="{StaticResource NetValue}" Text="{Binding TotalLabel}" /></Border>
-                    <Border Grid.Column="14" Style="{StaticResource StripCell}" Width="54"><TextBlock Style="{StaticResource Caption}" Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[sale.available]}" /></Border>
-                    <Border Grid.Column="15" Style="{StaticResource StripCell}" Width="88"><TextBlock Style="{StaticResource Caption}" TextTrimming="CharacterEllipsis" Text="{Binding AvailableQuantityLabel}" /></Border>
+                    <Border Grid.Column="0" Style="{StaticResource StripCell}"><TextBlock Style="{StaticResource Caption}" TextTrimming="CharacterEllipsis" Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[sale.count]}" /></Border>
+                    <Border Grid.Column="1" Style="{StaticResource StripCell}"><TextBlock Style="{StaticResource StripValue}" Text="{Binding TotalUnitsLabel}" /></Border>
+                    <Border Grid.Column="2" Style="{StaticResource StripCell}"><TextBlock Style="{StaticResource Caption}" TextTrimming="CharacterEllipsis" Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[sale.gross]}" /></Border>
+                    <Border Grid.Column="3" Style="{StaticResource StripCell}"><TextBlock Style="{StaticResource StripValue}" Text="{Binding SubtotalLabel}" /></Border>
+                    <Border Grid.Column="4" Style="{StaticResource StripCell}"><TextBlock Style="{StaticResource Caption}" TextTrimming="CharacterEllipsis" Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[sale.afterDiscount]}" /></Border>
+                    <Border Grid.Column="5" Style="{StaticResource StripCell}"><TextBlock Style="{StaticResource StripValue}" Text="{Binding NetLabel}" /></Border>
+                    <Border Grid.Column="6" Style="{StaticResource StripCell}"><TextBlock Style="{StaticResource Caption}" TextTrimming="CharacterEllipsis" Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[sale.discountPercent]}" /></Border>
+                    <Border Grid.Column="7" Style="{StaticResource StripCell}"><TextBlock Style="{StaticResource StripValue}" Text="{Binding DiscPercentLabel}" /></Border>
+                    <Border Grid.Column="8" Style="{StaticResource StripCell}"><TextBlock Style="{StaticResource Caption}" TextTrimming="CharacterEllipsis" Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.discValue]}" /></Border>
+                    <Border Grid.Column="9" Style="{StaticResource StripCell}"><TextBox x:Name="DiscountBox" Text="{Binding Discount, UpdateSourceTrigger=PropertyChanged}" /></Border>
+                    <Border Grid.Column="10" Style="{StaticResource StripCell}"><TextBlock Style="{StaticResource Caption}" TextTrimming="CharacterEllipsis" Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[sale.rounding]}" /></Border>
+                    <Border Grid.Column="11" Style="{StaticResource StripCell}"><TextBlock Style="{StaticResource StripValue}" Text="{Binding RoundingLabel}" /></Border>
+                    <Border Grid.Column="12" Style="{StaticResource StripCell}"><TextBlock Style="{StaticResource Caption}" TextTrimming="CharacterEllipsis" Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[sale.net]}" /></Border>
+                    <Border Grid.Column="13" Style="{StaticResource StripCell}"><TextBlock Style="{StaticResource NetValue}" Text="{Binding TotalLabel}" /></Border>
+                    <Border Grid.Column="14" Style="{StaticResource StripCell}"><TextBlock Style="{StaticResource Caption}" TextTrimming="CharacterEllipsis" Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[sale.available]}" /></Border>
+                    <Border Grid.Column="15" Style="{StaticResource StripCell}"><TextBlock Style="{StaticResource Caption}" TextTrimming="CharacterEllipsis" Text="{Binding AvailableQuantityLabel}" /></Border>
                 </Grid>
-                </ScrollViewer>
             </Border>
 
             <!-- Tabs and grid -->
@@ -238,7 +235,8 @@
 
                         <DataGrid x:Name="CartGrid" Grid.Row="1" AutoGenerateColumns="False" IsReadOnly="False"
                                   CanUserAddRows="False" CanUserDeleteRows="False"
-                                  ItemsSource="{Binding Rows}" SelectionUnit="Cell"
+                                  ItemsSource="{Binding Rows}" SelectionUnit="CellOrRowHeader"
+                                  VerticalScrollBarVisibility="Hidden"
                                   PreviewKeyDown="OnGridKeyDown" CurrentCellChanged="OnCurrentCellChanged">
                             <DataGrid.Columns>
                                 <DataGridTemplateColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.barcode]}" Width="120">
@@ -246,7 +244,8 @@
                                         <DataTemplate>
                                             <TextBox Text="{Binding Code, UpdateSourceTrigger=PropertyChanged}" BorderThickness="0"
                                                      Background="Transparent" Padding="0"
-                                                     ToolTip="{Binding Error}" />
+                                                     ToolTip="{Binding Error}"
+                                                     Visibility="{Binding IsEmpty, Converter={StaticResource NotBoolToVisibility}}" />
                                         </DataTemplate>
                                     </DataGridTemplateColumn.CellTemplate>
                                 </DataGridTemplateColumn>
@@ -324,7 +323,7 @@
                                     <TextBox x:Name="TenderedBox" Width="70" Text="{Binding Tendered, UpdateSourceTrigger=PropertyChanged}" />
                                     <TextBlock Style="{StaticResource Caption}" Margin="8,0,4,0"
                                                Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[sale.change]}" />
-                                    <TextBlock Style="{StaticResource StripValue}" Text="{Binding ChangeLabel}" />
+                                    <TextBlock Style="{StaticResource StripValue}" Margin="0,0,12,0" Text="{Binding ChangeLabel}" />
                                 </StackPanel>
                             </Grid>
                         </Border>

@@ -169,13 +169,17 @@
         <Setter Property="Padding" Value="{StaticResource FieldPadding}" />
         <Setter Property="BorderThickness" Value="0" />
         <Setter Property="SnapsToDevicePixels" Value="True" />
+        <!-- The caret and the text follow the field's own flow, not a hardcoded side. -->
+        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        <Setter Property="TextAlignment" Value="Left" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="TextBox">
                     <Border x:Name="Field" Background="{TemplateBinding Background}"
                             BorderBrush="{StaticResource OutlineBrush}" BorderThickness="1"
                             CornerRadius="4" SnapsToDevicePixels="True">
-                        <ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}" VerticalAlignment="Center" />
+                        <ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}"
+                                      HorizontalAlignment="Stretch" VerticalAlignment="Center" />
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsKeyboardFocused" Value="True">
@@ -193,7 +197,12 @@
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
-    </Style>
+            <Style.Triggers>
+            <Trigger Property="FlowDirection" Value="RightToLeft">
+                <Setter Property="TextAlignment" Value="Right" />
+            </Trigger>
+        </Style.Triggers>
+</Style>
 
     <Style x:Key="FieldBox" TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}" />
 

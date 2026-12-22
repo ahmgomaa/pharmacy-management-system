@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Pharmacy.Api.Authorization;
 using Pharmacy.Api.Problems;
+using Pharmacy.Domain.Rules;
 using Pharmacy.Infrastructure.Persistence;
 
 namespace Pharmacy.Api.Controllers;
@@ -30,7 +31,26 @@ public sealed class BarcodesController(PmsDbContext db) : ControllerBase
             return this.ProblemWithCode(StatusCodes.Status400BadRequest, "INVALID_REQUEST", "A barcode is at most 100 characters.");
         }
 
-        var product = await db.Database.SqlQuery<BarcodeProductRow>($"""
+        var product = await LookupAsync(value, cancellationToken);
+
+        // An internal code prints with a prefix and leading zeros (PH-000001) while the row stores the
+        // plain number, so the printed form is resolved back to the stored one before giving up.
+        if (product is null)
+        {
+            var stored = BarcodeFormats.ForLookup(value);
+            if (stored is not null)
+            {
+                product = await LookupAsync(stored, cancellationToken);
+            }
+        }
+
+        return product is null
+            ? this.ProblemWithCode(StatusCodes.Status404NotFound, "NOT_FOUND", "No item carries this barcode.")
+            : Ok(product);
+    }
+
+    private Task<BarcodeProductRow?> LookupAsync(string value, CancellationToken cancellationToken) =>
+        db.Database.SqlQuery<BarcodeProductRow>($"""
             SELECT m.id AS "Id", m.sku AS "Sku", m.name_en AS "NameEn", m.name_ar AS "NameAr",
                    m.generic_name AS "GenericName", m.dosage AS "Dosage",
                    m.pharmaceutical_form AS "DosageForm", m.route AS "Route",
@@ -44,11 +64,6 @@ public sealed class BarcodesController(PmsDbContext db) : ControllerBase
             ORDER BY b.is_primary DESC, b.created_at
             LIMIT 1
             """).FirstOrDefaultAsync(cancellationToken);
-
-        return product is null
-            ? this.ProblemWithCode(StatusCodes.Status404NotFound, "NOT_FOUND", "No item carries this barcode.")
-            : Ok(product);
-    }
 }
 
 public sealed record BarcodeProductRow(

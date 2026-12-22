@@ -89,7 +89,7 @@ public class DemoApiClient : IApiClient
             }
 
             items.Add(new LabelProductDto(product.Id, product.Sku, product.NameEn, product.NameAr,
-                product.SellingPrice, DemoBarcode(product.Id), "INTERNAL", false));
+                product.SellingPrice, DemoBarcode(product.Id), "INTERNAL", false, DemoInternalCode(product.Id)));
         }
 
         return items.Count == 0
@@ -99,6 +99,10 @@ public class DemoApiClient : IApiClient
 
     /// <summary>A stable EAN-13 for a demo item, derived from its id so it never changes between runs.</summary>
     public static string DemoBarcode(Guid productId) => InternalBarcode.Create(productId);
+
+    /// <summary>The demo's own internal code: a small integer, the way the real catalogue numbers its items.</summary>
+    public static string DemoInternalCode(Guid productId) =>
+        ((int)(Math.Abs(productId.GetHashCode()) % 38728) + 1).ToString(System.Globalization.CultureInfo.InvariantCulture);
 
     public virtual Task<ApiResult<IReadOnlyList<BatchDto>>> GetBatchesAsync(Guid productId, CancellationToken cancellationToken)
     {
@@ -535,6 +539,7 @@ public class DemoApiClient : IApiClient
     }
 
     private readonly Dictionary<Guid, decimal> _batchOnHand = new();
+    private readonly List<(StockCountDetailDto Count, string? ApprovedBy)> _counts = new();
     private StockCountDetailDto? _stockCount;
 
     public Task<ApiResult<StockCountDetailDto>> CreateStockCountAsync(IReadOnlyList<StockCountLineInput> lines,
@@ -550,12 +555,13 @@ public class DemoApiClient : IApiClient
         {
             var snapshot = _batchOnHand.TryGetValue(line.BatchId, out var onHand) ? onHand : line.CountedQuantity;
             return new StockCountLineDto(line.BatchId, snapshot, line.CountedQuantity,
-                Math.Round(line.CountedQuantity - snapshot, 3, MidpointRounding.AwayFromZero));
+                Math.Round(line.CountedQuantity - snapshot, 3, MidpointRounding.AwayFromZero),
+                Reason: line.Reason);
         }).ToList();
 
         _stockCount = new StockCountDetailDto(
-            Guid.Parse("99999999-9999-9999-9999-999999999991"),
-            "CNT-" + DateTime.Now.ToString("yyyyMMdd") + "-DEMO01",
+            Guid.NewGuid(),
+            "CNT-" + DateTime.Now.ToString("yyyyMMdd") + "-DEMO" + (_counts.Count + 1).ToString("00"),
             "COUNTING",
             scope,
             DateTimeOffset.Now,
@@ -564,6 +570,7 @@ public class DemoApiClient : IApiClient
             Guid.Parse("77777777-7777-7777-7777-777777777701"),
             rows);
 
+        Remember(_stockCount, null);
         return Task.FromResult(ApiResult<StockCountDetailDto>.Ok(_stockCount, 201));
     }
 
@@ -601,11 +608,58 @@ public class DemoApiClient : IApiClient
         if (_stockCount.Lines.Any(line => line.Difference != 0))
         {
             _stockCount = _stockCount with { Status = "PENDING_APPROVAL" };
+            Remember(_stockCount, null);
             return Task.FromResult(ApiResult<StockCountDetailDto>.Ok(_stockCount, 200));
         }
 
         _stockCount = _stockCount with { Status = "APPROVED" };
+        Remember(_stockCount, null);
         return Task.FromResult(ApiResult<StockCountDetailDto>.Ok(_stockCount, 200));
+    }
+
+    public Task<ApiResult<StockCountPage>> SearchStockCountsAsync(DateOnly? from, DateOnly? to, string? status,
+        string? scope, int page, int pageSize, CancellationToken cancellationToken)
+    {
+        var rows = _counts
+            .Select(entry => new StockCountRowDto(
+                entry.Count.Id,
+                entry.Count.CountNumber,
+                entry.Count.Status,
+                entry.Count.Scope,
+                entry.Count.CreatedAt,
+                string.Equals(entry.Count.Status, "APPROVED", StringComparison.OrdinalIgnoreCase) ? entry.Count.CreatedAt : null,
+                _approvers.FirstOrDefault(user => user.Id == entry.Count.CountedByUserId)?.FullName,
+                entry.ApprovedBy,
+                entry.Count.ParentCountNumber,
+                entry.Count.Lines.Count,
+                entry.Count.Lines.Count(line => line.Difference != 0),
+                entry.Count.Lines.Sum(line => line.Difference)))
+            .OrderByDescending(row => row.CreatedAt)
+            .AsEnumerable();
+
+        if (!string.IsNullOrWhiteSpace(status))
+        {
+            rows = rows.Where(row => string.Equals(row.Status, status, StringComparison.OrdinalIgnoreCase));
+        }
+
+        if (!string.IsNullOrWhiteSpace(scope))
+        {
+            rows = rows.Where(row => (row.Scope ?? string.Empty).Contains(scope, StringComparison.OrdinalIgnoreCase)
+                                     || row.CountNumber.Contains(scope, StringComparison.OrdinalIgnoreCase));
+        }
+
+        if (from is { } fromDate)
+        {
+            rows = rows.Where(row => DateOnly.FromDateTime(row.CreatedAt.LocalDateTime) >= fromDate);
+        }
+
+        if (to is { } toDate)
+        {
+            rows = rows.Where(row => DateOnly.FromDateTime(row.CreatedAt.LocalDateTime) <= toDate);
+        }
+
+        var items = rows.ToList();
+        return Task.FromResult(ApiResult<StockCountPage>.Ok(new StockCountPage(items, page, pageSize, items.Count), 200));
     }
 
     public Task<ApiResult<StockCountDetailDto>> ApproveStockCountAsync(Guid stockCountId, CancellationToken cancellationToken)
@@ -623,11 +677,36 @@ public class DemoApiClient : IApiClient
         }
 
         _stockCount = _stockCount with { Status = "APPROVED" };
+        var approver = _approvers.FirstOrDefault(candidate => candidate.Id == LastApproverId)?.FullName;
+        Remember(_stockCount, approver);
         return Task.FromResult(ApiResult<StockCountDetailDto>.Ok(_stockCount, 200));
+    }
+
+    /// <summary>
+    /// The demo client keeps the counts it was actually asked to create, so the history shows this session's
+    /// counts rather than rows invented for a screenshot.
+    /// </summary>
+    private void Remember(StockCountDetailDto count, string? approvedBy)
+    {
+        var index = _counts.FindIndex(entry => entry.Count.Id == count.Id);
+        if (index >= 0)
+        {
+            var keptApprover = approvedBy ?? _counts[index].ApprovedBy;
+            _counts[index] = (count, keptApprover);
+            return;
+        }
+
+        _counts.Add((count, approvedBy));
     }
 
     public Task<ApiResult<StockCountDetailDto>> GetStockCountAsync(Guid stockCountId, CancellationToken cancellationToken)
     {
+        var kept = _counts.FirstOrDefault(entry => entry.Count.Id == stockCountId).Count;
+        if (kept is not null)
+        {
+            return Task.FromResult(ApiResult<StockCountDetailDto>.Ok(kept, 200));
+        }
+
         if (_stockCount is null || _stockCount.Id != stockCountId)
         {
             return Task.FromResult(ApiResult<StockCountDetailDto>.Fail(

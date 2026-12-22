@@ -1,4 +1,5 @@
 using System.IO;
+using Microsoft.EntityFrameworkCore;
 using System.Net.Http;
 using System.Windows;
 using System.Windows.Media;
@@ -36,6 +37,18 @@ public static class ScreenshotHarness
 {
     public const string DefaultDirectory = "screenshots";
 
+    /// <summary>
+    /// Screens that failed to render. A sidecar is written beside the picture when a screen throws, and
+    /// the run must not pass on it: a blank frame with a green job is how the till went unnoticed.
+    /// </summary>
+    public static int Failures { get; private set; }
+
+    private static void RecordFailure(string path, Exception exception)
+    {
+        Failures++;
+        File.WriteAllText(path, exception.ToString());
+    }
+
     public static string ResolveOutputDirectory(string[] args)
     {
         var index = Array.FindIndex(args, a => string.Equals(a, "--screenshots", StringComparison.OrdinalIgnoreCase));
@@ -56,7 +69,39 @@ public static class ScreenshotHarness
         }
         catch (Exception exception)
         {
-            File.WriteAllText(Path.Combine(directory, "error.txt"), exception.ToString());
+            RecordFailure(Path.Combine(directory, "error.txt"), exception);
+        }
+    }
+
+
+    /// <summary>
+    /// The seeded admin and its branch, when the database answers; made-up values when it does not, which
+    /// is the case for the screenshots run that has no PostgreSQL behind it.
+    /// </summary>
+    private static async Task<(Guid UserId, Guid BranchId)> ResolveSessionIdentityAsync()
+    {
+        try
+        {
+            await using var db = AppHost.Database.CreateContext();
+            if (!await db.Database.CanConnectAsync())
+            {
+                return (Guid.NewGuid(), Guid.NewGuid());
+            }
+
+            var userId = await db.Database
+                .SqlQuery<Guid>($"SELECT id AS \"Value\" FROM users WHERE username = 'admin' LIMIT 1")
+                .FirstOrDefaultAsync();
+            var branchId = await db.Database
+                .SqlQuery<Guid>($"SELECT id AS \"Value\" FROM branches WHERE is_active ORDER BY name_en LIMIT 1")
+                .FirstOrDefaultAsync();
+
+            return userId == Guid.Empty || branchId == Guid.Empty
+                ? (Guid.NewGuid(), Guid.NewGuid())
+                : (userId, branchId);
+        }
+        catch (Exception)
+        {
+            return (Guid.NewGuid(), Guid.NewGuid());
         }
     }
 
@@ -74,14 +119,17 @@ public static class ScreenshotHarness
         var liveClient = await TryCreateLiveClientAsync();
         var apiClient = liveClient ?? (IApiClient)new DemoApiClient();
 
+        // The session names a real user and branch when the database answers: the till's own reads go
+        // to the database now, and a made-up branch would ask it about a branch that does not exist.
+        var (userId, branchId) = await ResolveSessionIdentityAsync();
         var session = new UserSession
         {
             Token = "demo-token",
-            UserId = Guid.NewGuid(),
+            UserId = userId,
             Username = "admin",
             FullName = "System Administrator",
             Permissions = ["users.manage", "medicines.view", "inventory.adjust", "purchases.create"],
-            DefaultBranchId = Guid.NewGuid(),
+            DefaultBranchId = branchId,
             ExpiresAt = DateTimeOffset.Now.AddHours(8)
         };
 
@@ -398,6 +446,11 @@ public static class ScreenshotHarness
                     stock.Lines[0].CountedQuantity = stock.Lines[0].SystemQuantity - 3;
                 }
 
+                if (stock.Lines.Count > 0)
+                {
+                    stock.Lines[0].Reason = "Damaged box";
+                }
+
                 if (stock.Lines.Count > 1)
                 {
                     stock.Lines[1].CountedQuantity = stock.Lines[1].SystemQuantity + 2;
@@ -446,6 +499,69 @@ public static class ScreenshotHarness
             }
         });
         expiryShellViewModel.Dispose();
+
+        // The count history: the panel over the sheet, listing the counts this session posted.
+        var historyNavigation = new NavigationService();
+        ModuleRegistry.Register(historyNavigation, apiClient, loc);
+        var historyShellViewModel = new ShellViewModel(AppConfig.FromEnvironment(), session, historyNavigation, loc, apiClient);
+        var historyWindow = new ShellWindow { DataContext = historyShellViewModel };
+
+        await RenderAsync(historyWindow, 1280, 760, Path.Combine(directory, "16-stockcount-history-en.png"), async () =>
+        {
+            historyNavigation.Select("inventory.count");
+            if (historyNavigation.CurrentContent is StockCountView { DataContext: StockCountViewModel stock })
+            {
+                stock.Scope = "Front shelf, antibiotics";
+                stock.SearchText = "Panadol";
+                await stock.SearchAsync();
+                if (stock.Lines.Count > 0)
+                {
+                    stock.Lines[0].CountedQuantity = stock.Lines[0].SystemQuantity - 3;
+                    stock.Lines[0].Reason = "Damaged box";
+                }
+
+                await stock.StartAsync();
+                await stock.LoadApproversAsync();
+                stock.SelectedApprover = stock.Approvers.FirstOrDefault(approver => approver.Username != "admin")
+                                        ?? stock.Approvers.FirstOrDefault();
+                await stock.PostAsync();
+                await stock.OpenHistoryPanelAsync();
+                stock.SelectedHistoryRow = stock.History.FirstOrDefault();
+            }
+        });
+        historyShellViewModel.Dispose();
+
+        // A past count opened from the history: read-only, with the reason beside each difference.
+        var openNavigation = new NavigationService();
+        ModuleRegistry.Register(openNavigation, apiClient, loc);
+        var openShellViewModel = new ShellViewModel(AppConfig.FromEnvironment(), session, openNavigation, loc, apiClient);
+        var openWindow = new ShellWindow { DataContext = openShellViewModel };
+
+        await RenderAsync(openWindow, 1280, 760, Path.Combine(directory, "17-stockcount-history-open-en.png"), async () =>
+        {
+            openNavigation.Select("inventory.count");
+            if (openNavigation.CurrentContent is StockCountView { DataContext: StockCountViewModel stock })
+            {
+                stock.Scope = "Front shelf, antibiotics";
+                stock.SearchText = "Panadol";
+                await stock.SearchAsync();
+                if (stock.Lines.Count > 0)
+                {
+                    stock.Lines[0].CountedQuantity = stock.Lines[0].SystemQuantity - 3;
+                    stock.Lines[0].Reason = "Damaged box";
+                }
+
+                await stock.StartAsync();
+                await stock.LoadApproversAsync();
+                stock.SelectedApprover = stock.Approvers.FirstOrDefault(approver => approver.Username != "admin")
+                                        ?? stock.Approvers.FirstOrDefault();
+                await stock.PostAsync();
+                await stock.OpenHistoryPanelAsync();
+                stock.SelectedHistoryRow = stock.History.FirstOrDefault();
+                await stock.OpenHistoryAsync();
+            }
+        });
+        openShellViewModel.Dispose();
         var dashboardNavigation = new NavigationService();
         ModuleRegistry.Register(dashboardNavigation, apiClient, loc);
         var dashboardShellViewModel = new ShellViewModel(AppConfig.FromEnvironment(), session, dashboardNavigation, loc, new DemoApiClient());
@@ -670,7 +786,7 @@ public static class ScreenshotHarness
         }
         catch (Exception exception)
         {
-            File.WriteAllText(Path.Combine(directory, "menu-error.txt"), exception.ToString());
+            RecordFailure(Path.Combine(directory, "menu-error.txt"), exception);
             try
             {
                 window.Close();
@@ -724,8 +840,31 @@ public static class ScreenshotHarness
     private static void Render(Window window, int width, int height, string path) =>
         RenderAsync(window, width, height, path).GetAwaiter().GetResult();
 
+    /// <summary>
+    /// How long one screen may take before it is called a failure by name. A capture that opens a modal
+    /// dialog and waits for a person never returns, and the run then dies at the step ceiling with no
+    /// idea which screen did it; thirty seconds is generous for a render.
+    /// </summary>
+    private static readonly TimeSpan ScreenBudget = TimeSpan.FromSeconds(30);
+
     private static async Task RenderAsync(Window window, int width, int height, string path, Func<Task>? prepare = null)
     {
+        var screen = Path.GetFileName(path);
+        var watchdog = new System.Windows.Threading.DispatcherTimer(
+            ScreenBudget,
+            System.Windows.Threading.DispatcherPriority.Send,
+            (_, _) =>
+            {
+                RecordFailure(Path.ChangeExtension(path, ".txt"),
+                    new TimeoutException(
+                        $"The screen {screen} did not finish rendering within {ScreenBudget.TotalSeconds:0} seconds. " +
+                        "A capture path that opens a modal dialog waits for a person who is not there."));
+                Console.Error.WriteLine($"screenshot {screen} timed out after {ScreenBudget.TotalSeconds:0}s");
+                System.Windows.Application.Current?.Shutdown(1);
+            },
+            System.Windows.Threading.Dispatcher.CurrentDispatcher);
+        watchdog.Start();
+
         try
         {
             window.Width = width;
@@ -741,18 +880,84 @@ public static class ScreenshotHarness
 
             RenderElement((FrameworkElement)window.Content, width, height, path, window.Background);
             window.Close();
+            watchdog.Stop();
         }
         catch (Exception exception)
         {
-            File.WriteAllText(Path.ChangeExtension(path, ".txt"), exception.ToString());
+            RecordFailure(Path.ChangeExtension(path, ".txt"), exception);
             var content = (FrameworkElement)window.Content;
             window.Content = null;
             RenderElement(content, width, height, path, window.Background);
+            watchdog.Stop();
+        }
+    }
+
+
+    /// <summary>
+    /// A screen can render without throwing and still be empty: the body is one flat colour under the
+    /// header and footer. Count the colours the picture actually uses and fail the run when it is blank.
+    /// </summary>
+    private static void EnsureNotBlank(string path)
+    {
+        try
+        {
+            using var stream = File.OpenRead(path);
+            var decoder = new PngBitmapDecoder(stream, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
+            var frame = decoder.Frames[0];
+            var stride = frame.PixelWidth * 4;
+            var pixels = new byte[stride * frame.PixelHeight];
+            frame.CopyPixels(pixels, stride, 0);
+
+            // Skip the shell header and footer bands; the body is what has to carry content.
+            var top = frame.PixelHeight / 6;
+            var bottom = frame.PixelHeight - frame.PixelHeight / 12;
+            var colours = new HashSet<int>();
+            for (var y = top; y < bottom; y++)
+            {
+                for (var x = 0; x < frame.PixelWidth; x += 4)
+                {
+                    var index = (y * stride) + (x * 4);
+                    colours.Add((pixels[index] << 16) | (pixels[index + 1] << 8) | pixels[index + 2]);
+                    if (colours.Count > 8)
+                    {
+                        return;
+                    }
+                }
+            }
+
+            RecordFailure(Path.ChangeExtension(path, ".blank.txt"),
+                new InvalidOperationException(
+                    $"The screen rendered blank: {colours.Count} distinct colours in the body of {Path.GetFileName(path)}."));
+        }
+        catch (Exception exception)
+        {
+            RecordFailure(Path.ChangeExtension(path, ".blank.txt"), exception);
+        }
+    }
+
+    /// <summary>One line per screen, so a run that approaches the step ceiling shows which screen took the time.</summary>
+    private static void RecordTiming(string path, TimeSpan elapsed)
+    {
+        try
+        {
+            var directory = Path.GetDirectoryName(path);
+            if (string.IsNullOrEmpty(directory))
+            {
+                return;
+            }
+
+            File.AppendAllText(Path.Combine(directory, "timings.log"),
+                $"{Path.GetFileName(path)}\t{elapsed.TotalMilliseconds:0} ms{Environment.NewLine}");
+        }
+        catch (IOException)
+        {
+            // A missing timing line must never fail a capture.
         }
     }
 
     private static void RenderElement(FrameworkElement element, int width, int height, string path, Brush? background = null)
     {
+        var elapsed = System.Diagnostics.Stopwatch.StartNew();
         element.Width = double.NaN;
         element.Height = double.NaN;
 
@@ -780,7 +985,12 @@ public static class ScreenshotHarness
 
         var encoder = new PngBitmapEncoder();
         encoder.Frames.Add(BitmapFrame.Create(bitmap));
-        using var stream = File.Create(path);
-        encoder.Save(stream);
+        using (var stream = File.Create(path))
+        {
+            encoder.Save(stream);
+        }
+
+        EnsureNotBlank(path);
+        RecordTiming(path, elapsed.Elapsed);
     }
 }

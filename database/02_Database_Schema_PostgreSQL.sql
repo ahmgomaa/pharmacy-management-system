@@ -610,6 +610,7 @@ CREATE TABLE stock_count_items (
     batch_id UUID NOT NULL REFERENCES batches(id),
     snapshot_quantity NUMERIC(18,3) NOT NULL,
     counted_quantity NUMERIC(18,3),
+    reason TEXT, -- why the line moved, typed by the counter; optional so a count is never blocked on it
     difference NUMERIC(18,3) GENERATED ALWAYS AS (
         CASE WHEN counted_quantity IS NULL THEN NULL
              ELSE counted_quantity - snapshot_quantity

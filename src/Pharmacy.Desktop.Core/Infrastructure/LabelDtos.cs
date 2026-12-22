@@ -9,4 +9,5 @@ public sealed record LabelProductDto(
     decimal SellingPrice,
     string Barcode,
     string BarcodeType,
-    bool IsNew);
+    bool IsNew,
+    string InternalCode = "");

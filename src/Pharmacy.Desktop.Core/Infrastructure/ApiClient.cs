@@ -108,7 +108,8 @@ public sealed class ApiClient(HttpClient httpClient, SessionStore sessionStore) 
                     ReadDecimal(element, "sellingPrice") ?? 0m,
                     ReadString(element, "barcode") ?? string.Empty,
                     ReadString(element, "barcodeType") ?? string.Empty,
-                    ReadBool(element, "isNew") ?? false));
+                    ReadBool(element, "isNew") ?? false,
+                    ReadString(element, "internalCode") ?? string.Empty));
             }
         }
 
@@ -955,7 +956,7 @@ public sealed class ApiClient(HttpClient httpClient, SessionStore sessionStore) 
         {
             scope,
             parentCountId,
-            lines = lines.Select(line => new { batchId = line.BatchId, countedQuantity = line.CountedQuantity })
+            lines = lines.Select(line => new { batchId = line.BatchId, countedQuantity = line.CountedQuantity, reason = line.Reason })
         };
 
         var response = await SendAsync(HttpMethod.Post, "/stock-counts", body, cancellationToken);
@@ -1005,6 +1006,65 @@ public sealed class ApiClient(HttpClient httpClient, SessionStore sessionStore) 
         return ApiResult<StockCountDetailDto>.Ok(ReadStockCount(document.RootElement), 200);
     }
 
+    public async Task<ApiResult<StockCountPage>> SearchStockCountsAsync(DateOnly? from, DateOnly? to, string? status,
+        string? scope, int page, int pageSize, CancellationToken cancellationToken)
+    {
+        var query = new List<string> { $"page={page}", $"pageSize={pageSize}" };
+        if (from is { } fromDate)
+        {
+            query.Add("from=" + FormatDate(fromDate));
+        }
+
+        if (to is { } toDate)
+        {
+            query.Add("to=" + FormatDate(toDate));
+        }
+
+        if (!string.IsNullOrWhiteSpace(status))
+        {
+            query.Add("status=" + Uri.EscapeDataString(status.Trim()));
+        }
+
+        if (!string.IsNullOrWhiteSpace(scope))
+        {
+            query.Add("scope=" + Uri.EscapeDataString(scope.Trim()));
+        }
+
+        var response = await SendAsync(HttpMethod.Get, "/stock-counts?" + string.Join("&", query), null, cancellationToken);
+        if (!response.IsSuccessStatusCode)
+        {
+            return ApiResult<StockCountPage>.Fail(await ReadErrorAsync(response, cancellationToken), (int)response.StatusCode);
+        }
+
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
+        var root = document.RootElement;
+        var items = new List<StockCountRowDto>();
+        if (TryGetProperty(root, "items") is { ValueKind: JsonValueKind.Array } rows)
+        {
+            foreach (var element in rows.EnumerateArray())
+            {
+                items.Add(new StockCountRowDto(
+                    ReadGuid(element, "id") ?? Guid.Empty,
+                    ReadString(element, "countNumber") ?? string.Empty,
+                    ReadString(element, "status") ?? string.Empty,
+                    ReadString(element, "scope"),
+                    ReadDateTime(element, "createdAt") ?? DateTimeOffset.MinValue,
+                    ReadDateTime(element, "approvedAt"),
+                    ReadString(element, "countedBy"),
+                    ReadString(element, "approvedBy"),
+                    ReadString(element, "parentCountNumber"),
+                    ReadInt(element, "lineCount") ?? 0,
+                    ReadInt(element, "varianceCount") ?? 0,
+                    ReadDecimal(element, "netDifference") ?? 0m));
+            }
+        }
+
+        var pageNumber = ReadInt(root, "page") ?? page;
+        var size = ReadInt(root, "pageSize") ?? pageSize;
+        var total = ReadInt(root, "totalCount") ?? items.Count;
+        return ApiResult<StockCountPage>.Ok(new StockCountPage(items, pageNumber, size, total), 200);
+    }
+
     /// <summary>
     /// RFC 9457 problem details carry the message in `detail`, not `message`, so the stock count calls
     /// read that too: the screen shows what the server said rather than the HTTP reason phrase.
@@ -1048,7 +1108,13 @@ public sealed class ApiClient(HttpClient httpClient, SessionStore sessionStore) 
                     ReadGuid(line, "batchId") ?? Guid.Empty,
                     systemQuantity,
                     counted,
-                    difference));
+                    difference,
+                    ReadString(line, "sku") ?? string.Empty,
+                    ReadString(line, "nameAr") ?? string.Empty,
+                    ReadString(line, "nameEn") ?? string.Empty,
+                    ReadString(line, "batchNumber") ?? string.Empty,
+                    ReadDate(line, "expiryDate") ?? DateOnly.MinValue,
+                    ReadString(line, "reason")));
             }
         }
 

@@ -29,3 +29,22 @@ from the harness shows it fixed; until then it is `fixed, unverified` even if th
 | 22 | The sale screen still printed a receipt | user, via main | fixed: the print path and its rail button are gone; only barcode labels print | `SaleView` |
 | 23 | Conflict markers reached committed files on three branches | build doctor | guard added to CI as its first job; stays open until a marker-carrying branch fails it | `.github/workflows/ci.yml` |
 | 24 | Arabic content rendered as if it were English (left-aligned grid cells and fields) | user, via main | fixed, unverified: flow direction is decided by the content in the theme's TextBlock and TextBox styles, so any Arabic cell or field reads right to left | `Classic.xaml`, `TextFlowDirectionConverter` |
+
+### D25 - Arabic text field in a dialog sits hard against the left edge (unverified)
+
+Reported from the master data captures. Arabic grid cells align right, an Arabic text field inside a dialog does not.
+Checked: the TextBox template hardcoded no alignment, but the style left `TextAlignment` and
+`HorizontalContentAlignment` at the WPF defaults instead of taking them from `FlowDirection`, and the
+`FlowDirection` setter binds to `Text`, so an empty field starts left-to-right until the first character.
+Changed: both now follow the flow, and the content host stretches. Not closed: the harness renders even a bare
+TextBox left-aligned, so a picture cannot prove this either way. Needs a capture from a real session.
+
+### D26 - Raw enum codes on the prescriptions list and its register tab (unverified)
+
+The patient card, the controlled report and the entry dialog show words; the list and the register tab still
+show the stored codes. Same converter, applied there. No capture yet.
+
+### D27 - Arabic direction in the prescription entry dialog's dose, frequency and duration columns (unverified)
+
+"كل 8 ساعات" does not sit right-to-left in those cells. Expected to follow from the TextFlowDirectionConverter
+once the branch carries the theme fix. Needs a capture to confirm, not an assumption.
