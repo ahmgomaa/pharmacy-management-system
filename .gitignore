@@ -424,3 +424,7 @@ FodyWeavers.xsd
 
 # Official VS Code C# Dev Kit Extension exclusion
 #*.lscache
+
+# The backup feature keeps its code in a Backup/ folder, which the Visual Studio
+# pattern above would otherwise swallow: a new file there never reaches a commit.
+!src/**/Backup/

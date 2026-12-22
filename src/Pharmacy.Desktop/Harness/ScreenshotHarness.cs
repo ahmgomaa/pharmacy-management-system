@@ -7,6 +7,7 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Pharmacy.Desktop.Core.Infrastructure;
 using Pharmacy.Desktop.Core.Localization;
+using Pharmacy.Desktop.Core.Modules.Backup;
 using Pharmacy.Desktop.Core.Modules.BasicData;
 
 using Pharmacy.Desktop.Core.Modules.Admin;
@@ -1165,6 +1166,27 @@ public static class ScreenshotHarness
             });
             tabShell.Dispose();
         }
+
+        // The backup screen lists dumps in a folder the pharmacy chose; no server answers on this runner,
+        // so its registration is replaced with the demo gateway, the way the other demo screens are fed.
+        var backupNavigation = new NavigationService();
+        ModuleRegistry.Register(backupNavigation, apiClient, loc);
+        backupNavigation.Register(new ScreenDefinition("system.backup", "backup.title",
+            () => new BackupView { DataContext = new BackupViewModel(new DemoBackupGateway(), loc) }));
+        var backupShell = new ShellViewModel(AppConfig.FromEnvironment(), session, backupNavigation, loc, new DemoApiClient());
+        var backupWindow = new ShellWindow { DataContext = backupShell };
+
+        await RenderAsync(backupWindow, 1280, 760, Path.Combine(directory, "25-backup-en.png"), async () =>
+        {
+            backupNavigation.Select("system.backup");
+            if (backupNavigation.CurrentContent is BackupView { DataContext: BackupViewModel backup })
+            {
+                await backup.LoadAsync();
+                backup.Selected = backup.Backups.FirstOrDefault();
+                await Task.Delay(80);
+            }
+        });
+        backupShell.Dispose();
     }
 
     private static async Task LoadBasicDataAsync(object? content)
