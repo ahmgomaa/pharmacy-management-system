@@ -43,7 +43,8 @@
 
                 <TextBlock Grid.Row="0" Grid.Column="0" Style="{StaticResource Caption}" Margin="0,0,8,6"
                            Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[prescription.customer]}" />
-                <StackPanel Grid.Row="0" Grid.Column="1" Orientation="Horizontal" Margin="0,0,16,6">
+                <StackPanel Grid.Row="0" Grid.Column="1" Orientation="Horizontal" Margin="0,0,16,6"
+                            IsEnabled="{Binding IsPatientEditable}">
                     <TextBox Width="170" Text="{Binding CustomerQuery, UpdateSourceTrigger=PropertyChanged}"
                              KeyDown="OnCustomerSearchKeyDown" />
                     <Button MinWidth="70" Margin="4,0,0,0" Command="{Binding SearchCustomersCommand}"
@@ -60,7 +61,9 @@
 
                 <TextBlock Grid.Row="0" Grid.Column="2" Style="{StaticResource Caption}" Margin="0,0,8,6"
                            Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[prescription.patient]}" />
-                <TextBox Grid.Row="0" Grid.Column="3" Margin="0,0,0,6" Text="{Binding PatientName, UpdateSourceTrigger=PropertyChanged}" />
+                <TextBox Grid.Row="0" Grid.Column="3" Margin="0,0,0,6"
+                         Text="{Binding PatientName, UpdateSourceTrigger=PropertyChanged}"
+                         IsReadOnly="{Binding IsPatientFixed}" />
 
                 <TextBlock Grid.Row="1" Grid.Column="0" Style="{StaticResource Caption}" Margin="0,0,8,6"
                            Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[prescription.prescriber]}" />
@@ -124,8 +127,14 @@
                                 <Style TargetType="TextBlock" BasedOn="{StaticResource Num}" />
                             </DataGridTextColumn.ElementStyle>
                         </DataGridTextColumn>
+                        <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[prescription.dose]}"
+                                            Binding="{Binding Dose, UpdateSourceTrigger=PropertyChanged}" Width="100" />
+                        <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[prescription.frequency]}"
+                                            Binding="{Binding Frequency, UpdateSourceTrigger=PropertyChanged}" Width="110" />
+                        <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[prescription.duration]}"
+                                            Binding="{Binding Duration, UpdateSourceTrigger=PropertyChanged}" Width="100" />
                         <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[prescription.instructions]}"
-                                            Binding="{Binding Instructions, UpdateSourceTrigger=PropertyChanged}" Width="240" />
+                                            Binding="{Binding Instructions, UpdateSourceTrigger=PropertyChanged}" Width="*" MinWidth="180" />
                     </DataGrid.Columns>
                 </DataGrid>
             </Grid>

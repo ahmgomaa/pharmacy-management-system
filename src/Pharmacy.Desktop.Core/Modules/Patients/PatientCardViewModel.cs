@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using Pharmacy.Desktop.Core.Infrastructure;
 using Pharmacy.Desktop.Core.Localization;
+using Pharmacy.Desktop.Core.Modules.Prescriptions;
 
 namespace Pharmacy.Desktop.Core.Modules.Patients;
 
@@ -22,6 +23,7 @@ public sealed class PatientCardViewModel : ObservableObject
     private string? _statusMessage;
     private bool _statusIsError;
     private bool _isBusy;
+    private string _receiptNo = string.Empty;
 
     public PatientCardViewModel(IApiClient apiClient, Loc loc)
     {
@@ -37,6 +39,9 @@ public sealed class PatientCardViewModel : ObservableObject
         OpenCommand = new AsyncRelayCommand(OpenAsync, () => SelectedPatient is not null);
         RefreshCommand = new AsyncRelayCommand(RefreshAsync, () => _patient is not null && !IsBusy);
         SaveNoteCommand = new AsyncRelayCommand(SaveNoteAsync, () => _patient is not null && !IsBusy);
+        NewPrescriptionCommand = new RelayCommand(NewPrescription);
+        DispenseRefillCommand = new AsyncRelayCommand(DispenseRefillAsync,
+            () => _patient is not null && SelectedPrescription is not null && !IsBusy);
 
         _loc.PropertyChanged += OnLanguageChanged;
     }
@@ -56,6 +61,19 @@ public sealed class PatientCardViewModel : ObservableObject
     public AsyncRelayCommand RefreshCommand { get; }
 
     public AsyncRelayCommand SaveNoteCommand { get; }
+
+    public RelayCommand NewPrescriptionCommand { get; }
+
+    public AsyncRelayCommand DispenseRefillCommand { get; }
+
+    /// <summary>The card asks the shell to show the entry dialog, the same one the prescriptions screen uses.</summary>
+    public event Action<PrescriptionEditViewModel>? EditRequested;
+
+    public string ReceiptNo
+    {
+        get => _receiptNo;
+        set => SetProperty(ref _receiptNo, value);
+    }
 
     public string Title => _loc["patient.title"];
 
@@ -98,7 +116,13 @@ public sealed class PatientCardViewModel : ObservableObject
     public PatientPrescriptionDto? SelectedPrescription
     {
         get => _selectedPrescription;
-        set => SetProperty(ref _selectedPrescription, value);
+        set
+        {
+            if (SetProperty(ref _selectedPrescription, value))
+            {
+                DispenseRefillCommand.RaiseCanExecuteChanged();
+            }
+        }
     }
 
     public string Note
@@ -239,6 +263,68 @@ public sealed class PatientCardViewModel : ObservableObject
         {
             IsBusy = false;
         }
+    }
+
+    /// <summary>
+    /// Opens the entry dialog with this patient fixed. The prescription is recorded against the patient the
+    /// card shows, and the card reloads once it is saved.
+    /// </summary>
+    public void NewPrescription()
+    {
+        if (_patient is null)
+        {
+            SetError(_loc["patient.selectFirst"]);
+            return;
+        }
+
+        var editor = new PrescriptionEditViewModel(_apiClient, _loc);
+        editor.FixPatient(_patient.DisplayName, _patient.CustomerId);
+        editor.Saved += saved => { _ = RefreshAsync(); };
+        EditRequested?.Invoke(editor);
+    }
+
+    /// <summary>
+    /// A refill is a dispense against the receipt that sold it, so the register keeps its sale, its line and
+    /// its batch. The server counts the refill and refuses when there are none left.
+    /// </summary>
+    public async Task DispenseRefillAsync()
+    {
+        if (_patient is null)
+        {
+            SetError(_loc["patient.selectFirst"]);
+            return;
+        }
+
+        if (SelectedPrescription is not { } prescription)
+        {
+            SetError(_loc["patient.selectPrescription"]);
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(ReceiptNo))
+        {
+            SetError(_loc["prescription.receiptRequired"]);
+            return;
+        }
+
+        var sales = await _apiClient.FindSalesAsync(ReceiptNo.Trim(), CancellationToken.None);
+        if (!sales.IsSuccess || sales.Value is null || sales.Value.Count == 0)
+        {
+            SetError(_loc["prescription.receiptNotFound"]);
+            return;
+        }
+
+        var result = await _apiClient.DispensePrescriptionAsync(prescription.Id, sales.Value[0].Id, CancellationToken.None);
+        if (!result.IsSuccess)
+        {
+            SetError(DescribeError(result.Error));
+            return;
+        }
+
+        ReceiptNo = string.Empty;
+        await OpenKeyAsync(_patient.Key);
+        StatusMessage = _loc["patient.refillDispensed"];
+        StatusIsError = false;
     }
 
     public async Task RefreshAsync()

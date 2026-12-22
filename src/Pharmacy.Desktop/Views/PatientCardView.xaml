@@ -28,6 +28,7 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
         <Border Grid.Row="0" Style="{StaticResource GroupFrame}" Margin="0,0,0,4">
@@ -172,7 +173,22 @@
             </TabControl>
         </Border>
 
-        <Border Grid.Row="3" Style="{StaticResource GroupFrame}">
+        <Border Grid.Row="3" Style="{StaticResource GroupFrame}" Margin="0,0,0,4">
+            <StackPanel Orientation="Horizontal">
+                <Button MinWidth="140" Command="{Binding NewPrescriptionCommand}"
+                        Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[patient.newPrescription]}" />
+                <TextBlock Style="{StaticResource Caption}" Margin="16,0,6,0" VerticalAlignment="Center"
+                           Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[prescription.receipt]}" />
+                <TextBox Width="150" VerticalAlignment="Center"
+                         Text="{Binding ReceiptNo, UpdateSourceTrigger=PropertyChanged}" />
+                <Button MinWidth="140" Margin="6,0,0,0" Command="{Binding DispenseRefillCommand}"
+                        Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[patient.dispenseRefill]}" />
+                <TextBlock Margin="14,0,0,0" VerticalAlignment="Center" Foreground="{StaticResource MutedTextBrush}"
+                           Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[patient.refillHint]}" />
+            </StackPanel>
+        </Border>
+
+        <Border Grid.Row="4" Style="{StaticResource GroupFrame}">
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />

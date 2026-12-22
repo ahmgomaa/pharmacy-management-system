@@ -916,7 +916,10 @@ public sealed class ApiClient(HttpClient httpClient, SessionStore sessionStore) 
             {
                 medicineId = item.MedicineId,
                 prescribedQuantity = item.PrescribedQuantity,
-                instructions = item.Instructions
+                instructions = item.Instructions,
+                dose = item.Dose,
+                frequency = item.Frequency,
+                duration = item.Duration
             }).ToArray()
         };
 
@@ -1048,6 +1051,9 @@ public sealed class ApiClient(HttpClient httpClient, SessionStore sessionStore) 
         ReadDecimal(element, "prescribedQuantity"),
         ReadDecimal(element, "dispensedQuantity") ?? 0m,
         ReadString(element, "instructions"),
+        ReadString(element, "dose"),
+        ReadString(element, "frequency"),
+        ReadString(element, "duration"),
         ReadDecimal(element, "onHand") ?? 0m);
 
     private static ControlledRegisterEntryDto ReadRegisterEntry(JsonElement element) => new(

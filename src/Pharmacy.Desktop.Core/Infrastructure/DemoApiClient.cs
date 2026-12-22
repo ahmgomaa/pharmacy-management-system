@@ -481,17 +481,17 @@ public class DemoApiClient : IApiClient
     private readonly List<PrescriptionItemDto> _prescriptionItems =
     [
         new(Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaa01"), PanadolId, "PND-024", "بنادول إكسترا 24 قرص",
-            "Panadol Extra 24 tabs", "NONE", false, 2m, 2m, "قرص كل 8 ساعات", 118m),
+            "Panadol Extra 24 tabs", "NONE", false, 2m, 2m, "قرص كل 8 ساعات", "قرص", "كل 8 ساعات", "5 أيام", 118m),
         new(Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaa02"), AugmentinId, "AUG-1G14", "أوجمنتين 1 جم 14 قرص",
-            "Augmentin 1g 14 tabs", "NONE", true, 1m, 0m, "قرص كل 12 ساعة لمدة أسبوع", 24m),
+            "Augmentin 1g 14 tabs", "NONE", true, 1m, 0m, "قرص كل 12 ساعة لمدة أسبوع", "قرص", "كل 12 ساعة", "7 أيام", 24m),
         new(Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaa03"), TramalId, "TRM-50", "ترامال 50 مجم 20 كبسولة",
-            "Tramal 50mg 20 caps", "SCHEDULE_2", true, 1m, 0m, "كبسولة عند اللزوم", 18m),
+            "Tramal 50mg 20 caps", "SCHEDULE_2", true, 1m, 0m, "كبسولة عند اللزوم", "كبسولة", "عند اللزوم", "5 أيام", 18m),
         new(Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaa04"), LyricaId, "LYR-75", "ليريكا 75 مجم 14 كبسولة",
-            "Lyrica 75mg 14 caps", "PSYCHOTROPIC", true, 2m, 0m, "كبسولة مساءً", 9m),
+            "Lyrica 75mg 14 caps", "PSYCHOTROPIC", true, 2m, 0m, "كبسولة مساءً", "كبسولة", "مرة يومياً", "30 يوم", 9m),
         new(Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaa05"), CataflamId, "CTF-50", "كاتافلام 50 مجم 20 قرص",
-            "Cataflam 50mg 20 tabs", "NONE", false, 1m, 0m, "قرص بعد الأكل", 31m),
+            "Cataflam 50mg 20 tabs", "NONE", false, 1m, 0m, "قرص بعد الأكل", "قرص", "مرتين يومياً", "5 أيام", 31m),
         new(Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaa06"), CongestalId, "CNG-20", "كونجستال 20 قرص",
-            "Congestal 20 tabs", "NONE", false, 1m, 1m, "قرص كل 8 ساعات", 56m)
+            "Congestal 20 tabs", "NONE", false, 1m, 1m, "قرص كل 8 ساعات", "قرص", "كل 8 ساعات", "3 أيام", 56m)
     ];
 
     private readonly List<ControlledRegisterEntryDto> _register =
@@ -546,7 +546,7 @@ public class DemoApiClient : IApiClient
                 return new PrescriptionItemDto(Guid.NewGuid(), item.MedicineId, known?.Sku ?? "NEW",
                     known?.NameAr ?? "صنف جديد", known?.NameEn ?? "New item", known?.ControlledClass ?? "NONE",
                     known?.RequiresPrescription ?? false, item.PrescribedQuantity, 0m, item.Instructions,
-                    known?.OnHand ?? 0m);
+                    item.Dose, item.Frequency, item.Duration, known?.OnHand ?? 0m);
             })
             .ToList();
 

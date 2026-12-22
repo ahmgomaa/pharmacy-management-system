@@ -1000,6 +1000,9 @@ CREATE TABLE prescription_items (
     prescribed_quantity NUMERIC(18,3),
     dispensed_quantity NUMERIC(18,3) NOT NULL DEFAULT 0,
     instructions VARCHAR(250),
+    dose VARCHAR(60),
+    frequency VARCHAR(60),
+    duration VARCHAR(60),
     CHECK (prescribed_quantity IS NULL OR prescribed_quantity > 0),
     CHECK (dispensed_quantity >= 0),
     CHECK (dispensed_quantity <= COALESCE(prescribed_quantity, dispensed_quantity))

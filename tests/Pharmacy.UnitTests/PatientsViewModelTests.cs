@@ -2,6 +2,7 @@ using System.Globalization;
 using Pharmacy.Desktop.Core.Infrastructure;
 using Pharmacy.Desktop.Core.Localization;
 using Pharmacy.Desktop.Core.Modules.Patients;
+using Pharmacy.Desktop.Core.Modules.Prescriptions;
 
 namespace Pharmacy.UnitTests;
 
