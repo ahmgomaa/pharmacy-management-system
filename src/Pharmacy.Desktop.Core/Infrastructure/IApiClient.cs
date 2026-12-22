@@ -41,6 +41,14 @@ public interface IApiClient : IMedicinesGateway
     Task<ApiResult<ReturnResultDto>> CreateSalesReturnAsync(Guid saleId, string? reason,
         IReadOnlyList<ReturnLineInput> lines, CancellationToken cancellationToken);
 
+    Task<ApiResult<ReturnResultDto>> CreateSalesReturnAsync(Guid saleId, string? reason, string refundMethod,
+        IReadOnlyList<ReturnLineInput> lines, CancellationToken cancellationToken);
+
+    Task<ApiResult<IReadOnlyList<SalesReturnRowDto>>> GetSalesReturnsAsync(DateOnly from, DateOnly to,
+        string? invoiceNumber, CancellationToken cancellationToken);
+
+    Task<ApiResult<SalesReturnDetailDto>> GetSalesReturnAsync(Guid returnId, CancellationToken cancellationToken);
+
     Task<ApiResult<ShiftDetailDto>> GetCurrentShiftDetailAsync(CancellationToken cancellationToken);
 
     Task<ApiResult<ShiftDetailDto>> OpenShiftDetailAsync(decimal openingAmount, CancellationToken cancellationToken);
@@ -50,9 +58,18 @@ public interface IApiClient : IMedicinesGateway
     Task<ApiResult<CashMovementDto>> AddCashMovementAsync(string kind, decimal amount, string? reason, Guid? shiftId,
         CancellationToken cancellationToken);
 
-    Task<ApiResult<IReadOnlyList<CashMovementDto>>> GetCashMovementsAsync(CancellationToken cancellationToken);
+    Task<ApiResult<IReadOnlyList<CashMovementDto>>> GetCashMovementsAsync(Guid? shiftId, CancellationToken cancellationToken);
+
+    Task<ApiResult<IReadOnlyList<ExpenseCategoryDto>>> GetExpenseCategoriesAsync(CancellationToken cancellationToken);
+
+    Task<ApiResult<IReadOnlyList<ExpenseRowDto>>> GetExpensesAsync(DateOnly from, DateOnly to, Guid? categoryId,
+        CancellationToken cancellationToken);
+
+    Task<ApiResult<ExpenseRowDto>> SaveExpenseAsync(Guid? expenseId, ExpenseWriteInput write,
+        CancellationToken cancellationToken);
 
     Task<ApiResult<IReadOnlyList<CashContainerDto>>> GetCashContainersAsync(CancellationToken cancellationToken);
+
 
     Task<ApiResult<IReadOnlyList<SupplierBalanceDto>>> GetSupplierBalancesAsync(string? query, CancellationToken cancellationToken);
 

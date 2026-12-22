@@ -1,9 +1,11 @@
 using Pharmacy.Desktop.Core.Infrastructure;
 using Pharmacy.Desktop.Core.Localization;
 using Pharmacy.Desktop.Core.Modules.Admin;
+using Pharmacy.Desktop.Core.Modules.Cash;
 using Pharmacy.Desktop.Core.Modules.Catalog;
 using Pharmacy.Desktop.Core.Modules.Customers;
 using Pharmacy.Desktop.Core.Modules.Dashboard;
+using Pharmacy.Desktop.Core.Modules.Expenses;
 using Pharmacy.Desktop.Core.Modules.Patients;
 using Pharmacy.Desktop.Core.Modules.Prescriptions;
 using Pharmacy.Desktop.Core.Modules.Products;
@@ -43,6 +45,8 @@ public static class ModuleRegistry
             }));
         navigation.Register(new ScreenDefinition("sales.returns", "menu.returns",
             () => new ReturnView { DataContext = new ReturnViewModel(apiClient, loc) }));
+        navigation.Register(new ScreenDefinition("sales.returnsList", "menu.returnsList",
+            () => new ReturnsListView { DataContext = new ReturnsListViewModel(apiClient, loc) }));
 
         navigation.Register(new ScreenDefinition("sales.shift", "menu.shift",
             () => new ShiftView { DataContext = new ShiftViewModel(apiClient, loc) }));
@@ -81,7 +85,10 @@ public static class ModuleRegistry
         navigation.Register(new ScreenDefinition("reports.controlled", "report.controlled.title",
             () => new ControlledReportView { DataContext = new ControlledReportViewModel(apiClient, loc) }));
         navigation.Register(new ScreenDefinition("suppliers.master", "menu.suppliers", () => new PlaceholderView()));
-        navigation.Register(new ScreenDefinition("finance.cash", "menu.finance", () => new PlaceholderView()));
+        navigation.Register(new ScreenDefinition("finance.cash", "menu.cash",
+            () => new CashMovementsView { DataContext = new CashMovementsViewModel(apiClient, loc) }));
+        navigation.Register(new ScreenDefinition("finance.expenses", "menu.expenses",
+            () => new ExpensesView { DataContext = new ExpensesViewModel(apiClient, loc) }));
         navigation.Register(new ScreenDefinition("dashboard.home", "menu.dashboard",
             () => new DashboardView { DataContext = new DashboardViewModel(apiClient, loc) }));
         navigation.Register(new ScreenDefinition("reports.center", "menu.reports",
