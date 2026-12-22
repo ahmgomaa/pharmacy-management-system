@@ -209,20 +209,22 @@ public sealed class ExpensesViewModel : ObservableObject
 
     public async Task EditSelectedAsync()
     {
-        if (Selected is null)
+        // Pin the row before the fetch: the selection can move while it runs, and the card must open
+        // on the expense the operator was looking at, not on whatever is selected when the answer lands.
+        if (Selected is not { } selected)
         {
             return;
         }
 
-        var found = await _apiClient.GetExpensesAsync(Selected.ExpenseDate, Selected.ExpenseDate, null, CancellationToken.None);
+        var found = await _apiClient.GetExpensesAsync(selected.ExpenseDate, selected.ExpenseDate, null, CancellationToken.None);
         var row = found.IsSuccess && found.Value is not null
-            ? found.Value.FirstOrDefault(candidate => candidate.Id == Selected.Id)
+            ? found.Value.FirstOrDefault(candidate => candidate.Id == selected.Id)
             : null;
 
-        EditRequested?.Invoke(this, row ?? new ExpenseRowDto(Selected.Id, Selected.Number, Selected.ExpenseDate,
-            Selected.CategoryId, Selected.CategoryNameEn, Selected.CategoryNameAr, Selected.Description,
-            Selected.Amount, Selected.PaymentMethod, Selected.ContainerName, Selected.CreatedByName,
-            Selected.Status, Selected.RowVersion));
+        EditRequested?.Invoke(this, row ?? new ExpenseRowDto(selected.Id, selected.Number, selected.ExpenseDate,
+            selected.CategoryId, selected.CategoryNameEn, selected.CategoryNameAr, selected.Description,
+            selected.Amount, selected.PaymentMethod, selected.ContainerName, selected.CreatedByName,
+            selected.Status, selected.RowVersion));
     }
 
     private string CategoryLabel(ExpenseRowDto row) => _loc.IsArabic ? row.CategoryNameAr : row.CategoryNameEn;

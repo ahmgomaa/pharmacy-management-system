@@ -265,3 +265,84 @@ public sealed class MoneyScreensViewModelTests
         Assert.DoesNotContain("CARD", TenderLabels.Methods);
     }
 }
+
+/// <summary>
+/// A selection that moves while a fetch is in flight. The dialog and the refund have to act on the
+/// row the operator picked, so these pin the selection before the call.
+/// </summary>
+public sealed class MoneyScreensSelectionTests
+{
+    private static Loc English()
+    {
+        var loc = new Loc();
+        loc.SetLanguage(false);
+        return loc;
+    }
+
+    private sealed class SelectionMovingClient : DemoApiClient
+    {
+        public Action? BeforeAnswer { get; set; }
+
+        public override async Task<ApiResult<IReadOnlyList<ExpenseRowDto>>> GetExpensesAsync(DateOnly from, DateOnly to,
+            Guid? categoryId, CancellationToken cancellationToken)
+        {
+            BeforeAnswer?.Invoke();
+            return await base.GetExpensesAsync(from, to, categoryId, cancellationToken);
+        }
+
+        public override async Task<ApiResult<SalesReturnDetailDto>> GetSalesReturnAsync(Guid returnId,
+            CancellationToken cancellationToken)
+        {
+            BeforeAnswer?.Invoke();
+            return await base.GetSalesReturnAsync(returnId, cancellationToken);
+        }
+    }
+
+    [Fact]
+    public async Task Moving_the_selection_during_the_fetch_still_opens_the_expense_that_was_picked()
+    {
+        var client = new SelectionMovingClient();
+        var viewModel = new ExpensesViewModel(client, English())
+        {
+            FromText = "2000-01-01",
+            ToText = "2099-12-31"
+        };
+
+        await viewModel.LoadAsync();
+        viewModel.Selected = viewModel.Expenses[0];
+        var picked = viewModel.Selected.Id;
+
+        ExpenseRowDto? opened = null;
+        viewModel.EditRequested += (_, row) => opened = row;
+        client.BeforeAnswer = () => viewModel.Selected = viewModel.Expenses.Last();
+
+        await viewModel.EditSelectedAsync();
+
+        Assert.NotNull(opened);
+        Assert.Equal(picked, opened!.Id);
+    }
+
+    [Fact]
+    public async Task Moving_the_selection_during_the_fetch_still_opens_the_return_that_was_picked()
+    {
+        var client = new SelectionMovingClient();
+        var viewModel = new ReturnsListViewModel(client, English())
+        {
+            FromText = "2000-01-01",
+            ToText = "2099-12-31"
+        };
+
+        await viewModel.LoadAsync();
+        viewModel.Selected = viewModel.Returns[0];
+        var picked = viewModel.Selected.Number;
+
+        SalesReturnDetailDto? opened = null;
+        viewModel.ReturnOpened += (_, detail) => opened = detail;
+        client.BeforeAnswer = () => viewModel.Selected = viewModel.Returns.Last();
+
+        await viewModel.LoadDetailAsync();
+
+        Assert.NotNull(opened);
+        Assert.Equal(picked, opened!.ReturnNumber);
+    }
+}

@@ -203,7 +203,7 @@ public class DemoApiClient : IApiClient
         return Task.FromResult(ApiResult<IReadOnlyList<SalesReturnRowDto>>.Ok(matches, 200));
     }
 
-    public Task<ApiResult<SalesReturnDetailDto>> GetSalesReturnAsync(Guid returnId, CancellationToken cancellationToken)
+    public virtual Task<ApiResult<SalesReturnDetailDto>> GetSalesReturnAsync(Guid returnId, CancellationToken cancellationToken)
     {
         var header = _returns.FirstOrDefault(row => row.Id == returnId) ?? _returns[0];
         var lines = new List<SalesReturnItemDto>
@@ -312,7 +312,7 @@ public class DemoApiClient : IApiClient
     public Task<ApiResult<IReadOnlyList<CashContainerDto>>> GetCashContainersAsync(CancellationToken cancellationToken) =>
         Task.FromResult(ApiResult<IReadOnlyList<CashContainerDto>>.Ok(_containers.ToList(), 200));
 
-    public Task<ApiResult<IReadOnlyList<ExpenseRowDto>>> GetExpensesAsync(DateOnly from, DateOnly to, Guid? categoryId,
+    public virtual Task<ApiResult<IReadOnlyList<ExpenseRowDto>>> GetExpensesAsync(DateOnly from, DateOnly to, Guid? categoryId,
         CancellationToken cancellationToken)
     {
         var matches = _expenses
