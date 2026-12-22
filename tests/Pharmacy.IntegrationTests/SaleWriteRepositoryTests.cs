@@ -52,6 +52,14 @@ public sealed class SaleWriteRepositoryTests(ApiFactory factory) : IClassFixture
         await db.Database.ExecuteSqlInterpolatedAsync($"""
             INSERT INTO stock_balances (branch_id, batch_id, on_hand, reserved) VALUES ({branchId}, {batchId}, 20, 0)
             """);
+        // The opening balance needs its movement too, or the reconciliation check sees drift that the
+        // fixture created rather than the code under test.
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO stock_movements (branch_id, batch_id, movement_type, quantity_change, unit_cost,
+                                         reference_type, reference_id, created_by)
+            VALUES ({branchId}, {batchId}, 'OPENING_BALANCE', 20, 50, 'TEST', {batchId},
+                    (SELECT id FROM users WHERE username = 'admin' LIMIT 1))
+            """);
 
         return (batchId, productId);
     }
