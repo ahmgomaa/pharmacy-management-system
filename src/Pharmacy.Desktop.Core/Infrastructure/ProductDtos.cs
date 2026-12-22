@@ -1,0 +1,33 @@
+namespace Pharmacy.Desktop.Core.Infrastructure;
+
+/// <summary>
+/// The editable half of a product: the catalogue row plus the flags and the row version the
+/// server sends back, which the update route needs to refuse a stale edit.
+/// </summary>
+public sealed record ProductEditDto(
+    Guid Id,
+    string Sku,
+    string NameEn,
+    string NameAr,
+    string? GenericName,
+    string? DosageForm,
+    int? UnitsPerPack,
+    decimal SellingPrice,
+    bool RequiresRx,
+    string? ControlSchedule,
+    bool IsActive,
+    int RowVersion);
+
+public sealed record ProductWrite(
+    Guid? Id,
+    string Sku,
+    string NameEn,
+    string NameAr,
+    string? GenericName,
+    string? DosageForm,
+    int? UnitsPerPack,
+    decimal SellingPrice,
+    bool RequiresRx,
+    string? ControlSchedule,
+    bool IsActive,
+    int RowVersion);

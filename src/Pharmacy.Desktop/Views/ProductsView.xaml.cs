@@ -1,5 +1,7 @@
+using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using Pharmacy.Desktop.Core.Infrastructure;
 using Pharmacy.Desktop.Core.Modules.Products;
 
 namespace Pharmacy.Desktop.Views;
@@ -13,6 +15,7 @@ public partial class ProductsView : UserControl
         {
             if (DataContext is ProductsViewModel viewModel)
             {
+                viewModel.EditRequested += ShowEditor;
                 await viewModel.LoadAsync();
             }
         };
@@ -31,15 +34,38 @@ public partial class ProductsView : UserControl
         {
             case Key.F2:
                 e.Handled = true;
-                SearchBox.Focus();
-                SearchBox.SelectAll();
+                FocusSearch();
                 break;
             case Key.F3:
                 e.Handled = true;
                 viewModel.SortCommand.Execute(null);
                 break;
+            case Key.F4:
+                e.Handled = true;
+                await viewModel.EditSelectedAsync();
+                break;
+            case Key.F5:
+                e.Handled = true;
+                await viewModel.LoadAsync();
+                break;
+            case Key.Enter:
+                if (!SearchBox.IsKeyboardFocusWithin && ProductsGrid.IsKeyboardFocusWithin)
+                {
+                    e.Handled = true;
+                    await viewModel.EditSelectedAsync();
+                }
+
+                break;
         }
     }
+
+    private void FocusSearch()
+    {
+        SearchBox.Focus();
+        SearchBox.SelectAll();
+    }
+
+    private void OnSearchIconClick(object sender, RoutedEventArgs e) => FocusSearch();
 
     private async void OnSearchKeyDown(object sender, KeyEventArgs e)
     {
@@ -50,11 +76,18 @@ public partial class ProductsView : UserControl
         }
     }
 
-    private void OnSelectionChanged(object sender, SelectionChangedEventArgs e)
+    private void OnGridDoubleClick(object sender, MouseButtonEventArgs e)
     {
-        if (ViewModel is { } viewModel && ProductsGrid.SelectedItem is Pharmacy.Desktop.Core.Infrastructure.ConsumptionDto product)
+        if (ProductsGrid.SelectedItem is ConsumptionDto product && ViewModel is { } viewModel)
         {
             viewModel.Selected = product;
+            _ = viewModel.EditSelectedAsync();
         }
+    }
+
+    private void ShowEditor(ProductEditViewModel editor)
+    {
+        var dialog = new ProductDialog { DataContext = editor, Owner = Window.GetWindow(this) };
+        dialog.ShowDialog();
     }
 }

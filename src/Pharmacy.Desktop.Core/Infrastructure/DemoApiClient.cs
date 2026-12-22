@@ -221,6 +221,75 @@ public class DemoApiClient : IApiClient
         return Task.FromResult(ApiResult<CustomerDto>.Ok(created, 201));
     }
 
+    private readonly Dictionary<Guid, ProductEditDto> _products = new();
+
+    private Dictionary<Guid, ProductEditDto> ProductStore()
+    {
+        if (_products.Count == 0)
+        {
+            var catalogue = new DemoMedicinesGateway().GetPageAsync(null, 1, 50, CancellationToken.None).Result.Value!;
+            foreach (var medicine in catalogue.Items)
+            {
+                _products[medicine.Id] = new ProductEditDto(medicine.Id, medicine.Sku, medicine.NameEn, medicine.NameAr,
+                    medicine.GenericName, medicine.PharmaceuticalForm, medicine.UnitsPerPack, medicine.SellingPrice,
+                    medicine.PrescriptionRequired, medicine.ControlledClass, medicine.IsActive, 1);
+            }
+        }
+
+        return _products;
+    }
+
+    public Task<ApiResult<ProductEditDto>> GetProductAsync(Guid id, CancellationToken cancellationToken)
+    {
+        var store = ProductStore();
+        return Task.FromResult(store.TryGetValue(id, out var product)
+            ? ApiResult<ProductEditDto>.Ok(product, 200)
+            : ApiResult<ProductEditDto>.Fail(new ApiErrorBody("NOT_FOUND", "No product exists with this identifier.", null), 404));
+    }
+
+    public Task<ApiResult<ProductEditDto>> SaveProductAsync(ProductWrite product, CancellationToken cancellationToken)
+    {
+        var store = ProductStore();
+        if (product.Id is not { } id)
+        {
+            var created = new ProductEditDto(Guid.NewGuid(), product.Sku, product.NameEn, product.NameAr,
+                product.GenericName, product.DosageForm, product.UnitsPerPack, product.SellingPrice,
+                product.RequiresRx, product.ControlSchedule, product.IsActive, 1);
+            store[created.Id] = created;
+            return Task.FromResult(ApiResult<ProductEditDto>.Ok(created, 201));
+        }
+
+        if (!store.TryGetValue(id, out var existing))
+        {
+            return Task.FromResult(ApiResult<ProductEditDto>.Fail(
+                new ApiErrorBody("NOT_FOUND", "No product exists with this identifier.", null), 404));
+        }
+
+        if (product.RowVersion != existing.RowVersion)
+        {
+            return Task.FromResult(ApiResult<ProductEditDto>.Fail(
+                new ApiErrorBody("ROW_VERSION_CONFLICT", "The product was changed by someone else.", null), 409));
+        }
+
+        var updated = existing with
+        {
+            Sku = product.Sku,
+            NameEn = product.NameEn,
+            NameAr = product.NameAr,
+            GenericName = product.GenericName,
+            DosageForm = product.DosageForm,
+            UnitsPerPack = product.UnitsPerPack,
+            SellingPrice = product.SellingPrice,
+            RequiresRx = product.RequiresRx,
+            ControlSchedule = product.ControlSchedule,
+            IsActive = product.IsActive,
+            RowVersion = existing.RowVersion + 1
+        };
+
+        store[id] = updated;
+        return Task.FromResult(ApiResult<ProductEditDto>.Ok(updated, 200));
+    }
+
     public Task<ApiResult<IReadOnlyList<ConsumptionDto>>> GetConsumptionAsync(string? query, bool sortByConsumption,
         CancellationToken cancellationToken)
     {

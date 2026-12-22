@@ -64,4 +64,51 @@ public sealed class ProductsViewModelTests
 
         Assert.All(viewModel.Products, product => Assert.Contains("Panadol", product.NameEn));
     }
+
+    [Fact]
+    public async Task Editing_an_item_opens_the_dialog_with_the_servers_copy()
+    {
+        var viewModel = Create();
+        await viewModel.LoadAsync();
+        viewModel.Selected = viewModel.Products[0];
+
+        ProductEditViewModel? editor = null;
+        viewModel.EditRequested += opened => editor = opened;
+
+        await viewModel.EditSelectedAsync();
+
+        Assert.NotNull(editor);
+        Assert.Equal(viewModel.Products[0].Sku, editor!.Sku);
+        Assert.Equal(viewModel.Products[0].NameEn, editor.NameEn);
+        Assert.Equal("Edit product", editor.Title);
+    }
+
+    [Fact]
+    public async Task Saving_the_dialog_writes_the_product()
+    {
+        var viewModel = Create();
+        await viewModel.LoadAsync();
+        viewModel.Selected = viewModel.Products[0];
+
+        ProductEditViewModel? editor = null;
+        viewModel.EditRequested += opened => editor = opened;
+        await viewModel.EditSelectedAsync();
+
+        editor!.SellingPrice = "99.50";
+
+        Assert.True(await editor.SaveAsync());
+        Assert.False(editor.HasStatus);
+    }
+
+    [Fact]
+    public async Task The_totals_strip_adds_up_the_consumption_windows()
+    {
+        var viewModel = Create();
+        await viewModel.LoadAsync();
+
+        Assert.Equal(viewModel.Products.Sum(product => product.Units30).ToString("0.###"), viewModel.TotalUnits30Label);
+        Assert.Equal(viewModel.Products.Sum(product => product.Units90).ToString("0.###"), viewModel.TotalUnits90Label);
+        Assert.Equal(viewModel.Products.Sum(product => product.OnHand).ToString("0.###"), viewModel.TotalOnHandLabel);
+        Assert.False(viewModel.IsEmpty);
+    }
 }
