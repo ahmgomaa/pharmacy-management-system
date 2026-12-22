@@ -241,7 +241,7 @@
         <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
         <Setter Property="Background" Value="{StaticResource GridHeaderBrush}" />
         <Setter Property="HorizontalContentAlignment" Value="Center" />
-        <Setter Property="Padding" Value="4,2" />
+        <Setter Property="Padding" Value="4,3" />
         <Setter Property="BorderBrush" Value="{StaticResource BevelDarkBrush}" />
         <Setter Property="BorderThickness" Value="0,0,1,1" />
         <Setter Property="Template">
