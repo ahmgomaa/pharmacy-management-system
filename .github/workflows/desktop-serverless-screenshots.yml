@@ -119,6 +119,11 @@ jobs:
           ) t
           ON CONFLICT (sku) DO NOTHING;
 
+          INSERT INTO medicine_units (medicine_id, unit_name_en, unit_name_ar, conversion_to_base, is_base_unit, is_default_sale_unit)
+          SELECT m.id, 'Piece', 'قطعة', 1, TRUE, TRUE
+          FROM medicines m WHERE m.sku LIKE 'SEED-%'
+          ON CONFLICT DO NOTHING;
+
           INSERT INTO batches (medicine_id, batch_number, expiration_date, expiry_precision, effective_unit_cost, status)
           SELECT m.id, 'SEED-1', DATE '2028-01-01', 'DAY', 10, 'ACTIVE'
           FROM medicines m WHERE m.sku LIKE 'SEED-%'
