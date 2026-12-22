@@ -459,6 +459,8 @@ public sealed class Loc : ObservableObject
         ["reports.items.byItem"] = ("بالصنف", "By item"),
         ["reports.items.byCategory"] = ("بالفئة", "By category"),
         ["reports.items.bySupplier"] = ("بالمورد", "By supplier"),
+        ["dashboard.calendar.titleEgp"] = ("التقويم (ج.م)", "Calendar (EGP)"),
+        ["dashboard.calendar.egp"] = ("الأرقام بالجنيه", "figures in EGP"),
         ["dashboard.calendar.title"] = ("التقويم", "Calendar"),
         ["reports.tab.salesInvoices"] = ("فواتير البيع", "Sales invoices"),
         ["reports.tab.purchaseInvoices"] = ("فواتير الشراء", "Purchase invoices"),

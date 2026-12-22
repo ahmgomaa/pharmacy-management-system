@@ -17,7 +17,7 @@ public sealed class SalesCalendarCell : ObservableObject
         ReceiptsLabel = row is null ? string.Empty : row.Receipts.ToString(CultureInfo.InvariantCulture);
         TotalLabel = row is null ? string.Empty : row.Total.ToString("0.00", CultureInfo.InvariantCulture);
         FiguresLabel = row is null ? string.Empty : row.Receipts.ToString(CultureInfo.InvariantCulture);
-        MoneyLabel = row is null ? string.Empty : (money ?? (value => value.ToString("#,##0.00", CultureInfo.InvariantCulture)))(row.Total);
+        MoneyLabel = row is null ? string.Empty : row.Total.ToString("#,##0.00", CultureInfo.InvariantCulture);
         HasSales = row is not null;
         IsToday = date == today;
         IsEmpty = false;

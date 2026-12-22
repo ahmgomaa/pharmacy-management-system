@@ -299,6 +299,15 @@ public static class ScreenshotHarness
 
             await Task.Delay(150);
         });
+        await RenderAsync(reportsWindow, 1280, 760, Path.Combine(directory, "16-reports-items-en.png"), async () =>
+        {
+            if (reportsNavigation.CurrentContent is ReportsView { DataContext: ReportsViewModel items })
+            {
+                items.SelectedTab = 2;
+            }
+
+            await Task.Delay(150);
+        });
         reportsShellViewModel.Dispose();
         var ordersNavigation = new NavigationService();
         ModuleRegistry.Register(ordersNavigation, apiClient, loc);

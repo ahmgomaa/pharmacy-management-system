@@ -28,7 +28,7 @@
             <Setter Property="FontWeight" Value="Medium" />
         </Style>
         <Style x:Key="CalendarMoney" TargetType="TextBlock">
-            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontSize" Value="11" />
             <Setter Property="FontWeight" Value="SemiBold" />
             <Setter Property="FlowDirection" Value="LeftToRight" />
         </Style>
@@ -498,8 +498,12 @@
                                 <Button Grid.Column="0" Style="{StaticResource TextButton}" Padding="6,0" Content="&#x2039;"
                                         Command="{Binding Calendar.PreviousMonthCommand}"
                                         ToolTip="{Binding Source={x:Static loc:Loc.Instance}, Path=[dashboard.calendar.previous]}" />
-                                <TextBlock Grid.Column="1" FontSize="14" FontWeight="Medium" HorizontalAlignment="Center"
-                                           Text="{Binding Calendar.MonthLabel}" />
+                                <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Center">
+                                    <TextBlock FontSize="14" FontWeight="Medium" Text="{Binding Calendar.MonthLabel}" />
+                                    <TextBlock FontSize="11" Margin="8,0,0,0" VerticalAlignment="Center"
+                                               Foreground="{StaticResource OnSurfaceVariantBrush}"
+                                               Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[dashboard.calendar.egp]}" />
+                                </StackPanel>
                                 <Button Grid.Column="2" Style="{StaticResource TextButton}" Padding="6,0" Content="&#x203a;"
                                         Command="{Binding Calendar.NextMonthCommand}"
                                         ToolTip="{Binding Source={x:Static loc:Loc.Instance}, Path=[dashboard.calendar.next]}" />
@@ -526,11 +530,19 @@
                                     <DataTemplate>
                                         <Button Style="{StaticResource CalendarCellButton}" CommandParameter="{Binding}"
                                                 Command="{Binding DataContext.Calendar.SelectDayCommand, RelativeSource={RelativeSource AncestorType=UserControl}}">
-                                            <StackPanel>
-                                                <TextBlock Style="{StaticResource CalendarDay}" Text="{Binding DayLabel}" />
-                                                <TextBlock Style="{StaticResource CalendarMoney}" Text="{Binding MoneyLabel}" />
-                                                <TextBlock Style="{StaticResource CalendarFigures}" Text="{Binding FiguresLabel}" />
-                                            </StackPanel>
+                                            <Grid>
+                                                <Grid.RowDefinitions>
+                                                    <RowDefinition Height="Auto" />
+                                                    <RowDefinition Height="Auto" />
+                                                </Grid.RowDefinitions>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="*" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Grid.Row="0" Grid.Column="0" Style="{StaticResource CalendarDay}" Text="{Binding DayLabel}" />
+                                                <TextBlock Grid.Row="0" Grid.Column="1" Style="{StaticResource CalendarMoney}" Text="{Binding MoneyLabel}" HorizontalAlignment="Right" />
+                                                <TextBlock Grid.Row="1" Grid.Column="1" Style="{StaticResource CalendarFigures}" Text="{Binding FiguresLabel}" HorizontalAlignment="Right" />
+                                            </Grid>
                                         </Button>
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>

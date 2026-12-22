@@ -24,7 +24,7 @@
             <Setter Property="FontWeight" Value="Medium" />
         </Style>
         <Style x:Key="CalendarMoney" TargetType="TextBlock">
-            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontSize" Value="11" />
             <Setter Property="FontWeight" Value="SemiBold" />
             <Setter Property="FlowDirection" Value="LeftToRight" />
         </Style>
@@ -170,7 +170,7 @@
                         <RowDefinition Height="*" />
                     </Grid.RowDefinitions>
                     <TextBlock Grid.Row="0" Style="{StaticResource PanelTitle}"
-                               Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[dashboard.calendar.title]}" />
+                               Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[dashboard.calendar.titleEgp]}" />
                     <Grid Grid.Row="1" Margin="0,0,0,2">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
@@ -210,11 +210,19 @@
                             <DataTemplate>
                                 <Button Style="{StaticResource CalendarCellButton}" CommandParameter="{Binding}"
                                         Command="{Binding DataContext.Calendar.SelectDayCommand, RelativeSource={RelativeSource AncestorType=UserControl}}">
-                                    <StackPanel>
-                                        <TextBlock Style="{StaticResource CalendarDay}" Text="{Binding DayLabel}" />
-                                        <TextBlock Style="{StaticResource CalendarMoney}" Text="{Binding MoneyLabel}" />
-                                        <TextBlock Style="{StaticResource CalendarFigures}" Text="{Binding FiguresLabel}" />
-                                    </StackPanel>
+                                    <Grid>
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="Auto" />
+                                        </Grid.RowDefinitions>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Grid.Row="0" Grid.Column="0" Style="{StaticResource CalendarDay}" Text="{Binding DayLabel}" />
+                                        <TextBlock Grid.Row="0" Grid.Column="1" Style="{StaticResource CalendarMoney}" Text="{Binding MoneyLabel}" HorizontalAlignment="Right" />
+                                        <TextBlock Grid.Row="1" Grid.Column="1" Style="{StaticResource CalendarFigures}" Text="{Binding FiguresLabel}" HorizontalAlignment="Right" />
+                                    </Grid>
                                 </Button>
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
