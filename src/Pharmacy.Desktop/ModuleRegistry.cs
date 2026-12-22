@@ -12,9 +12,14 @@ using Pharmacy.Desktop.Core.Modules.Reports;
 using Pharmacy.Desktop.Core.Modules.Returns;
 using Pharmacy.Desktop.Core.Modules.Sales;
 using Pharmacy.Desktop.Core.Modules.Shifts;
+using Pharmacy.Desktop.Core.Modules.Expiry;
 using Pharmacy.Desktop.Core.Modules.StockCount;
 using Pharmacy.Desktop.Core.Navigation;
 using Pharmacy.Desktop.Views;
+
+using Pharmacy.Desktop.Core.Modules.Receivables;
+
+using Pharmacy.Desktop.Core.Modules.Delivery;
 
 namespace Pharmacy.Desktop;
 
@@ -44,6 +49,12 @@ public static class ModuleRegistry
         navigation.Register(new ScreenDefinition("inventory.shortages", "menu.shortages", () => new PlaceholderView()));
         navigation.Register(new ScreenDefinition("customers.master", "menu.customers",
             () => new CustomersView { DataContext = new CustomersViewModel(apiClient, loc) }));
+
+        navigation.Register(new ScreenDefinition("customers.receivables", "menu.receivables",
+            () => new ReceivablesView { DataContext = new ReceivablesViewModel(apiClient, loc) }));
+
+        navigation.Register(new ScreenDefinition("delivery.orders", "menu.delivery",
+            () => new DeliveryOrdersView { DataContext = new DeliveryOrdersViewModel(apiClient, loc) }));
         navigation.Register(new ScreenDefinition("clinical.prescriptions", "prescription.title",
             () => new PrescriptionsView { DataContext = new PrescriptionsViewModel(apiClient, loc) }));
         navigation.Register(new ScreenDefinition("patients.card", "patient.title",
@@ -59,6 +70,12 @@ public static class ModuleRegistry
         navigation.Register(new ScreenDefinition("settings.general", "menu.settings", () => new PlaceholderView()));
         navigation.Register(new ScreenDefinition("inventory.count", "menu.stockcount",
             () => new StockCountView { DataContext = new StockCountViewModel(apiClient, loc) }));
+        navigation.Register(new ScreenDefinition("inventory.expiry", "menu.expiry",
+            () => new ExpiryView
+            {
+                DataContext = new ExpiryViewModel(apiClient, loc, screenId => navigation.Select(screenId),
+                    AppHost.Sessions.Current?.Permissions)
+            }));
         navigation.Register(new ScreenDefinition("help.about", "menu.about", () => new PlaceholderView()));
     }
 }

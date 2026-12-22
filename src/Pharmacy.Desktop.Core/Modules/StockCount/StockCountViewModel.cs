@@ -319,6 +319,30 @@ public sealed class StockCountViewModel : ObservableObject
         }
     }
 
+    /// <summary>
+    /// Puts one batch on the sheet, which is how another screen asks for a count of that batch alone.
+    /// The sheet keeps its usual guards: a started count cannot take a new line.
+    /// </summary>
+    public bool AddCountedBatch(PendingBatchCount pending)
+    {
+        if (!IsEditable)
+        {
+            StatusMessage = _loc["stockcount.locked"];
+            return false;
+        }
+
+        if (Lines.Any(line => line.BatchId == pending.Batch.Id))
+        {
+            StatusMessage = _loc["stockcount.alreadyOnSheet"];
+            return false;
+        }
+
+        var line = new StockCountLine(pending.Product, pending.Batch);
+        Lines.Add(line);
+        StatusMessage = _loc["stockcount.batchAdded"];
+        return true;
+    }
+
     public async Task<bool> AddProductAsync(MedicineDto? product)
     {
         if (product is null)

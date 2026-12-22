@@ -79,3 +79,7 @@ The integration tests need a seeded database; point them at one with `Connection
 ## CI
 
 `.github/workflows/ci.yml` starts PostgreSQL 16, applies the schema, checks the table count, builds, seeds and runs every test on each push and pull request.
+
+The table count is not a number written down anywhere: the CI step and `HealthEndpointTests` both count the `CREATE TABLE`
+statements in `database/02_Database_Schema_PostgreSQL.sql` and hold the live database to that number, so adding a table
+means changing the schema file and nothing else.
