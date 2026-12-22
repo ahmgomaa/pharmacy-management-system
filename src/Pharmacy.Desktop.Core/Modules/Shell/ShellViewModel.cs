@@ -17,7 +17,7 @@ public sealed class ShellViewModel : ObservableObject, IDisposable
         ("menu.customers", [("menu.customersList", "customers.master")]),
         ("menu.suppliers", [("menu.suppliersList", "suppliers.master")]),
         ("menu.finance", [("menu.cash", "finance.cash")]),
-        ("menu.reports", [("menu.reportsList", "reports.center")]),
+        ("menu.reports", [("menu.dashboard", "dashboard.home"), ("menu.reportsList", "reports.center")]),
         ("menu.basicdata", [("menu.products", "catalog.medicines"), ("menu.customersList", "customers.master"), ("menu.suppliersList", "suppliers.master")]),
         ("menu.system", [("menu.settings", "settings.general")]),
         ("menu.help", [("menu.about", "help.about")])

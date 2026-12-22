@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -629,6 +630,150 @@ public sealed class ApiClient(HttpClient httpClient, SessionStore sessionStore) 
             ReadDateTime(element, "createdAt") ?? DateTimeOffset.Now,
             lines);
     }
+
+    public async Task<ApiResult<IReadOnlyList<SalesSummaryRowDto>>> GetSalesSummaryAsync(DateOnly from, DateOnly to,
+        CancellationToken cancellationToken)
+    {
+        var path = $"/reports/sales-summary?from={FormatDate(from)}&to={FormatDate(to)}";
+        var response = await SendAsync(HttpMethod.Get, path, null, cancellationToken);
+        if (!response.IsSuccessStatusCode)
+        {
+            return ApiResult<IReadOnlyList<SalesSummaryRowDto>>.Fail(await ReadErrorAsync(response, cancellationToken), (int)response.StatusCode);
+        }
+
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
+        var items = new List<SalesSummaryRowDto>();
+        if (TryGetProperty(document.RootElement, "rows") is { ValueKind: JsonValueKind.Array } rows)
+        {
+            foreach (var element in rows.EnumerateArray())
+            {
+                items.Add(new SalesSummaryRowDto(
+                    ReadDate(element, "day") ?? DateOnly.MinValue,
+                    ReadInt(element, "receipts") ?? 0,
+                    ReadDecimal(element, "total") ?? 0m));
+            }
+        }
+
+        return ApiResult<IReadOnlyList<SalesSummaryRowDto>>.Ok(items, 200);
+    }
+
+    public async Task<ApiResult<IReadOnlyList<StockOnHandRowDto>>> GetStockOnHandAsync(CancellationToken cancellationToken)
+    {
+        var response = await SendAsync(HttpMethod.Get, "/reports/stock-on-hand", null, cancellationToken);
+        if (!response.IsSuccessStatusCode)
+        {
+            return ApiResult<IReadOnlyList<StockOnHandRowDto>>.Fail(await ReadErrorAsync(response, cancellationToken), (int)response.StatusCode);
+        }
+
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
+        var items = new List<StockOnHandRowDto>();
+        if (TryGetProperty(document.RootElement, "rows") is { ValueKind: JsonValueKind.Array } rows)
+        {
+            foreach (var element in rows.EnumerateArray())
+            {
+                items.Add(new StockOnHandRowDto(
+                    ReadString(element, "sku") ?? string.Empty,
+                    ReadString(element, "nameAr") ?? string.Empty,
+                    ReadString(element, "nameEn") ?? string.Empty,
+                    ReadDecimal(element, "onHand") ?? 0m,
+                    ReadDecimal(element, "minimumStock") ?? 0m));
+            }
+        }
+
+        return ApiResult<IReadOnlyList<StockOnHandRowDto>>.Ok(items, 200);
+    }
+
+    public async Task<ApiResult<IReadOnlyList<ProfitRowDto>>> GetProfitAsync(DateOnly from, DateOnly to,
+        CancellationToken cancellationToken)
+    {
+        var path = $"/reports/profit?from={FormatDate(from)}&to={FormatDate(to)}";
+        var response = await SendAsync(HttpMethod.Get, path, null, cancellationToken);
+        if (!response.IsSuccessStatusCode)
+        {
+            return ApiResult<IReadOnlyList<ProfitRowDto>>.Fail(await ReadErrorAsync(response, cancellationToken), (int)response.StatusCode);
+        }
+
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
+        var items = new List<ProfitRowDto>();
+        if (TryGetProperty(document.RootElement, "rows") is { ValueKind: JsonValueKind.Array } rows)
+        {
+            foreach (var element in rows.EnumerateArray())
+            {
+                items.Add(new ProfitRowDto(
+                    ReadDate(element, "day") ?? DateOnly.MinValue,
+                    ReadInt(element, "receipts") ?? 0,
+                    ReadDecimal(element, "revenue") ?? 0m,
+                    ReadDecimal(element, "cost") ?? 0m,
+                    ReadDecimal(element, "refunds") ?? 0m,
+                    ReadDecimal(element, "profit") ?? 0m));
+            }
+        }
+
+        return ApiResult<IReadOnlyList<ProfitRowDto>>.Ok(items, 200);
+    }
+
+    public async Task<ApiResult<IReadOnlyList<ExpiryAlertDto>>> GetExpiryAlertsAsync(int days,
+        CancellationToken cancellationToken)
+    {
+        var response = await SendAsync(HttpMethod.Get, $"/reports/expiry?days={days}", null, cancellationToken);
+        if (!response.IsSuccessStatusCode)
+        {
+            return ApiResult<IReadOnlyList<ExpiryAlertDto>>.Fail(await ReadErrorAsync(response, cancellationToken), (int)response.StatusCode);
+        }
+
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
+        var items = new List<ExpiryAlertDto>();
+        if (TryGetProperty(document.RootElement, "rows") is { ValueKind: JsonValueKind.Array } rows)
+        {
+            foreach (var element in rows.EnumerateArray())
+            {
+                items.Add(new ExpiryAlertDto(
+                    ReadString(element, "sku") ?? string.Empty,
+                    ReadString(element, "nameAr") ?? string.Empty,
+                    ReadString(element, "nameEn") ?? string.Empty,
+                    ReadString(element, "batchNumber") ?? string.Empty,
+                    ReadDate(element, "expiryDate") ?? DateOnly.MinValue,
+                    ReadDecimal(element, "onHand") ?? 0m));
+            }
+        }
+
+        return ApiResult<IReadOnlyList<ExpiryAlertDto>>.Ok(items, 200);
+    }
+
+    public async Task<ApiResult<IReadOnlyList<IntegrationMessageDto>>> GetIntegrationMessagesAsync(string? status,
+        CancellationToken cancellationToken)
+    {
+        var path = string.IsNullOrWhiteSpace(status)
+            ? "/integration/messages"
+            : "/integration/messages?status=" + Uri.EscapeDataString(status.Trim());
+
+        var response = await SendAsync(HttpMethod.Get, path, null, cancellationToken);
+        if (!response.IsSuccessStatusCode)
+        {
+            return ApiResult<IReadOnlyList<IntegrationMessageDto>>.Fail(await ReadErrorAsync(response, cancellationToken), (int)response.StatusCode);
+        }
+
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
+        var items = new List<IntegrationMessageDto>();
+        if (TryGetProperty(document.RootElement, "items") is { ValueKind: JsonValueKind.Array } rows)
+        {
+            foreach (var element in rows.EnumerateArray())
+            {
+                items.Add(new IntegrationMessageDto(
+                    ReadGuid(element, "id") ?? Guid.Empty,
+                    ReadString(element, "targetSystem") ?? string.Empty,
+                    ReadString(element, "eventType") ?? string.Empty,
+                    ReadString(element, "status") ?? string.Empty,
+                    ReadInt(element, "retryCount") ?? 0,
+                    ReadString(element, "lastError"),
+                    ReadDateTime(element, "createdAt") ?? DateTimeOffset.MinValue));
+            }
+        }
+
+        return ApiResult<IReadOnlyList<IntegrationMessageDto>>.Ok(items, 200);
+    }
+
+    private static string FormatDate(DateOnly value) => value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
     private async Task<HttpResponseMessage> SendAsync(HttpMethod method, string path, object? body, CancellationToken cancellationToken)
     {

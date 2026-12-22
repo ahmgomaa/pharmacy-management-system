@@ -267,6 +267,108 @@ public class DemoApiClient : IApiClient
         return Task.FromResult(ApiResult<StockCountDetailDto>.Ok(_stockCount, 200));
     }
 
+    private readonly List<IntegrationMessageDto> _integrationMessages =
+    [
+        new(Guid.Parse("99999999-9999-9999-9999-999999999901"), "ETA", "INVOICE_SUBMITTED", "REJECTED", 2,
+            "The tax authority refused the invoice: the seller registration is not active.", DateTimeOffset.Now.AddHours(-3)),
+        new(Guid.Parse("99999999-9999-9999-9999-999999999902"), "EDA_DTTS", "PRESCRIPTION_DISPENSED", "REJECTED", 1,
+            "The national code was not found in the drug directory.", DateTimeOffset.Now.AddHours(-6)),
+        new(Guid.Parse("99999999-9999-9999-9999-999999999903"), "WEBHOOK", "STOCK_SNAPSHOT", "DEAD_LETTER", 5,
+            "The endpoint answered 500 five times.", DateTimeOffset.Now.AddDays(-1)),
+        new(Guid.Parse("99999999-9999-9999-9999-999999999904"), "ETA", "CREDIT_NOTE", "PENDING", 0,
+            null, DateTimeOffset.Now.AddMinutes(-40))
+    ];
+
+    public Task<ApiResult<IReadOnlyList<SalesSummaryRowDto>>> GetSalesSummaryAsync(DateOnly from, DateOnly to,
+        CancellationToken cancellationToken)
+    {
+        var today = DateOnly.FromDateTime(DateTime.Today);
+        var receipts = new[] { 41, 58, 46, 62, 73, 55, 34 };
+        var totals = new[] { 4820.50m, 6310.00m, 5145.75m, 7020.25m, 8115.00m, 6240.50m, 3410.00m };
+
+        var rows = new List<SalesSummaryRowDto>();
+        for (var offset = 6; offset >= 0; offset--)
+        {
+            var day = today.AddDays(-offset);
+            if (day < from || day > to)
+            {
+                continue;
+            }
+
+            rows.Add(new SalesSummaryRowDto(day, receipts[offset], totals[offset]));
+        }
+
+        return Task.FromResult(ApiResult<IReadOnlyList<SalesSummaryRowDto>>.Ok(rows, 200));
+    }
+
+    public Task<ApiResult<IReadOnlyList<StockOnHandRowDto>>> GetStockOnHandAsync(CancellationToken cancellationToken)
+    {
+        var catalogue = new DemoMedicinesGateway().GetPageAsync(null, 1, 50, cancellationToken).Result.Value!;
+        var rows = catalogue.Items
+            .Select((product, index) => new StockOnHandRowDto(
+                product.Sku,
+                product.NameAr,
+                product.NameEn,
+                OnHand: index % 4 == 0 ? 2m + index : Math.Max(0m, 60m - (index * 3)),
+                MinimumStock: index % 4 == 0 ? 12m : 10m))
+            .ToList();
+
+        return Task.FromResult(ApiResult<IReadOnlyList<StockOnHandRowDto>>.Ok(rows, 200));
+    }
+
+    public Task<ApiResult<IReadOnlyList<ProfitRowDto>>> GetProfitAsync(DateOnly from, DateOnly to,
+        CancellationToken cancellationToken)
+    {
+        var today = DateOnly.FromDateTime(DateTime.Today);
+        var revenue = new[] { 4820.50m, 6310.00m, 5145.75m, 7020.25m, 8115.00m, 6240.50m, 3410.00m };
+        var refunds = new[] { 0m, 45m, 0m, 120m, 0m, 60m, 0m };
+        var receipts = new[] { 41, 58, 46, 62, 73, 55, 34 };
+
+        var rows = new List<ProfitRowDto>();
+        for (var offset = 6; offset >= 0; offset--)
+        {
+            var day = today.AddDays(-offset);
+            if (day < from || day > to)
+            {
+                continue;
+            }
+
+            var cost = Math.Round(revenue[offset] * 0.68m, 2);
+            rows.Add(new ProfitRowDto(day, receipts[offset], revenue[offset], cost, refunds[offset],
+                revenue[offset] - cost - refunds[offset]));
+        }
+
+        return Task.FromResult(ApiResult<IReadOnlyList<ProfitRowDto>>.Ok(rows, 200));
+    }
+
+    public Task<ApiResult<IReadOnlyList<ExpiryAlertDto>>> GetExpiryAlertsAsync(int days,
+        CancellationToken cancellationToken)
+    {
+        var today = DateOnly.FromDateTime(DateTime.Today);
+        var rows = new List<ExpiryAlertDto>
+        {
+            new("PARA-24", "بنادول إكسترا 24 قرص", "Panadol Extra 24 tabs", "B2408", today.AddDays(11), 18m),
+            new("CONG-20", "كونجستال 20 قرص", "Congestal 20 tabs", "B2409", today.AddDays(24), 42m),
+            new("AUGM-1G", "أوجمنتين 1 جم 14 قرص", "Augmentin 1g 14 tabs", "B2411", today.AddDays(38), 26m),
+            new("VENT-100", "فنتولين بخاخ 100 ميكروجرام", "Ventolin inhaler 100mcg", "B2413", today.AddDays(52), 9m),
+            new("FLAG-500", "فلاجيل 500 مجم 20 قرص", "Flagyl 500mg 20 tabs", "B2415", today.AddDays(67), 31m),
+            new("ZITH-500", "زيثروماكس 500 مجم 3 أقراص", "Zithromax 500mg 3 tabs", "B2417", today.AddDays(84), 14m)
+        };
+
+        var withinWindow = rows.Where(row => row.ExpiryDate.DayNumber - today.DayNumber <= days).ToList();
+        return Task.FromResult(ApiResult<IReadOnlyList<ExpiryAlertDto>>.Ok(withinWindow, 200));
+    }
+
+    public Task<ApiResult<IReadOnlyList<IntegrationMessageDto>>> GetIntegrationMessagesAsync(string? status,
+        CancellationToken cancellationToken)
+    {
+        var matches = string.IsNullOrWhiteSpace(status)
+            ? _integrationMessages.ToList()
+            : _integrationMessages.Where(message => message.Status == status.Trim().ToUpperInvariant()).ToList();
+
+        return Task.FromResult(ApiResult<IReadOnlyList<IntegrationMessageDto>>.Ok(matches, 200));
+    }
+
     private static Guid StableId(Guid productId, byte suffix)
     {
         var bytes = productId.ToByteArray();
