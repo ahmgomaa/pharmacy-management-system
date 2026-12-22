@@ -89,8 +89,15 @@ public sealed class ReportsViewModel : ObservableObject
 
     public string StockUnitsLabel => StockRows.Sum(row => row.OnHand).ToString("0.###", CultureInfo.InvariantCulture);
 
+    public string StockAvailableLabel => StockRows.Sum(row => row.Available).ToString("0.###", CultureInfo.InvariantCulture);
+
+    public string StockQuarantinedLabel => StockRows.Sum(row => row.Quarantined).ToString("0.###", CultureInfo.InvariantCulture);
+
+    public string StockExpiredLabel => StockRows.Sum(row => row.Expired).ToString("0.###", CultureInfo.InvariantCulture);
+
+    /// <summary>Short of the reorder minimum on what can be sold, which is the figure that costs a sale.</summary>
     public string StockBelowMinimumLabel => StockRows
-        .Count(row => row.MinimumStock > 0 && row.OnHand <= row.MinimumStock)
+        .Count(row => row.IsBelowMinimum)
         .ToString(CultureInfo.InvariantCulture);
 
     public string ProfitRevenueLabel => _loc.FormatMoney(ProfitRows.Sum(row => row.Revenue));
@@ -186,6 +193,9 @@ public sealed class ReportsViewModel : ObservableObject
         OnPropertyChanged(nameof(SalesTotalLabel));
         OnPropertyChanged(nameof(StockItemCountLabel));
         OnPropertyChanged(nameof(StockUnitsLabel));
+        OnPropertyChanged(nameof(StockAvailableLabel));
+        OnPropertyChanged(nameof(StockQuarantinedLabel));
+        OnPropertyChanged(nameof(StockExpiredLabel));
         OnPropertyChanged(nameof(StockBelowMinimumLabel));
         OnPropertyChanged(nameof(ProfitRevenueLabel));
         OnPropertyChanged(nameof(ProfitCostLabel));

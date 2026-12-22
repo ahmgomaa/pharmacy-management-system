@@ -131,7 +131,7 @@ public sealed class DashboardViewModel : ObservableObject
             if (stock.IsSuccess && stock.Value is not null)
             {
                 var rows = stock.Value
-                    .Where(row => row.MinimumStock > 0 && row.OnHand <= row.MinimumStock)
+                    .Where(row => row.IsBelowMinimum)
                     .Select(row => new LowStockRow(row))
                     .OrderByDescending(row => row.Shortfall)
                     .ThenBy(row => row.NameEn)
