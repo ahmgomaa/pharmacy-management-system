@@ -4,8 +4,8 @@ namespace Pharmacy.Desktop.Core.Modules.Admin;
 
 /// <summary>
 /// The terminal's own settings, which live on this machine rather than on the server: the API
-/// address, the three printers, and the two switches that may reach outside the shop. They are
-/// kept in a JSON file so they survive a restart.
+/// address, the barcode label printer and its roll, and the two switches that may reach outside the
+/// shop. They are kept in a JSON file so they survive a restart.
 /// </summary>
 public sealed record ClientSettings
 {
@@ -13,18 +13,13 @@ public sealed record ClientSettings
 
     public int TimeoutSeconds { get; init; } = 30;
 
-    /// <summary>Where the receipt roll prints: the till's own printer.</summary>
-    public string ReceiptPrinterName { get; init; } = string.Empty;
-
-    /// <summary>Where shelf and price labels print.</summary>
+    /// <summary>The queue the barcode labels print on. The app prints labels and nothing else.</summary>
     public string LabelPrinterName { get; init; } = string.Empty;
 
-    /// <summary>Where reports print, on plain A4.</summary>
-    public string ReportPrinterName { get; init; } = string.Empty;
+    /// <summary>The label roll, in millimetres: the same two numbers a LabelSpec carries.</summary>
+    public double LabelWidthMm { get; init; } = 50;
 
-    public int Copies { get; init; } = 1;
-
-    public int PaperWidthMm { get; init; } = 80;
+    public double LabelHeightMm { get; init; } = 30;
 
     /// <summary>Off unless the owner turns it on. The only outbound call besides the update check.</summary>
     public bool TelemetryEnabled { get; init; }

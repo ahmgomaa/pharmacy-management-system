@@ -45,11 +45,9 @@ public sealed class AdminViewModel : ObservableObject
     private string _settingValue = string.Empty;
     private string _apiBaseUrl;
     private string _timeoutSeconds;
-    private string _receiptPrinterName;
     private string _labelPrinterName;
-    private string _reportPrinterName;
-    private string _copies;
-    private string _paperWidthMm;
+    private string _labelWidthMm;
+    private string _labelHeightMm;
     private string _updateFeedUrl;
     private bool _telemetryEnabled;
     private string? _latestVersion;
@@ -80,11 +78,9 @@ public sealed class AdminViewModel : ObservableObject
 
         _apiBaseUrl = string.IsNullOrWhiteSpace(_clientSettings.ApiBaseUrl) ? apiBaseUrl : _clientSettings.ApiBaseUrl;
         _timeoutSeconds = _clientSettings.TimeoutSeconds.ToString();
-        _receiptPrinterName = _clientSettings.ReceiptPrinterName;
         _labelPrinterName = _clientSettings.LabelPrinterName;
-        _reportPrinterName = _clientSettings.ReportPrinterName;
-        _copies = _clientSettings.Copies.ToString();
-        _paperWidthMm = _clientSettings.PaperWidthMm.ToString();
+        _labelWidthMm = _clientSettings.LabelWidthMm.ToString("0.#");
+        _labelHeightMm = _clientSettings.LabelHeightMm.ToString("0.#");
         _updateFeedUrl = _clientSettings.UpdateFeedUrl;
         _telemetryEnabled = _clientSettings.TelemetryEnabled;
 
@@ -216,23 +212,38 @@ public sealed class AdminViewModel : ObservableObject
         set => SetProperty(ref _timeoutSeconds, value);
     }
 
-    public string ReceiptPrinterName
-    {
-        get => _receiptPrinterName;
-        set => SetProperty(ref _receiptPrinterName, value);
-    }
-
     public string LabelPrinterName
     {
         get => _labelPrinterName;
         set => SetProperty(ref _labelPrinterName, value);
     }
 
-    public string ReportPrinterName
+    public string LabelWidthMm
     {
-        get => _reportPrinterName;
-        set => SetProperty(ref _reportPrinterName, value);
+        get => _labelWidthMm;
+        set
+        {
+            if (SetProperty(ref _labelWidthMm, value))
+            {
+                OnPropertyChanged(nameof(LabelSizeLabel));
+            }
+        }
     }
+
+    public string LabelHeightMm
+    {
+        get => _labelHeightMm;
+        set
+        {
+            if (SetProperty(ref _labelHeightMm, value))
+            {
+                OnPropertyChanged(nameof(LabelSizeLabel));
+            }
+        }
+    }
+
+    /// <summary>The roll as one line, the same shape a label spec shows: 50 × 30 mm.</summary>
+    public string LabelSizeLabel => LabelWidthMm + " × " + LabelHeightMm + " " + _loc["admin.printer.mm"];
 
     public string UpdateFeedUrl
     {
@@ -298,18 +309,6 @@ public sealed class AdminViewModel : ObservableObject
     }
 
     public string TelemetryStateLabel => _telemetryEnabled ? _loc["admin.telemetry.on"] : _loc["admin.telemetry.off"];
-
-    public string Copies
-    {
-        get => _copies;
-        set => SetProperty(ref _copies, value);
-    }
-
-    public string PaperWidthMm
-    {
-        get => _paperWidthMm;
-        set => SetProperty(ref _paperWidthMm, value);
-    }
 
     public string? ConnectionResult
     {
@@ -529,15 +528,15 @@ public sealed class AdminViewModel : ObservableObject
             return;
         }
 
-        if (!int.TryParse(Copies, out var copies) || copies < 1 || copies > 10)
+        if (!double.TryParse(LabelWidthMm, out var labelWidth) || labelWidth < 10 || labelWidth > 150)
         {
-            ErrorMessage = _loc["admin.printer.copiesRange"];
+            ErrorMessage = _loc["admin.printer.labelSizeRange"];
             return;
         }
 
-        if (!int.TryParse(PaperWidthMm, out var width) || width < 40 || width > 120)
+        if (!double.TryParse(LabelHeightMm, out var labelHeight) || labelHeight < 10 || labelHeight > 150)
         {
-            ErrorMessage = _loc["admin.printer.widthRange"];
+            ErrorMessage = _loc["admin.printer.labelSizeRange"];
             return;
         }
 
@@ -551,11 +550,9 @@ public sealed class AdminViewModel : ObservableObject
         {
             ApiBaseUrl = ApiBaseUrl.Trim(),
             TimeoutSeconds = timeout,
-            ReceiptPrinterName = ReceiptPrinterName.Trim(),
             LabelPrinterName = LabelPrinterName.Trim(),
-            ReportPrinterName = ReportPrinterName.Trim(),
-            Copies = copies,
-            PaperWidthMm = width,
+            LabelWidthMm = labelWidth,
+            LabelHeightMm = labelHeight,
             UpdateFeedUrl = UpdateFeedUrl.Trim(),
             TelemetryEndpoint = _clientSettings.TelemetryEndpoint,
             TelemetryEnabled = TelemetryEnabled
@@ -638,23 +635,23 @@ public sealed class AdminViewModel : ObservableObject
         }
     }
 
-    public void ReportPrinterMissing(string role)
+    public void ReportPrinterMissing()
     {
         NoticeMessage = null;
-        ErrorMessage = _loc["admin.printer.notFound"] + " (" + role + ")";
+        ErrorMessage = _loc["admin.printer.notFound"];
     }
 
-    public void ReportPrintResult(string role, bool sent)
+    public void ReportPrintResult(bool sent)
     {
         if (sent)
         {
             ErrorMessage = null;
-            NoticeMessage = _loc["admin.printer.printed"] + " (" + role + ")";
+            NoticeMessage = _loc["admin.printer.printed"];
         }
         else
         {
             NoticeMessage = null;
-            ErrorMessage = _loc["admin.printer.failed"] + " (" + role + ")";
+            ErrorMessage = _loc["admin.printer.failed"];
         }
     }
 

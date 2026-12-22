@@ -458,10 +458,8 @@ public static class ScreenshotHarness
                     {
                         // A capture machine has no printers, so the tab is shown with the demo queue names
                         // the rest of the harness uses, exactly as the demo API stands in for the server.
-                        adminView.SetPrinters(["EPSON TM-T20III", "Zebra ZD220", "HP LaserJet M404"]);
-                        adminView.ReceiptPrinterName = "EPSON TM-T20III";
+                        adminView.SetPrinters(["Zebra ZD220", "Zebra ZD421", "HP LaserJet M404"]);
                         adminView.LabelPrinterName = "Zebra ZD220";
-                        adminView.ReportPrinterName = "HP LaserJet M404";
                     }
 
                     tabView.ShowTab(index);

@@ -128,11 +128,9 @@ public sealed class AdminViewModelTests
         var viewModel = Create(path, out _);
         viewModel.ApiBaseUrl = "http://pharmacy.local:5443";
         viewModel.TimeoutSeconds = "45";
-        viewModel.ReceiptPrinterName = "EPSON TM-T20III";
         viewModel.LabelPrinterName = "Zebra ZD220";
-        viewModel.ReportPrinterName = "HP LaserJet M404";
-        viewModel.Copies = "2";
-        viewModel.PaperWidthMm = "80";
+        viewModel.LabelWidthMm = "50";
+        viewModel.LabelHeightMm = "25";
 
         viewModel.SaveClientSettings();
 
@@ -140,11 +138,9 @@ public sealed class AdminViewModelTests
         var saved = new ClientSettingsStore(path).Load();
         Assert.Equal("http://pharmacy.local:5443", saved.ApiBaseUrl);
         Assert.Equal(45, saved.TimeoutSeconds);
-        Assert.Equal("EPSON TM-T20III", saved.ReceiptPrinterName);
         Assert.Equal("Zebra ZD220", saved.LabelPrinterName);
-        Assert.Equal("HP LaserJet M404", saved.ReportPrinterName);
-        Assert.Equal(2, saved.Copies);
-        Assert.Equal(80, saved.PaperWidthMm);
+        Assert.Equal(50, saved.LabelWidthMm);
+        Assert.Equal(25, saved.LabelHeightMm);
         File.Delete(path);
     }
 

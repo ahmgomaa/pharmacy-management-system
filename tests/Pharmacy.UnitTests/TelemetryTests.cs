@@ -125,4 +125,97 @@ public sealed class TelemetryTests
         Assert.False(await service.TrySendAsync(TelemetryService.Build("0.2.0", "sales.pos"), CancellationToken.None));
         Assert.Empty(handler.Requests);
     }
+
+    [Fact]
+    public async Task The_screen_hook_sends_nothing_while_the_switch_is_off()
+    {
+        var handler = new FakeHttpHandler(HttpStatusCode.OK, "{}");
+        TelemetryReporter.ConfigureFromSettings(
+            new ClientSettings { TelemetryEndpoint = "https://telemetry.example.invalid/events", TelemetryEnabled = false },
+            "0.2.0",
+            new HttpClient(handler));
+
+        try
+        {
+            Assert.False(await TelemetryReporter.ScreenChanged("sales.pos"));
+            Assert.Empty(handler.Requests);
+        }
+        finally
+        {
+            TelemetryReporter.Reset();
+        }
+    }
+
+    [Fact]
+    public async Task The_screen_hook_names_the_screen_and_stays_inside_the_allowlist()
+    {
+        var handler = new FakeHttpHandler(HttpStatusCode.Accepted, "{}");
+        TelemetryReporter.ConfigureFromSettings(
+            new ClientSettings { TelemetryEndpoint = "https://telemetry.example.invalid/events", TelemetryEnabled = true },
+            "0.2.0",
+            new HttpClient(handler));
+
+        try
+        {
+            Assert.True(await TelemetryReporter.ScreenChanged("admin.printers"));
+
+            using var body = JsonDocument.Parse(handler.LastRequestBody!);
+            Assert.Equal("admin.printers", body.RootElement.GetProperty("screen").GetString());
+            Assert.Equal("0.2.0", body.RootElement.GetProperty("version").GetString());
+            Assert.Equal(
+                TelemetryContract.Fields.OrderBy(n => n, StringComparer.Ordinal).ToList(),
+                body.RootElement.EnumerateObject().Select(p => p.Name).OrderBy(n => n, StringComparer.Ordinal).ToList());
+        }
+        finally
+        {
+            TelemetryReporter.Reset();
+        }
+    }
+
+    [Fact]
+    public async Task The_crash_hook_sends_the_type_and_stack_but_never_the_message()
+    {
+        var handler = new FakeHttpHandler(HttpStatusCode.Accepted, "{}");
+        TelemetryReporter.ConfigureFromSettings(
+            new ClientSettings { TelemetryEndpoint = "https://telemetry.example.invalid/events", TelemetryEnabled = true },
+            "0.2.0",
+            new HttpClient(handler));
+
+        try
+        {
+            var exception = new InvalidOperationException("Customer Ahmed Gamal could not be found on invoice INV-2026-000001");
+
+            Assert.True(await TelemetryReporter.UnhandledException("customers.master", exception));
+
+            var sent = handler.LastRequestBody!;
+            using var body = JsonDocument.Parse(sent);
+            Assert.Equal("System.InvalidOperationException", body.RootElement.GetProperty("exceptionType").GetString());
+            Assert.Equal("customers.master", body.RootElement.GetProperty("screen").GetString());
+            Assert.DoesNotContain("Ahmed Gamal", sent);
+            Assert.DoesNotContain("INV-2026-000001", sent);
+        }
+        finally
+        {
+            TelemetryReporter.Reset();
+        }
+    }
+
+    [Fact]
+    public async Task A_send_that_fails_is_swallowed_so_a_crash_report_cannot_crash_the_app()
+    {
+        var handler = new FakeHttpHandler(HttpStatusCode.InternalServerError, "{}");
+        TelemetryReporter.ConfigureFromSettings(
+            new ClientSettings { TelemetryEndpoint = "https://telemetry.example.invalid/events", TelemetryEnabled = true },
+            "0.2.0",
+            new HttpClient(handler));
+
+        try
+        {
+            Assert.False(await TelemetryReporter.UnhandledException("shell", new InvalidOperationException("boom")));
+        }
+        finally
+        {
+            TelemetryReporter.Reset();
+        }
+    }
 }

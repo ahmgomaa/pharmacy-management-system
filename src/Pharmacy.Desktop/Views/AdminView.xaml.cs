@@ -121,7 +121,6 @@ public partial class AdminView : UserControl
             return;
         }
 
-        var role = button.Tag as string ?? "receipt";
         var menu = new ContextMenu { PlacementTarget = button, Placement = PlacementMode.Bottom };
 
         if (viewModel.Printers.Count == 0)
@@ -132,151 +131,96 @@ public partial class AdminView : UserControl
         foreach (var printer in viewModel.Printers)
         {
             var item = new MenuItem { Header = printer };
-            item.Click += (_, _) => Assign(role, printer);
+            item.Click += (_, _) => viewModel.LabelPrinterName = printer;
             menu.Items.Add(item);
         }
 
         menu.Items.Add(new Separator());
         var clear = new MenuItem { Header = Loc.Instance["admin.printer.none"] };
-        clear.Click += (_, _) => Assign(role, string.Empty);
+        clear.Click += (_, _) => viewModel.LabelPrinterName = string.Empty;
         menu.Items.Add(clear);
 
         menu.IsOpen = true;
     }
 
-    private void Assign(string role, string printer)
+    /// <summary>
+    /// Prints one sample label on the chosen queue, sized to the roll the operator set, so the
+    /// alignment can be seen before the first real barcode label.
+    /// </summary>
+    private void OnTestPrintClick(object sender, RoutedEventArgs e)
     {
         if (ViewModel is not { } viewModel)
         {
             return;
         }
 
-        switch (role)
-        {
-            case "label":
-                viewModel.LabelPrinterName = printer;
-                break;
-            case "report":
-                viewModel.ReportPrinterName = printer;
-                break;
-            default:
-                viewModel.ReceiptPrinterName = printer;
-                break;
-        }
-    }
-
-    /// <summary>
-    /// Prints one sample page on the printer chosen for that role, so the operator can see the paper
-    /// width and the alignment before the first real receipt, label or report.
-    /// </summary>
-    private void OnTestPrintClick(object sender, RoutedEventArgs e)
-    {
-        if (ViewModel is not { } viewModel || sender is not Button button)
-        {
-            return;
-        }
-
-        var role = button.Tag as string ?? "receipt";
-        var printerName = role switch
-        {
-            "label" => viewModel.LabelPrinterName,
-            "report" => viewModel.ReportPrinterName,
-            _ => viewModel.ReceiptPrinterName
-        };
-
-        var roleLabel = Loc.Instance[role switch
-        {
-            "label" => "admin.printer.label",
-            "report" => "admin.printer.report",
-            _ => "admin.printer.receipt"
-        }];
-
+        var printerName = viewModel.LabelPrinterName;
         if (string.IsNullOrWhiteSpace(printerName))
         {
-            viewModel.ReportPrinterMissing(roleLabel);
+            viewModel.ReportPrinterMissing();
             return;
         }
 
         var queue = FindQueue(printerName.Trim());
         if (queue is null)
         {
-            viewModel.ReportPrinterMissing(roleLabel);
+            viewModel.ReportPrinterMissing();
             return;
         }
 
         try
         {
             var dialog = new PrintDialog { PrintQueue = queue };
-            var document = BuildSample(role, queue.FullName, viewModel);
+            var document = BuildSampleLabel(queue.FullName, viewModel);
             dialog.PrintDocument(((IDocumentPaginatorSource)document).DocumentPaginator, Loc.Instance["admin.printer.testLine"]);
-            viewModel.ReportPrintResult(roleLabel, true);
+            viewModel.ReportPrintResult(true);
         }
         catch (Exception)
         {
-            viewModel.ReportPrintResult(roleLabel, false);
+            viewModel.ReportPrintResult(false);
         }
     }
 
-    private static FlowDocument BuildSample(string role, string printerName, AdminViewModel viewModel)
+    /// <summary>
+    /// The sample label, laid out on the roll the operator chose. The numbers come from the same
+    /// two millimetre settings the barcode label code reads, so a test print shows the real size.
+    /// </summary>
+    private static FlowDocument BuildSampleLabel(string printerName, AdminViewModel viewModel)
     {
+        var widthMm = double.TryParse(viewModel.LabelWidthMm, out var parsedWidth) && parsedWidth is >= 10 and <= 150 ? parsedWidth : 50;
+        var heightMm = double.TryParse(viewModel.LabelHeightMm, out var parsedHeight) && parsedHeight is >= 10 and <= 150 ? parsedHeight : 30;
+
         var document = new FlowDocument
         {
             FontFamily = new FontFamily("Segoe UI"),
-            FontSize = 11,
-            PagePadding = new Thickness(8),
+            FontSize = 9,
+            PagePadding = new Thickness(2),
+            PageWidth = widthMm * MillimetresToDeviceIndependentUnits,
+            PageHeight = heightMm * MillimetresToDeviceIndependentUnits,
             ColumnWidth = double.PositiveInfinity
         };
 
-        void Line(string text, bool bold = false)
+        void Line(string text, bool bold = false, double size = 0)
         {
-            var paragraph = new Paragraph(new Run(text)) { Margin = new Thickness(0, 0, 0, 2) };
+            var paragraph = new Paragraph(new Run(text)) { Margin = new Thickness(0, 0, 0, 1) };
             if (bold)
             {
                 paragraph.FontWeight = FontWeights.SemiBold;
             }
 
+            if (size > 0)
+            {
+                paragraph.FontSize = size;
+            }
+
             document.Blocks.Add(paragraph);
         }
 
-        switch (role)
-        {
-            case "label":
-                document.PageWidth = 60 * MillimetresToDeviceIndependentUnits;
-                document.PageHeight = 40 * MillimetresToDeviceIndependentUnits;
-                Line(Loc.Instance["admin.printer.testLine"], bold: true);
-                Line("Panadol Extra 24 tabs");
-                Line("B2408  exp 2027-01-01");
-                Line("EGP 86.00");
-                break;
-
-            case "report":
-                document.PageWidth = 210 * MillimetresToDeviceIndependentUnits;
-                document.PageHeight = 297 * MillimetresToDeviceIndependentUnits;
-                Line(Loc.Instance["admin.printer.testLine"], bold: true);
-                Line(DateTime.Now.ToString("yyyy-MM-dd HH:mm"));
-                Line(new string('-', 96));
-                Line("Code      Item                        On hand    Value");
-                Line("MED-0001  Panadol Extra 24 tabs            12   1032.00");
-                Line("MED-0002  Congestal 20 tabs                40   2880.00");
-                Line(new string('-', 96));
-                Line("Total                                             3912.00", bold: true);
-                break;
-
-            default:
-                var widthMm = int.TryParse(viewModel.PaperWidthMm, out var parsed) && parsed is >= 40 and <= 120 ? parsed : 80;
-                document.PageWidth = widthMm * MillimetresToDeviceIndependentUnits;
-                document.PageHeight = 120 * MillimetresToDeviceIndependentUnits;
-                Line(Loc.Instance["receipt.header"], bold: true);
-                Line(Loc.Instance["admin.printer.testLine"]);
-                Line(DateTime.Now.ToString("yyyy-MM-dd HH:mm"));
-                Line(new string('-', widthMm / 2));
-                Line("Panadol Extra 24 tabs   2 x 1.77   3.54");
-                Line("Congestal 20 tabs       1 x 1.80   1.80");
-                Line(new string('-', widthMm / 2));
-                Line(Loc.Instance["receipt.total"] + "   5.34", bold: true);
-                break;
-        }
-
+        Line(Loc.Instance["admin.printer.testLine"], bold: true);
+        Line("Panadol Extra 24 tabs");
+        Line("B2408  exp 2027-01-01");
+        Line("EGP 86.00", size: 12);
+        Line("|||| |||| |||| |||| ||||", size: 14);
         Line(printerName);
         return document;
     }

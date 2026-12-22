@@ -36,6 +36,9 @@ public static class AppHost
 
         ApiClient = new ApiClient(httpClient, Sessions);
         ModuleRegistry.Register(Navigation, ApiClient, Loc);
+
+        // Telemetry is wired here and nowhere else; it stays silent unless the owner switched it on.
+        TelemetryReporter.ConfigureFromSettings(terminal, Config.Version);
     }
 
     public static LoginViewModel CreateLoginViewModel() => new(ApiClient, Sessions, Loc);
