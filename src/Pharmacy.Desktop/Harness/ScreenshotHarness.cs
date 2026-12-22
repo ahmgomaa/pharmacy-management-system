@@ -201,7 +201,7 @@ public static class ScreenshotHarness
                 sale.Tendered = 2000m;
                 await sale.PayAsync();
             }
-        }, keepOpen: true);
+        });
 
         saleShellViewModel.Dispose();
 
