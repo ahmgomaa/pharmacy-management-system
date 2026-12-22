@@ -84,7 +84,9 @@ public sealed class ReportsController(PmsDbContext db, ICurrentRequestContext re
                 var window = Math.Clamp(days ?? 90, 1, 365);
                 var rows = await db.Database.SqlQuery<ExpiryRow>($"""
                     SELECT m.sku AS "Sku", m.name_ar AS "NameAr", m.name_en AS "NameEn",
-                           b.batch_number AS "BatchNumber", b.expiration_date AS "ExpiryDate",
+                           b.id AS "BatchId", b.batch_number AS "BatchNumber", b.expiration_date AS "ExpiryDate",
+                           b.effective_unit_cost AS "UnitCost", b.status AS "Status",
+                           (b.expiration_date - CURRENT_DATE) AS "DaysLeft",
                            sum(sb.on_hand)::numeric AS "OnHand"
                     FROM batches b
                     JOIN medicines m ON m.id = b.medicine_id
@@ -93,7 +95,8 @@ public sealed class ReportsController(PmsDbContext db, ICurrentRequestContext re
                       AND m.is_active
                       AND sb.on_hand > 0
                       AND b.expiration_date <= CURRENT_DATE + ({window}::int * INTERVAL '1 day')
-                    GROUP BY m.sku, m.name_ar, m.name_en, b.batch_number, b.expiration_date
+                    GROUP BY m.sku, m.name_ar, m.name_en, b.id, b.batch_number, b.expiration_date,
+                             b.effective_unit_cost, b.status
                     ORDER BY b.expiration_date, m.name_ar
                     LIMIT 200
                     """).ToListAsync(cancellationToken);
@@ -162,6 +165,7 @@ public sealed record SalesDayRow(DateOnly Day, int Receipts, decimal Total);
 public sealed record StockRow(string Sku, string NameAr, string NameEn, decimal OnHand, decimal Available,
     decimal Quarantined, decimal Expired, decimal MinimumStock);
 
-public sealed record ExpiryRow(string Sku, string NameAr, string NameEn, string BatchNumber, DateOnly ExpiryDate, decimal OnHand);
+public sealed record ExpiryRow(string Sku, string NameAr, string NameEn, Guid BatchId, string BatchNumber, DateOnly ExpiryDate,
+    decimal UnitCost, string Status, int DaysLeft, decimal OnHand);
 
 public sealed record ProfitRow(DateOnly Day, int Receipts, decimal Revenue, decimal Cost, decimal Refunds, decimal Profit);
