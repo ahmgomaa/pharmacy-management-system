@@ -299,12 +299,22 @@ public sealed class PrescriptionsController(PmsDbContext db, ICurrentRequestCont
         var nextSequence = 0L;
         if (controlledLines.Count > 0)
         {
-            var blockEnd = await db.Database.SqlQuery<long>($"""
+            // INSERT ... RETURNING is not composable through SqlQuery, so allocate first and read the
+            // block back with a plain SELECT.
+            // The first block starts after whatever the register already holds, so an existing database
+            // cannot collide with numbers issued before the sequence existed.
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
                 INSERT INTO number_sequences (document_type, branch_id, period_key, prefix, last_value)
-                VALUES ('CONTROLLED_REGISTER', {branchId}, 'ALL', 'MED-014-', {controlledLines.Count})
+                SELECT 'CONTROLLED_REGISTER', {branchId}, 'ALL', 'MED-014-',
+                       (SELECT coalesce(max(register_seq), 0) FROM controlled_register_entries WHERE branch_id = {branchId})
+                       + {controlledLines.Count}
                 ON CONFLICT (document_type, branch_id, period_key)
                 DO UPDATE SET last_value = number_sequences.last_value + {controlledLines.Count}
-                RETURNING last_value AS "Value"
+                """, cancellationToken);
+
+            var blockEnd = await db.Database.SqlQuery<long>($"""
+                SELECT last_value AS "Value" FROM number_sequences
+                WHERE document_type = 'CONTROLLED_REGISTER' AND branch_id = {branchId} AND period_key = 'ALL'
                 """).SingleAsync(cancellationToken);
 
             nextSequence = blockEnd - controlledLines.Count + 1;
