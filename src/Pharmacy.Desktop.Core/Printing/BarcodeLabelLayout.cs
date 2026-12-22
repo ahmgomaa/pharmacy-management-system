@@ -54,6 +54,9 @@ public sealed record BarcodeLabelLayout(
     private const double CompanyNameFontRatio = 0.62;
     private const double FieldFontRatio = 0.56;
     private const double BarcodeDigitsRatio = 0.26;
+
+    /// <summary>The narrowest bar a scanner reads reliably, in millimetres. Below this the label is refused.</summary>
+    public const double MinimumModuleWidthMm = 0.25;
     private const double ItemCodeFontRatio = 0.72;
     private const double ItemNameFontRatio = 0.92;
 
@@ -137,6 +140,23 @@ public sealed record BarcodeLabelLayout(
                     {
                         var quiet = QuietZoneUnits * scaleX;
                         moduleWidth = (box.Width - (quiet * 2)) / modules.Length;
+                        if (moduleWidth < MinimumModuleWidthMm)
+                        {
+                            // Fitting the bars inside the box is not enough: below the scan floor the
+                            // label would print and then refuse to read, which is worse than no label.
+                            scannable = false;
+                            problem = (label.Name.Length > 0 ? label.Name : label.Sku) +
+                                      " has a code too long for a " + spec.SizeLabel + " label: " +
+                                      label.Barcode.Length + " characters need bars " +
+                                      (moduleWidth * 1000).ToString("0", System.Globalization.CultureInfo.InvariantCulture) +
+                                      " µm wide, and a scanner needs " +
+                                      (MinimumModuleWidthMm * 1000).ToString("0", System.Globalization.CultureInfo.InvariantCulture) +
+                                      " µm.";
+                            bars.Clear();
+                            moduleWidth = 0;
+                            break;
+                        }
+
                         var runStart = -1;
                         for (var index = 0; index <= modules.Length; index++)
                         {

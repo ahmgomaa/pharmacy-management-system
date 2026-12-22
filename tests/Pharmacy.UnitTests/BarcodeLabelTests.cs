@@ -248,6 +248,48 @@ public sealed class BarcodeLabelTests
         Assert.All(layout.Bars, bar => Assert.True(bar.XMm + bar.WidthMm <= box.X + box.Width + 0.0001));
     }
 
+    [Theory]
+    [InlineData("ABC-123")]          // 7 characters, 112 modules, comfortable
+    [InlineData("5901234123457")]    // an EAN-13 still printed as an EAN-13
+    [InlineData("MED-2026-0012")]    // 13 characters, 178 modules, still above the floor
+    public void No_bar_ever_crosses_the_barcode_box(string code)
+    {
+        var label = new BarcodeLabel(Guid.NewGuid(), "MED-0009", "Panadol Extra 24 tabs", 12.5m, code,
+            "EGP 12.50", "Al Nour Pharmacy", "2027-08-31", "010 1234 5678");
+
+        var layout = BarcodeLabelLayout.Build(label, new LabelSpec());
+        var box = layout.Boxes.Single(candidate => candidate.Field == LabelField.Barcode);
+
+        Assert.True(layout.IsScannable, layout.Problem);
+        Assert.NotEmpty(layout.Bars);
+        Assert.All(layout.Bars, bar => Assert.True(bar.XMm >= box.X - 0.0001, $"{code}: a bar starts left of the box"));
+        Assert.All(layout.Bars, bar => Assert.True(bar.XMm + bar.WidthMm <= box.X + box.Width + 0.0001,
+            $"{code}: a bar runs past the box"));
+        Assert.True(layout.ModuleWidthMm >= BarcodeLabelLayout.MinimumModuleWidthMm,
+            $"{code}: modules are {layout.ModuleWidthMm:0.000} mm wide");
+    }
+
+    [Fact]
+    public void A_twenty_character_code_is_refused_rather_than_printed_where_it_cannot_be_read()
+    {
+        var label = new BarcodeLabel(Guid.NewGuid(), "MED-0010", "Augmentin 1g tablets", 64.75m,
+            "SUPPLIER-CODE-123456", "EGP 64.75", "Al Nour Pharmacy", "2027-08-31");
+
+        var layout = BarcodeLabelLayout.Build(label, new LabelSpec());
+
+        Assert.False(layout.IsScannable);
+        Assert.Empty(layout.Bars);
+        Assert.StartsWith("Augmentin 1g tablets", layout.Problem);
+        Assert.Contains("too long for a 50 × 30 mm label", layout.Problem);
+        Assert.Contains("a scanner needs 250 µm", layout.Problem);
+
+        var loc = new Loc();
+        loc.SetLanguage(false);
+        var queue = new LabelPrintViewModel([label], new LabelSpec(), loc);
+        Assert.False(queue.CanPrint);
+        Assert.Contains("Augmentin 1g tablets", queue.LayoutMessage);
+    }
+
     [Fact]
     public void An_ean13_item_prints_bars_and_no_characters_under_them()
     {
