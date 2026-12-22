@@ -115,7 +115,7 @@ public sealed class Loc : ObservableObject
         ["products.total30"] = ("مبيع 30 يوم", "Sold 30d"),
         ["products.total90"] = ("مبيع 90 يوم", "Sold 90d"),
         ["products.rail.edit"] = ("تعديل الصنف", "Edit product"),
-        ["products.batchHint"] = ("حجز التشغيلة يمنع بيعها", "Blocking a batch stops it being sold"),
+        ["products.batchHint"] = ("الحجز يمنع البيع", "Blocking stops the sale"),
         ["products.quarantine"] = ("حجز التشغيلة", "Quarantine"),
         ["products.quarantineReason"] = ("سبب الحجز (مطلوب)", "Reason for quarantine (required)"),
         ["products.quarantineHint"] = ("يحجز التشغيلة ويمنع بيعها. فك الحجز غير متاح بعد.", "Blocks the batch from sale. Release is not available yet."),
