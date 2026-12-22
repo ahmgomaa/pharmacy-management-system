@@ -470,7 +470,28 @@ public static class ScreenshotHarness
             new CompanyDto(Guid.NewGuid(), "Nile Pharma", "النيل فارما", "EG", true, 3, 6));
         var masterDialog = new MasterDialog { DataContext = companyEditor };
         var arabicField = companyEditor.Field("nameAr");
-        Console.WriteLine($"dialog probe: nameAr rtl={arabicField.IsRightToLeft} kind={arabicField.Kind} value={arabicField.Value}");
+        var probeLines = new System.Collections.Generic.List<string>
+        {
+            $"nameAr rtl={arabicField.IsRightToLeft} kind={arabicField.Kind} value={arabicField.Value}"
+        };
+        var probeStack = new System.Collections.Generic.Stack<DependencyObject>();
+        probeStack.Push((FrameworkElement)masterDialog.Content);
+        while (probeStack.Count > 0)
+        {
+            var node = probeStack.Pop();
+            if (node is System.Windows.Controls.TextBox textBox)
+            {
+                probeLines.Add($"textbox '{textBox.Text}' flow={textBox.FlowDirection} align={textBox.TextAlignment}");
+            }
+
+            var childCount = VisualTreeHelper.GetChildrenCount(node);
+            for (var index = 0; index < childCount; index++)
+            {
+                probeStack.Push(VisualTreeHelper.GetChild(node, index));
+            }
+        }
+
+        File.WriteAllText(Path.Combine(directory, "dialog-probe.txt"), string.Join(Environment.NewLine, probeLines));
         Render(masterDialog, 460, 420, Path.Combine(directory, "24-basic-data-dialog-en.png"));
         var dialogContent = (FrameworkElement)masterDialog.Content;
         masterDialog.Content = null;
