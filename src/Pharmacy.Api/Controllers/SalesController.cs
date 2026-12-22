@@ -145,6 +145,24 @@ public sealed class SalesController(PmsDbContext db, ICurrentRequestContext requ
 
         var total = subtotal - discountAmount + taxTotal;
 
+        // The till accepts four tenders: cash, InstaPay and wallet are label-only and post like cash,
+        // credit goes on the customer's account. Anything else is refused rather than stored.
+        var allowedTenders = new[] { "CASH", "INSTAPAY", "WALLET", "CREDIT" };
+        foreach (var payment in request.Payments)
+        {
+            var method = payment.Method?.Trim().ToUpperInvariant() ?? string.Empty;
+            if (!allowedTenders.Contains(method))
+            {
+                return this.ProblemWithCode(StatusCodes.Status400BadRequest, "INVALID_TENDER",
+                    $"{payment.Method} is not a tender this till accepts. Use cash, InstaPay, wallet or credit.");
+            }
+
+            if (payment.Amount < 0)
+            {
+                return this.ProblemWithCode(StatusCodes.Status400BadRequest, "INVALID_REQUEST", "A payment cannot be negative.");
+            }
+        }
+
         var creditAmount = request.Payments
             .Where(x => string.Equals(x.Method, "CREDIT", StringComparison.OrdinalIgnoreCase))
             .Sum(x => x.Amount);

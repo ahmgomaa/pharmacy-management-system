@@ -130,10 +130,10 @@ public sealed class CustomerCreditController(PmsDbContext db, ICurrentRequestCon
         }
 
         var method = (request.Method ?? "CASH").Trim().ToUpperInvariant();
-        if (method is not ("CASH" or "CARD" or "WALLET" or "BANK_TRANSFER" or "CHEQUE"))
+        if (method is not ("CASH" or "INSTAPAY" or "WALLET"))
         {
             return this.ProblemWithCode(StatusCodes.Status400BadRequest, "INVALID_REQUEST",
-                "The method must be CASH, CARD, WALLET, BANK_TRANSFER or CHEQUE.");
+                "The method must be CASH, INSTAPAY or WALLET.");
         }
 
         var customer = await LoadCustomerAsync(id, cancellationToken);

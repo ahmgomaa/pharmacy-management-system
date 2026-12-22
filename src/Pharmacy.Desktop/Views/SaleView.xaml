@@ -146,14 +146,13 @@
                                        Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[sale.invoiceType]}" />
                             <ToggleButton Style="{StaticResource SegmentedFirst}" IsChecked="{Binding IsCash, Mode=TwoWay}"
                                           Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[sale.type.cash]}" />
-                            <ToggleButton Style="{StaticResource SegmentedMiddle}" IsEnabled="False"
-                                          ToolTip="{Binding Source={x:Static loc:Loc.Instance}, Path=[sale.notImplemented]}"
-                                          Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[sale.type.credit]}" />
-                            <ToggleButton Style="{StaticResource SegmentedMiddle}" IsChecked="{Binding IsVisa, Mode=TwoWay}"
-                                          Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[sale.type.card]}" />
+                            <ToggleButton Style="{StaticResource SegmentedMiddle}" IsChecked="{Binding IsInstapay, Mode=TwoWay}"
+                                          Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[sale.type.instapay]}" />
+                            <ToggleButton Style="{StaticResource SegmentedMiddle}" IsChecked="{Binding IsWallet, Mode=TwoWay}"
+                                          Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[sale.type.wallet]}" />
                             <ToggleButton Style="{StaticResource SegmentedLast}" IsEnabled="False"
                                           ToolTip="{Binding Source={x:Static loc:Loc.Instance}, Path=[sale.notImplemented]}"
-                                          Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[sale.type.delivery]}" />
+                                          Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[sale.type.credit]}" />
                         </StackPanel>
                     </Grid>
                 </StackPanel>
