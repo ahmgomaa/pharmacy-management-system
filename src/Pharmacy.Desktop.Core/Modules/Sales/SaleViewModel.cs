@@ -548,13 +548,19 @@ public sealed class SaleViewModel : ObservableObject
             return false;
         }
 
+        // Read the tender and the money before anything can touch the UI: setting IsBusy re-runs layout,
+        // the segmented control re-asserts Cash, and a credit or wallet sale would post as cash.
+        var tender = PaymentMethod;
+        var tendered = Tendered;
+        var total = Total;
+
         IsBusy = true;
         try
         {
             var snapshot = Cart.ToList();
             var lines = snapshot.Select(line => new SaleLineInput(line.BatchId, line.Units,
                 line.SelectedUnit.Id == Guid.Empty ? null : line.SelectedUnit.Id)).ToList();
-            var payments = new List<SalePaymentInput> { new(PaymentMethod, Math.Max(Tendered, Total)) };
+            var payments = new List<SalePaymentInput> { new(tender, Math.Max(tendered, total)) };
 
             // The pre-check runs before the money is taken, so a cart that does not fit the prescription is
             // refused here instead of after the receipt exists.
