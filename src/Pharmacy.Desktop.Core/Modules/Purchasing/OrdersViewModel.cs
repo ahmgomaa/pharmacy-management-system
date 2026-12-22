@@ -1021,14 +1021,7 @@ public sealed class OrdersViewModel : ObservableObject
 
         ReturnReason = header.Reason;
         ReturnType = string.Equals(header.ReturnType, "EXPIRY", StringComparison.OrdinalIgnoreCase) ? "EXPIRY" : "STANDARD";
-        var supplier = Suppliers.FirstOrDefault(candidate => candidate.Id == header.SupplierId);
-        if (supplier is null && header.SupplierId != Guid.Empty)
-        {
-            supplier = new SupplierDto(header.SupplierId, string.Empty, header.SupplierName, null, null, 0m, 0m);
-            Suppliers.Insert(0, supplier);
-        }
-
-        _selectedReturnSupplier = supplier;
+        _selectedReturnSupplier = Suppliers.FirstOrDefault(candidate => candidate.Id == header.SupplierId);
         OnPropertyChanged(nameof(SelectedReturnSupplier));
         _editingReturnId = header.Id;
         OnPropertyChanged(nameof(IsEditingDraft));

@@ -339,7 +339,7 @@
 <Grid Visibility="{Binding IsTabReturns, Converter={StaticResource BoolToVisibility}}">
                             <Grid Margin="6">
                                 <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="1.22*" />
+                                    <ColumnDefinition Width="1.55*" />
                                     <ColumnDefinition Width="2*" />
                                 </Grid.ColumnDefinitions>
 
@@ -399,10 +399,10 @@
                                     <StackPanel Grid.Row="2" Orientation="Horizontal" Margin="0,0,0,4">
                                         <TextBlock Style="{StaticResource Caption}" Margin="0,0,4,0"
                                                    Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[return.reason]}" />
-                                        <TextBox Width="150" MinWidth="150" Text="{Binding ReturnReason, UpdateSourceTrigger=PropertyChanged}" />
+                                        <TextBox Width="190" MinWidth="190" Text="{Binding ReturnReason, UpdateSourceTrigger=PropertyChanged}" />
                                         <TextBlock Style="{StaticResource Caption}" Margin="10,0,4,0"
                                                    Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.addItem]}" />
-                                        <TextBox x:Name="ReturnSearchBox" Width="120" MinWidth="120"
+                                        <TextBox x:Name="ReturnSearchBox" Width="100" MinWidth="100"
                                                  ToolTip="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.productSearch]}"
                                                  Text="{Binding ReturnSearchText, UpdateSourceTrigger=PropertyChanged}"
                                                  KeyDown="OnReturnSearchKeyDown" />
