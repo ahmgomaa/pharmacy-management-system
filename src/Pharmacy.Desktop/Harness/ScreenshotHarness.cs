@@ -231,8 +231,11 @@ public static class ScreenshotHarness
                 if (sharedNavigation.CurrentContent is SaleView { DataContext: SaleViewModel sharedSale })
                 {
                     await sharedSale.EnsureShiftAsync();
-                    if (sharedSale.Rows.FirstOrDefault(row => !row.IsEmpty) is { } scanRow)
+                    // The first row of an empty cart is blank by definition, so the scan goes into it
+                    // directly: a filter for a non-empty row would find nothing to scan into.
+                    if (sharedSale.Rows.Count > 0)
                     {
+                        var scanRow = sharedSale.Rows[0];
                         scanRow.Code = sharedBarcode.Trim();
                         await sharedSale.CommitRowAsync(scanRow);
                     }
