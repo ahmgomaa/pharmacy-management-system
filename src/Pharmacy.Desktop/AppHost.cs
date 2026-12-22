@@ -35,7 +35,34 @@ public static class AppHost
     /// </summary>
     public static bool ServerConfigured { get; private set; }
 
-    public static void Initialize()
+    /// <summary>
+    /// The engine this copy of the program carries, when it carries one. Null for an installed copy, which
+    /// talks to the PostgreSQL the installer set up.
+    /// </summary>
+    public static EmbeddedEngine? Engine { get; private set; }
+
+    /// <summary>
+    /// Finds the engine beside the program, if this is a portable copy and nothing has overridden where the
+    /// database is. A connection string in the environment always wins: that is how CI and the captures run.
+    /// </summary>
+    public static EmbeddedEngine? PrepareEngine()
+    {
+        if (!string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("ConnectionStrings__Pms")))
+        {
+            return null;
+        }
+
+        var engine = new EmbeddedEngine(AppContext.BaseDirectory);
+        if (!engine.IsPortable)
+        {
+            return null;
+        }
+
+        Engine = engine;
+        return engine;
+    }
+
+    public static void Initialize(string? databaseConnectionString = null)
     {
         // The administration screen keeps the terminal's address and printer in a local file; the
         // environment variable still wins when one is set, which is how CI and the screenshots run.
@@ -51,8 +78,9 @@ public static class AppHost
         Config = new AppConfig
         {
             ApiBaseUrl = Config.ApiBaseUrl,
-            DatabaseConnectionString = Pharmacy.Desktop.Core.Data.DatabaseConnection.Resolve(
-                Environment.GetEnvironmentVariable("ConnectionStrings__Pms"), terminal.DatabaseConnectionString)
+            DatabaseConnectionString = databaseConnectionString
+                ?? Pharmacy.Desktop.Core.Data.DatabaseConnection.Resolve(
+                    Environment.GetEnvironmentVariable("ConnectionStrings__Pms"), terminal.DatabaseConnectionString)
         };
         Database = new PharmacyDatabase(Config.DatabaseConnectionString);
 

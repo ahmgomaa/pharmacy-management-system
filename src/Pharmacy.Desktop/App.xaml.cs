@@ -16,15 +16,53 @@ public partial class App : System.Windows.Application
     {
         base.OnStartup(e);
         DispatcherUnhandledException += OnDispatcherUnhandledException;
-        AppHost.Initialize();
 
-        if (e.Args.Contains("--screenshots", StringComparer.OrdinalIgnoreCase))
+        // The portable copy carries its own database engine and has to have it running before any screen asks
+        // the database anything. Everything after that is the same program: the harness, or the sign-in screen.
+        ShutdownMode = ShutdownMode.OnExplicitShutdown;
+        _ = StartAsync(e.Args);
+    }
+
+    private async Task StartAsync(string[] args)
+    {
+        var engine = AppHost.PrepareEngine();
+        try
         {
-            ShutdownMode = ShutdownMode.OnExplicitShutdown;
-            RunScreenshotHarness(ScreenshotHarness.ResolveOutputDirectory(e.Args));
+            if (engine is not null)
+            {
+                var setup = new FirstRunWindow(engine, AppHost.Loc);
+                setup.Show();
+
+                var connectionString = await setup.PrepareAsync(args);
+                setup.Close();
+
+                AppHost.Initialize(connectionString);
+            }
+            else
+            {
+                AppHost.Initialize();
+            }
+        }
+        catch (Exception exception)
+        {
+            // A first run that cannot finish says what stopped it, in the program's own words, and leaves the
+            // folders it made in place: the next launch carries on from there instead of starting again.
+            MessageBox.Show(
+                exception.GetBaseException().Message,
+                AppHost.Loc.IsArabic ? "إعداد البرنامج" : "Setting up the program",
+                MessageBoxButton.OK, MessageBoxImage.Error);
+            Shutdown(1);
             return;
         }
 
+        if (args.Contains("--screenshots", StringComparer.OrdinalIgnoreCase))
+        {
+            ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            RunScreenshotHarness(ScreenshotHarness.ResolveOutputDirectory(args));
+            return;
+        }
+
+        ShutdownMode = ShutdownMode.OnLastWindowClose;
         ShowLogin();
     }
 
@@ -101,6 +139,27 @@ public partial class App : System.Windows.Application
         }
 
         Shutdown();
+    }
+
+    /// <summary>
+    /// The engine this program started is stopped with it: a closed program must not leave a database running
+    /// on the machine that nobody is watching.
+    /// </summary>
+    protected override void OnExit(ExitEventArgs e)
+    {
+        if (AppHost.Engine is { } engine)
+        {
+            try
+            {
+                engine.StopAsync().Wait(TimeSpan.FromSeconds(20));
+            }
+            catch (Exception)
+            {
+                // Closing is not the moment to argue with a database that will not stop.
+            }
+        }
+
+        base.OnExit(e);
     }
 
     public static void ShowLogin()
