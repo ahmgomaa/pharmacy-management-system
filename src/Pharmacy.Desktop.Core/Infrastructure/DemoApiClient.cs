@@ -497,6 +497,7 @@ public class DemoApiClient : IApiClient
     public Task<ApiResult<PrescriptionDetailDto>> DispensePrescriptionAsync(Guid prescriptionId, Guid saleId,
         CancellationToken cancellationToken)
     {
+        DispenseCallCount++;
         var found = FindPrescription(prescriptionId);
         if (!found.IsSuccess || found.Value is null)
         {
@@ -600,10 +601,109 @@ public class DemoApiClient : IApiClient
         _ => _prescriptionItems.Take(header.ItemCount).ToList()
     };
 
+    /// <summary>Set when the demo till posts a sale, so a test can see the prescription the sale carried.</summary>
+    public Guid? LastSalePrescriptionId { get; private set; }
+
+    /// <summary>How many times the demo till asked the server to dispense, so a test can see the call happened.</summary>
+    public int DispenseCallCount { get; private set; }
+
+    public Guid? LastSaleId { get; private set; }
+
     public Task<ApiResult<SaleResultDto>> CreateSaleAsync(Guid shiftId, IReadOnlyList<SaleLineInput> lines,
-        IReadOnlyList<SalePaymentInput> payments, CancellationToken cancellationToken) =>
-        Task.FromResult(ApiResult<SaleResultDto>.Ok(
-            new SaleResultDto(Guid.NewGuid(), "INV-2026-000001", DateTimeOffset.Now,
+        IReadOnlyList<SalePaymentInput> payments, Guid? prescriptionId, CancellationToken cancellationToken)
+    {
+        // The demo till refuses what the server refuses: a controlled medicine leaves only with a prescription.
+        if (prescriptionId is null && lines.Any(line => IsControlledBatch(line.BatchId)))
+        {
+            return Task.FromResult(ApiResult<SaleResultDto>.Fail(
+                new ApiErrorBody("PRESCRIPTION_REQUIRED",
+                    "This is a controlled medicine and needs a prescription before it can be sold.", null),
+                409));
+        }
+
+        if (prescriptionId is { } attached)
+        {
+            var found = FindPrescription(attached);
+            if (!found.IsSuccess || found.Value is null)
+            {
+                return Task.FromResult(ApiResult<SaleResultDto>.Fail(
+                    found.Error ?? new ApiErrorBody("NOT_FOUND", "No prescription exists with this identifier.", null),
+                    found.StatusCode));
+            }
+
+            if (!found.Value.Header.IsDispensable)
+            {
+                return Task.FromResult(ApiResult<SaleResultDto>.Fail(
+                    new ApiErrorBody("PRESCRIPTION_EXHAUSTED", "This prescription cannot be dispensed.", null), 409));
+            }
+        }
+
+        var saleId = Guid.NewGuid();
+        LastSaleId = saleId;
+        LastSalePrescriptionId = prescriptionId;
+        return Task.FromResult(ApiResult<SaleResultDto>.Ok(
+            new SaleResultDto(saleId, "INV-2026-000001", DateTimeOffset.Now,
                 payments.Sum(x => x.Amount), "COMPLETED", Array.Empty<SaleLineResultDto>()),
             201));
+    }
+
+    public Task<ApiResult<PrescriptionCheckDto>> ValidatePrescriptionAsync(Guid prescriptionId,
+        IReadOnlyList<PrescriptionCartLineInput> lines, CancellationToken cancellationToken)
+    {
+        var found = FindPrescription(prescriptionId);
+        if (!found.IsSuccess || found.Value is null)
+        {
+            return Task.FromResult(ApiResult<PrescriptionCheckDto>.Fail(
+                found.Error ?? new ApiErrorBody("NOT_FOUND", "No prescription exists with this identifier.", null),
+                found.StatusCode));
+        }
+
+        var header = found.Value.Header;
+        if (!header.IsDispensable)
+        {
+            return Task.FromResult(ApiResult<PrescriptionCheckDto>.Fail(
+                new ApiErrorBody("PRESCRIPTION_EXHAUSTED", "This prescription cannot be dispensed.", null), 409));
+        }
+
+        if (lines.Any(line => found.Value.Items.All(item => item.MedicineId != line.MedicineId)))
+        {
+            return Task.FromResult(ApiResult<PrescriptionCheckDto>.Fail(
+                new ApiErrorBody("PRESCRIPTION_MISMATCH", "These items are not on this prescription.", null), 409));
+        }
+
+        foreach (var group in lines.GroupBy(line => line.MedicineId))
+        {
+            var item = found.Value.Items.First(candidate => candidate.MedicineId == group.Key);
+            var wanted = group.Sum(line => line.Quantity);
+            var prescribed = item.PrescribedQuantity ?? item.DispensedQuantity + wanted;
+            if (item.DispensedQuantity + wanted > prescribed)
+            {
+                return Task.FromResult(ApiResult<PrescriptionCheckDto>.Fail(
+                    new ApiErrorBody("OVER_DISPENSED", "The cart takes more than the prescription allows.", null), 409));
+            }
+        }
+
+        return Task.FromResult(ApiResult<PrescriptionCheckDto>.Ok(
+            new PrescriptionCheckDto(true, header.Id, header.PatientName, header.Status), 200));
+    }
+
+    /// <summary>
+    /// The demo batches come from StableId(productId, suffix), which flips the last byte, so a sale line's
+    /// batch maps back to its medicine and the till applies the same controlled-medicine rule as the server.
+    /// </summary>
+    private bool IsControlledBatch(Guid batchId)
+    {
+        foreach (var suffix in new byte[] { 1, 2 })
+        {
+            var bytes = batchId.ToByteArray();
+            bytes[^1] ^= suffix;
+            var productId = new Guid(bytes);
+            if (_prescriptionItems.Any(item => item.MedicineId == productId && item.IsControlled))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 }

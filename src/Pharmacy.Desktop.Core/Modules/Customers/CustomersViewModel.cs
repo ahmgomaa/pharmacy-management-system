@@ -102,6 +102,12 @@ public sealed class CustomersViewModel : ObservableObject
 
     public string EmptyMessage => _loc["customer.empty"];
 
+    public string NewLabel => _loc["customer.new"] + " (F3)";
+
+    public string EditLabel => _loc["customer.rail.edit"] + " (F4)";
+
+    public string RefreshLabel => _loc["medicines.refresh"] + " (F5)";
+
     public async Task LoadAsync()
     {
         IsBusy = true;
