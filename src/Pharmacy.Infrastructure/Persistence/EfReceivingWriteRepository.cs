@@ -252,6 +252,14 @@ public sealed class EfReceivingWriteRepository(PmsDbContext db) : IReceivingWrit
                 VALUES ({supplierId.Value}, {branchId}, 'GOODS_RECEIPT', {receiptId}, 0, {delivered},
                         {supplierBalance + delivered})
                 """, cancellationToken);
+
+            // The books: the shelf gained what the delivery is worth and the supplier is owed it.
+            await new JournalWriter(db).PostAsync(branchId, request.UserId, "GOODS_RECEIPT", receiptId,
+                "Goods receipt " + receiptNumber,
+                [
+                    new JournalLine(JournalWriter.Inventory, delivered, 0m, "Received " + receiptNumber),
+                    new JournalLine(JournalWriter.AccountsPayable, 0m, delivered, "Owed to supplier")
+                ], cancellationToken);
         }
 
         string? purchaseOrderStatus = null;

@@ -254,6 +254,37 @@ public sealed class EfSalesReturnWriteRepository(PmsDbContext db) : ISalesReturn
             }
         }
 
+        // The books for the return: the refund leaves the drawer (or the customer's account), the sale and its
+        // VAT come back down, and the restocked units go back onto the shelf's value.
+        var journal = new JournalWriter(db);
+        var refundAccount = refundMethod == "CREDIT" ? JournalWriter.AccountsReceivable : JournalWriter.Cash;
+        var taxReversed = prepared.Sum(line => line.Tax);
+        var netReversed = totalRefund - taxReversed;
+
+        var returnLines = new List<JournalLine>
+        {
+            new(refundAccount, 0m, totalRefund, "Refund " + returnNumber),
+            new(JournalWriter.SalesReturns, netReversed, 0m, "Return " + returnNumber),
+            new(JournalWriter.OutputVat, taxReversed, 0m, "VAT reversed on " + returnNumber)
+        };
+
+        var restockedValue = 0m;
+        foreach (var line in prepared.Where(item => item.Restockable))
+        {
+            var unitCost = await db.Database.SqlQuery<decimal>($"""
+                SELECT coalesce(effective_unit_cost, 0)::numeric AS "Value" FROM batches WHERE id = {line.BatchId}
+                """).SingleAsync(cancellationToken);
+            restockedValue += line.Quantity * unitCost;
+        }
+        if (restockedValue > 0m)
+        {
+            returnLines.Add(new JournalLine(JournalWriter.Inventory, restockedValue, 0m, "Restocked " + returnNumber));
+            returnLines.Add(new JournalLine(JournalWriter.CostOfGoodsSold, 0m, restockedValue, "Restocked " + returnNumber));
+        }
+
+        await journal.PostAsync(branchId, request.UserId, "SALES_RETURN", returnId, "Return " + returnNumber,
+            returnLines, cancellationToken);
+
         await transaction.CommitAsync(cancellationToken);
 
         return new SalesReturnWriteResult(true, returnId, returnNumber, request.SaleId, sale.InvoiceNumber,

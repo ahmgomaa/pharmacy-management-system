@@ -311,6 +311,28 @@ public sealed class EfSaleWriteRepository(PmsDbContext db) : ISaleWriteRepositor
                 """, cancellationToken);
         }
 
+        // The books, in the same transaction as the sale. A sale that commits and leaves no entry is a till that
+        // is busy all day and a set of accounts that says nothing happened.
+        var journal = new JournalWriter(db);
+        var tender = request.Payments.FirstOrDefault(payment => payment.Amount > 0m)?.Method?.ToUpperInvariant();
+        var paidInto = tender == "CREDIT" ? JournalWriter.AccountsReceivable : JournalWriter.Cash;
+        var cost = priced.Sum(line => line.UnitCost * line.Quantity);
+
+        var saleLines = new List<JournalLine>
+        {
+            new(paidInto, total, 0m, "Sale " + invoiceNumber),
+            new(JournalWriter.SalesRevenue, 0m, subtotal - discountAmount, "Sale " + invoiceNumber),
+            new(JournalWriter.OutputVat, 0m, taxTotal, "VAT on " + invoiceNumber)
+        };
+        if (cost > 0m)
+        {
+            saleLines.Add(new JournalLine(JournalWriter.CostOfGoodsSold, cost, 0m, "Cost of " + invoiceNumber));
+            saleLines.Add(new JournalLine(JournalWriter.Inventory, 0m, cost, "Cost of " + invoiceNumber));
+        }
+
+        await journal.PostAsync(request.BranchId, request.UserId, "SALE", saleId, "Sale " + invoiceNumber,
+            saleLines, cancellationToken);
+
         await transaction.CommitAsync(cancellationToken);
 
         return new SaleWriteResult(true, saleId, invoiceNumber, subtotal, discountAmount, taxTotal, total, lineResults);
