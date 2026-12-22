@@ -696,6 +696,7 @@ public sealed class Loc : ObservableObject
         ["sale.remove"] = ("حذف السطر", "Remove line"),
         ["sale.alternatives"] = ("البدائل (F6)", "Alternatives (F6)"),
         ["sale.noAlternatives"] = ("لا توجد بدائل مسجلة لهذا الصنف.", "No alternatives recorded for this product."),
+        ["sale.shortBatch"] = ("الكمية على الرف أقل من العبوة كاملة. المتاح:", "The shelf holds less than a whole pack. Available:"),
         ["sale.noStock"] = ("لا يوجد رصيد متاح من هذا الصنف.", "This product has no sellable stock."),
         ["sale.noResults"] = ("لا توجد أصناف مطابقة.", "No products match this search."),
         ["sale.noShift"] = ("لا توجد وردية مفتوحة.", "No shift is open."),

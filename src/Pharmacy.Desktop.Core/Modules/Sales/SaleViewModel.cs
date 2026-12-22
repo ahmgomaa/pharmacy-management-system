@@ -564,10 +564,26 @@ public sealed class SaleViewModel : ObservableObject
             .Where(x => string.Equals(x.Status, "ACTIVE", StringComparison.OrdinalIgnoreCase))
             .Sum(x => x.OnHand);
 
-        var batch = batches.Value
+        var packSize = product.UnitsPerPack is > 0 ? product.UnitsPerPack.Value : 1;
+        string? shortBatchNote = null;
+        var sellable = batches.Value
             .Where(x => string.Equals(x.Status, "ACTIVE", StringComparison.OrdinalIgnoreCase) && x.OnHand > 0)
             .OrderBy(x => x.ExpiryDate)
-            .FirstOrDefault();
+            .ToList();
+
+        // The earliest-expiring batch that can actually cover the pack being sold. Taking the earliest one
+        // regardless meant a single loose strip on the shelf blocked selling a box of the same medicine, and
+        // the error the till gave named no way out.
+        var batch = sellable.FirstOrDefault(x => x.OnHand >= packSize);
+
+        if (batch is null && sellable.Count > 0)
+        {
+            // Nothing covers the pack whole: sell from the fullest batch and say what the shelf actually has,
+            // so the cashier can offer pieces or take a part pack instead of staring at a refusal.
+            batch = sellable.OrderByDescending(x => x.OnHand).First();
+            shortBatchNote = _loc["sale.shortBatch"] + " "
+                + string.Join(", ", sellable.Select(x => x.BatchNumber + " " + x.OnHand.ToString("0.###")));
+        }
 
         if (batch is null)
         {
@@ -575,7 +591,6 @@ public sealed class SaleViewModel : ObservableObject
             return false;
         }
 
-        var packSize = product.UnitsPerPack is > 0 ? product.UnitsPerPack.Value : 1;
         var unitPrice = Math.Round(product.SellingPrice / packSize, 2, MidpointRounding.AwayFromZero);
 
         var existing = Cart.FirstOrDefault(line => line.BatchId == batch.Id);
@@ -601,7 +616,7 @@ public sealed class SaleViewModel : ObservableObject
             Renumber();
         }
 
-        StatusMessage = null;
+        StatusMessage = shortBatchNote;
         Results.Clear();
         SearchText = string.Empty;
         Renumber();
