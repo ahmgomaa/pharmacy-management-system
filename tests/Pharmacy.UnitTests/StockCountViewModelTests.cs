@@ -415,7 +415,7 @@ public sealed class StockCountViewModelTests
         Assert.NotEmpty(viewModel.Lines);
         Assert.False(viewModel.IsEditable);
         Assert.False(viewModel.IsHistoryOpen);
-        Assert.Contains(number, viewModel.StatusMessage);
+        Assert.Contains(number, viewModel.Note);
     }
 
     [Fact]
