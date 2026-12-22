@@ -133,40 +133,41 @@
 
                     <Grid Grid.Row="0">
                         <DataGrid x:Name="ProductsGrid" AutoGenerateColumns="False" IsReadOnly="True"
+                                  HorizontalScrollBarVisibility="Auto"
                                   SelectionMode="Single" CanUserAddRows="False" CanUserDeleteRows="False"
                                   ItemsSource="{Binding Products}" SelectedItem="{Binding Selected, Mode=TwoWay}"
                                   MouseDoubleClick="OnGridDoubleClick">
                             <DataGrid.Columns>
-                                <DataGridTextColumn Width="90"
+                                <DataGridTextColumn Width="90" MinWidth="90"
                                                     Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.sku]}"
                                                     Binding="{Binding Sku}" />
                                 <DataGridTextColumn Width="*" MinWidth="170"
                                                     Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.nameEn]}"
                                                     Binding="{Binding NameEn}" />
-                                <DataGridTextColumn Width="140"
+                                <DataGridTextColumn Width="140" MinWidth="140"
                                                     Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.nameAr]}"
                                                     Binding="{Binding NameAr}" />
-                                <DataGridTextColumn Width="70"
+                                <DataGridTextColumn Width="70" MinWidth="70"
                                                     Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.onHand]}"
                                                     Binding="{Binding OnHand, StringFormat={}{0:0.###}}"
                                                     ElementStyle="{StaticResource RightCell}" />
-                                <DataGridTextColumn Width="76"
+                                <DataGridTextColumn Width="76" MinWidth="76"
                                                     Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.units30]}"
                                                     Binding="{Binding Units30, StringFormat={}{0:0.###}}"
                                                     ElementStyle="{StaticResource RightCell}" />
-                                <DataGridTextColumn Width="74"
+                                <DataGridTextColumn Width="74" MinWidth="74"
                                                     Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.perDay30]}"
                                                     Binding="{Binding PerDay30, StringFormat={}{0:0.000}}"
                                                     ElementStyle="{StaticResource RightCell}" />
-                                <DataGridTextColumn Width="76"
+                                <DataGridTextColumn Width="76" MinWidth="76"
                                                     Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.units90]}"
                                                     Binding="{Binding Units90, StringFormat={}{0:0.###}}"
                                                     ElementStyle="{StaticResource RightCell}" />
-                                <DataGridTextColumn Width="74"
+                                <DataGridTextColumn Width="74" MinWidth="74"
                                                     Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.perDay90]}"
                                                     Binding="{Binding PerDay90, StringFormat={}{0:0.000}}"
                                                     ElementStyle="{StaticResource RightCell}" />
-                                <DataGridTextColumn Width="90"
+                                <DataGridTextColumn Width="90" MinWidth="90"
                                                     Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.lastSale]}"
                                                     Binding="{Binding LastSaleDate, StringFormat={}{0:yyyy-MM-dd}}"
                                                     ElementStyle="{StaticResource RightCell}" />
