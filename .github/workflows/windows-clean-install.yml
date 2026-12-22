@@ -9,6 +9,12 @@ name: Windows clean install
 #   install-with-our-own-postgresql        downloads PostgreSQL, as a pharmacy PC with nothing does
 on:
   workflow_dispatch:
+  # Nightly on main as well as on the paths below. The install path does not depend only on the scripts: the
+  # publish step compiles the whole desktop program, and the capture walks the till and the import screen, so a
+  # change anywhere in the program can break the install without touching a file this workflow names. One
+  # runner a night is cheaper than finding out from the pharmacy.
+  schedule:
+    - cron: '0 2 * * *'
   push:
     # On main as well as on a branch: the install path is what he will follow on his own machine, so a
     # change to main that breaks the installer has to fail on main.
