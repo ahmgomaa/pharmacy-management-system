@@ -72,8 +72,11 @@ jobs:
         run: |
           $out = Join-Path $PWD 'shots-1'
           New-Item -ItemType Directory -Force -Path $out | Out-Null
-          & 'C:\portable\Pharmacy.Desktop.exe' --screenshots $out
-          Write-Host "the program exited with $LASTEXITCODE"
+          # Start-Process -Wait, because the call operator does not wait for a windowed program: the run used
+          # to read an empty exit code and an empty folder while the program was still starting.
+          $run = Start-Process -FilePath 'C:\portable\Pharmacy.Desktop.exe' `
+            -ArgumentList '--screenshots', $out -PassThru -Wait
+          Write-Host "the program exited with $($run.ExitCode)"
           Get-ChildItem $out | Select-Object Name, Length | Format-Table | Out-String | Write-Host
 
           $sidecars = @(Get-ChildItem $out -Filter *.txt -File)
@@ -104,8 +107,9 @@ jobs:
           $before = (Get-ChildItem "$env:LOCALAPPDATA\PharmacyManagementSystem\data" -File | Measure-Object).Count
           $out = Join-Path $PWD 'shots-2'
           New-Item -ItemType Directory -Force -Path $out | Out-Null
-          & 'C:\portable\Pharmacy.Desktop.exe' --screenshots $out
-          if ($LASTEXITCODE -ne 0) { throw "the second launch exited with $LASTEXITCODE" }
+          $run = Start-Process -FilePath 'C:\portable\Pharmacy.Desktop.exe' `
+            -ArgumentList '--screenshots', $out -PassThru -Wait
+          if ($run.ExitCode -ne 0) { throw "the second launch exited with $($run.ExitCode)" }
           if (-not (Test-Path (Join-Path $out '04-sale-en.png'))) { throw 'the second launch did not reach the till' }
           $after = (Get-ChildItem "$env:LOCALAPPDATA\PharmacyManagementSystem\data" -File | Measure-Object).Count
           Write-Host "data directory files: $before before, $after after (a second cluster would change this)"
@@ -137,8 +141,9 @@ jobs:
 
           $out = Join-Path $PWD 'shots-3'
           New-Item -ItemType Directory -Force -Path $out | Out-Null
-          & 'C:\portable\Pharmacy.Desktop.exe' --screenshots $out
-          if ($LASTEXITCODE -ne 0) { throw "the launch after the kill exited with $LASTEXITCODE" }
+          $run = Start-Process -FilePath 'C:\portable\Pharmacy.Desktop.exe' `
+            -ArgumentList '--screenshots', $out -PassThru -Wait
+          if ($run.ExitCode -ne 0) { throw "the launch after the kill exited with $($run.ExitCode)" }
           if (-not (Test-Path (Join-Path $out '04-sale-en.png'))) { throw 'the launch after the kill did not reach the till' }
           Write-Host 'the program started again after a kill and reached the till'
 
