@@ -118,9 +118,61 @@ public sealed class OrdersViewModel : ObservableObject
         {
             if (SetProperty(ref _selectedTab, value))
             {
+                OnPropertyChanged(nameof(IsTabNew));
+                OnPropertyChanged(nameof(IsTabOrder));
+                OnPropertyChanged(nameof(IsTabReturns));
+                OnPropertyChanged(nameof(IsTabBalances));
                 OnPropertyChanged(nameof(OrderTotalLabel));
                 OnPropertyChanged(nameof(LineCountLabel));
                 OnPropertyChanged(nameof(PrimaryActionLabel));
+            }
+        }
+    }
+
+    public bool IsTabNew
+    {
+        get => _selectedTab == 0;
+        set
+        {
+            if (value)
+            {
+                SelectedTab = 0;
+            }
+        }
+    }
+
+    public bool IsTabOrder
+    {
+        get => _selectedTab == 1;
+        set
+        {
+            if (value)
+            {
+                SelectedTab = 1;
+            }
+        }
+    }
+
+    public bool IsTabReturns
+    {
+        get => _selectedTab == 2;
+        set
+        {
+            if (value)
+            {
+                SelectedTab = 2;
+            }
+        }
+    }
+
+    public bool IsTabBalances
+    {
+        get => _selectedTab == 3;
+        set
+        {
+            if (value)
+            {
+                SelectedTab = 3;
             }
         }
     }
