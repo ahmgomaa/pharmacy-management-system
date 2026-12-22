@@ -811,7 +811,7 @@ public sealed class SaleViewModel : ObservableObject
     {
         foreach (var line in Cart)
         {
-            var batches = await _apiClient.GetBatchesAsync(line.ProductId, CancellationToken.None);
+            var batches = await _gateway.GetBatchesAsync(line.ProductId, CancellationToken.None);
             if (!batches.IsSuccess || batches.Value is null)
             {
                 continue;
