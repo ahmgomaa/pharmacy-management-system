@@ -70,6 +70,9 @@ public sealed class StockAndCashTests(ApiFactory factory) : IClassFixture<ApiFac
         // anyway: the ledger said units moved and the shelf had nothing, which is drift nobody can explain.
         await using (var db = NewContext())
         {
+            // The shelf row and its ledger go together: deleting one and leaving the other would leave this
+            // test's own drift behind for the reconciliation step to find.
+            await db.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM stock_movements WHERE batch_id = {batchId}");
             await db.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM stock_balances WHERE batch_id = {batchId}");
         }
 

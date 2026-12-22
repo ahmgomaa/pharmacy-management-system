@@ -108,6 +108,57 @@ public sealed class ReceivingWriteRepositoryTests(ApiFactory factory) : IClassFi
     /// different failure from the one this test is about.
     /// </summary>
     [Fact]
+    public async Task A_delivery_puts_the_debt_in_the_supplier_ledger()
+    {
+        await using var db = NewContext();
+        var repository = new EfReceivingWriteRepository(db);
+
+        var productId = await CreateProductAsync(db);
+        var branchId = await db.Database.SqlQuery<Guid>($"""
+            SELECT id AS "Value" FROM branches WHERE is_active ORDER BY name_en LIMIT 1
+            """).FirstAsync();
+        var userId = await db.Database.SqlQuery<Guid>($"""
+            SELECT id AS "Value" FROM users ORDER BY id LIMIT 1
+            """).FirstAsync();
+        await PermissionGrants.GrantAsync(db, userId, "purchases.receive");
+
+        var supplierId = await db.Database.SqlQuery<Guid>($"""
+            SELECT id AS "Value" FROM suppliers ORDER BY name LIMIT 1
+            """).FirstOrDefaultAsync();
+        Assert.NotEqual(Guid.Empty, supplierId);
+
+        var before = await db.Database.SqlQuery<decimal>($"""
+            SELECT (coalesce(s.opening_balance, 0) + coalesce(sum(l.credit - l.debit), 0))::numeric AS "Value"
+            FROM suppliers s LEFT JOIN supplier_ledger l ON l.supplier_id = s.id
+            WHERE s.id = {supplierId}
+            GROUP BY s.opening_balance
+            """).SingleAsync();
+
+        // Ten paid for at five, no invoice number given: the goods are still owed for.
+        var batchNumber = "TEST-DEBT-" + Guid.NewGuid().ToString("N")[..8].ToUpperInvariant();
+        var result = await repository.PostAsync(new GoodsReceiptWriteRequest(branchId, userId, supplierId,
+            [new GoodsReceiptWriteLine(productId, batchNumber, new DateOnly(2030, 1, 1), 10m, 5m, "DAY")]));
+
+        Assert.True(result.Success, result.ErrorMessage);
+
+        var after = await db.Database.SqlQuery<decimal>($"""
+            SELECT (coalesce(s.opening_balance, 0) + coalesce(sum(l.credit - l.debit), 0))::numeric AS "Value"
+            FROM suppliers s LEFT JOIN supplier_ledger l ON l.supplier_id = s.id
+            WHERE s.id = {supplierId}
+            GROUP BY s.opening_balance
+            """).SingleAsync();
+        Assert.Equal(before + 50m, after);
+
+        var entry = await db.Database.SqlQuery<SupplierLedgerRow>($"""
+            SELECT document_type AS "DocumentType", credit AS "Credit", balance_after AS "BalanceAfter"
+            FROM supplier_ledger WHERE document_id = {result.ReceiptId}
+            """).SingleAsync();
+        Assert.Equal("GOODS_RECEIPT", entry.DocumentType);
+        Assert.Equal(50m, entry.Credit);
+        Assert.Equal(before + 50m, entry.BalanceAfter);
+    }
+
+    [Fact]
     public async Task A_user_without_purchases_receive_cannot_book_a_delivery()
     {
         await using var db = NewContext();
@@ -178,4 +229,6 @@ public sealed class ReceivingWriteRepositoryTests(ApiFactory factory) : IClassFi
             """).SingleAsync();
 
     private sealed record MovementRow(string MovementType, decimal Quantity, string ReferenceType, Guid ReferenceId);
+
+    private sealed record SupplierLedgerRow(string DocumentType, decimal Credit, decimal BalanceAfter);
 }
