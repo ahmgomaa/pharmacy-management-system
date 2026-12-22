@@ -136,34 +136,40 @@ public sealed class DemoPurchasingGateway : IPurchasingGateway
         return Task.FromResult(ApiResult<PurchaseOrderDto>.Ok(order, 201));
     }
 
-    public Task<ApiResult<ReceiveReceiptDto>> ReceiveOrderAsync(Guid id, IReadOnlyList<ReceiveLineInput> lines,
+    public Task<ApiResult<PurchaseReceiptResultDto>> PostGoodsReceiptAsync(PurchaseReceiptInput input,
         CancellationToken cancellationToken)
     {
-        var index = _orders.FindIndex(order => order.Id == id);
-        if (index < 0)
+        var order = _orders.FirstOrDefault(candidate => string.Equals(candidate.Number, input.PurchaseOrderNumber,
+            StringComparison.OrdinalIgnoreCase));
+
+        if (order is not null)
         {
-            return Task.FromResult(ApiResult<ReceiveReceiptDto>.Fail(
-                new ApiErrorBody("NOT_FOUND", "The purchase order does not exist.", null), 404));
+            var index = _orders.IndexOf(order);
+            var updated = order.Lines.Select(line =>
+            {
+                var taken = input.Lines.Where(receipt => receipt.ProductId == line.ProductId).Sum(receipt => receipt.Quantity);
+                if (taken <= 0)
+                {
+                    return line;
+                }
+
+                var received = Math.Min(line.Quantity, line.ReceivedQuantity + taken);
+                return line with { ReceivedQuantity = received, RemainingQuantity = Math.Max(0m, line.Quantity - received) };
+            }).ToList();
+
+            var outstanding = updated.Sum(line => line.Remaining);
+            _orders[index] = order with
+            {
+                Lines = updated,
+                Status = outstanding <= 0 ? "RECEIVED" : "PARTIALLY_RECEIVED"
+            };
         }
 
-        var order = _orders[index];
-        var updated = order.Lines.Select(line =>
-        {
-            var taken = lines.Where(input => input.LineId == line.LineId).Sum(input => input.Quantity);
-            var received = Math.Min(line.Quantity, line.ReceivedQuantity + taken);
-            return line with { ReceivedQuantity = received, RemainingQuantity = Math.Max(0m, line.Quantity - received) };
-        }).ToList();
-
-        var outstanding = updated.Sum(line => line.Remaining);
-        var status = outstanding <= 0 ? "RECEIVED" : "PARTIALLY_RECEIVED";
-        _orders[index] = order with { Lines = updated, Status = status };
-
-        var receipt = new ReceiveReceiptDto(Guid.NewGuid(),
+        var receipt = new PurchaseReceiptResultDto(Guid.NewGuid(),
             "GRN-" + DateTime.Now.ToString("yyyyMMdd") + "-" + Guid.NewGuid().ToString("N")[..6].ToUpperInvariant(),
-            id, "POSTED", status, outstanding,
-            lines.Select(line => new ReceivedLineDto(line.LineId, Guid.Empty, line.Quantity, line.UnitCost)).ToList());
+            "POSTED", input.Lines.Count);
 
-        return Task.FromResult(ApiResult<ReceiveReceiptDto>.Ok(receipt, 200));
+        return Task.FromResult(ApiResult<PurchaseReceiptResultDto>.Ok(receipt, 200));
     }
 
     public Task<ApiResult<IReadOnlyList<SupplierReturnDto>>> GetReturnsAsync(OrderFilter filter, CancellationToken cancellationToken)
