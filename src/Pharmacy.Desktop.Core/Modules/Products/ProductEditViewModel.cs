@@ -458,5 +458,11 @@ public sealed class ProductEditViewModel : ObservableObject
     private static string? Blank(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 }
 
-/// <summary>One row of the control-schedule dropdown: the stored constant and the words beside it.</summary>
-public sealed record ControlScheduleOption(string Value, string Label);
+/// <summary>
+/// One row of the control-schedule dropdown: the stored constant and the words beside it. ToString is
+/// the words, because the dropdown's closed box renders the item itself, not just its label.
+/// </summary>
+public sealed record ControlScheduleOption(string Value, string Label)
+{
+    public override string ToString() => Label;
+}
