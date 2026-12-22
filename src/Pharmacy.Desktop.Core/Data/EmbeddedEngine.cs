@@ -336,8 +336,17 @@ public sealed class EmbeddedEngine
         File.Delete(pidFile);
     }
 
-    private async Task<bool> DatabaseExistsAsync(CancellationToken cancellationToken) =>
-        await ScalarAsync($"select 1 from pg_database where datname = '{DatabaseName}'", cancellationToken) == "1";
+    /// <summary>
+    /// Asked of the maintenance database, not of the one that may not exist yet: the question a first run asks
+    /// cannot itself need the answer.
+    /// </summary>
+    private async Task<bool> DatabaseExistsAsync(CancellationToken cancellationToken)
+    {
+        var answer = await RunPsqlAsync(
+            new[] { "-d", "postgres", "-tAc", $"select 1 from pg_database where datname = '{DatabaseName}'" },
+            cancellationToken);
+        return answer.Output.Trim() == "1";
+    }
 
     private async Task<string> ScalarAsync(string sql, CancellationToken cancellationToken)
     {
