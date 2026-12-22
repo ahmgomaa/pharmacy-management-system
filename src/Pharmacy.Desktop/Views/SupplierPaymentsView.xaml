@@ -179,7 +179,7 @@
                         <DataGrid Grid.Row="2" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
                                   ItemsSource="{Binding Payments}">
                             <DataGrid.Columns>
-                                <DataGridTextColumn Width="150" MinWidth="130"
+                                <DataGridTextColumn Width="140" MinWidth="120"
                                                     Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[supplier.payments.number]}"
                                                     Binding="{Binding Number}" />
                                 <DataGridTextColumn Width="110" MinWidth="100"
@@ -194,9 +194,6 @@
                                 <DataGridTextColumn Width="*" MinWidth="110"
                                                     Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[supplier.payments.reference]}"
                                                     Binding="{Binding Reference}" />
-                                <DataGridTextColumn Width="120" MinWidth="100"
-                                                    Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[supplier.payments.by]}"
-                                                    Binding="{Binding CreatedByName}" />
                                 <DataGridTextColumn Width="110" MinWidth="100"
                                                     Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[supplier.payments.amount]}"
                                                     Binding="{Binding AmountLabel}"
@@ -206,7 +203,7 @@
                     </Grid>
 
                     <!-- Record a payment against the selected supplier -->
-                    <Border Grid.Column="1" Width="300" Style="{StaticResource GroupFrame}">
+                    <Border Grid.Column="1" Width="280" Style="{StaticResource GroupFrame}">
                         <StackPanel>
                             <TextBlock Style="{StaticResource FieldLabel}"
                                        Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[supplier.payments.supplier]}" />
