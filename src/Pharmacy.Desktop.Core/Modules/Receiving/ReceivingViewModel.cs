@@ -438,6 +438,10 @@ public sealed class ReceivingViewModel : ObservableObject
 
         StatusMessage = null;
         Results.Clear();
+
+        // The results panel is hidden when it has nothing to show; clearing the list without saying so left an
+        // empty grid band drawn above the delivery, with its headers squeezed to two letters.
+        RaiseResults();
         SearchText = string.Empty;
         RaiseTotals();
     }
