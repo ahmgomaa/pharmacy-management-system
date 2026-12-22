@@ -136,7 +136,7 @@ public sealed class CompaniesController(PmsDbContext db) : ControllerBase
     {
         var taken = await db.Database.SqlQuery<int>($"""
             SELECT count(*)::int AS "Value" FROM manufacturers
-            WHERE lower(name) = lower({name}) AND ({exceptId} IS NULL OR id <> {exceptId})
+            WHERE lower(name) = lower({name}) AND ({exceptId}::uuid IS NULL OR id <> {exceptId}::uuid)
             """).SingleAsync(cancellationToken);
 
         return taken > 0;

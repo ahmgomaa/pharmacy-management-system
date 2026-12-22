@@ -150,7 +150,7 @@ public sealed class StorageLocationsController(PmsDbContext db, ICurrentRequestC
         var taken = await db.Database.SqlQuery<int>($"""
             SELECT count(*)::int AS "Value" FROM storage_locations
             WHERE branch_id = {branchId} AND lower(location_code) = lower({code})
-              AND ({exceptId} IS NULL OR id <> {exceptId})
+              AND ({exceptId}::uuid IS NULL OR id <> {exceptId}::uuid)
             """).SingleAsync(cancellationToken);
 
         return taken > 0;

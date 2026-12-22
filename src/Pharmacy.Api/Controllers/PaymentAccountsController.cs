@@ -168,7 +168,7 @@ public sealed class PaymentAccountsController(PmsDbContext db, ICurrentRequestCo
         var taken = await db.Database.SqlQuery<int>($"""
             SELECT count(*)::int AS "Value" FROM payment_accounts
             WHERE branch_id = {branchId} AND lower(name) = lower({name})
-              AND ({exceptId} IS NULL OR id <> {exceptId})
+              AND ({exceptId}::uuid IS NULL OR id <> {exceptId}::uuid)
             """).SingleAsync(cancellationToken);
 
         return taken > 0;

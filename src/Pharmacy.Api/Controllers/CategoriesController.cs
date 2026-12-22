@@ -70,7 +70,7 @@ public sealed class CategoriesController(PmsDbContext db) : ControllerBase
         var id = Guid.NewGuid();
         await db.Database.ExecuteSqlInterpolatedAsync($"""
             INSERT INTO categories (id, name_en, name_ar, parent_id, is_active)
-            VALUES ({id}, {name}, {Clean(request.NameAr)}, {request.ParentId}, TRUE)
+            VALUES ({id}, {name}, {Clean(request.NameAr)}, {request.ParentId}::uuid, TRUE)
             """, cancellationToken);
 
         return CreatedAtAction(nameof(Get), new { id }, await LoadAsync(id, cancellationToken));
@@ -121,7 +121,7 @@ public sealed class CategoriesController(PmsDbContext db) : ControllerBase
             UPDATE categories
             SET name_en = {name},
                 name_ar = {Clean(request.NameAr)},
-                parent_id = {request.ParentId},
+                parent_id = {request.ParentId}::uuid,
                 is_active = {request.IsActive ?? existing.IsActive},
                 row_version = row_version + 1,
                 updated_at = NOW()
@@ -138,8 +138,8 @@ public sealed class CategoriesController(PmsDbContext db) : ControllerBase
         var taken = await db.Database.SqlQuery<int>($"""
             SELECT count(*)::int AS "Value" FROM categories
             WHERE lower(name_en) = lower({name})
-              AND parent_id IS NOT DISTINCT FROM {parentId}
-              AND ({exceptId} IS NULL OR id <> {exceptId})
+              AND parent_id IS NOT DISTINCT FROM {parentId}::uuid
+              AND ({exceptId}::uuid IS NULL OR id <> {exceptId}::uuid)
             """).SingleAsync(cancellationToken);
 
         return taken > 0;
