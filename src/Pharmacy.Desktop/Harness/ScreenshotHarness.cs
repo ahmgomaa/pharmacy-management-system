@@ -705,6 +705,10 @@ public static class ScreenshotHarness
     {
         element.Width = double.NaN;
         element.Height = double.NaN;
+        // A screen whose own layout is narrower than the window must still be captured at the size the
+        // operator sees, not at its natural size.
+        element.MinWidth = width;
+        element.MinHeight = height;
         element.Measure(new Size(width, height));
         element.Arrange(new Rect(0, 0, width, height));
         element.UpdateLayout();
