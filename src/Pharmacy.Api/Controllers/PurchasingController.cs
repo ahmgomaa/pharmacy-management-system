@@ -219,12 +219,42 @@ public sealed class PurchasingController(PmsDbContext db, ICurrentRequestContext
 
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
 
-        await ApplyReturnMovementsAsync(id, branchId, header.ReturnType, header.Reason, requestContext.UserId.Value, lines, cancellationToken);
-
-        await db.Database.ExecuteSqlInterpolatedAsync($"""
+        // Claim the draft before moving anything. The status in the WHERE clause is what makes the second of
+        // two concurrent posts lose: the first has already changed it, so this updates no rows, and the count
+        // says so. Without it both posts apply the movements and the supplier is credited twice.
+        var claimed = await db.Database.ExecuteSqlInterpolatedAsync($"""
             UPDATE purchase_returns SET status = 'POSTED', posted_at = NOW(), row_version = row_version + 1
             WHERE id = {id} AND branch_id = {branchId} AND status = 'DRAFT'
             """, cancellationToken);
+
+        if (claimed == 0)
+        {
+            await transaction.RollbackAsync(cancellationToken);
+            return this.ProblemWithCode(StatusCodes.Status409Conflict, "NOT_A_DRAFT",
+                "That supplier return was posted by someone else while this request was running.");
+        }
+
+        // And check the shelf again inside the transaction, holding the balance rows while it is read: the
+        // check above the transaction is only a fast refusal, and the units can leave between the two.
+        foreach (var line in lines)
+        {
+            // One row per branch and batch, locked while it is read: an aggregate cannot carry FOR UPDATE.
+            var available = await db.Database.SqlQuery<decimal>($"""
+                SELECT on_hand AS "Value"
+                FROM stock_balances
+                WHERE batch_id = {line.BatchId} AND branch_id = {branchId}
+                FOR UPDATE
+                """).FirstOrDefaultAsync(cancellationToken);
+
+            if (available < line.Quantity)
+            {
+                await transaction.RollbackAsync(cancellationToken);
+                return this.ProblemWithCode(StatusCodes.Status409Conflict, "OUT_OF_STOCK",
+                    $"The batch holds {available:0.###} units and the draft asks for {line.Quantity:0.###}.");
+            }
+        }
+
+        await ApplyReturnMovementsAsync(id, branchId, header.ReturnType, header.Reason, requestContext.UserId.Value, lines, cancellationToken);
 
         await transaction.CommitAsync(cancellationToken);
 

@@ -158,6 +158,39 @@ public sealed class PurchasingTests(ApiFactory factory) : IClassFixture<ApiFacto
     }
 
     [Fact]
+    public async Task Two_posts_of_one_draft_supplier_return_move_the_stock_once()
+    {
+        using var client = await SignedInClientAsync();
+        var (productId, batchId) = await StockAsync(client, 6m);
+
+        var draft = await client.PostAsJsonAsync("/supplier-returns", new
+        {
+            returnType = "EXPIRY",
+            reason = "Two people posted it at once",
+            draft = true,
+            lines = new[] { new { batchId, quantity = 4m } }
+        });
+        Assert.Equal(HttpStatusCode.OK, draft.StatusCode);
+        using var draftPayload = JsonDocument.Parse(await draft.Content.ReadAsStringAsync());
+        var returnId = draftPayload.RootElement.GetProperty("id").GetGuid();
+
+        // Both tills post the same draft. The status in the claim's WHERE clause decides which one wins.
+        var first = client.PostAsync($"/supplier-returns/{returnId}/post", null);
+        var second = client.PostAsync($"/supplier-returns/{returnId}/post", null);
+        var responses = await Task.WhenAll(first, second);
+
+        var accepted = responses.Count(response => response.StatusCode == HttpStatusCode.OK);
+        var refused = responses.Count(response => response.StatusCode == HttpStatusCode.Conflict);
+        Assert.Equal(1, accepted);
+        Assert.Equal(1, refused);
+
+        // Four units left the shelf once, not twice.
+        var afterPost = await client.GetAsync($"/batches?productId={productId}");
+        using var batches = JsonDocument.Parse(await afterPost.Content.ReadAsStringAsync());
+        Assert.Equal(2m, batches.RootElement.GetProperty("items")[0].GetProperty("onHand").GetDecimal());
+    }
+
+    [Fact]
     public async Task A_draft_supplier_return_reads_back_with_its_lines_and_can_be_edited()
     {
         using var client = await SignedInClientAsync();
