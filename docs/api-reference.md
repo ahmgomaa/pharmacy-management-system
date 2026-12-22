@@ -74,6 +74,9 @@ Changing a product's `sellingPrice` on `PUT /products/{id}` needs `priceChangeRe
 `medicines.change_price` permission. Without the reason the route answers 400 `PRICE_REASON_REQUIRED`; without
 the permission, 403 `PRICE_PERMISSION_REQUIRED`. The change is written to `medicine_price_history` with the old
 price, the new price, the user and the reason. A save that does not move the price needs neither.
+`GET /products/{id}` returns the newest history row alongside the product as `lastPrice`, `previousPrice`,
+`lastPriceReason` and `lastPriceChangedAt` (all null when the price never changed), so a client can show the last
+change without a second call.
 
 Consumption is computed from the sale lines and the posted returns every time it is read. It is defined as units sold in the window, minus units returned against those sales in the same window, divided by the days in the window, so returns reduce consumption and no cached counter can drift.
 

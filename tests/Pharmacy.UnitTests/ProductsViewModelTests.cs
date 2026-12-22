@@ -112,4 +112,42 @@ public sealed class ProductsViewModelTests
         Assert.Equal(viewModel.Products.Sum(product => product.OnHand).ToString("0.###"), viewModel.TotalOnHandLabel);
         Assert.False(viewModel.IsEmpty);
     }
+
+    [Fact]
+    public async Task The_card_says_there_is_no_recorded_price_change_for_a_new_item()
+    {
+        var viewModel = Create();
+        await viewModel.LoadAsync();
+        viewModel.Selected = viewModel.Products.First();
+
+        await viewModel.LoadBatchesAsync();
+
+        Assert.Equal("No recorded price change.", viewModel.SelectedPriceChange);
+    }
+
+    [Fact]
+    public async Task The_card_shows_the_new_price_the_old_price_the_date_and_the_reason()
+    {
+        var loc = new Loc();
+        loc.SetLanguage(false);
+        var client = new DemoApiClient();
+        var viewModel = new ProductsViewModel(client, loc);
+        await viewModel.LoadAsync();
+        viewModel.Selected = viewModel.Products.First();
+        await viewModel.LoadBatchesAsync();
+
+        var row = viewModel.Products.First();
+        var current = (await client.GetProductAsync(row.ProductId, CancellationToken.None)).Value!;
+        var editor = new ProductEditViewModel(client, loc, current);
+        editor.SellingPrice = "99.00";
+        editor.PriceChangeReason = "Supplier increase";
+        Assert.True(await editor.SaveAsync(), editor.StatusMessage);
+
+        await viewModel.LoadBatchesAsync();
+
+        var line = viewModel.SelectedPriceChange;
+        Assert.Contains("99.00", line);
+        Assert.Contains("Supplier increase", line);
+        Assert.Contains(DateTimeOffset.UtcNow.ToLocalTime().ToString("yyyy-MM-dd"), line);
+    }
 }

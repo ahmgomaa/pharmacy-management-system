@@ -579,7 +579,12 @@ public sealed class ApiClient(HttpClient httpClient, SessionStore sessionStore) 
         element.TryGetProperty("requiresRx", out var requiresRx) && requiresRx.ValueKind == JsonValueKind.True,
         ReadString(element, "controlSchedule"),
         !(element.TryGetProperty("isActive", out var isActive) && isActive.ValueKind == JsonValueKind.False),
-        ReadDecimal(element, "rowVersion") is { } version ? (int)version : 0);
+        ReadDecimal(element, "rowVersion") is { } version ? (int)version : 0,
+        null,
+        ReadDecimal(element, "lastPrice"),
+        ReadDecimal(element, "previousPrice"),
+        ReadString(element, "lastPriceReason"),
+        ReadDateTime(element, "lastPriceChangedAt"));
 
     public async Task<ApiResult<IReadOnlyList<ConsumptionDto>>> GetConsumptionAsync(string? query, bool sortByConsumption,
         CancellationToken cancellationToken)

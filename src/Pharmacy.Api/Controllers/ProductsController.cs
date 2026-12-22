@@ -69,8 +69,17 @@ public sealed class ProductsController(PmsDbContext db, ICurrentRequestContext r
                    m.dosage AS "Dosage", m.pharmaceutical_form AS "DosageForm",
                    m.units_per_pack::int AS "UnitsPerPack", m.selling_price AS "SellingPrice",
                    m.prescription_required AS "RequiresRx", m.controlled_class AS "ControlSchedule",
-                   m.is_active AS "IsActive", m.row_version AS "RowVersion"
+                   m.is_active AS "IsActive", m.row_version AS "RowVersion",
+                   history.selling_price AS "LastPrice", history.previous_price AS "PreviousPrice",
+                   history.reason AS "LastPriceReason", history.effective_from AS "LastPriceChangedAt"
             FROM medicines m
+            LEFT JOIN LATERAL (
+                SELECT selling_price, previous_price, reason, effective_from
+                FROM medicine_price_history
+                WHERE medicine_id = m.id
+                ORDER BY effective_from DESC
+                LIMIT 1
+            ) history ON TRUE
             WHERE m.id = {id}
             """).FirstOrDefaultAsync(cancellationToken);
 
@@ -257,7 +266,11 @@ public sealed record ProductRow(
     bool RequiresRx,
     string ControlSchedule,
     bool IsActive,
-    int RowVersion);
+    int RowVersion,
+    decimal? LastPrice = null,
+    decimal? PreviousPrice = null,
+    string? LastPriceReason = null,
+    DateTimeOffset? LastPriceChangedAt = null);
 
 public sealed record ProductWriteRequest(
     string? Sku,

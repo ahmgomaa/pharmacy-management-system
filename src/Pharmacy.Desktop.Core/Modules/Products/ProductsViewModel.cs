@@ -20,6 +20,7 @@ public sealed class ProductsViewModel : ObservableObject
     private bool _isBusy;
     private ConsumptionDto? _selected;
     private string _selectedTitle = string.Empty;
+    private string _selectedPriceChange = string.Empty;
 
     public ProductsViewModel(IApiClient apiClient, Loc loc)
     {
@@ -97,6 +98,30 @@ public sealed class ProductsViewModel : ObservableObject
     {
         get => _selectedTitle;
         private set => SetProperty(ref _selectedTitle, value);
+    }
+
+    /// <summary>The card line for the newest price change: new price, previous price, date and reason.</summary>
+    public string SelectedPriceChange
+    {
+        get => _selectedPriceChange;
+        private set => SetProperty(ref _selectedPriceChange, value);
+    }
+
+    private async Task LoadLastPriceChangeAsync(Guid productId)
+    {
+        SelectedPriceChange = string.Empty;
+        var result = await _apiClient.GetProductAsync(productId, CancellationToken.None);
+        if (!result.IsSuccess || result.Value is not { } product)
+        {
+            return;
+        }
+
+        SelectedPriceChange = product.LastPrice is { } last
+            ? string.Format(_loc["products.lastPrice"], last.ToString("0.00"),
+                (product.PreviousPrice ?? last).ToString("0.00"),
+                product.LastPriceChangedAt?.ToLocalTime().ToString("yyyy-MM-dd") ?? "-",
+                product.LastPriceReason ?? "-")
+            : _loc["products.lastPriceNone"];
     }
 
     public string? StatusMessage
@@ -178,12 +203,15 @@ public sealed class ProductsViewModel : ObservableObject
         if (_selected is null)
         {
             SelectedTitle = string.Empty;
+            SelectedPriceChange = string.Empty;
             NotifyBatchHint();
             return;
         }
 
         SelectedTitle = _selected.NameEn + " — " + _selected.Sku;
         NotifyBatchHint();
+
+        await LoadLastPriceChangeAsync(_selected.ProductId);
 
         var result = await _apiClient.GetBatchesAsync(_selected.ProductId, CancellationToken.None);
         if (!result.IsSuccess || result.Value is null)

@@ -282,6 +282,7 @@ public class DemoApiClient : IApiClient
         }
 
         LastPriceChangeReason = product.PriceChangeReason;
+        var priceMoved = product.SellingPrice != existing.SellingPrice;
 
         var updated = existing with
         {
@@ -295,7 +296,11 @@ public class DemoApiClient : IApiClient
             RequiresRx = product.RequiresRx,
             ControlSchedule = product.ControlSchedule,
             IsActive = product.IsActive,
-            RowVersion = existing.RowVersion + 1
+            RowVersion = existing.RowVersion + 1,
+            LastPrice = priceMoved ? product.SellingPrice : existing.LastPrice,
+            PreviousPrice = priceMoved ? existing.SellingPrice : existing.PreviousPrice,
+            LastPriceReason = priceMoved ? product.PriceChangeReason : existing.LastPriceReason,
+            LastPriceChangedAt = priceMoved ? DateTimeOffset.UtcNow : existing.LastPriceChangedAt
         };
 
         store[id] = updated;

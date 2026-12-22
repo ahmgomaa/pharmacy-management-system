@@ -17,7 +17,11 @@ public sealed record ProductEditDto(
     string? ControlSchedule,
     bool IsActive,
     int RowVersion,
-    string? PriceChangeReason = null);
+    string? PriceChangeReason = null,
+    decimal? LastPrice = null,
+    decimal? PreviousPrice = null,
+    string? LastPriceReason = null,
+    DateTimeOffset? LastPriceChangedAt = null);
 
 public sealed record ProductWrite(
     Guid? Id,

@@ -186,6 +186,7 @@
                         <Grid>
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
                                 <RowDefinition Height="*" />
                             </Grid.RowDefinitions>
 
@@ -200,7 +201,11 @@
                                            Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[products.batches]}" />
                             </Grid>
 
-                            <Grid Grid.Row="1">
+                            <TextBlock Grid.Row="1" Margin="0,2,0,4" TextTrimming="CharacterEllipsis"
+                                       Foreground="{StaticResource OnSurfaceVariantBrush}"
+                                       Text="{Binding SelectedPriceChange}" />
+
+                            <Grid Grid.Row="2">
                                 <DataGrid x:Name="BatchesGrid" AutoGenerateColumns="False" IsReadOnly="True"
                                           SelectionMode="Single" CanUserAddRows="False" CanUserDeleteRows="False"
                                           ItemsSource="{Binding Batches}">

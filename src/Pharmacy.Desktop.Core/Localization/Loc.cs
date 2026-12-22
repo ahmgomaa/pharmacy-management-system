@@ -74,6 +74,8 @@ public sealed class Loc : ObservableObject
         ["products.sorted"] = ("مرتب حسب الاستهلاك", "Sorted by consumption"),
         ["products.batches"] = ("تشغيلات الصنف", "Batches of the item"),
         ["products.noBatch"] = ("اختر صنفاً لعرض تشغيلاته.", "Select an item to see its batches."),
+        ["products.lastPrice"] = ("آخر تغيير سعر: {0} (كان {1}) في {2} — {3}", "Last price change: {0} (was {1}) on {2} - {3}"),
+        ["products.lastPriceNone"] = ("لا يوجد تغيير سعر مسجل.", "No recorded price change."),
         ["products.search"] = ("بحث بالاسم أو الكود (F2)", "Search by name or code (F2)"),
         ["products.hint"] = ("F2 بحث · F3 ترتيب حسب الاستهلاك · Enter تشغيلات الصنف", "F2 search · F3 sort by consumption · Enter batches"),
         ["column.product"] = ("الصنف", "Item"),
