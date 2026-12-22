@@ -683,28 +683,22 @@ public static class ScreenshotHarness
         editor.RefillsAllowed = 2;
         var editorDialog = new PrescriptionDialog { DataContext = editor };
 
-        // The dialog is a window, and the capture desktop is smaller than the app window, so the window would
-        // be clamped. Its content is rendered on its own at the full size instead.
-        editorDialog.Show();
-        editorDialog.UpdateLayout();
-        editor.MedicineQuery = "Panadol";
-        await editor.AddMedicineAsync();
-        editor.MedicineQuery = "Tramal";
-        await editor.AddMedicineAsync();
-        foreach (var line in editor.Items)
+        // The dialog is a window of its own, so it is captured through the same path as the shell windows.
+        // The capture desktop is smaller than the app window, so the picture is the window as it opens.
+        await RenderAsync(editorDialog, 1180, 680, Path.Combine(directory, "18-prescription-entry-en.png"), async () =>
         {
-            line.Dose = line.IsControlled ? "كبسولة" : "قرص";
-            line.Frequency = "كل 8 ساعات";
-            line.Duration = "5 أيام";
-            line.Instructions = line.IsControlled ? "عند اللزوم" : "بعد الأكل";
-        }
-
-        editorDialog.UpdateLayout();
-        var editorContent = (FrameworkElement)editorDialog.Content;
-        editorDialog.Content = null;
-        editorDialog.Close();
-        RenderElement(editorContent, 1280, 760, Path.Combine(directory, "18-prescription-entry-en.png"),
-            editorDialog.Background);
+            editor.MedicineQuery = "Panadol";
+            await editor.AddMedicineAsync();
+            editor.MedicineQuery = "Tramal";
+            await editor.AddMedicineAsync();
+            foreach (var line in editor.Items)
+            {
+                line.Dose = line.IsControlled ? "كبسولة" : "قرص";
+                line.Frequency = "كل 8 ساعات";
+                line.Duration = "5 أيام";
+                line.Instructions = line.IsControlled ? "عند اللزوم" : "بعد الأكل";
+            }
+        });
 
         var englishNavigation = new NavigationService();
         ModuleRegistry.Register(englishNavigation, apiClient, loc);
@@ -966,6 +960,7 @@ public static class ScreenshotHarness
         var elapsed = System.Diagnostics.Stopwatch.StartNew();
         element.Width = double.NaN;
         element.Height = double.NaN;
+
         element.Measure(new Size(width, height));
         element.Arrange(new Rect(0, 0, width, height));
         element.UpdateLayout();
