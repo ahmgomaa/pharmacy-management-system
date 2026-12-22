@@ -1,3 +1,5 @@
+using System.Net.Http.Json;
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Pharmacy.Application.Abstractions;
 using Pharmacy.Infrastructure.Persistence;
@@ -91,6 +93,49 @@ public sealed class JournalEntryTests(ApiFactory factory) : IClassFixture<ApiFac
         Assert.Equal(50m, lines.Single(line => line.AccountCode == JournalWriter.Inventory).Debit);
         Assert.Equal(50m, lines.Single(line => line.AccountCode == JournalWriter.AccountsPayable).Credit);
         Assert.Equal(lines.Sum(line => line.Debit), lines.Sum(line => line.Credit));
+    }
+
+    [Fact]
+    public async Task An_expense_posts_its_cost_and_the_money_that_left_the_drawer()
+    {
+        using var client = await SignedInClientAsync();
+        var seed = await SaleSeed.CreateAsync(NewContext());
+
+        var categories = await client.GetAsync("/expense-categories");
+        categories.EnsureSuccessStatusCode();
+        using var categoriesPayload = JsonDocument.Parse(await categories.Content.ReadAsStringAsync());
+        var categoryId = categoriesPayload.RootElement.GetProperty("items")[0].GetProperty("id").GetGuid();
+
+        var response = await client.PostAsJsonAsync("/expenses", new
+        {
+            categoryId,
+            description = "Cleaning the shelves",
+            amount = 120m,
+            paymentMethod = "CASH"
+        });
+        response.EnsureSuccessStatusCode();
+        using var payload = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        var expenseId = payload.RootElement.GetProperty("id").GetGuid();
+
+        await using var db = NewContext();
+        var lines = await LinesAsync(db, "EXPENSE", expenseId);
+        Assert.NotEmpty(lines);
+        Assert.Equal(lines.Sum(line => line.Debit), lines.Sum(line => line.Credit));
+        Assert.Contains(lines, line => line.Debit == 120m);
+        Assert.Contains(lines, line => line.AccountCode == JournalWriter.Cash && line.Credit == 120m);
+        Assert.NotEqual(Guid.Empty, seed.BranchId);
+    }
+
+    private async Task<HttpClient> SignedInClientAsync()
+    {
+        var client = factory.CreateClient();
+        var response = await client.PostAsJsonAsync("/api/v1/auth/login",
+            new { username = "admin", password = "Admin#2026" });
+        response.EnsureSuccessStatusCode();
+        using var payload = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        client.DefaultRequestHeaders.Authorization =
+            new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", payload.RootElement.GetProperty("token").GetString());
+        return client;
     }
 
     private static async Task<List<LineRow>> LinesAsync(PmsDbContext db, string sourceType, Guid sourceId) =>
