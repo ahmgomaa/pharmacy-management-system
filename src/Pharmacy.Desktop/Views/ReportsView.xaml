@@ -248,6 +248,7 @@
                                     <DataGridTemplateColumn.CellTemplate>
                                         <DataTemplate>
                                             <Button Style="{StaticResource CellButton}"
+                                                    ToolTip="{Binding Source={x:Static loc:Loc.Instance}, Path=[reports.editInvoiceHint]}"
                                                     Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[reports.editInvoice]}"
                                                     Command="{Binding DataContext.EditSalesInvoiceCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}"
                                                     CommandParameter="{Binding}" />

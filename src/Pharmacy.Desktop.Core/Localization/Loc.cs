@@ -361,6 +361,8 @@ public sealed class Loc : ObservableObject
         ["sale.editingBadge"] = ("تعديل {0}", "Editing {0}"),
         ["sale.editRefused"] = ("لا يمكن تعديل هذه الفاتورة.", "This invoice cannot be edited."),
         ["reports.editInvoice"] = ("تعديل", "Edit"),
+        ["reports.editInvoiceHint"] = ("افتح الفاتورة في شاشة البيع لتعديلها",
+                                       "Open the invoice in the till to correct it"),
         ["sale.held"] = ("تم تعليق الفاتورة.", "The sale was held."),
         ["sale.resumed"] = ("تم استرجاع الفاتورة المعلّقة.", "The held sale was resumed."),
         ["sale.receipt"] = ("الإيصال", "Receipt"),
