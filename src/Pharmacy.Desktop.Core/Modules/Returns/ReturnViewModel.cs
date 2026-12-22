@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using Pharmacy.Desktop.Core.Data;
 using Pharmacy.Desktop.Core.Infrastructure;
 using Pharmacy.Desktop.Core.Localization;
 
@@ -7,6 +8,7 @@ namespace Pharmacy.Desktop.Core.Modules.Returns;
 public sealed class ReturnViewModel : ObservableObject
 {
     private readonly IApiClient _apiClient;
+    private readonly SalesReturnGateway _gateway;
     private readonly Loc _loc;
     private string _receiptNo = string.Empty;
     private string _reason = string.Empty;
@@ -16,9 +18,10 @@ public sealed class ReturnViewModel : ObservableObject
     private decimal _postedRefund;
     private string _refundMethod = "CASH";
 
-    public ReturnViewModel(IApiClient apiClient, Loc loc)
+    public ReturnViewModel(IApiClient apiClient, Loc loc, SalesReturnGateway? gateway = null)
     {
         _apiClient = apiClient;
+        _gateway = gateway ?? new SalesReturnGateway(apiClient, null, new SessionContext());
         _loc = loc;
 
         Lines = new ObservableCollection<ReturnLineItem>();
@@ -234,7 +237,7 @@ public sealed class ReturnViewModel : ObservableObject
                 return false;
             }
 
-            var result = await _apiClient.CreateSalesReturnAsync(saleId, reason, refundMethod, lines, CancellationToken.None);
+            var result = await _gateway.CreateAsync(saleId, reason, refundMethod, lines, CancellationToken.None);
 
             if (!result.IsSuccess || result.Value is null)
             {

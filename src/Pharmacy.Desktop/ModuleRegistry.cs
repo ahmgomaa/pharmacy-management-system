@@ -34,6 +34,10 @@ public static class ModuleRegistry
     {
         // The shift and cash screens read and write the drawer in process; the server stays only as the
         // fallback while the rest of the screens move over.
+        Pharmacy.Desktop.Core.Data.SalesReturnGateway SalesReturnGateway() => new(apiClient,
+            () => new Pharmacy.Infrastructure.Persistence.EfSalesReturnWriteRepository(AppHost.Database.CreateContext()),
+            AppHost.Session);
+
         Pharmacy.Desktop.Core.Data.ShiftGateway ShiftGateway() => new(apiClient,
             () => new Pharmacy.Infrastructure.Persistence.EfShiftRepository(AppHost.Database.CreateContext()),
             AppHost.Session);
@@ -56,7 +60,7 @@ public static class ModuleRegistry
                         () => new Pharmacy.Infrastructure.Persistence.EfSaleWriteRepository(AppHost.Database.CreateContext())))
             }));
         navigation.Register(new ScreenDefinition("sales.returns", "menu.returns",
-            () => new ReturnView { DataContext = new ReturnViewModel(apiClient, loc) }));
+            () => new ReturnView { DataContext = new ReturnViewModel(apiClient, loc, SalesReturnGateway()) }));
         navigation.Register(new ScreenDefinition("sales.returnsList", "menu.returnsList",
             () => new ReturnsListView { DataContext = new ReturnsListViewModel(apiClient, loc) }));
 

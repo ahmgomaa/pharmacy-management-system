@@ -1,0 +1,176 @@
+using Microsoft.EntityFrameworkCore;
+using Pharmacy.Application.Abstractions;
+using Pharmacy.Infrastructure.Persistence;
+
+namespace Pharmacy.IntegrationTests;
+
+/// <summary>
+/// The sales return, proved against the database: the refund is on the return row, the returned quantity is
+/// on the sale line, and the stock that goes back on the shelf has a movement behind it. A return that puts
+/// the refund on the screen but not the stock back on the shelf is a shortage nobody can explain later.
+/// </summary>
+[Collection(ShiftCollection.Name)]
+public sealed class SalesReturnWriteRepositoryTests(ApiFactory factory) : IClassFixture<ApiFactory>
+{
+    private static string ConnectionString =>
+        Environment.GetEnvironmentVariable("ConnectionStrings__Pms")
+        ?? "Host=localhost;Port=5432;Database=pms;Username=postgres;Password=postgres";
+
+    private static PmsDbContext NewContext()
+    {
+        var options = new DbContextOptionsBuilder<PmsDbContext>().UseNpgsql(ConnectionString).Options;
+        return new PmsDbContext(options);
+    }
+
+    [Fact]
+    public async Task A_restocked_return_puts_the_money_back_and_the_stock_back()
+    {
+        await using var db = NewContext();
+        var repository = new EfSalesReturnWriteRepository(db);
+        var sale = await SeedSaleAsync(db);
+
+        var result = await repository.CreateAsync(new SalesReturnWriteRequest(sale.BranchId, sale.UserId, sale.SaleId,
+            "customer brought it back", "CASH",
+            [new SalesReturnWriteLine(sale.SaleItemId, 1m, true)]));
+
+        Assert.True(result.Success, result.ErrorMessage);
+        Assert.Equal(50m, result.TotalRefund);
+        Assert.StartsWith("RET-", result.ReturnNumber);
+
+        var stored = await db.Database.SqlQuery<ReturnNumbers>($"""
+            SELECT total_refund AS "TotalRefund", status AS "Status" FROM sales_returns WHERE id = {result.ReturnId}
+            """).SingleAsync();
+        Assert.Equal(50m, stored.TotalRefund);
+        Assert.Equal("POSTED", stored.Status);
+
+        var returned = await db.Database.SqlQuery<decimal>($"""
+            SELECT returned_quantity AS "Value" FROM sale_items WHERE id = {sale.SaleItemId}
+            """).SingleAsync();
+        Assert.Equal(1m, returned);
+
+        // The piece came back to the batch it left from, with a movement that says which return put it there.
+        var movement = await db.Database.SqlQuery<MovementRow>($"""
+            SELECT movement_type AS "MovementType", quantity_change AS "Quantity", reference_id AS "ReferenceId"
+            FROM stock_movements
+            WHERE reference_id = {result.ReturnId} AND movement_type = 'SALES_RETURN_RESTOCK'
+            """).SingleAsync();
+        Assert.Equal(1m, movement.Quantity);
+        Assert.Equal(result.ReturnId, movement.ReferenceId);
+
+        // And the drawer carries the refund out as a signed movement.
+        var cash = await db.Database.SqlQuery<decimal>($"""
+            SELECT coalesce(sum(amount), 0)::numeric AS "Value" FROM cash_movements
+            WHERE reference_id = {result.ReturnId} AND movement_type = 'CASH_REFUND'
+            """).SingleAsync();
+        Assert.Equal(-50m, cash);
+    }
+
+    [Fact]
+    public async Task A_return_of_more_than_was_sold_is_refused_and_writes_nothing()
+    {
+        await using var db = NewContext();
+        var repository = new EfSalesReturnWriteRepository(db);
+        var sale = await SeedSaleAsync(db);
+
+        var before = await db.Database.SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM sales_returns").SingleAsync();
+
+        var result = await repository.CreateAsync(new SalesReturnWriteRequest(sale.BranchId, sale.UserId, sale.SaleId,
+            "too many", "CASH", [new SalesReturnWriteLine(sale.SaleItemId, 5m, true)]));
+
+        Assert.False(result.Success);
+        Assert.Equal("RETURN_EXCEEDS_SOLD", result.ErrorCode);
+        Assert.Equal(before, await db.Database.SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM sales_returns").SingleAsync());
+    }
+
+    /// <summary>
+    /// A completed sale of one line: two pieces at 50, taken from a batch the test creates, so the arithmetic
+    /// and the stock are the test's own rather than whatever other tests left behind.
+    /// </summary>
+    private static async Task<SeededSale> SeedSaleAsync(PmsDbContext db)
+    {
+        var branchId = await db.Database.SqlQuery<Guid>($"SELECT id AS \"Value\" FROM branches WHERE is_active ORDER BY name_en LIMIT 1").SingleAsync();
+        var userId = await db.Database.SqlQuery<Guid>($"SELECT id AS \"Value\" FROM users ORDER BY id LIMIT 1").SingleAsync();
+        var registerId = await db.Database.SqlQuery<Guid>($"SELECT id AS \"Value\" FROM registers WHERE branch_id = {branchId} ORDER BY register_code LIMIT 1").FirstOrDefaultAsync();
+        if (registerId == Guid.Empty)
+        {
+            registerId = Guid.NewGuid();
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO registers (id, branch_id, register_code, name_en, name_ar, is_active)
+                VALUES ({registerId}, {branchId}, 'RET-REG', 'Return register', 'كاشير مرتجع', TRUE)
+                """);
+        }
+
+        var containerId = await db.Database.SqlQuery<Guid>($"SELECT id AS \"Value\" FROM cash_containers WHERE branch_id = {branchId} ORDER BY name_en LIMIT 1").FirstOrDefaultAsync();
+        if (containerId == Guid.Empty)
+        {
+            containerId = Guid.NewGuid();
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO cash_containers (id, branch_id, register_id, name_en, name_ar, container_type, is_active)
+                VALUES ({containerId}, {branchId}, {registerId}, 'Return drawer', 'درج مرتجع', 'DRAWER', TRUE)
+                """);
+        }
+
+        var shiftId = await db.Database.SqlQuery<Guid>($"SELECT id AS \"Value\" FROM cash_sessions WHERE register_id = {registerId} AND status = 'OPEN'").FirstOrDefaultAsync();
+        if (shiftId == Guid.Empty)
+        {
+            shiftId = Guid.NewGuid();
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO cash_sessions (id, branch_id, register_id, cash_container_id, opened_by, opening_amount, status)
+                VALUES ({shiftId}, {branchId}, {registerId}, {containerId}, {userId}, 0, 'OPEN')
+                """);
+        }
+
+        var taxCode = "R" + Guid.NewGuid().ToString("N")[..7].ToUpperInvariant();
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO tax_rates (tax_code, name_en, name_ar, rate, effective_from)
+            VALUES ({taxCode}, 'Test rate', 'ضريبة اختبار', 0.14, DATE '2020-01-01')
+            """);
+        var taxRateId = await db.Database.SqlQuery<Guid>($"SELECT id AS \"Value\" FROM tax_rates WHERE tax_code = {taxCode}").SingleAsync();
+
+        var sku = "RET-" + Guid.NewGuid().ToString("N")[..8].ToUpperInvariant();
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO medicines (sku, name_en, name_ar, units_per_pack, selling_price, tax_rate_id)
+            VALUES ({sku}, 'Return test item', 'صنف اختبار المرتجع', 1, 50, {taxRateId})
+            """);
+        var productId = await db.Database.SqlQuery<Guid>($"SELECT id AS \"Value\" FROM medicines WHERE sku = {sku}").SingleAsync();
+
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO medicine_units (medicine_id, unit_name_en, unit_name_ar, conversion_to_base, is_base_unit, is_default_sale_unit)
+            VALUES ({productId}, 'Piece', 'قطعة', 1, TRUE, TRUE)
+            """);
+        var unitId = await db.Database.SqlQuery<Guid>($"SELECT id AS \"Value\" FROM medicine_units WHERE medicine_id = {productId}").SingleAsync();
+
+        var batchId = Guid.NewGuid();
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO batches (id, medicine_id, batch_number, expiration_date, expiry_precision, effective_unit_cost, status)
+            VALUES ({batchId}, {productId}, 'RET-BATCH', DATE '2030-01-01', 'DAY', 30, 'ACTIVE')
+            """);
+
+        var saleId = Guid.NewGuid();
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO sales (id, invoice_number, branch_id, register_id, cash_session_id, cashier_id, subtotal,
+                               total_amount, amount_due, payment_status, status)
+            VALUES ({saleId}, {"TEST-RET-" + Guid.NewGuid().ToString("N")[..8]}, {branchId}, {registerId}, {shiftId},
+                    {userId}, 100, 100, 0, 'PAID', 'COMPLETED')
+            """);
+
+        var saleItemId = Guid.NewGuid();
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO sale_items (id, sale_id, medicine_id, unit_id, quantity, unit_price, tax_rate_id, tax_rate,
+                                    tax_amount, line_total)
+            VALUES ({saleItemId}, {saleId}, {productId}, {unitId}, 2, 50, {taxRateId}, 0.14, 0, 100)
+            """);
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO sale_item_batches (sale_item_id, batch_id, quantity, unit_cost)
+            VALUES ({saleItemId}, {batchId}, 2, 30)
+            """);
+
+        return new SeededSale(branchId, userId, saleId, saleItemId);
+    }
+
+    private sealed record SeededSale(Guid BranchId, Guid UserId, Guid SaleId, Guid SaleItemId);
+
+    private sealed record ReturnNumbers(decimal TotalRefund, string Status);
+
+    private sealed record MovementRow(string MovementType, decimal Quantity, Guid ReferenceId);
+}
