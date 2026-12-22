@@ -21,48 +21,13 @@ namespace Pharmacy.Seeding;
 /// </remarks>
 public static class Seeder
 {
-    public static async Task<int> RunAsync(string[] args)
-    {
-    const string AdminUsername = "admin";
-    const string CiAdminPassword = "Admin#2026";
-    const string AdminRoleName = "System Administrator";
-    const string BranchCode = "MAIN";
-    const string DefaultRegisterCode = "POS-1";
 
-    // The admin password. A fixed one is only acceptable where the database is thrown away at the end of the
-    // run, so it comes from an argument or the environment, and only an explicit CI flag allows the fixed
-    // value. Otherwise the seeder generates one and prints it once: a known admin password in a program a
-    // pharmacy might actually install stops being a demo the first time somebody uses it for real.
-    var ciMode = args.Any(argument => argument is "--ci" or "-ci")
-        || string.Equals(Environment.GetEnvironmentVariable("PMS_CI"), "1", StringComparison.Ordinal);
-
-    var adminPassword = args
-            .FirstOrDefault(argument => argument.StartsWith("--admin-password=", StringComparison.Ordinal))?
-            .Split('=', 2)[1]
-        ?? Environment.GetEnvironmentVariable("PMS_ADMIN_PASSWORD");
-
-    var adminPasswordWasGenerated = false;
-    if (string.IsNullOrWhiteSpace(adminPassword))
-    {
-        if (ciMode)
-        {
-            adminPassword = CiAdminPassword;
-        }
-        else
-        {
-            adminPassword = GeneratePassword();
-            adminPasswordWasGenerated = true;
-        }
-    }
-
-    var connectionString = Environment.GetEnvironmentVariable("ConnectionStrings__Pms")
-        ?? "Host=localhost;Port=5432;Database=pms;Username=postgres;Password=postgres";
-
-    var options = new DbContextOptionsBuilder<PmsDbContext>().UseNpgsql(connectionString).Options;
-    await using var db = new PmsDbContext(options);
-
-    var catalog = new (string Code, string Module, string Description)[]
-    {
+    /// <summary>
+    /// Every permission the installer seeds, in one place. The catalogue is what the installer writes and what
+    /// the tests check against, so adding a permission is one edit rather than an edit and a broken count.
+    /// </summary>
+    public static readonly (string Code, string Module, string Description)[] Catalog =
+    [
         // Sales & POS
         ("sales.view", "Sales", "View sales and invoice history"),
         ("sales.create", "Sales", "Create and commit POS sales"),
@@ -113,7 +78,50 @@ public static class Seeder
         ("audit.view", "Operations", "Read the append-only audit log"),
         // R2 Owner Read-Only View
         ("owner.view_summary", "Owner", "Read-only branch summary over HTTPS (R2)")
-    };
+    ];
+
+    public static async Task<int> RunAsync(string[] args)
+    {
+    const string AdminUsername = "admin";
+    const string CiAdminPassword = "Admin#2026";
+    const string AdminRoleName = "System Administrator";
+    const string BranchCode = "MAIN";
+    const string DefaultRegisterCode = "POS-1";
+
+    // The admin password. A fixed one is only acceptable where the database is thrown away at the end of the
+    // run, so it comes from an argument or the environment, and only an explicit CI flag allows the fixed
+    // value. Otherwise the seeder generates one and prints it once: a known admin password in a program a
+    // pharmacy might actually install stops being a demo the first time somebody uses it for real.
+    var ciMode = args.Any(argument => argument is "--ci" or "-ci")
+        || string.Equals(Environment.GetEnvironmentVariable("PMS_CI"), "1", StringComparison.Ordinal);
+
+    var adminPassword = args
+            .FirstOrDefault(argument => argument.StartsWith("--admin-password=", StringComparison.Ordinal))?
+            .Split('=', 2)[1]
+        ?? Environment.GetEnvironmentVariable("PMS_ADMIN_PASSWORD");
+
+    var adminPasswordWasGenerated = false;
+    if (string.IsNullOrWhiteSpace(adminPassword))
+    {
+        if (ciMode)
+        {
+            adminPassword = CiAdminPassword;
+        }
+        else
+        {
+            adminPassword = GeneratePassword();
+            adminPasswordWasGenerated = true;
+        }
+    }
+
+    var connectionString = Environment.GetEnvironmentVariable("ConnectionStrings__Pms")
+        ?? "Host=localhost;Port=5432;Database=pms;Username=postgres;Password=postgres";
+
+    var options = new DbContextOptionsBuilder<PmsDbContext>().UseNpgsql(connectionString).Options;
+    await using var db = new PmsDbContext(options);
+
+    var catalog = Catalog;
+
 
     var roleGrants = new Dictionary<string, string[]>
     {

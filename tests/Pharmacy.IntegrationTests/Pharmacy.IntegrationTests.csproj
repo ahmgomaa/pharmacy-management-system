@@ -13,6 +13,7 @@
     <ProjectReference Include="..\..\src\Pharmacy.Api\Pharmacy.Api.csproj" />
     <ProjectReference Include="..\..\src\Pharmacy.Infrastructure\Pharmacy.Infrastructure.csproj" />
     <ProjectReference Include="..\..\src\Pharmacy.Desktop.Core\Pharmacy.Desktop.Core.csproj" />
+    <ProjectReference Include="..\..\src\Pharmacy.Seeding\Pharmacy.Seeding.csproj" />
   </ItemGroup>
   <ItemGroup>
     <Using Include="Xunit" />

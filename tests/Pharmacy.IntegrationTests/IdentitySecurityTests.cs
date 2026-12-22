@@ -59,7 +59,7 @@ public sealed class IdentitySecurityTests(ApiFactory factory) : IClassFixture<Ap
     }
 
     [Fact]
-    public async Task Roles_catalog_contains_all_9_roles_and_39_permissions()
+    public async Task Roles_catalog_contains_every_seeded_role_and_permission()
     {
         using var client = factory.CreateClient();
         var (token, _) = await LoginAsAdminAsync(client);
@@ -86,7 +86,22 @@ public sealed class IdentitySecurityTests(ApiFactory factory) : IClassFixture<Ap
             Assert.Contains(name, roleNames);
         }
 
-        Assert.Equal(39, doc.RootElement.GetProperty("permissions").GetArrayLength());
+        // The permission catalogue is compared with the one the installer actually seeds, not with a literal
+        // count. A hard-coded number broke two runs in a day - sales.refund and then purchases.edit were each
+        // added without anyone thinking about this line - and a count cannot tell a missing permission from a
+        // new one. Every seeded code has to be there, and nothing else may be.
+        var permissionCodes = doc.RootElement.GetProperty("permissions").EnumerateArray()
+            .Select(permission => permission.GetProperty("code").GetString())
+            .Where(code => code is not null)
+            .Select(code => code!)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var seededPermission in Pharmacy.Seeding.Seeder.Catalog)
+        {
+            Assert.Contains(seededPermission.Code, permissionCodes);
+        }
+
+        Assert.Equal(Pharmacy.Seeding.Seeder.Catalog.Length, permissionCodes.Count);
     }
 
     [Fact]
