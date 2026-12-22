@@ -67,6 +67,14 @@ public interface IApiClient : IMedicinesGateway
 
     Task<ApiResult<IReadOnlyList<CashContainerDto>>> GetCashContainersAsync(CancellationToken cancellationToken);
 
+
+    Task<ApiResult<IReadOnlyList<SupplierBalanceDto>>> GetSupplierBalancesAsync(string? query, CancellationToken cancellationToken);
+
+    Task<ApiResult<IReadOnlyList<SupplierPaymentDto>>> GetSupplierPaymentsAsync(Guid? supplierId, DateOnly from, DateOnly to,
+        CancellationToken cancellationToken);
+
+    Task<ApiResult<SupplierPaymentDto>> CreateSupplierPaymentAsync(SupplierPaymentInput input, CancellationToken cancellationToken);
+
     Task<ApiResult<GoodsReceiptResultDto>> CreateGoodsReceiptAsync(Guid? supplierId,
         IReadOnlyList<GoodsReceiptLineInput> lines, string? purchaseOrderNumber, string? supplierInvoiceNumber,
         CancellationToken cancellationToken);

@@ -25,6 +25,7 @@ using Pharmacy.Desktop.Core.Modules.Sales;
 using Pharmacy.Desktop.Core.Modules.Shifts;
 using Pharmacy.Desktop.Core.Modules.Expiry;
 using Pharmacy.Desktop.Core.Modules.StockCount;
+using Pharmacy.Desktop.Core.Modules.Suppliers;
 using Pharmacy.Desktop.Core.Modules.Shell;
 using Pharmacy.Desktop.Core.Printing;
 using Pharmacy.Desktop.Core.Navigation;
@@ -316,6 +317,27 @@ public static class ScreenshotHarness
             await Task.Delay(100);
         });
         cashShell.Dispose();
+
+        // What each supplier is owed, and the payments that bring the balance down.
+        var supplierNavigation = new NavigationService();
+        ModuleRegistry.Register(supplierNavigation, apiClient, loc);
+        var supplierShell = new ShellViewModel(AppConfig.FromEnvironment(), session, supplierNavigation, loc, new DemoApiClient());
+        var supplierWindow = new ShellWindow { DataContext = supplierShell };
+
+        await RenderAsync(supplierWindow, 1280, 760, Path.Combine(directory, "20-supplier-payments-en.png"), async () =>
+        {
+            supplierNavigation.Select("purchases.supplierPayments");
+            if (supplierNavigation.CurrentContent is SupplierPaymentsView { DataContext: SupplierPaymentsViewModel suppliers })
+            {
+                await suppliers.LoadAsync();
+                suppliers.Amount = 6000m;
+                suppliers.Method = "CASH";
+                suppliers.Reference = "CHQ-8842";
+            }
+
+            await Task.Delay(150);
+        });
+        supplierShell.Dispose();
 
         var receivingNavigation = new NavigationService();
         ModuleRegistry.Register(receivingNavigation, apiClient, loc);
