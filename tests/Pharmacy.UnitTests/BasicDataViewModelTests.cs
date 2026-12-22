@@ -157,6 +157,16 @@ public sealed class BasicDataViewModelTests
         Assert.DoesNotContain(parent.Options, option => option.Code == viewModel.Rows[0].Id.ToString());
     }
 
+
+    [Fact]
+    public void The_arabic_name_field_is_marked_right_to_left()
+    {
+        var editor = new CompanyEditViewModel(new FakeBasicDataGateway(), Loc);
+
+        Assert.True(editor.Field("nameAr").IsRightToLeft);
+        Assert.False(editor.Field("name").IsRightToLeft);
+    }
+
     private sealed class FakeBasicDataGateway : IBasicDataGateway
     {
         public string? LastCompanyQuery { get; private set; }

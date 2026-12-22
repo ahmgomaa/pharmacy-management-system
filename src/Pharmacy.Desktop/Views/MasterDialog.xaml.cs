@@ -77,13 +77,14 @@ public partial class MasterDialog : Window
                 return combo;
 
             default:
-                var box = new TextBox { Height = 26, Text = field.Value };
-                if (field.IsRightToLeft)
+                var box = new TextBox
                 {
-                    box.FlowDirection = FlowDirection.RightToLeft;
-                    box.TextAlignment = TextAlignment.Right;
-                    box.HorizontalContentAlignment = HorizontalAlignment.Stretch;
-                }
+                    Height = 26,
+                    Text = field.Value,
+                    FlowDirection = field.IsRightToLeft ? FlowDirection.RightToLeft : FlowDirection.LeftToRight,
+                    TextAlignment = field.IsRightToLeft ? TextAlignment.Right : TextAlignment.Left,
+                    HorizontalContentAlignment = HorizontalAlignment.Stretch
+                };
 
                 box.SetBinding(TextBox.TextProperty,
                     new Binding(nameof(MasterField.Value))
