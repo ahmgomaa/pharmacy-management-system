@@ -78,6 +78,33 @@ public sealed class IntegrationQueueTests(ApiFactory factory) : IClassFixture<Ap
     }
 
     [Fact]
+    public async Task A_dead_letter_message_goes_back_to_pending_too()
+    {
+        var id = await SeedMessageAsync("DEAD_LETTER", 5);
+        try
+        {
+            using var client = await AdminClientAsync();
+
+            var response = await client.PostAsync($"/integration/messages/{id}/retry", null);
+
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            using var payload = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+            Assert.Equal("PENDING", payload.RootElement.GetProperty("status").GetString());
+
+            using var scope = factory.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<PmsDbContext>();
+            var row = await db.Database
+                .SqlQuery<string>($"SELECT status || ':' || retry_count || ':' || coalesce(last_error, 'cleared') AS \"Value\" FROM integration_outbox WHERE id = {id}")
+                .SingleAsync();
+            Assert.Equal("PENDING:6:cleared", row);
+        }
+        finally
+        {
+            await DeleteMessageAsync(id);
+        }
+    }
+
+    [Fact]
     public async Task Retrying_a_message_already_queued_is_refused()
     {
         var id = await SeedMessageAsync("PENDING", 0);

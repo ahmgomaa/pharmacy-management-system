@@ -57,7 +57,23 @@ public sealed class ReceivingLineItem(MedicineDto product) : ObservableObject
 
     public DateOnly Expiry => DateOnly.FromDateTime(ExpiryDate);
 
-    public decimal Bonus => 0m;
+    private decimal _bonus;
+
+    /// <summary>The free units in a 3+1 offer. They are stock, and the paid cost is spread over them.</summary>
+    public decimal Bonus
+    {
+        get => _bonus;
+        set
+        {
+            var clamped = value < 0 ? 0 : value;
+            if (SetProperty(ref _bonus, clamped))
+            {
+                OnPropertyChanged(nameof(ReceivedQuantity));
+            }
+        }
+    }
+
+    public decimal ReceivedQuantity => Quantity + Bonus;
 
     public string UnitLabel => "Piece";
 

@@ -381,7 +381,7 @@ public static class ScreenshotHarness
         var integrationShell = new ShellViewModel(AppConfig.FromEnvironment(), session, integrationNavigation, loc, new DemoApiClient());
         var integrationWindow = new ShellWindow { DataContext = integrationShell };
 
-        await RenderAsync(integrationWindow, 1280, 760, Path.Combine(directory, "12-integration-queue-en.png"), async () =>
+        await RenderAsync(integrationWindow, 1280, 760, Path.Combine(directory, "16-integration-queue-en.png"), async () =>
         {
             integrationNavigation.Select("system.integration");
             if (integrationNavigation.CurrentContent is IntegrationQueueView { DataContext: IntegrationQueueViewModel queue })
@@ -398,7 +398,7 @@ public static class ScreenshotHarness
         var adminShell = new ShellViewModel(AppConfig.FromEnvironment(), session, adminNavigation, loc, new DemoApiClient());
         var adminWindow = new ShellWindow { DataContext = adminShell };
 
-        await RenderAsync(adminWindow, 1280, 760, Path.Combine(directory, "13-admin-en.png"), async () =>
+        await RenderAsync(adminWindow, 1280, 760, Path.Combine(directory, "17-admin-en.png"), async () =>
         {
             adminNavigation.Select("settings.general");
             if (adminNavigation.CurrentContent is AdminView { DataContext: AdminViewModel admin })

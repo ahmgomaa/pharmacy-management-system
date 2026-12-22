@@ -9,6 +9,7 @@ public enum SaleKeyAction
     Alternatives,
     Hold,
     Pay,
+    Prescription,
     RemoveLine
 }
 
@@ -21,6 +22,7 @@ public static class SaleKeyMap
         "F3" => SaleKeyAction.Customer,
         "F4" => SaleKeyAction.Discount,
         "F6" => SaleKeyAction.Alternatives,
+        "F7" => SaleKeyAction.Prescription,
         "F8" => SaleKeyAction.Hold,
         "F9" => SaleKeyAction.Pay,
         "Escape" => SaleKeyAction.RemoveLine,

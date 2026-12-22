@@ -23,6 +23,34 @@ public sealed class ReceivingViewModelTests
     }
 
     [Fact]
+    public async Task A_receipt_carries_the_supplier_the_invoice_number_the_bonus_and_the_shelf()
+    {
+        var loc = new Loc();
+        loc.SetLanguage(false);
+        var client = new DemoApiClient();
+        var viewModel = new ReceivingViewModel(client, loc);
+
+        await viewModel.LoadSuppliersAsync();
+        Assert.NotEmpty(viewModel.Suppliers);
+        viewModel.SelectedSupplier = viewModel.Suppliers[1];
+        viewModel.InvoiceNumber = "INV-88213";
+        viewModel.ShelfLocation = "Z1-C03-S2";
+
+        viewModel.SearchText = "Cataflam";
+        await viewModel.SearchAsync();
+        viewModel.AddProduct(viewModel.Results[0]);
+        var line = Assert.Single(viewModel.Lines);
+        line.Bonus = 3m;
+
+        Assert.True(await viewModel.PostAsync(), viewModel.StatusMessage);
+        Assert.Equal(viewModel.Suppliers[1].Id, client.LastReceiptSupplierId);
+        Assert.Equal("INV-88213", client.LastReceiptInvoiceNumber);
+        var sent = Assert.Single(client.LastReceiptLines);
+        Assert.Equal(3m, sent.BonusQuantity);
+        Assert.Equal("Z1-C03-S2", sent.LocationCode);
+    }
+
+    [Fact]
     public async Task Adding_a_product_creates_a_line_with_a_batch_and_an_expiry()
     {
         var viewModel = await WithOneLineAsync();
