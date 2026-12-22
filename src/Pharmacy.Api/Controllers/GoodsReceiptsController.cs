@@ -98,14 +98,19 @@ public sealed class GoodsReceiptsController(PmsDbContext db, ICurrentRequestCont
             var batchNumber = line.BatchNumber.Trim();
 
             // The same batch delivered twice is the same batch: reuse it rather than fail on the unique key.
-            var batchId = await db.Database.SqlQuery<Guid>($"""
+            // INSERT ... RETURNING is not composable through SqlQuery, so write it and read the id back.
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
                 INSERT INTO batches (id, medicine_id, supplier_id, batch_number, expiration_date, expiry_precision,
                                      effective_unit_cost, status)
                 VALUES ({Guid.NewGuid()}, {line.ProductId}, {supplierId.Value}, {batchNumber}, {line.ExpiryDate},
                         {line.ExpiryPrecision ?? "MONTH"}, {effectiveCost}, 'ACTIVE')
                 ON CONFLICT (medicine_id, batch_number, expiration_date)
                 DO UPDATE SET effective_unit_cost = EXCLUDED.effective_unit_cost, updated_at = NOW()
-                RETURNING id AS "Value"
+                """, cancellationToken);
+
+            var batchId = await db.Database.SqlQuery<Guid>($"""
+                SELECT id AS "Value" FROM batches
+                WHERE medicine_id = {line.ProductId} AND batch_number = {batchNumber} AND expiration_date = {line.ExpiryDate}
                 """).SingleAsync(cancellationToken);
 
             await db.Database.ExecuteSqlInterpolatedAsync($"""
@@ -212,11 +217,14 @@ public sealed class GoodsReceiptsController(PmsDbContext db, ICurrentRequestCont
         }
 
         var code = locationCode.Trim().ToUpperInvariant();
-        return await db.Database.SqlQuery<Guid>($"""
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
             INSERT INTO storage_locations (id, branch_id, location_code, is_active)
             VALUES ({Guid.NewGuid()}, {branchId}, {code}, TRUE)
             ON CONFLICT (branch_id, location_code) DO UPDATE SET is_active = TRUE
-            RETURNING id AS "Value"
+            """, cancellationToken);
+
+        return await db.Database.SqlQuery<Guid>($"""
+            SELECT id AS "Value" FROM storage_locations WHERE branch_id = {branchId} AND location_code = {code}
             """).SingleAsync(cancellationToken);
     }
 
