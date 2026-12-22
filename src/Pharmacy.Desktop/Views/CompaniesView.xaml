@@ -137,15 +137,12 @@
                               ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected, Mode=TwoWay}"
                               MouseDoubleClick="OnGridDoubleClick">
                         <DataGrid.Columns>
-                            <DataGridTextColumn Width="110"
-                                                Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[basicdata.column.code]}"
-                                                Binding="{Binding Company.Name}" />
+                            <DataGridTextColumn Width="240"
+                                                Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[basicdata.column.name]}"
+                                                Binding="{Binding Name}" />
                             <DataGridTextColumn Width="*"
                                                 Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[basicdata.column.nameAr]}"
                                                 Binding="{Binding NameAr}" />
-                            <DataGridTextColumn Width="200"
-                                                Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[basicdata.column.name]}"
-                                                Binding="{Binding Name}" />
                             <DataGridTextColumn Width="70"
                                                 Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[basicdata.column.country]}"
                                                 Binding="{Binding Country}" />

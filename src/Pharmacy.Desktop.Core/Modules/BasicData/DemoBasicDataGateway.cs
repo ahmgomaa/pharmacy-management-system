@@ -83,8 +83,12 @@ public sealed class DemoBasicDataGateway : IBasicDataGateway
             company => company.Country));
 
     public Task<ApiResult<IReadOnlyList<CompanyProductDto>>> GetCompanyProductsAsync(Guid companyId,
-        CancellationToken cancellationToken) =>
-        Task.FromResult(ApiResult<IReadOnlyList<CompanyProductDto>>.Ok(_products.ToList(), 200));
+        CancellationToken cancellationToken)
+    {
+        var index = Math.Max(0, _companies.FindIndex(company => company.Id == companyId));
+        var products = _products.Skip(index).Take(2).ToList();
+        return Task.FromResult(ApiResult<IReadOnlyList<CompanyProductDto>>.Ok(products, 200));
+    }
 
     public Task<ApiResult<CompanyDto>> SaveCompanyAsync(CompanyWrite write, CancellationToken cancellationToken)
     {
@@ -161,8 +165,12 @@ public sealed class DemoBasicDataGateway : IBasicDataGateway
             doctor => doctor.Phone));
 
     public Task<ApiResult<IReadOnlyList<DoctorPrescriptionDto>>> GetDoctorPrescriptionsAsync(Guid doctorId,
-        CancellationToken cancellationToken) =>
-        Task.FromResult(ApiResult<IReadOnlyList<DoctorPrescriptionDto>>.Ok(_prescriptions.ToList(), 200));
+        CancellationToken cancellationToken)
+    {
+        var index = Math.Max(0, _doctors.FindIndex(doctor => doctor.Id == doctorId));
+        var prescriptions = _prescriptions.Skip(index % 2).Take(2).ToList();
+        return Task.FromResult(ApiResult<IReadOnlyList<DoctorPrescriptionDto>>.Ok(prescriptions, 200));
+    }
 
     public Task<ApiResult<DoctorDto>> SaveDoctorAsync(DoctorWrite write, CancellationToken cancellationToken)
     {
