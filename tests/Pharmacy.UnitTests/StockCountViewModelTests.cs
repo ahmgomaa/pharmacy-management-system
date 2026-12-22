@@ -345,22 +345,46 @@ public sealed class StockCountViewModelTests
         "NONE",
         true);
 
-    [Fact]
-    public async Task The_history_lists_past_counts_and_narrows_by_status()
+    private static async Task<StockCountViewModel> WithPostedCountAsync(StockCountViewModel viewModel)
     {
-        var viewModel = Create();
+        viewModel.SearchText = "Panadol";
+        await viewModel.SearchAsync();
+        viewModel.Lines[0].CountedQuantity = viewModel.Lines[0].SystemQuantity - 2;
+        await viewModel.StartAsync();
+        await viewModel.LoadApproversAsync();
+        viewModel.SelectedApprover = viewModel.Approvers.FirstOrDefault(approver => approver.Username != "admin");
+        await viewModel.PostAsync();
+        return viewModel;
+    }
 
-        await viewModel.SearchHistoryAsync();
+    [Fact]
+    public async Task The_history_lists_the_counts_that_were_posted_and_narrows_by_status()
+    {
+        // One client, two counts: a difference one that parks for approval and a clean one that posts through.
+        var client = new DemoApiClient();
+        var loc = new Loc();
+        loc.SetLanguage(false);
 
-        Assert.True(viewModel.HasHistory);
-        Assert.Equal(3, viewModel.History.Count);
-        Assert.Contains("3", viewModel.HistorySummary);
+        var pending = new StockCountViewModel(client, loc);
+        await WithPostedCountAsync(pending);
 
-        viewModel.HistoryStatus = viewModel.HistoryStatuses.Single(option => option.Value == "APPROVED");
-        await viewModel.SearchHistoryAsync();
+        var clean = new StockCountViewModel(client, loc);
+        clean.SearchText = "Panadol";
+        await clean.SearchAsync();
+        await clean.StartAsync();
+        await clean.PostAsync();
 
-        Assert.All(viewModel.History, row => Assert.Equal("APPROVED", row.Status));
-        Assert.Equal(2, viewModel.History.Count);
+        await pending.SearchHistoryAsync();
+        Assert.True(pending.HasHistory);
+        Assert.Equal(2, pending.History.Count);
+        Assert.Contains("2", pending.HistorySummary);
+
+        pending.HistoryStatus = pending.HistoryStatuses.Single(option => option.Value == "APPROVED");
+        await pending.SearchHistoryAsync();
+
+        Assert.Single(pending.History);
+        Assert.All(pending.History, row => Assert.Equal("APPROVED", row.Status));
+        Assert.All(pending.History, row => Assert.False(string.IsNullOrWhiteSpace(row.CountedByLabel)));
     }
 
     [Fact]
@@ -378,8 +402,9 @@ public sealed class StockCountViewModelTests
     [Fact]
     public async Task Opening_a_past_count_loads_it_read_only_with_its_lines()
     {
-        var viewModel = Create();
+        var viewModel = await WithPostedCountAsync(Create());
         await viewModel.SearchHistoryAsync();
+        Assert.NotEmpty(viewModel.History);
         viewModel.SelectedHistoryRow = viewModel.History[0];
         var number = viewModel.History[0].CountNumber;
 
@@ -387,7 +412,7 @@ public sealed class StockCountViewModelTests
 
         Assert.True(opened);
         Assert.Equal(number, viewModel.CountNumber);
-        Assert.Equal(2, viewModel.Lines.Count);
+        Assert.NotEmpty(viewModel.Lines);
         Assert.False(viewModel.IsEditable);
         Assert.False(viewModel.IsHistoryOpen);
         Assert.Contains(number, viewModel.StatusMessage);
@@ -396,9 +421,9 @@ public sealed class StockCountViewModelTests
     [Fact]
     public async Task A_past_count_cannot_be_posted_again_from_the_sheet()
     {
-        var viewModel = Create();
+        var viewModel = await WithPostedCountAsync(Create());
         await viewModel.SearchHistoryAsync();
-        viewModel.SelectedHistoryRow = viewModel.History.First(row => row.Status == "APPROVED");
+        viewModel.SelectedHistoryRow = viewModel.History[0];
 
         await viewModel.OpenHistoryAsync();
 

@@ -4,7 +4,6 @@ public class DemoApiClient : IApiClient
 {
     private readonly HashSet<string> _quarantinedBatches = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<Guid, string> _supplierReturnDrafts = new();
-    private readonly Dictionary<Guid, StockCountRowDto> _historyRows = new();
     private readonly Dictionary<Guid, string> _batchNumbersById = new()
     {
         [DemoBatchId("B2408")] = "B2408",
@@ -253,6 +252,7 @@ public class DemoApiClient : IApiClient
     }
 
     private readonly Dictionary<Guid, decimal> _batchOnHand = new();
+    private readonly List<(StockCountDetailDto Count, string? ApprovedBy)> _counts = new();
     private StockCountDetailDto? _stockCount;
 
     public Task<ApiResult<StockCountDetailDto>> CreateStockCountAsync(IReadOnlyList<StockCountLineInput> lines,
@@ -272,8 +272,8 @@ public class DemoApiClient : IApiClient
         }).ToList();
 
         _stockCount = new StockCountDetailDto(
-            Guid.Parse("99999999-9999-9999-9999-999999999991"),
-            "CNT-" + DateTime.Now.ToString("yyyyMMdd") + "-DEMO01",
+            Guid.NewGuid(),
+            "CNT-" + DateTime.Now.ToString("yyyyMMdd") + "-DEMO" + (_counts.Count + 1).ToString("00"),
             "COUNTING",
             scope,
             DateTimeOffset.Now,
@@ -282,6 +282,7 @@ public class DemoApiClient : IApiClient
             Guid.Parse("77777777-7777-7777-7777-777777777701"),
             rows);
 
+        Remember(_stockCount, null);
         return Task.FromResult(ApiResult<StockCountDetailDto>.Ok(_stockCount, 201));
     }
 
@@ -319,56 +320,57 @@ public class DemoApiClient : IApiClient
         if (_stockCount.Lines.Any(line => line.Difference != 0))
         {
             _stockCount = _stockCount with { Status = "PENDING_APPROVAL" };
+            Remember(_stockCount, null);
             return Task.FromResult(ApiResult<StockCountDetailDto>.Ok(_stockCount, 200));
         }
 
         _stockCount = _stockCount with { Status = "APPROVED" };
+        Remember(_stockCount, null);
         return Task.FromResult(ApiResult<StockCountDetailDto>.Ok(_stockCount, 200));
     }
 
     public Task<ApiResult<StockCountPage>> SearchStockCountsAsync(DateOnly? from, DateOnly? to, string? status,
         string? scope, int page, int pageSize, CancellationToken cancellationToken)
     {
-        var today = DateOnly.FromDateTime(DateTime.Today);
-        var rows = new List<StockCountRowDto>
-        {
-            new(Guid.NewGuid(), "CNT-20261219-002", "APPROVED", "Back shelf, antibiotics", today.AddDays(-3).ToDateTime(TimeOnly.MinValue),
-                today.AddDays(-3).ToDateTime(TimeOnly.FromTimeSpan(TimeSpan.FromHours(15))), "Mona Adel", "Karim Fahmy", null, 24, 3, -6m),
-            new(Guid.NewGuid(), "CNT-20261218-001", "PENDING_APPROVAL", "Front shelf", today.AddDays(-4).ToDateTime(TimeOnly.MinValue),
-                null, "Mona Adel", null, null, 18, 2, 4m),
-            new(Guid.NewGuid(), "CNT-20261215-003", "APPROVED", "Cold room", today.AddDays(-7).ToDateTime(TimeOnly.MinValue),
-                today.AddDays(-7).ToDateTime(TimeOnly.FromTimeSpan(TimeSpan.FromHours(11))), "Karim Fahmy", "Mona Adel",
-                "CNT-20261214-002", 12, 1, -2m)
-        };
+        var rows = _counts
+            .Select(entry => new StockCountRowDto(
+                entry.Count.Id,
+                entry.Count.CountNumber,
+                entry.Count.Status,
+                entry.Count.Scope,
+                entry.Count.CreatedAt,
+                string.Equals(entry.Count.Status, "APPROVED", StringComparison.OrdinalIgnoreCase) ? entry.Count.CreatedAt : null,
+                _approvers.FirstOrDefault(user => user.Id == entry.Count.CountedByUserId)?.FullName,
+                entry.ApprovedBy,
+                entry.Count.ParentCountNumber,
+                entry.Count.Lines.Count,
+                entry.Count.Lines.Count(line => line.Difference != 0),
+                entry.Count.Lines.Sum(line => line.Difference)))
+            .OrderByDescending(row => row.CreatedAt)
+            .AsEnumerable();
 
-        var filtered = rows.AsEnumerable();
-        if (!string.IsNullOrWhiteSpace(status) && !string.Equals(status, "ALL", StringComparison.OrdinalIgnoreCase))
+        if (!string.IsNullOrWhiteSpace(status))
         {
-            filtered = filtered.Where(row => string.Equals(row.Status, status, StringComparison.OrdinalIgnoreCase));
+            rows = rows.Where(row => string.Equals(row.Status, status, StringComparison.OrdinalIgnoreCase));
         }
 
         if (!string.IsNullOrWhiteSpace(scope))
         {
-            filtered = filtered.Where(row => (row.Scope ?? string.Empty).Contains(scope, StringComparison.OrdinalIgnoreCase)
-                                             || row.CountNumber.Contains(scope, StringComparison.OrdinalIgnoreCase));
+            rows = rows.Where(row => (row.Scope ?? string.Empty).Contains(scope, StringComparison.OrdinalIgnoreCase)
+                                     || row.CountNumber.Contains(scope, StringComparison.OrdinalIgnoreCase));
         }
 
         if (from is { } fromDate)
         {
-            filtered = filtered.Where(row => DateOnly.FromDateTime(row.CreatedAt.LocalDateTime) >= fromDate);
+            rows = rows.Where(row => DateOnly.FromDateTime(row.CreatedAt.LocalDateTime) >= fromDate);
         }
 
         if (to is { } toDate)
         {
-            filtered = filtered.Where(row => DateOnly.FromDateTime(row.CreatedAt.LocalDateTime) <= toDate);
+            rows = rows.Where(row => DateOnly.FromDateTime(row.CreatedAt.LocalDateTime) <= toDate);
         }
 
-        var items = filtered.ToList();
-        foreach (var row in items)
-        {
-            _historyRows[row.Id] = row;
-        }
-
+        var items = rows.ToList();
         return Task.FromResult(ApiResult<StockCountPage>.Ok(new StockCountPage(items, page, pageSize, items.Count), 200));
     }
 
@@ -387,23 +389,34 @@ public class DemoApiClient : IApiClient
         }
 
         _stockCount = _stockCount with { Status = "APPROVED" };
+        var approver = _approvers.FirstOrDefault(candidate => candidate.Id == LastApproverId)?.FullName;
+        Remember(_stockCount, approver);
         return Task.FromResult(ApiResult<StockCountDetailDto>.Ok(_stockCount, 200));
+    }
+
+    /// <summary>
+    /// The demo client keeps the counts it was actually asked to create, so the history shows this session's
+    /// counts rather than rows invented for a screenshot.
+    /// </summary>
+    private void Remember(StockCountDetailDto count, string? approvedBy)
+    {
+        var index = _counts.FindIndex(entry => entry.Count.Id == count.Id);
+        if (index >= 0)
+        {
+            var keptApprover = approvedBy ?? _counts[index].ApprovedBy;
+            _counts[index] = (count, keptApprover);
+            return;
+        }
+
+        _counts.Add((count, approvedBy));
     }
 
     public Task<ApiResult<StockCountDetailDto>> GetStockCountAsync(Guid stockCountId, CancellationToken cancellationToken)
     {
-        if (_historyRows.TryGetValue(stockCountId, out var history))
+        var kept = _counts.FirstOrDefault(entry => entry.Count.Id == stockCountId).Count;
+        if (kept is not null)
         {
-            var lines = new List<StockCountLineDto>
-            {
-                new(Guid.NewGuid(), 18m, 16m, -2m, "PARA-24", "بنادول إكسترا 24 قرص", "Panadol Extra 24 tabs", "B2408",
-                    DateOnly.FromDateTime(DateTime.Today).AddDays(11)),
-                new(Guid.NewGuid(), 24m, 25m, 1m, "CONG-20", "كونجستال 20 قرص", "Congestal 20 tabs", "B2409",
-                    DateOnly.FromDateTime(DateTime.Today).AddDays(24))
-            };
-
-            return Task.FromResult(ApiResult<StockCountDetailDto>.Ok(new StockCountDetailDto(history.Id, history.CountNumber,
-                history.Status, history.Scope, history.CreatedAt, null, history.ParentCountNumber, null, lines), 200));
+            return Task.FromResult(ApiResult<StockCountDetailDto>.Ok(kept, 200));
         }
 
         if (_stockCount is null || _stockCount.Id != stockCountId)

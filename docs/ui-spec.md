@@ -124,6 +124,8 @@ The catalogue grid lists products with prices and flags. Creating and editing pr
 ### 9. Stock count: built
 Purpose: count and post differences. Header: count number, status, scope, date, item search, and the number of the count this one recounts. Grid: code, item, batch, expiry, system qty, counted qty, difference. Totals: lines, system total, counted total, net difference, variances. Actions: Start count (F9), Post count, Approve (F9), Recount variances, New count, Refresh (F5), Exit; rail with new, start, post, approve, recount, add item, remove item, exit. Refuses: an empty sheet, a negative counted quantity, posting a difference without naming an approver, approving your own count, a second post.
 
+History opens a panel over the sheet rather than a second screen: From and To as yyyy-MM-dd, a status combo (any, counting, pending approval, posted, cancelled), a search box over the scope and the count number, the list, and Open. Each row shows the count number, when it was made, its status, scope, lines, variances, net difference, who counted it and who approved it. A date that will not parse is reported on the screen instead of being sent as a search with no results. Opening a row loads that count onto the same sheet read-only, where posting and editing are already refused, so a past count can never move stock.
+
 A count that found any difference never applies itself: posting it parks it as Pending approval for the named approver, and Approve applies the differences. A count with no difference posts straight through. Recount variances keeps the differing lines only and starts a new count linked to the original; approving the recount closes the original as superseded, so the two can never both move stock.
 
 ### 10. Dashboard: built
