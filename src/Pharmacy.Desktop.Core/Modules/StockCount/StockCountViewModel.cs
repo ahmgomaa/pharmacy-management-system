@@ -701,11 +701,20 @@ public sealed class StockCountViewModel : ObservableObject
     /// </summary>
     private async void ToggleHistory()
     {
-        IsHistoryOpen = !IsHistoryOpen;
         if (IsHistoryOpen)
         {
-            await SearchHistoryAsync();
+            IsHistoryOpen = false;
+            return;
         }
+
+        await OpenHistoryPanelAsync();
+    }
+
+    /// <summary>Shows the history panel and reads the first page.</summary>
+    public async Task OpenHistoryPanelAsync()
+    {
+        IsHistoryOpen = true;
+        await SearchHistoryAsync();
     }
 
     public async Task SearchHistoryAsync()

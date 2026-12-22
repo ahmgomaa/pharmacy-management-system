@@ -380,7 +380,7 @@ public static class ScreenshotHarness
                 stock.SelectedApprover = stock.Approvers.FirstOrDefault(approver => approver.Username != "admin")
                                         ?? stock.Approvers.FirstOrDefault();
                 await stock.PostAsync();
-                await stock.SearchHistoryAsync();
+                await stock.OpenHistoryPanelAsync();
                 stock.SelectedHistoryRow = stock.History.FirstOrDefault();
             }
         });

@@ -36,4 +36,10 @@ public sealed record StockCountPage(IReadOnlyList<StockCountRowDto> Items, int P
 public sealed record ApproverDto(Guid Id, string Username, string FullName)
 {
     public string Label => string.IsNullOrWhiteSpace(FullName) ? Username : FullName + " (" + Username + ")";
+
+    /// <summary>
+    /// The combo box prints the selected item with ToString, not with DisplayMemberPath, so without this
+    /// the closed box shows the record's fields instead of the person's name.
+    /// </summary>
+    public override string ToString() => Label;
 }
