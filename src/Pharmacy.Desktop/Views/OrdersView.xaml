@@ -443,8 +443,17 @@
                                             <DataGridTemplateColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.batch]}" Width="120" MinWidth="120">
                                                 <DataGridTemplateColumn.CellTemplate>
                                                     <DataTemplate>
+                                                        <!-- An explicit template, not DisplayMemberPath: inside a grid cell the
+                                                             closed box is drawn from SelectionBoxItemTemplate, so a member path
+                                                             shows the record's ToString. -->
                                                         <ComboBox Style="{StaticResource LineCombo}" ItemsSource="{Binding Batches}"
-                                                                  DisplayMemberPath="BatchNumber" SelectedItem="{Binding SelectedBatch, Mode=TwoWay}" />
+                                                                  SelectedItem="{Binding SelectedBatch, Mode=TwoWay}">
+                                                            <ComboBox.ItemTemplate>
+                                                                <DataTemplate>
+                                                                    <TextBlock Text="{Binding BatchNumber}" />
+                                                                </DataTemplate>
+                                                            </ComboBox.ItemTemplate>
+                                                        </ComboBox>
                                                     </DataTemplate>
                                                 </DataGridTemplateColumn.CellTemplate>
                                             </DataGridTemplateColumn>
