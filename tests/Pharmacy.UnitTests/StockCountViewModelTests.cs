@@ -415,7 +415,9 @@ public sealed class StockCountViewModelTests
         Assert.NotEmpty(viewModel.Lines);
         Assert.False(viewModel.IsEditable);
         Assert.False(viewModel.IsHistoryOpen);
-        Assert.Contains(number, viewModel.StatusMessage);
+        // The opened-count line moved to the status band when the sheet started saying "Counting" in the
+        // header, so the assertion follows it there.
+        Assert.Contains(number, viewModel.Note);
     }
 
     [Fact]
