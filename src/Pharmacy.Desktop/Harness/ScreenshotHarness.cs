@@ -246,6 +246,13 @@ public static class ScreenshotHarness
         }
 
         Render(shellWindow, 1280, 760, Path.Combine(directory, "02-shell-medicines-en.png"));
+
+        // What a person sees when one screen cannot open: the failure in that screen's frame, and the rest of
+        // the program still there. This is the shape that used to be the process disappearing.
+        navigation.ShowFailure("catalog.medicines", new InvalidOperationException(
+            "No connection could be made because the target machine actively refused it. (localhost:5443)"));
+        Render(shellWindow, 1280, 760, Path.Combine(directory, "02b-screen-failure-en.png"));
+        navigation.Select("catalog.medicines");
         CaptureMenuBar(loc, session, apiClient, directory);
 
         shellViewModel.Dispose();

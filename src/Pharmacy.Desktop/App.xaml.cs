@@ -141,6 +141,16 @@ public partial class App : System.Windows.Application
         // A person's session: write it down, show them where it is, and keep the program open. Closing silently
         // in front of a pharmacist is the worst of the options - they lose the till, and we lose the reason.
         var logPath = CrashLog.Write(e.Exception, AppHost.Navigation.CurrentId ?? "shell");
+
+        // The screen that threw shows the failure in its own frame; the rest of the program stays usable.
+        try
+        {
+            AppHost.Navigation.ShowFailure(null, e.Exception);
+        }
+        catch (Exception)
+        {
+            // If even that fails, the message below still tells the person where the log is.
+        }
         var message = e.Exception.GetBaseException().Message;
         var heading = AppHost.Loc.IsArabic ? "حدث خطأ" : "Something went wrong";
         var body = AppHost.Loc.IsArabic
