@@ -21,6 +21,8 @@ public sealed class ProductsViewModel : ObservableObject
     private ConsumptionDto? _selected;
     private string _selectedTitle = string.Empty;
     private string _selectedPriceChange = string.Empty;
+    private BatchDto? _selectedBatch;
+    private string _quarantineReason = string.Empty;
 
     public ProductsViewModel(IApiClient apiClient, Loc loc)
     {
@@ -37,6 +39,7 @@ public sealed class ProductsViewModel : ObservableObject
             _ = LoadAsync();
         });
         EditCommand = new AsyncRelayCommand(EditSelectedAsync, () => _selected is not null && !IsBusy);
+        QuarantineCommand = new AsyncRelayCommand(QuarantineAsync, () => CanQuarantine);
     }
 
     /// <summary>Raised with a prepared editor; the view shows it as a modal dialog.</summary>
@@ -53,6 +56,8 @@ public sealed class ProductsViewModel : ObservableObject
     public RelayCommand SortCommand { get; }
 
     public AsyncRelayCommand EditCommand { get; }
+
+    public AsyncRelayCommand QuarantineCommand { get; }
 
     public string SearchText
     {
@@ -148,6 +153,7 @@ public sealed class ProductsViewModel : ObservableObject
                 SearchCommand.RaiseCanExecuteChanged();
                 RefreshCommand.RaiseCanExecuteChanged();
                 EditCommand.RaiseCanExecuteChanged();
+                QuarantineCommand.RaiseCanExecuteChanged();
             }
         }
     }
@@ -167,6 +173,85 @@ public sealed class ProductsViewModel : ObservableObject
     public string BatchHint => _selected is null ? _loc["products.noBatch"] : string.Empty;
 
     public bool ShowBatchHint => _selected is null;
+
+    /// <summary>The batch the operator picked; quarantine acts on this row.</summary>
+    public BatchDto? SelectedBatch
+    {
+        get => _selectedBatch;
+        set
+        {
+            if (SetProperty(ref _selectedBatch, value))
+            {
+                OnPropertyChanged(nameof(CanQuarantine));
+                OnPropertyChanged(nameof(SelectedBatchBlocked));
+                QuarantineCommand.RaiseCanExecuteChanged();
+            }
+        }
+    }
+
+    public string QuarantineReason
+    {
+        get => _quarantineReason;
+        set
+        {
+            if (SetProperty(ref _quarantineReason, value))
+            {
+                OnPropertyChanged(nameof(CanQuarantine));
+                QuarantineCommand.RaiseCanExecuteChanged();
+            }
+        }
+    }
+
+    /// <summary>A reason is required, and a batch that is already quarantined or recalled cannot be blocked twice.</summary>
+    public bool CanQuarantine =>
+        _selectedBatch is not null && !IsBlocked(_selectedBatch) && !string.IsNullOrWhiteSpace(QuarantineReason);
+
+    public bool SelectedBatchBlocked => _selectedBatch is not null && IsBlocked(_selectedBatch);
+
+    public string QuarantineLabel => _loc["products.quarantine"] + " (F7)";
+
+    public string QuarantineHint => _loc["products.quarantineHint"];
+
+    /// <summary>
+    /// Blocks the selected batch through POST /traceability/batches/{id}/quarantine. The API has no
+    /// release route, so the screen never offers one.
+    /// </summary>
+    public async Task QuarantineAsync()
+    {
+        if (_selectedBatch is not { } batch || IsBusy)
+        {
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(QuarantineReason))
+        {
+            StatusMessage = _loc["products.quarantineReasonRequired"];
+            return;
+        }
+
+        IsBusy = true;
+        try
+        {
+            var result = await _apiClient.QuarantineBatchAsync(batch.Id, QuarantineReason.Trim(), CancellationToken.None);
+            if (!result.IsSuccess || result.Value is null)
+            {
+                StatusMessage = string.Equals(result.Error?.Code, "BATCH_BLOCKED", StringComparison.OrdinalIgnoreCase)
+                    ? _loc["products.quarantineBlocked"]
+                    : result.Error?.Message ?? _loc["products.quarantineFailed"];
+                return;
+            }
+
+            StatusMessage = null;
+            QuarantineReason = string.Empty;
+            var blocked = batch;
+            await LoadBatchesAsync();
+            SelectedBatch = Batches.FirstOrDefault(row => row.Id == blocked.Id) ?? Batches.FirstOrDefault();
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
 
     public async Task LoadAsync()
     {
@@ -223,6 +308,8 @@ public sealed class ProductsViewModel : ObservableObject
         {
             Batches.Add(batch);
         }
+
+        SelectedBatch = Batches.FirstOrDefault(row => row.Id == SelectedBatch?.Id) ?? Batches.FirstOrDefault();
     }
 
     /// <summary>Reads the full product so the dialog starts from the server's copy, not the grid row.</summary>
@@ -252,6 +339,10 @@ public sealed class ProductsViewModel : ObservableObject
             IsBusy = false;
         }
     }
+
+    private static bool IsBlocked(BatchDto batch) =>
+        string.Equals(batch.Status, "QUARANTINED", StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(batch.Status, "RECALLED", StringComparison.OrdinalIgnoreCase);
 
     private void NotifyTotals()
     {

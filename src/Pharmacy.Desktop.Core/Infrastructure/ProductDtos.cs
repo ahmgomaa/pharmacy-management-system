@@ -39,3 +39,6 @@ public sealed record ProductWrite(
     int RowVersion,
     string? PriceChangeReason = null,
     string? DefaultLocationCode = null);
+
+/// <summary>What the quarantine route answers: the batch, its new state and the quantity it took off the shelf.</summary>
+public sealed record BatchQuarantineDto(Guid Id, string BatchNumber, string Status, decimal Quarantined, string? Reason);

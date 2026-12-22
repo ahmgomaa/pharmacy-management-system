@@ -137,36 +137,36 @@
                                   ItemsSource="{Binding Products}" SelectedItem="{Binding Selected, Mode=TwoWay}"
                                   MouseDoubleClick="OnGridDoubleClick">
                             <DataGrid.Columns>
-                                <DataGridTextColumn Width="100"
+                                <DataGridTextColumn Width="90"
                                                     Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.sku]}"
                                                     Binding="{Binding Sku}" />
-                                <DataGridTextColumn Width="*" MinWidth="180"
+                                <DataGridTextColumn Width="*" MinWidth="170"
                                                     Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.nameEn]}"
                                                     Binding="{Binding NameEn}" />
-                                <DataGridTextColumn Width="160"
+                                <DataGridTextColumn Width="140"
                                                     Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.nameAr]}"
                                                     Binding="{Binding NameAr}" />
-                                <DataGridTextColumn Width="80"
+                                <DataGridTextColumn Width="70"
                                                     Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.onHand]}"
                                                     Binding="{Binding OnHand, StringFormat={}{0:0.###}}"
                                                     ElementStyle="{StaticResource RightCell}" />
-                                <DataGridTextColumn Width="90"
+                                <DataGridTextColumn Width="76"
                                                     Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.units30]}"
                                                     Binding="{Binding Units30, StringFormat={}{0:0.###}}"
                                                     ElementStyle="{StaticResource RightCell}" />
-                                <DataGridTextColumn Width="90"
+                                <DataGridTextColumn Width="74"
                                                     Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.perDay30]}"
                                                     Binding="{Binding PerDay30, StringFormat={}{0:0.000}}"
                                                     ElementStyle="{StaticResource RightCell}" />
-                                <DataGridTextColumn Width="90"
+                                <DataGridTextColumn Width="76"
                                                     Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.units90]}"
                                                     Binding="{Binding Units90, StringFormat={}{0:0.###}}"
                                                     ElementStyle="{StaticResource RightCell}" />
-                                <DataGridTextColumn Width="90"
+                                <DataGridTextColumn Width="74"
                                                     Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.perDay90]}"
                                                     Binding="{Binding PerDay90, StringFormat={}{0:0.000}}"
                                                     ElementStyle="{StaticResource RightCell}" />
-                                <DataGridTextColumn Width="100"
+                                <DataGridTextColumn Width="90"
                                                     Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.lastSale]}"
                                                     Binding="{Binding LastSaleDate, StringFormat={}{0:yyyy-MM-dd}}"
                                                     ElementStyle="{StaticResource RightCell}" />
@@ -201,14 +201,28 @@
                                            Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[products.batches]}" />
                             </Grid>
 
-                            <TextBlock Grid.Row="1" Margin="0,2,0,4" TextTrimming="CharacterEllipsis"
-                                       Foreground="{StaticResource OnSurfaceVariantBrush}"
-                                       Text="{Binding SelectedPriceChange}" />
+                            <Grid Grid.Row="1" Margin="0,2,0,4">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                                           Foreground="{StaticResource OnSurfaceVariantBrush}"
+                                           Text="{Binding SelectedPriceChange}" />
+                                <StackPanel Grid.Column="1" Orientation="Horizontal">
+                                    <TextBox Width="200" VerticalAlignment="Center"
+                                             ToolTip="{Binding Source={x:Static loc:Loc.Instance}, Path=[products.quarantineReason]}"
+                                             Text="{Binding QuarantineReason, UpdateSourceTrigger=PropertyChanged}" />
+                                    <Button Margin="4,0,0,0" Command="{Binding QuarantineCommand}"
+                                            ToolTip="{Binding QuarantineHint}"
+                                            Content="{Binding QuarantineLabel}" />
+                                </StackPanel>
+                            </Grid>
 
                             <Grid Grid.Row="2">
                                 <DataGrid x:Name="BatchesGrid" AutoGenerateColumns="False" IsReadOnly="True"
                                           SelectionMode="Single" CanUserAddRows="False" CanUserDeleteRows="False"
-                                          ItemsSource="{Binding Batches}">
+                                          ItemsSource="{Binding Batches}" SelectedItem="{Binding SelectedBatch, Mode=TwoWay}">
                                     <DataGrid.Columns>
                                         <DataGridTextColumn Width="140"
                                                             Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.batchNumber]}"
@@ -227,7 +241,23 @@
                                                             ElementStyle="{StaticResource RightCell}" />
                                         <DataGridTextColumn Width="110"
                                                             Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.status]}"
-                                                            Binding="{Binding Status}" />
+                                                            Binding="{Binding Status}">
+                                            <DataGridTextColumn.ElementStyle>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="VerticalAlignment" Value="Center" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding Status}" Value="QUARANTINED">
+                                                            <Setter Property="Foreground" Value="{StaticResource ErrorBrush}" />
+                                                            <Setter Property="FontWeight" Value="SemiBold" />
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding Status}" Value="RECALLED">
+                                                            <Setter Property="Foreground" Value="{StaticResource ErrorBrush}" />
+                                                            <Setter Property="FontWeight" Value="SemiBold" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </DataGridTextColumn.ElementStyle>
+                                        </DataGridTextColumn>
                                     </DataGrid.Columns>
                                 </DataGrid>
                                 <TextBlock FontSize="{StaticResource LabelSmall}" IsHitTestVisible="False"

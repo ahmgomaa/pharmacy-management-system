@@ -21,6 +21,29 @@ public class DemoApiClient : IApiClient
     public Task<ApiResult<MedicinePage>> GetPageAsync(string? query, int page, int pageSize, CancellationToken cancellationToken) =>
         _medicines.GetPageAsync(query, page, pageSize, cancellationToken);
 
+    private readonly HashSet<Guid> _quarantined = new();
+
+    public Task<ApiResult<BatchQuarantineDto>> QuarantineBatchAsync(Guid batchId, string reason,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(reason))
+        {
+            return Task.FromResult(ApiResult<BatchQuarantineDto>.Fail(
+                new ApiErrorBody("INVALID_REQUEST", "A reason is required.", null), 400));
+        }
+
+        if (!_quarantined.Add(batchId))
+        {
+            return Task.FromResult(ApiResult<BatchQuarantineDto>.Fail(
+                new ApiErrorBody("BATCH_BLOCKED", "This batch is already quarantined or recalled.", null), 409));
+        }
+
+        var onHand = _batchOnHand.TryGetValue(batchId, out var quantity) ? quantity : 0m;
+        _batchOnHand[batchId] = 0m;
+        return Task.FromResult(ApiResult<BatchQuarantineDto>.Ok(
+            new BatchQuarantineDto(batchId, "B2408", "QUARANTINED", onHand, reason), 200));
+    }
+
     public virtual Task<ApiResult<IReadOnlyList<BatchDto>>> GetBatchesAsync(Guid productId, CancellationToken cancellationToken)
     {
         var batches = new List<BatchDto>
@@ -32,8 +55,17 @@ public class DemoApiClient : IApiClient
         // The demo keeps the balance it showed, so a count taken here snapshots what the sheet showed.
         foreach (var batch in batches)
         {
-            _batchOnHand[batch.Id] = batch.OnHand;
+            if (!_batchOnHand.ContainsKey(batch.Id))
+            {
+                _batchOnHand[batch.Id] = batch.OnHand;
+            }
         }
+
+        batches = batches
+            .Select(batch => _quarantined.Contains(batch.Id)
+                ? batch with { Status = "QUARANTINED", OnHand = 0m }
+                : batch with { OnHand = _batchOnHand[batch.Id] })
+            .ToList();
 
         return Task.FromResult(ApiResult<IReadOnlyList<BatchDto>>.Ok(batches, 200));
     }

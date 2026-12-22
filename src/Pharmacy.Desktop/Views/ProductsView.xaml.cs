@@ -48,6 +48,10 @@ public partial class ProductsView : UserControl
                 e.Handled = true;
                 await viewModel.LoadAsync();
                 break;
+            case Key.F7:
+                e.Handled = true;
+                await viewModel.QuarantineAsync();
+                break;
             case Key.Enter:
                 if (!SearchBox.IsKeyboardFocusWithin && ProductsGrid.IsKeyboardFocusWithin)
                 {

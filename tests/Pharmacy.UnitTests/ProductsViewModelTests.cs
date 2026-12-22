@@ -150,4 +150,64 @@ public sealed class ProductsViewModelTests
         Assert.Contains("Supplier increase", line);
         Assert.Contains(DateTimeOffset.UtcNow.ToLocalTime().ToString("yyyy-MM-dd"), line);
     }
+
+    [Fact]
+    public async Task Quarantine_needs_a_reason_before_it_can_run()
+    {
+        var viewModel = Create();
+        await viewModel.LoadAsync();
+        viewModel.Selected = viewModel.Products[0];
+        await viewModel.LoadBatchesAsync();
+
+        Assert.NotNull(viewModel.SelectedBatch);
+        Assert.False(viewModel.CanQuarantine);
+
+        viewModel.QuarantineReason = "Recalled by the authority";
+        Assert.True(viewModel.CanQuarantine);
+        Assert.Equal("Quarantine (F7)", viewModel.QuarantineLabel);
+    }
+
+    [Fact]
+    public async Task Quarantining_a_batch_blocks_it_and_clears_the_reason()
+    {
+        var viewModel = Create();
+        await viewModel.LoadAsync();
+        viewModel.Selected = viewModel.Products[0];
+        await viewModel.LoadBatchesAsync();
+
+        viewModel.QuarantineReason = "Damaged cold chain";
+        await viewModel.QuarantineAsync();
+
+        var blocked = viewModel.Batches.Single(batch => batch.Status == "QUARANTINED");
+        Assert.Equal(0m, blocked.OnHand);
+        Assert.Equal(string.Empty, viewModel.QuarantineReason);
+        Assert.False(viewModel.CanQuarantine);
+        Assert.False(viewModel.HasStatus);
+    }
+
+    [Fact]
+    public async Task A_blocked_batch_never_offers_quarantine_again()
+    {
+        var viewModel = Create();
+        await viewModel.LoadAsync();
+        viewModel.Selected = viewModel.Products[0];
+        await viewModel.LoadBatchesAsync();
+
+        viewModel.QuarantineReason = "Authority request";
+        await viewModel.QuarantineAsync();
+
+        viewModel.SelectedBatch = viewModel.Batches.Single(batch => batch.Status == "QUARANTINED");
+        viewModel.QuarantineReason = "Trying again";
+
+        Assert.True(viewModel.SelectedBatchBlocked);
+        Assert.False(viewModel.CanQuarantine);
+    }
+
+    [Fact]
+    public void The_quarantine_tooltip_says_release_is_not_available()
+    {
+        var viewModel = Create();
+
+        Assert.Contains("Release is not available yet", viewModel.QuarantineHint);
+    }
 }
