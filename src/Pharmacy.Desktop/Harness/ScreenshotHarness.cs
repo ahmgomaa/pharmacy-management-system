@@ -1,4 +1,5 @@
-using System.IO;
+﻿﻿using System.IO;
+
 using Microsoft.EntityFrameworkCore;
 using System.Net.Http;
 using System.Windows;
@@ -6,6 +7,8 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Pharmacy.Desktop.Core.Infrastructure;
 using Pharmacy.Desktop.Core.Localization;
+using Pharmacy.Desktop.Core.Modules.BasicData;
+
 using Pharmacy.Desktop.Core.Modules.Admin;
 using Pharmacy.Desktop.Core.Modules.Cash;
 using Pharmacy.Desktop.Core.Modules.Catalog;
@@ -77,7 +80,6 @@ public static class ScreenshotHarness
             RecordFailure(Path.Combine(directory, "error.txt"), exception);
         }
     }
-
 
     /// <summary>
     /// The seeded admin and its branch, when the database answers; made-up values when it does not, which
@@ -885,6 +887,39 @@ public static class ScreenshotHarness
         });
         registerShell.Dispose();
 
+        // No server answers on this runner, so these six must render off the client the harness injects,
+        // the way every other screen here does.
+        var basicDataScreens = new[]
+        {
+            ("basicdata.companies", "18-companies-en.png"),
+            ("basicdata.categories", "19-categories-en.png"),
+            ("basicdata.locations", "20-shelves-en.png"),
+            ("basicdata.doctors", "21-doctors-en.png"),
+            ("basicdata.couriers", "22-couriers-en.png"),
+            ("basicdata.accounts", "23-banks-en.png")
+        };
+
+        foreach (var (screenId, file) in basicDataScreens)
+        {
+            var basicNavigation = new NavigationService();
+            ModuleRegistry.Register(basicNavigation, apiClient, loc);
+            var basicShell = new ShellViewModel(AppConfig.FromEnvironment(), session, basicNavigation, loc, new DemoApiClient());
+            var basicWindow = new ShellWindow { DataContext = basicShell };
+
+            await RenderAsync(basicWindow, 1280, 760, Path.Combine(directory, file), async () =>
+            {
+                basicNavigation.Select(screenId);
+                await LoadBasicDataAsync(basicNavigation.CurrentContent);
+                await Task.Delay(100);
+            });
+            basicShell.Dispose();
+        }
+
+        var companyEditor = new CompanyEditViewModel(new DemoBasicDataGateway(), loc,
+            new CompanyDto(Guid.NewGuid(), "Nile Pharma", "النيل فارما", "EG", true, 3, 6));
+        var masterDialog = new MasterDialog { DataContext = companyEditor };
+        Render(masterDialog, 460, 420, Path.Combine(directory, "24-basic-data-dialog-en.png"));
+
         var patientNavigation = new NavigationService();
         ModuleRegistry.Register(patientNavigation, apiClient, loc);
         var patientShell = new ShellViewModel(AppConfig.FromEnvironment(), session, patientNavigation, loc, new DemoApiClient());
@@ -1001,6 +1036,37 @@ public static class ScreenshotHarness
                 }
             });
             tabShell.Dispose();
+        }
+    }
+
+    private static async Task LoadBasicDataAsync(object? content)
+    {
+        switch (content)
+        {
+            case CompaniesView { DataContext: CompaniesViewModel companies }:
+                await companies.LoadAsync();
+                companies.Selected = companies.Rows.FirstOrDefault();
+                await Task.Delay(60);
+                break;
+            case CategoriesView { DataContext: CategoriesViewModel categories }:
+                await categories.LoadAsync();
+                categories.Selected = categories.Rows.FirstOrDefault();
+                break;
+            case StorageLocationsView { DataContext: StorageLocationsViewModel locations }:
+                await locations.LoadAsync();
+                locations.Selected = locations.Rows.FirstOrDefault();
+                break;
+            case DoctorsView { DataContext: DoctorsViewModel doctors }:
+                await doctors.LoadAsync();
+                doctors.Selected = doctors.Rows.FirstOrDefault();
+                await Task.Delay(60);
+                break;
+            case CouriersView { DataContext: CouriersViewModel couriers }:
+                await couriers.LoadAsync();
+                break;
+            case PaymentAccountsView { DataContext: PaymentAccountsViewModel accounts }:
+                await accounts.LoadAsync();
+                break;
         }
     }
 
@@ -1143,7 +1209,6 @@ public static class ScreenshotHarness
             watchdog.Stop();
         }
     }
-
 
     /// <summary>
     /// A screen can render without throwing and still be empty: the body is one flat colour under the

@@ -37,6 +37,17 @@ Every screen fills the four regions of `ScreenLayout`:
 - **Totals** carries the figures the user checks before acting: subtotal, discount, net, paid, change, or expected cash and variance.
 - **Action** carries the buttons, each labelled with its key, and the error line.
 
+## Master data screens
+
+The six Basic data screens share one shape and one dialog. `MasterListViewModel` in `Pharmacy.Desktop.Core`
+holds the search, the grid rows, the totals strip and the New / Edit / Deactivate / Refresh commands, and
+`MasterEditViewModel` holds the labelled fields, the inline error and Save / Cancel. `MasterDialog.xaml` is
+the one window that draws those fields, so a new master screen is a view for the grid plus two small view
+models, and its dialog looks and behaves like the other five without any new XAML.
+
+A master record is never deleted. Deactivate flips its active flag through the same update route the dialog
+uses, and the button reads Activate when the selected row is already stopped.
+
 ## Keys
 
 The point-of-sale key map is fixed: F2 search, F3 customer, F4 discount, F6 alternatives, F8 hold or suspend, F9 pay or save, Esc remove the selected line. Every button shows its key in its label, and a button and its key call the same code path, so the two can never drift apart. The key map lives in `SaleKeyMap` in `Pharmacy.Desktop.Core`, off the Windows layer, so it is covered by unit tests.

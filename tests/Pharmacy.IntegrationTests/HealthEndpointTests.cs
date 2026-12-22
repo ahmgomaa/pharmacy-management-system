@@ -1,4 +1,4 @@
-using System.Net;
+﻿using System.Net;
 using System.Text.Json;
 
 namespace Pharmacy.IntegrationTests;
@@ -16,6 +16,7 @@ public sealed class HealthEndpointTests(ApiFactory factory) : IClassFixture<ApiF
         using var payload = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
         Assert.Equal("ok", payload.RootElement.GetProperty("status").GetString());
         Assert.Equal("connected", payload.RootElement.GetProperty("database").GetString());
+
         Assert.Equal(SchemaFile.TableCount(), payload.RootElement.GetProperty("tables").GetInt32());
     }
 }

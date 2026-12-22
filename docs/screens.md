@@ -28,7 +28,26 @@ Every screen is captured at the size the harness asks for, 1280x760 for the full
 
 Screenshots come from the desktop workflow run on Windows. The run writes twenty-two: login, the shell in English and Arabic, the menu bar, the sale screen, the return, the returns list and one return opened, the shift, the expenses list and the expense card, the cash movements, goods receiving, the customers list and its dialog, products and batches, the stock count, the dashboard, orders and suppliers, prescriptions and the controlled register, and the reports.
 
-Screenshots come from the desktop workflow run on Windows. The run writes twenty-one: login, the shell in English and Arabic, the menu bar, the sale screen, the return, the shift, goods receiving, the customers list and its dialog, products and batches, the stock count, the dashboard, orders and suppliers, supplier balances and payments, prescriptions and the controlled register, the reports, the patient card and the controlled register report.
+## Basic data
+
+Six master screens behind the Basic data menu. Each one is the same shape: a search field, a grid, a
+totals strip of the count, the active count and the figure that screen cares about, and an action row of
+New (F3), Edit (F4), Deactivate (F6) and Refresh (F5), with the same five icons on the rail. F2 puts the
+cursor in the search field. A record is never deleted: it is deactivated, stays in the list with its Active
+column reading No, and the same button turns it back on.
+
+| Screen | What it does |
+| --- | --- |
+| Companies | The manufacturers products come from: name, Arabic name, country, the number of active products, and a panel under the grid with the products that belong to the selected company. A name can only be used once. |
+| Categories | The product categories, optionally under a parent. The name is unique under one parent, and a category cannot be its own parent. |
+| Shelves and locations | The physical places stock sits in for the branch: code, zone, cabinet, shelf, bin and a description, with the number of products that default to it. The code is unique inside the branch. |
+| Doctors | The prescribers: name, clinic, phone, and a panel under the grid with the prescriptions written by the selected doctor. Prescriptions carry a doctor link now; ones recorded before it existed are matched on the prescriber name. |
+| Couriers | The delivery couriers of the branch: name, phone and how many deliveries are assigned to them. A courier needs a phone number. |
+| Banks and wallets | Where expense money is paid from: name, kind (bank or wallet), account number and holder, with the bank and wallet counts in the totals strip. |
+
+The dialog is one shared window for all six: labelled fields in the theme's field style, a field-level error
+under the field that failed, the error line above the buttons, Save on F9 and Cancel on Esc. A name that is
+already used, a duplicate shelf code and a stale row version come back from the server into that error line.
 ## Shell
 
 The top line is a classic drop-down menu bar: Sales, Purchases, Inventory, Shortages, Customers, Suppliers, Finance, Reports, Basic data, System and Help, each holding its screens, in Arabic right to left and in English left to right. The pharmacy name, branch, register, version, working date, clock, user, shift, connection state and the language toggle sit in a status band under the menu bar.

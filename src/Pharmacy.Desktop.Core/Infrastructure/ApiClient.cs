@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -11,9 +11,19 @@ using Pharmacy.Desktop.Core.Modules.Delivery;
 
 namespace Pharmacy.Desktop.Core.Infrastructure;
 
-public sealed class ApiClient(HttpClient httpClient, SessionStore sessionStore) : IApiClient
+public sealed partial class ApiClient : IApiClient
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
+
+    private readonly HttpClient httpClient;
+    private readonly SessionStore sessionStore;
+
+    public ApiClient(HttpClient httpClient, SessionStore sessionStore)
+    {
+        this.httpClient = httpClient;
+        this.sessionStore = sessionStore;
+        basicData = new Modules.BasicData.BasicDataApiClient(httpClient, sessionStore);
+    }
 
     public async Task<ApiResult<LoginResponseDto>> LoginAsync(string username, string password, CancellationToken cancellationToken)
     {
