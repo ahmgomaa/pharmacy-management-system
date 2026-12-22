@@ -886,9 +886,21 @@ public static class ScreenshotHarness
             if (approvalNavigation.CurrentContent is StockCountView { DataContext: StockCountViewModel stock })
             {
                 stock.Scope = "Front shelf, antibiotics";
-                stock.SearchText = "Panadol";
+                stock.SearchText = "amox";
                 await stock.SearchAsync();
-                stock.Lines[0].CountedQuantity = stock.Lines[0].SystemQuantity - 3;
+                if (stock.Lines.Count == 0)
+                {
+                    // This frame is about a parked count, not about the search: if the term matches nothing in
+                    // the scope, show the scope rather than an empty sheet that cannot be started.
+                    stock.SearchText = string.Empty;
+                    await stock.SearchAsync();
+                }
+
+                if (stock.Lines.Count > 0)
+                {
+                    stock.Lines[0].CountedQuantity = stock.Lines[0].SystemQuantity - 3;
+                }
+
                 await stock.StartAsync();
                 await stock.LoadApproversAsync();
                 stock.SelectedApprover = stock.Approvers.FirstOrDefault(approver => approver.Username != "admin");
