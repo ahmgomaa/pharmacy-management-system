@@ -74,6 +74,30 @@ public sealed class SaleEntryRow : ObservableObject
             RaiseLineChanged();
         }
     }
+    /// <summary>Empty on an empty row, so the grid shows nothing rather than a zero.</summary>
+    public string QuantityText
+    {
+        get => _line is null ? string.Empty : Quantity.ToString("0.###");
+        set
+        {
+            if (_line is null)
+            {
+                return;
+            }
+
+            if (string.IsNullOrWhiteSpace(value))
+            {
+                Quantity = 0;
+                return;
+            }
+
+            if (decimal.TryParse(value, out var parsed))
+            {
+                Quantity = parsed;
+            }
+        }
+    }
+
     public string TotalLabel => _line is null ? string.Empty : _line.LineTotal.ToString("0.00");
 
     /// <summary>Empty for an empty row, so a waiting line never shows a zero in the grid.</summary>
@@ -91,7 +115,7 @@ public sealed class SaleEntryRow : ObservableObject
 
             _line.Units = value;
             OnPropertyChanged(nameof(Quantity));
-            OnPropertyChanged(nameof(QuantityLabel));
+            OnPropertyChanged(nameof(QuantityText));
             OnPropertyChanged(nameof(TotalLabel));
             RowChanged?.Invoke();
         }

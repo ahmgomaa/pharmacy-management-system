@@ -16,8 +16,24 @@ public sealed record StockOnHandRowDto(string Sku, string NameAr, string NameEn,
 /// <summary>One day of the profit report: revenue, cost of the units sold, refunds and the difference.</summary>
 public sealed record ProfitRowDto(DateOnly Day, int Receipts, decimal Revenue, decimal Cost, decimal Refunds, decimal Profit);
 
-/// <summary>One batch that runs out inside the expiry window, with the stock left in it.</summary>
-public sealed record ExpiryAlertDto(string Sku, string NameAr, string NameEn, string BatchNumber, DateOnly ExpiryDate, decimal OnHand);
+/// <summary>One batch that runs out inside the expiry window, with the stock left in it and what that stock cost.</summary>
+public sealed record ExpiryAlertDto(string Sku, string NameAr, string NameEn, string BatchNumber, DateOnly ExpiryDate, decimal OnHand,
+    Guid BatchId = default, decimal UnitCost = 0m, string Status = "ACTIVE", int DaysLeft = 0, Guid ProductId = default)
+{
+    /// <summary>The name the shelf label uses, falling back to the Arabic name when there is no English one.</summary>
+    public string ItemName => string.IsNullOrWhiteSpace(NameEn) ? NameAr : NameEn;
+
+    /// <summary>What the stock left in this batch cost, which is what is lost if it expires on the shelf.</summary>
+    public decimal ValueAtRisk => Math.Round(UnitCost * OnHand, 2, MidpointRounding.AwayFromZero);
+
+    public bool IsQuarantined => string.Equals(Status, "QUARANTINED", StringComparison.OrdinalIgnoreCase);
+}
+
+/// <summary>A supplier return as the server has it: a draft has moved nothing yet, a posted one has.</summary>
+public sealed record SupplierReturnDraftDto(Guid Id, string ReturnNumber, string Status, decimal TotalCredit)
+{
+    public bool IsDraft => string.Equals(Status, "DRAFT", StringComparison.OrdinalIgnoreCase);
+}
 
 /// <summary>One item's sales over a range: units sold, what they were worth, and its share of the range.</summary>
 public sealed record ItemSalesRowDto(Guid MedicineId, string Sku, string NameEn, string NameAr, decimal Quantity, decimal Value,
@@ -28,7 +44,18 @@ public sealed record ItemSaleLineDto(DateOnly Day, string InvoiceNumber, decimal
 
 /// <summary>A sales invoice over the range: who bought, how it was paid, what it came to and what is still owed.</summary>
 public sealed record SalesInvoiceRowDto(Guid Id, string InvoiceNumber, DateTimeOffset SoldAt, string Customer, string PaymentMethod,
-    decimal Total, decimal Paid, decimal Remaining, string Status);
+    decimal Total, decimal Paid, decimal Remaining, string Status)
+{
+    /// <summary>The invoice's state in the reader's words; an unknown code is shown as the server sent it.</summary>
+    public string StatusLabel => Status switch
+    {
+        "COMPLETED" => Localization.Loc.Instance["status.completed"],
+        "PENDING_PAYMENT" => Localization.Loc.Instance["status.onAccount"],
+        "CANCELLED" => Localization.Loc.Instance["status.cancelled"],
+        "VOID" => Localization.Loc.Instance["status.void"],
+        _ => Status
+    };
+}
 
 /// <summary>A supplier invoice over the range: who supplied, what it came to, what is paid and what remains.</summary>
 public sealed record PurchaseInvoiceRowDto(string Supplier, string InvoiceNumber, DateOnly InvoiceDate, decimal Total,

@@ -69,7 +69,7 @@
                 <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
                     <Border Background="{StaticResource FieldBackgroundBrush}" BorderBrush="{StaticResource BevelDarkBrush}" BorderThickness="1" Padding="6,0" Margin="0,0,6,0">
                         <StackPanel Orientation="Horizontal">
-                            <Ellipse Width="6" Height="6" VerticalAlignment="Center" Fill="{StaticResource OnlineBrush}" />
+                            <Rectangle Width="6" Height="6" RadiusX="1" RadiusY="1" VerticalAlignment="Center" Fill="{StaticResource OnlineBrush}" />
                             <TextBlock Margin="4,0,0,0" FontSize="11" Text="{Binding ConnectionLabel}" />
                         </StackPanel>
                     </Border>

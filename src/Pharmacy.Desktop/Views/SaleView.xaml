@@ -6,7 +6,7 @@
              PreviewKeyDown="OnPreviewKeyDown">
     <UserControl.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
-        <conv:InverseBoolToVisibilityConverter x:Key="InverseBoolToVisibility" />
+        <conv:InverseBooleanToVisibilityConverter x:Key="NotBoolToVisibility" />
         <Style x:Key="Caption" TargetType="TextBlock">
             <Setter Property="FontSize" Value="11" />
             <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
@@ -188,11 +188,11 @@
                     <Border Grid.Column="1" Style="{StaticResource StripCell}" Width="34"><TextBlock Style="{StaticResource StripValue}" Text="{Binding TotalUnitsLabel}" /></Border>
                     <Border Grid.Column="2" Style="{StaticResource StripCell}" Width="36"><TextBlock Style="{StaticResource Caption}" Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[sale.gross]}" /></Border>
                     <Border Grid.Column="3" Style="{StaticResource StripCell}" Width="74"><TextBlock Style="{StaticResource StripValue}" Text="{Binding SubtotalLabel}" /></Border>
-                    <Border Grid.Column="4" Style="{StaticResource StripCell}" Width="68"><TextBlock Style="{StaticResource Caption}" TextTrimming="CharacterEllipsis" Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[sale.afterDiscount]}" /></Border>
+                    <Border Grid.Column="4" Style="{StaticResource StripCell}" Width="96"><TextBlock Style="{StaticResource Caption}" TextTrimming="CharacterEllipsis" Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[sale.afterDiscount]}" /></Border>
                     <Border Grid.Column="5" Style="{StaticResource StripCell}" Width="74"><TextBlock Style="{StaticResource StripValue}" Text="{Binding NetLabel}" /></Border>
-                    <Border Grid.Column="6" Style="{StaticResource StripCell}" Width="42"><TextBlock Style="{StaticResource Caption}" Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[sale.discountPercent]}" /></Border>
+                    <Border Grid.Column="6" Style="{StaticResource StripCell}" Width="56"><TextBlock Style="{StaticResource Caption}" Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[sale.discountPercent]}" /></Border>
                     <Border Grid.Column="7" Style="{StaticResource StripCell}" Width="44"><TextBlock Style="{StaticResource StripValue}" Text="{Binding DiscPercentLabel}" /></Border>
-                    <Border Grid.Column="8" Style="{StaticResource StripCell}" Width="50"><TextBlock Style="{StaticResource Caption}" TextTrimming="CharacterEllipsis" Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.discValue]}" /></Border>
+                    <Border Grid.Column="8" Style="{StaticResource StripCell}" Width="74"><TextBlock Style="{StaticResource Caption}" TextTrimming="CharacterEllipsis" Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.discValue]}" /></Border>
                     <Border Grid.Column="9" Style="{StaticResource StripCell}" Width="58"><TextBox x:Name="DiscountBox" Text="{Binding Discount, UpdateSourceTrigger=PropertyChanged}" /></Border>
                     <Border Grid.Column="10" Style="{StaticResource StripCell}" Width="52"><TextBlock Style="{StaticResource Caption}" Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[sale.rounding]}" /></Border>
                     <Border Grid.Column="11" Style="{StaticResource StripCell}" Width="52"><TextBlock Style="{StaticResource StripValue}" Text="{Binding RoundingLabel}" /></Border>
@@ -241,9 +241,11 @@
                                 <DataGridTemplateColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.barcode]}" Width="120">
                                     <DataGridTemplateColumn.CellTemplate>
                                         <DataTemplate>
+                                            <!-- Only a line with a product shows its fields; a waiting row is blank. -->
                                             <TextBox Text="{Binding Code, UpdateSourceTrigger=PropertyChanged}" BorderThickness="0"
                                                      Background="Transparent" Padding="0"
-                                                     ToolTip="{Binding Error}" />
+                                                     ToolTip="{Binding Error}"
+                                                     Visibility="{Binding IsEmpty, Converter={StaticResource NotBoolToVisibility}}" />
                                         </DataTemplate>
                                     </DataGridTemplateColumn.CellTemplate>
                                 </DataGridTemplateColumn>
@@ -255,7 +257,7 @@
                                             <ComboBox ItemsSource="{Binding UnitNames}"
                                                       SelectedItem="{Binding SelectedUnitName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                                       Margin="0" Padding="4,0" Height="20"
-                                                      Visibility="{Binding IsEmpty, Converter={StaticResource InverseBoolToVisibility}}" />
+                                                      Visibility="{Binding IsEmpty, Converter={StaticResource NotBoolToVisibility}}" />
                                         </DataTemplate>
                                     </DataGridTemplateColumn.CellTemplate>
                                 </DataGridTemplateColumn>
@@ -263,15 +265,11 @@
                                 <DataGridTemplateColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.quantity]}" Width="70">
                                     <DataGridTemplateColumn.CellTemplate>
                                         <DataTemplate>
-                                            <TextBlock FlowDirection="LeftToRight" HorizontalAlignment="Right" Text="{Binding QuantityLabel}" />
+                                            <TextBox Text="{Binding QuantityText, UpdateSourceTrigger=PropertyChanged}"
+                                                     BorderThickness="0" Background="Transparent" FlowDirection="LeftToRight"
+                                                     Visibility="{Binding IsEmpty, Converter={StaticResource NotBoolToVisibility}}" />
                                         </DataTemplate>
                                     </DataGridTemplateColumn.CellTemplate>
-                                    <DataGridTemplateColumn.CellEditingTemplate>
-                                        <DataTemplate>
-                                            <TextBox BorderThickness="0" Background="Transparent" FlowDirection="LeftToRight" TextAlignment="Right"
-                                                     Text="{Binding Quantity, UpdateSourceTrigger=PropertyChanged, StringFormat={}{0:0.###}}" />
-                                        </DataTemplate>
-                                    </DataGridTemplateColumn.CellEditingTemplate>
                                 </DataGridTemplateColumn>
                                 <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.salePrice]}" Binding="{Binding PriceLabel}" Width="86" IsReadOnly="True">
                                     <DataGridTextColumn.ElementStyle>

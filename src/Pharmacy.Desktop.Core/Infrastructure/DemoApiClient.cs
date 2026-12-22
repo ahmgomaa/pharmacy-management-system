@@ -1,9 +1,48 @@
+using Pharmacy.Desktop.Core.Modules.Customers;
+using Pharmacy.Desktop.Core.Modules.Receivables;
+
+using Pharmacy.Desktop.Core.Modules.Delivery;
+
 namespace Pharmacy.Desktop.Core.Infrastructure;
 
 public class DemoApiClient : IApiClient
 {
+    private readonly HashSet<string> _quarantinedBatches = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<Guid, string> _supplierReturnDrafts = new();
+    private readonly Dictionary<Guid, string> _batchNumbersById = new()
+    {
+        [DemoBatchId("B2408")] = "B2408",
+        [DemoBatchId("B2409")] = "B2409",
+        [DemoBatchId("B2411")] = "B2411",
+        [DemoBatchId("B2413")] = "B2413",
+        [DemoBatchId("B2415")] = "B2415",
+        [DemoBatchId("B2417")] = "B2417"
+    };
+
     private readonly DemoMedicinesGateway _medicines = new();
     private readonly Guid _shiftId = Guid.NewGuid();
+
+    private readonly List<CourierDto> _couriers =
+    [
+        new(Guid.Parse("99999999-9999-9999-9999-999999999991"), "Hassan Ali", "01001112223", true),
+        new(Guid.Parse("99999999-9999-9999-9999-999999999992"), "Mahmoud Fathy", "01004445556", true),
+        new(Guid.Parse("99999999-9999-9999-9999-999999999993"), "Samir Nabil", "01007778889", false)
+    ];
+
+    private readonly List<DeliveryOrderRowDto> _deliveryOrders =
+    [
+        new(Guid.Parse("77777777-7777-7777-7777-777777777771"), Guid.Parse("66666666-6666-6666-6666-666666666661"),
+            "INV-2026-000101", 320m, "Giza, Dokki, 12 Tahrir St", 25m, 345m, "PENDING", null, string.Empty,
+            null, null, DateTimeOffset.Now.AddDays(-1)),
+        new(Guid.Parse("77777777-7777-7777-7777-777777777772"), Guid.Parse("66666666-6666-6666-6666-666666666662"),
+            "INV-2026-000102", 480m, "Cairo, Maadi, 5 Road 9", 30m, 510m, "OUT_FOR_DELIVERY",
+            Guid.Parse("99999999-9999-9999-9999-999999999991"), "Hassan Ali", DateTimeOffset.Now.AddHours(-3), null,
+            DateTimeOffset.Now.AddHours(-4)),
+        new(Guid.Parse("77777777-7777-7777-7777-777777777773"), Guid.Parse("66666666-6666-6666-6666-666666666663"),
+            "INV-2026-000103", 150m, "Giza, Haram, 8 El Lebeny St", 20m, 170m, "DELIVERED",
+            Guid.Parse("99999999-9999-9999-9999-999999999992"), "Mahmoud Fathy", DateTimeOffset.Now.AddDays(-2),
+            DateTimeOffset.Now.AddDays(-2).AddHours(4), DateTimeOffset.Now.AddDays(-2))
+    ];
 
     public Task<ApiResult<LoginResponseDto>> LoginAsync(string username, string password, CancellationToken cancellationToken) =>
         Task.FromResult(ApiResult<LoginResponseDto>.Ok(
@@ -168,7 +207,7 @@ public class DemoApiClient : IApiClient
         new(Guid.Parse("88888888-8888-8888-8888-888888888883"), "CUS-00003", "Mostafa Kamel", "01098765432", "Alexandria, Sidi Gaber", 1500m, true, 1)
     ];
 
-    public Task<ApiResult<IReadOnlyList<CustomerDto>>> GetCustomersAsync(string? query, CancellationToken cancellationToken)
+    public virtual Task<ApiResult<IReadOnlyList<CustomerDto>>> GetCustomersAsync(string? query, CancellationToken cancellationToken)
     {
         var matches = string.IsNullOrWhiteSpace(query)
             ? _customers
@@ -180,6 +219,126 @@ public class DemoApiClient : IApiClient
         return Task.FromResult(ApiResult<IReadOnlyList<CustomerDto>>.Ok(matches, 200));
     }
 
+    public Task<ApiResult<CustomerStatementDto>> GetCustomerStatementAsync(Guid customerId, DateOnly from,
+        DateOnly to, CancellationToken cancellationToken)
+    {
+        var customer = _customers.FirstOrDefault(c => c.Id == customerId);
+        if (customer is null)
+        {
+            return Task.FromResult(ApiResult<CustomerStatementDto>.Fail(
+                new ApiErrorBody("NOT_FOUND", "No customer exists with this identifier.", null), 404));
+        }
+
+        var first = new CustomerStatementLineDto(Guid.NewGuid(), DateTimeOffset.Now.AddDays(-12), "SALE", "INV-2026-000031", 320m, 0m, 320m);
+        var second = new CustomerStatementLineDto(Guid.NewGuid(), DateTimeOffset.Now.AddDays(-9), "RECEIPT", "RCP-2026-000004", 0m, 120m, 200m);
+        var third = new CustomerStatementLineDto(Guid.NewGuid(), DateTimeOffset.Now.AddDays(-2), "SALE", "INV-2026-000047", 180m, 0m, 380m);
+
+        return Task.FromResult(ApiResult<CustomerStatementDto>.Ok(new CustomerStatementDto(customerId, from, to,
+            0m, 380m, 500m, 120m, [first, second, third]), 200));
+    }
+
+    public Task<ApiResult<DeliveryOrdersPageDto>> GetDeliveryOrdersAsync(string? status, CancellationToken cancellationToken)
+    {
+        var items = string.IsNullOrWhiteSpace(status)
+            ? _deliveryOrders.ToList()
+            : _deliveryOrders.Where(x => string.Equals(x.Status, status, StringComparison.OrdinalIgnoreCase)).ToList();
+
+        var counts = new DeliveryOrderCountsDto(
+            items.Count(x => x.Status is "PENDING" or "ASSIGNED"),
+            items.Count(x => x.Status == "OUT_FOR_DELIVERY"),
+            items.Count(x => x.Status == "DELIVERED"));
+
+        return Task.FromResult(ApiResult<DeliveryOrdersPageDto>.Ok(new DeliveryOrdersPageDto(counts, items), 200));
+    }
+
+    public Task<ApiResult<IReadOnlyList<CourierDto>>> GetCouriersAsync(CancellationToken cancellationToken) =>
+        Task.FromResult(ApiResult<IReadOnlyList<CourierDto>>.Ok(_couriers, 200));
+
+    public Task<ApiResult<DeliveryOrderDetailDto>> DispatchDeliveryOrderAsync(Guid id, Guid? courierId,
+        CancellationToken cancellationToken)
+    {
+        var index = _deliveryOrders.FindIndex(x => x.Id == id);
+        if (index < 0)
+        {
+            return Task.FromResult(ApiResult<DeliveryOrderDetailDto>.Fail(
+                new ApiErrorBody("NOT_FOUND", "No delivery order exists with this identifier.", null), 404));
+        }
+
+        var order = _deliveryOrders[index];
+        if (order.Status is not ("PENDING" or "ASSIGNED"))
+        {
+            return Task.FromResult(ApiResult<DeliveryOrderDetailDto>.Fail(
+                new ApiErrorBody("INVALID_TRANSITION", $"An order that is {order.Status} cannot be dispatched.", null), 409));
+        }
+
+        var courier = courierId ?? order.CourierId;
+        var name = _couriers.FirstOrDefault(x => x.Id == courier)?.FullName ?? string.Empty;
+        _deliveryOrders[index] = order with
+        {
+            Status = "OUT_FOR_DELIVERY",
+            CourierId = courier,
+            CourierName = name,
+            DispatchedAt = DateTimeOffset.Now
+        };
+
+        return Task.FromResult(ApiResult<DeliveryOrderDetailDto>.Ok(ToDetail(_deliveryOrders[index]), 200));
+    }
+
+    public Task<ApiResult<DeliveryOrderDetailDto>> MarkDeliveryOrderDeliveredAsync(Guid id, CancellationToken cancellationToken)
+    {
+        var index = _deliveryOrders.FindIndex(x => x.Id == id);
+        if (index < 0)
+        {
+            return Task.FromResult(ApiResult<DeliveryOrderDetailDto>.Fail(
+                new ApiErrorBody("NOT_FOUND", "No delivery order exists with this identifier.", null), 404));
+        }
+
+        var order = _deliveryOrders[index];
+        if (order.Status != "OUT_FOR_DELIVERY")
+        {
+            return Task.FromResult(ApiResult<DeliveryOrderDetailDto>.Fail(
+                new ApiErrorBody("INVALID_TRANSITION", $"An order that is {order.Status} cannot be marked delivered.", null), 409));
+        }
+
+        _deliveryOrders[index] = order with { Status = "DELIVERED", DeliveredAt = DateTimeOffset.Now };
+        return Task.FromResult(ApiResult<DeliveryOrderDetailDto>.Ok(ToDetail(_deliveryOrders[index]), 200));
+    }
+
+    private static DeliveryOrderDetailDto ToDetail(DeliveryOrderRowDto row) => new(row.Id, row.SaleId, row.InvoiceNumber,
+        row.DeliveryAddress, row.DeliveryFee, row.CodAmount, row.Status, row.CourierId, row.CourierName,
+        row.DispatchedAt, row.DeliveredAt);
+
+    public Task<ApiResult<ReceivablesPageDto>> GetReceivablesAsync(CancellationToken cancellationToken)
+    {
+        var rows = new List<ReceivableRowDto>
+        {
+            new(_customers[0].Id, _customers[0].CustomerCode, _customers[0].FullName, _customers[0].Phone,
+                320m, _customers[0].CreditLimit, _customers[0].CreditLimit - 320m, false,
+                DateTimeOffset.Now.AddDays(-42), 42, 0m, 0m, 320m, 0m),
+            new(_customers[2].Id, _customers[2].CustomerCode, _customers[2].FullName, _customers[2].Phone,
+                1500m, _customers[2].CreditLimit, 0m, false,
+                DateTimeOffset.Now.AddDays(-8), 8, 1500m, 0m, 0m, 0m)
+        };
+
+        return Task.FromResult(ApiResult<ReceivablesPageDto>.Ok(
+            new ReceivablesPageDto(rows.Sum(x => x.Balance), rows.Count, rows), 200));
+    }
+
+    public Task<ApiResult<CustomerPaymentResultDto>> TakeCustomerPaymentAsync(Guid customerId, decimal amount,
+        string method, CancellationToken cancellationToken)
+    {
+        var customer = _customers.FirstOrDefault(c => c.Id == customerId);
+        if (customer is null)
+        {
+            return Task.FromResult(ApiResult<CustomerPaymentResultDto>.Fail(
+                new ApiErrorBody("NOT_FOUND", "No customer exists with this identifier.", null), 404));
+        }
+
+        return Task.FromResult(ApiResult<CustomerPaymentResultDto>.Ok(new CustomerPaymentResultDto(
+            Guid.NewGuid(), "RCP-2026-000001", customerId, customer.FullName, amount, method, 320m,
+            320m - amount, null), 200));
+    }
+
     public Task<ApiResult<CustomerDto>> GetCustomerAsync(Guid id, CancellationToken cancellationToken)
     {
         var found = _customers.FirstOrDefault(customer => customer.Id == id);
@@ -188,7 +347,7 @@ public class DemoApiClient : IApiClient
             : ApiResult<CustomerDto>.Ok(found, 200));
     }
 
-    public Task<ApiResult<CustomerDto>> SaveCustomerAsync(CustomerWrite customer, CancellationToken cancellationToken)
+    public virtual Task<ApiResult<CustomerDto>> SaveCustomerAsync(CustomerWrite customer, CancellationToken cancellationToken)
     {
         if (customer.Id is { } id)
         {
@@ -417,16 +576,73 @@ public class DemoApiClient : IApiClient
         var today = DateOnly.FromDateTime(DateTime.Today);
         var rows = new List<ExpiryAlertDto>
         {
-            new("PARA-24", "بنادول إكسترا 24 قرص", "Panadol Extra 24 tabs", "B2408", today.AddDays(11), 18m),
-            new("CONG-20", "كونجستال 20 قرص", "Congestal 20 tabs", "B2409", today.AddDays(24), 42m),
-            new("AUGM-1G", "أوجمنتين 1 جم 14 قرص", "Augmentin 1g 14 tabs", "B2411", today.AddDays(38), 26m),
-            new("VENT-100", "فنتولين بخاخ 100 ميكروجرام", "Ventolin inhaler 100mcg", "B2413", today.AddDays(52), 9m),
-            new("FLAG-500", "فلاجيل 500 مجم 20 قرص", "Flagyl 500mg 20 tabs", "B2415", today.AddDays(67), 31m),
-            new("ZITH-500", "زيثروماكس 500 مجم 3 أقراص", "Zithromax 500mg 3 tabs", "B2417", today.AddDays(84), 14m)
+            new("PARA-24", "بنادول إكسترا 24 قرص", "Panadol Extra 24 tabs", "B2408", today.AddDays(11), 18m,
+                DemoBatchId("B2408"), 42.5m, BatchStatus("B2408"), 11),
+            new("CONG-20", "كونجستال 20 قرص", "Congestal 20 tabs", "B2409", today.AddDays(24), 42m,
+                DemoBatchId("B2409"), 18.75m, BatchStatus("B2409"), 24),
+            new("AUGM-1G", "أوجمنتين 1 جم 14 قرص", "Augmentin 1g 14 tabs", "B2411", today.AddDays(38), 26m,
+                DemoBatchId("B2411"), 96m, BatchStatus("B2411"), 38),
+            new("VENT-100", "فنتولين بخاخ 100 ميكروجرام", "Ventolin inhaler 100mcg", "B2413", today.AddDays(52), 9m,
+                DemoBatchId("B2413"), 64m, BatchStatus("B2413"), 52),
+            new("FLAG-500", "فلاجيل 500 مجم 20 قرص", "Flagyl 500mg 20 tabs", "B2415", today.AddDays(67), 31m,
+                DemoBatchId("B2415"), 12.4m, BatchStatus("B2415"), 67),
+            new("ZITH-500", "زيثروماكس 500 مجم 3 أقراص", "Zithromax 500mg 3 tabs", "B2417", today.AddDays(84), 14m,
+                DemoBatchId("B2417"), 118m, BatchStatus("B2417"), 84)
         };
 
         var withinWindow = rows.Where(row => row.ExpiryDate.DayNumber - today.DayNumber <= days).ToList();
         return Task.FromResult(ApiResult<IReadOnlyList<ExpiryAlertDto>>.Ok(withinWindow, 200));
+    }
+
+    /// <summary>A stable id per batch number so the demo rows can be quarantined and returned like real ones.</summary>
+    private static Guid DemoBatchId(string batchNumber) =>
+        new(System.Security.Cryptography.MD5.HashData(System.Text.Encoding.UTF8.GetBytes("batch:" + batchNumber)));
+
+    private string BatchStatus(string batchNumber) =>
+        _quarantinedBatches.Contains(batchNumber) ? "QUARANTINED" : "ACTIVE";
+
+    public Task<ApiResult<string>> QuarantineBatchAsync(Guid batchId, string reason, CancellationToken cancellationToken)
+    {
+        var number = _batchNumbersById.GetValueOrDefault(batchId, string.Empty);
+        if (!string.IsNullOrEmpty(number))
+        {
+            _quarantinedBatches.Add(number);
+        }
+
+        return Task.FromResult(ApiResult<string>.Ok("Quarantined", 200));
+    }
+
+    public Task<ApiResult<string>> ReleaseBatchAsync(Guid batchId, string reason, CancellationToken cancellationToken)
+    {
+        var number = _batchNumbersById.GetValueOrDefault(batchId, string.Empty);
+        if (!string.IsNullOrEmpty(number))
+        {
+            _quarantinedBatches.Remove(number);
+        }
+
+        return Task.FromResult(ApiResult<string>.Ok("Released", 200));
+    }
+
+    public Task<ApiResult<SupplierReturnDraftDto>> CreateDraftSupplierReturnAsync(Guid batchId, decimal quantity, string reason,
+        CancellationToken cancellationToken)
+    {
+        var id = Guid.NewGuid();
+        var number = $"PRET-{DateTime.Today:yyyyMMdd}-{_supplierReturnDrafts.Count + 1:000}";
+        _supplierReturnDrafts[id] = number;
+        return Task.FromResult(ApiResult<SupplierReturnDraftDto>.Ok(
+            new SupplierReturnDraftDto(id, number, "DRAFT", 0m), 200));
+    }
+
+    public Task<ApiResult<SupplierReturnDraftDto>> PostSupplierReturnAsync(Guid returnId, CancellationToken cancellationToken)
+    {
+        if (!_supplierReturnDrafts.TryGetValue(returnId, out var number))
+        {
+            return Task.FromResult(ApiResult<SupplierReturnDraftDto>.Fail(
+                new ApiErrorBody("NOT_FOUND", "No supplier return with that id.", null), 404));
+        }
+
+        return Task.FromResult(ApiResult<SupplierReturnDraftDto>.Ok(
+            new SupplierReturnDraftDto(returnId, number, "POSTED", 0m), 200));
     }
 
 

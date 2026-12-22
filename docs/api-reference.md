@@ -20,15 +20,19 @@ Conventions:
 | `POST /products` | POST | `/products` | `medicines.create` | Create a product | `ProductWriteRequest` | 201 with the created record, or 200 for actions | `DUPLICATE_SKU`, `INVALID_REQUEST` |
 | `PUT /products/{id:guid}` | PUT | `/products/{id:guid}` | `medicines.edit` | Update a product | `ProductWriteRequest` | 200 with the updated record | `INVALID_REQUEST`, `NOT_FOUND`, `ROW_VERSION_CONFLICT` |
 | `POST /purchase-orders` | POST | `/purchase-orders` | `purchases.create` | Raise a purchase order with lines | `PurchaseOrderRequest` | 201 with the created record, or 200 for actions | `INVALID_REQUEST`, `NOT_ALLOWED`, `NOT_FOUND` |
+| `GET /reorder-suggestions` | GET | `/reorder-suggestions?q=&page=&pageSize=` | `purchases.create` | What to buy next: items whose sellable stock is under their minimum stock, with the sales rate, pack size and last cost and supplier | - | 200 with the rows, `page`, `pageSize`, `totalCount` and a `definition` string | `NOT_ALLOWED` |
 | `GET /purchase-orders` | GET | `/purchase-orders?status=&supplierId=&from=&to=&page=&pageSize=` | `purchases.create` | Paged purchase orders for the branch | - | 200 `PagedResult<PurchaseOrderRow>` | `NOT_ALLOWED` |
 | `GET /purchase-orders/{id}` | GET | `/purchase-orders/{id}` | `purchases.create` | One purchase order with its lines and received quantities | - | 200 `{ order, lines }` | `NOT_ALLOWED`, `NOT_FOUND` |
 | `POST /traceability/batches/{id}/release` | POST | `/traceability/batches/{id}/release` | `inventory.adjust` | Undo a quarantine taken by mistake: the batch goes back on sale and the units come back | `{ reason }` | 200 with `{ id, batchNumber, status, restored, reason }` | `NOT_FOUND`, `NOT_QUARANTINED` |
 | `GET /supplier-returns` | GET | `/supplier-returns?supplierId=&from=&to=&page=&pageSize=` | `purchases.create` | Paged supplier returns | - | 200 `PagedResult<SupplierReturnRow>` | `NOT_ALLOWED` |
 | `GET /suppliers` | GET | `/suppliers?q=&page=&pageSize=` | `inventory.view` | Suppliers with phone, tax number and ledger balance | - | 200 `PagedResult<SupplierRow>` | `NOT_ALLOWED` |
-| `POST /supplier-returns` | POST | `/supplier-returns` | `purchases.create` | Return stock to a supplier | `SupplierReturnRequest` | 201 with the created record, or 200 for actions | `INVALID_REQUEST`, `NOT_ALLOWED`, `OUT_OF_STOCK` |
+| `POST /supplier-returns` | POST | `/supplier-returns` | `purchases.create` | Return stock to a supplier. With `draft: true` it writes a draft that moves nothing; without it the return posts at once and the stock leaves | `SupplierReturnRequest` | 201 with the created record, or 200 for actions | `INVALID_REQUEST`, `NOT_ALLOWED`, `OUT_OF_STOCK` |
+| `POST /supplier-returns/{id:guid}/post` | POST | `/supplier-returns/{id:guid}/post` | `purchases.create` | Post a draft supplier return: the stock leaves the shelf and the supplier credit is recorded. A posted return cannot be posted twice | - | 200 with the return | `INVALID_REQUEST`, `NOT_A_DRAFT`, `NOT_ALLOWED`, `NOT_FOUND`, `OUT_OF_STOCK` |
+| `PUT /supplier-returns/{id:guid}` | PUT | `/supplier-returns/{id:guid}` | `purchases.create` | Replace a draft's reason and lines. Only a draft can be edited | `SupplierReturnDraftUpdate` | 200 with the return | `INVALID_REQUEST`, `NOT_A_DRAFT`, `NOT_ALLOWED`, `NOT_FOUND` |
+| `DELETE /supplier-returns/{id:guid}` | DELETE | `/supplier-returns/{id:guid}` | `purchases.create` | Delete a draft supplier return. Only a draft can be deleted, and nothing moves | - | 200 `{ id, deleted }` | `NOT_A_DRAFT`, `NOT_ALLOWED`, `NOT_FOUND` |
 | `POST /batches/{id:guid}/recall` | POST | `/batches/{id:guid}/recall` | `inventory.adjust` | Recall a batch and block it from sale | `RecallRequest` | 201 with the created record, or 200 for actions | `ALREADY_RECALLED`, `NOT_ALLOWED`, `NOT_FOUND` |
 | `GET /products/{id:guid}/alternatives` | GET | `/products/{id:guid}/alternatives` | `medicines.view` | Same-ingredient alternatives with stock | - | 200 with the rows, or `{ items: [...] }` for lists | `NOT_ALLOWED`, `NOT_FOUND` |
-| `GET /reports/{name}` | GET | `/reports/{name}` | `sales.view` | Named report: `sales-summary`, `stock-on-hand`, `expiry` (with `days`, default 90) and `profit`, both dated reports taking `from` and `to` | - | 200 with `{ report, rows }` | `NOT_ALLOWED`, `NOT_FOUND` |
+| `GET /reports/{name}` | GET | `/reports/{name}` | `sales.view` | Named report: `sales-summary`, `stock-on-hand`, `expiry` (with `days`, default 90, one row per batch carrying `batchId`, `unitCost`, `status` and `daysLeft` so a row can be acted on) and `profit`, both dated reports taking `from` and `to` | - | 200 with `{ report, rows }` | `NOT_ALLOWED`, `NOT_FOUND` |
 | `POST /sales` | POST | `/sales` | `sales.create` | Create a sale and take payment | `SaleRequest` | 201 with the created record, or 200 for actions | `BATCH_EXPIRED`, `INVALID_REQUEST`, `NOT_ALLOWED`, `NOT_FOUND`, `OUT_OF_STOCK`, `PRESCRIPTION_REQUIRED`, `SHIFT_CLOSED` |
 | `GET /sales` | GET | `/sales` | `sales.view` | Find sales by register or receipt number | - | 200 with the rows, or `{ items: [...] }` for lists | `NOT_ALLOWED` |
 | `GET /sales/{id:guid}` | GET | `/sales/{id:guid}` | `sales.view` | One sale with its lines and payments | - | 200 with the rows, or `{ items: [...] }` for lists | `NOT_FOUND` |
@@ -75,6 +79,13 @@ A stock count records the person who counted it (`counted_by`) when it is create
 approver in `{ "approverId": "..." }`. The approver has to be an active user other than the counter; the
 schema's `CHECK (approved_by <> counted_by)` is what that enforces. A count posted without an approver by the
 person who counted it answers 409 `APPROVER_REQUIRED`, and naming the counter answers 409 `SELF_APPROVAL`.
+
+`GET /reorder-suggestions` suggests an item when its available stock is under its minimum stock. Available counts
+active, unexpired batches less what is reserved; the sales rate is units sold minus units returned over the window
+divided by its days; the last cost and supplier come from the most recent posted goods receipt's effective unit
+cost (the cost spread over any bonus units), or from the newest batch when nothing was received yet. The desktop
+turns a supplier's group into a purchase order, and the quantities it proposes are a proposal only: the buyer
+edits them and the order is raised through the normal purchase-order route.
 
 Consumption is computed from the sale lines and the posted returns every time it is read. It is defined as units sold in the window, minus units returned against those sales in the same window, divided by the days in the window, so returns reduce consumption and no cached counter can drift.
 

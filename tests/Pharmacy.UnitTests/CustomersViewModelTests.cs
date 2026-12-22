@@ -20,6 +20,70 @@ public sealed class CustomersViewModelTests
         return new CustomerEditViewModel(new DemoApiClient(), loc, customer);
     }
 
+    /// <summary>A client that always fails, so a test can see what a failed load does to the screen.</summary>
+    private sealed class FailingClient : DemoApiClient
+    {
+        public override Task<ApiResult<IReadOnlyList<CustomerDto>>> GetCustomersAsync(string? query, CancellationToken cancellationToken) =>
+            Task.FromResult(ApiResult<IReadOnlyList<CustomerDto>>.Fail(
+                new ApiErrorBody("SERVER_ERROR", "The server could not be reached.", null), 500));
+    }
+
+    [Fact]
+    public async Task A_failed_load_shows_the_error_and_not_the_no_match_message()
+    {
+        var loc = new Loc();
+        loc.SetLanguage(false);
+        var viewModel = new CustomersViewModel(new FailingClient(), loc);
+
+        await viewModel.LoadAsync();
+
+        Assert.False(viewModel.IsEmpty);
+        Assert.NotNull(viewModel.StatusMessage);
+    }
+
+    /// <summary>A client whose save only finishes when the test says so, so a save can be in flight.</summary>
+    private sealed class SlowSaveClient : DemoApiClient
+    {
+        public TaskCompletionSource<ApiResult<CustomerDto>> Pending { get; } = new();
+
+        public override Task<ApiResult<CustomerDto>> SaveCustomerAsync(CustomerWrite customer, CancellationToken cancellationToken) =>
+            Pending.Task;
+    }
+
+    [Fact]
+    public async Task A_second_save_while_the_first_is_in_flight_is_ignored()
+    {
+        var loc = new Loc();
+        loc.SetLanguage(false);
+        var client = new SlowSaveClient();
+        var editor = new CustomerEditViewModel(client, loc);
+        editor.Name = "Mona Salah";
+
+        var first = editor.SaveAsync();
+        var second = await editor.SaveAsync();
+
+        Assert.False(second);
+
+        client.Pending.SetResult(ApiResult<CustomerDto>.Ok(
+            new CustomerDto(Guid.NewGuid(), "CUS-001", "Mona Salah", "01000000000", null, 0m, true, 1), 201));
+        Assert.True(await first, editor.StatusMessage);
+    }
+
+    [Fact]
+    public async Task Switching_language_relabels_the_rows_and_the_empty_message()
+    {
+        var loc = new Loc();
+        loc.SetLanguage(false);
+        var viewModel = new CustomersViewModel(new DemoApiClient(), loc);
+        await viewModel.LoadAsync();
+        Assert.Equal("Yes", viewModel.Customers[0].ActiveLabel);
+
+        loc.SetLanguage(true);
+
+        Assert.Equal("لا يوجد عملاء مطابقون لهذا البحث.", viewModel.EmptyMessage);
+        Assert.Equal("نعم", viewModel.Customers[0].ActiveLabel);
+    }
+
     [Fact]
     public async Task The_list_loads_customers_and_counts_them()
     {

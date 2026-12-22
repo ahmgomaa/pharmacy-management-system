@@ -17,10 +17,13 @@ using Pharmacy.Desktop.Core.Modules.Reports;
 using Pharmacy.Desktop.Core.Modules.Returns;
 using Pharmacy.Desktop.Core.Modules.Sales;
 using Pharmacy.Desktop.Core.Modules.Shifts;
+using Pharmacy.Desktop.Core.Modules.Expiry;
 using Pharmacy.Desktop.Core.Modules.StockCount;
 using Pharmacy.Desktop.Core.Modules.Shell;
 using Pharmacy.Desktop.Core.Navigation;
 using Pharmacy.Desktop.Views;
+
+using Pharmacy.Desktop.Core.Modules.Delivery;
 
 namespace Pharmacy.Desktop.Harness;
 
@@ -72,7 +75,7 @@ public static class ScreenshotHarness
             UserId = Guid.NewGuid(),
             Username = "admin",
             FullName = "System Administrator",
-            Permissions = ["users.manage", "medicines.view"],
+            Permissions = ["users.manage", "medicines.view", "inventory.adjust", "purchases.create"],
             DefaultBranchId = Guid.NewGuid(),
             ExpiresAt = DateTimeOffset.Now.AddHours(8)
         };
@@ -287,6 +290,72 @@ public static class ScreenshotHarness
             }
         });
         ordersShellViewModel.Dispose();
+        var statementCustomer = (await apiClient.GetCustomersAsync(null, CancellationToken.None)).Value?.FirstOrDefault();
+        if (statementCustomer is not null)
+        {
+            var statementEditor = new CustomerEditViewModel(apiClient, loc, statementCustomer);
+            statementEditor.TabIndex = 4;
+            statementEditor.LoadStatementAsync().GetAwaiter().GetResult();
+            var statementDialog = new CustomerDialog { DataContext = statementEditor };
+            Render(statementDialog, 640, 430, Path.Combine(directory, "10b-customer-statement-en.png"));
+        }
+
+        var deliveryNavigation = new NavigationService();
+        ModuleRegistry.Register(deliveryNavigation, apiClient, loc);
+        var deliveryShellViewModel = new ShellViewModel(AppConfig.FromEnvironment(), session, deliveryNavigation, loc, new DemoApiClient());
+        var deliveryWindow = new ShellWindow { DataContext = deliveryShellViewModel };
+
+        await RenderAsync(deliveryWindow, 1280, 760, Path.Combine(directory, "20-delivery-orders-en.png"), async () =>
+        {
+            deliveryNavigation.Select("delivery.orders");
+            if (deliveryNavigation.CurrentContent is DeliveryOrdersView { DataContext: DeliveryOrdersViewModel deliveryOrders })
+            {
+                await deliveryOrders.LoadAsync();
+                deliveryOrders.Selected = deliveryOrders.Orders.FirstOrDefault();
+                await Task.Delay(50);
+            }
+        });
+        deliveryShellViewModel.Dispose();
+
+        var reorderNavigation = new NavigationService();
+        ModuleRegistry.Register(reorderNavigation, apiClient, loc);
+        var reorderShellViewModel = new ShellViewModel(AppConfig.FromEnvironment(), session, reorderNavigation, loc, new DemoApiClient());
+        var reorderWindow = new ShellWindow { DataContext = reorderShellViewModel };
+
+        await RenderAsync(reorderWindow, 1280, 760, Path.Combine(directory, "12-orders-reorder-en.png"), async () =>
+        {
+            reorderNavigation.Select("purchases.orders");
+            if (reorderNavigation.CurrentContent is OrdersView { DataContext: OrdersViewModel orders })
+            {
+                await orders.LoadReorderAsync();
+                orders.SelectedTab = 4;
+                await Task.Delay(100);
+            }
+        });
+        reorderShellViewModel.Dispose();
+
+        var returnsNavigation = new NavigationService();
+        ModuleRegistry.Register(returnsNavigation, apiClient, loc);
+        var returnsShellViewModel = new ShellViewModel(AppConfig.FromEnvironment(), session, returnsNavigation, loc, new DemoApiClient());
+        var returnsWindow = new ShellWindow { DataContext = returnsShellViewModel };
+
+        await RenderAsync(returnsWindow, 1280, 760, Path.Combine(directory, "12-orders-returns-en.png"), async () =>
+        {
+            returnsNavigation.Select("purchases.orders");
+            if (returnsNavigation.CurrentContent is OrdersView { DataContext: OrdersViewModel orders })
+            {
+                await orders.LoadAsync();
+                orders.SelectedTab = 2;
+                orders.SelectedReturn = orders.Returns.FirstOrDefault(item => item.IsDraft) ?? orders.Returns.FirstOrDefault();
+                if (orders.SelectedReturn is { IsDraft: true })
+                {
+                    await orders.LoadReturnEditorAsync(orders.SelectedReturn);
+                }
+
+                await Task.Delay(120);
+            }
+        });
+        returnsShellViewModel.Dispose();
 
         var productNavigation = new NavigationService();
         ModuleRegistry.Register(productNavigation, apiClient, loc);
@@ -359,6 +428,24 @@ public static class ScreenshotHarness
             }
         });
         approvalShellViewModel.Dispose();
+
+        // The expiry screen: three horizons, what each batch cost, and the actions a row offers.
+        var expiryNavigation = new NavigationService();
+        ModuleRegistry.Register(expiryNavigation, apiClient, loc);
+        var expiryShellViewModel = new ShellViewModel(AppConfig.FromEnvironment(), session, expiryNavigation, loc, new DemoApiClient());
+        var expiryWindow = new ShellWindow { DataContext = expiryShellViewModel };
+
+        await RenderAsync(expiryWindow, 1280, 760, Path.Combine(directory, "15-expiry-en.png"), async () =>
+        {
+            expiryNavigation.Select("inventory.expiry");
+            if (expiryNavigation.CurrentContent is ExpiryView { DataContext: ExpiryViewModel expiry })
+            {
+                expiry.Reason = "Short expiry";
+                await expiry.LoadAsync();
+                expiry.Horizons[0].SelectedRow = expiry.Horizons[0].Rows.FirstOrDefault();
+            }
+        });
+        expiryShellViewModel.Dispose();
         var dashboardNavigation = new NavigationService();
         ModuleRegistry.Register(dashboardNavigation, apiClient, loc);
         var dashboardShellViewModel = new ShellViewModel(AppConfig.FromEnvironment(), session, dashboardNavigation, loc, new DemoApiClient());

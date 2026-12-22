@@ -3,7 +3,7 @@ using Pharmacy.Desktop.Core.Localization;
 
 namespace Pharmacy.Desktop.Core.Modules.Customers;
 
-public sealed class CustomerRow
+public sealed class CustomerRow : ObservableObject
 {
     private readonly Loc _loc;
 
@@ -34,4 +34,12 @@ public sealed class CustomerRow
     public string ActiveLabel => Customer.IsActive ? _loc["yes"] : _loc["no"];
 
     public string CreditLabel => _loc.FormatMoney(Customer.CreditLimit);
+
+
+    /// <summary>Re-reads the strings a language switch changes, so an open grid never keeps the old language.</summary>
+    public void Refresh()
+    {
+        OnPropertyChanged(nameof(ActiveLabel));
+        OnPropertyChanged(nameof(CreditLabel));
+    }
 }
