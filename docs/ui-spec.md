@@ -115,21 +115,22 @@ Purpose: open, move cash, close. Regions: shift summary, cash movement grid, ope
 ### 6. Goods receiving / purchase invoice: built
 Purpose: receive stock. Header: Serial, Invoice No, Store, Pharmacy, Supplier (disabled, defaults server-side), Supplier for the pharmacy (empty, no model), Invoice date, Notes, search. Settlement block: Discount value, Extra tax %, Total, Balances (disabled), Supplier balance (empty). Grid: Code, Item Name, Unit, Qty, Expiry, Bonus, Current balance, Sale price, Cost. Footer: items count, barcode quantity, total. Actions: Save (F9), New invoice, Close. Refuses: a line without a batch number or with a quantity of zero.
 
-### 7. Orders and suppliers: not built
-Purpose: purchase orders, supplier returns, balances. The APIs exist.
+### 7. Orders and suppliers: built
+Purpose: purchase orders, supplier returns, balances. Tabs: a new order with its lines, an existing order with its receiving, supplier returns, supplier balances. Header: the date window and the filters. Actions: post the order, receive it, post the return.
 
 ### 8. Products and batches: partly built
 The catalogue grid lists products with prices and flags. Creating and editing products, the batch list and the consumption column are API-only today.
 
-### 9. Stock count: not built
-Purpose: count and post differences. APIs exist.
+### 9. Stock count: built
+Purpose: count and post differences. Header: count number, status, scope, date, item search. Grid: code, item, batch, expiry, system qty, counted qty, difference. Totals: lines, system total, counted total, net difference, variances. Actions: Start count (F9), Post count, New count, Refresh (F5), Exit; rail with new, start, post, add item, remove item, exit. Refuses: an empty sheet, a negative counted quantity, a second post.
 
 ### 10. Dashboard: built
 Purpose: what needs attention before the counter opens. Regions: header with the working date and the last refresh, a 2x2 block of panels (batches expiring inside 90 days with days left, items at or under minimum stock with the shortfall, the last seven days of sales, rejected and dead-lettered integration messages), the totals strip (expiring, below minimum, today's receipts, today's money, failed messages) and the action row. F5 refreshes every panel; a panel that fails says so in the action row and leaves the others on screen.
 
-### 11. Prescriptions and register: not built
-### 12. Customers and delivery: API only
-The customers API (list, get, create, update with row-version check) exists; the list screen and the edit dialog with its tab strip are next.
+### 11. Prescriptions and register: built
+Purpose: record, dispense and review prescriptions, and read the controlled register. Two tabs: prescriptions (record against a customer with its items in a dialog, list with validity and status, the selected prescription's prescribed, dispensed and remaining quantities, dispense a receipt with F9) and the append-only controlled register (sequence, date and time, medicine, class, quantity, batch, patient, prescriber and licence, pharmacist, prescription and invoice).
+### 12. Customers and delivery: built, list and edit dialog
+The customer list searches by name, code or mobile and the edit dialog is a tabbed card (general, discounts, contracts, extra data) saving through the customers API with a row-version guard. Delivery status and the remaining tabs are not built.
 ### 13. Reports: built
 Purpose: read the named reports. Regions: header with the date range (yyyy-MM-dd, `from` and `to`) and Run, a tab strip with one tab per report (sales summary, stock on hand, profit), a grid and its own totals strip inside each tab, and the action row. Stock on hand is a snapshot and ignores the range. The profit tab's net figure uses the Net cell style.
 ### 14. Integration queue: not built
