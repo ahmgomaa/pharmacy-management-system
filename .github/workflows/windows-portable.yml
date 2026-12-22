@@ -141,3 +141,12 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "the launch after the kill exited with $LASTEXITCODE" }
           if (-not (Test-Path (Join-Path $out '04-sale-en.png'))) { throw 'the launch after the kill did not reach the till' }
           Write-Host 'the program started again after a kill and reached the till'
+
+      # Whatever happened, the frames and the reason are kept: a red run with no evidence costs another run.
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: portable-proof
+          path: |
+            shots-*/*.png
+            shots-*/*.txt
