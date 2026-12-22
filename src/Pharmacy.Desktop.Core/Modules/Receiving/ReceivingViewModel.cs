@@ -31,6 +31,33 @@ public sealed class ReceivingViewModel : ObservableObject
     }
 
     public ObservableCollection<MedicineDto> Results { get; }
+
+    public ObservableCollection<SupplierDto> Suppliers { get; } = new();
+
+    private SupplierDto? _selectedSupplier;
+
+    /// <summary>The distributor the delivery came from. A receipt used to book to whichever supplier sorted first.</summary>
+    public SupplierDto? SelectedSupplier
+    {
+        get => _selectedSupplier;
+        set
+        {
+            if (SetProperty(ref _selectedSupplier, value))
+            {
+                OnPropertyChanged(nameof(SupplierLabel));
+                OnPropertyChanged(nameof(SupplierBalanceLabel));
+            }
+        }
+    }
+
+    /// <summary>The shelf the delivery is put on, kept on the header and stamped on every line.</summary>
+    private string _shelfLocation = string.Empty;
+
+    public string ShelfLocation
+    {
+        get => _shelfLocation;
+        set => SetProperty(ref _shelfLocation, value);
+    }
     public ObservableCollection<ReceivingLineItem> Lines { get; }
 
     public AsyncRelayCommand SearchCommand { get; }
@@ -58,9 +85,9 @@ public sealed class ReceivingViewModel : ObservableObject
 
     public string PharmacyLabel => _loc["sale.pharmacyValue"];
 
-    public string SupplierLabel => _loc["purchase.supplierValue"];
+    public string SupplierLabel => SelectedSupplier?.Name ?? _loc["purchase.supplierValue"];
 
-    public string SupplierBalanceLabel => string.Empty;
+    public string SupplierBalanceLabel => SelectedSupplier is null ? string.Empty : _loc.FormatMoney(SelectedSupplier.Balance);
 
     public string InvoiceDateLabel => DateTime.Now.ToString("yyyy-MM-dd");
 
@@ -146,6 +173,24 @@ public sealed class ReceivingViewModel : ObservableObject
                 PostCommand.RaiseCanExecuteChanged();
             }
         }
+    }
+
+    /// <summary>Fills the supplier picker. A receipt needs a real distributor, not the first row in the table.</summary>
+    public async Task LoadSuppliersAsync()
+    {
+        var suppliers = await _apiClient.GetSuppliersAsync(null, CancellationToken.None);
+        if (!suppliers.IsSuccess || suppliers.Value is null)
+        {
+            return;
+        }
+
+        Suppliers.Clear();
+        foreach (var supplier in suppliers.Value)
+        {
+            Suppliers.Add(supplier);
+        }
+
+        SelectedSupplier ??= Suppliers.FirstOrDefault();
     }
 
     public async Task SearchAsync()
@@ -242,10 +287,11 @@ public sealed class ReceivingViewModel : ObservableObject
         {
             var lines = Lines
                 .Select(line => new GoodsReceiptLineInput(line.ProductId, line.BatchNumber.Trim(), line.Expiry,
-                    line.Quantity, line.UnitCost))
+                    line.Quantity, line.UnitCost, line.Bonus, string.IsNullOrWhiteSpace(ShelfLocation) ? null : ShelfLocation.Trim()))
                 .ToList();
 
-            var result = await _apiClient.CreateGoodsReceiptAsync(null, lines, InvoiceNumber, CancellationToken.None);
+            var result = await _apiClient.CreateGoodsReceiptAsync(SelectedSupplier?.Id, lines, null,
+                string.IsNullOrWhiteSpace(InvoiceNumber) ? null : InvoiceNumber.Trim(), CancellationToken.None);
             if (!result.IsSuccess || result.Value is null)
             {
                 StatusMessage = DescribeError(result.Error);

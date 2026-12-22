@@ -85,19 +85,19 @@
             <StackPanel Margin="4,4,4,4">
                 <Button Style="{StaticResource IconButton}" Command="{Binding NewCommand}"
                         ToolTip="{Binding Source={x:Static loc:Loc.Instance}, Path=[customer.rail.new]}">
-                    <TextBlock Text="📄" FontSize="14" Foreground="{StaticResource PrimaryBrush}" />
+                    <TextBlock Text="📄" FontSize="14" />
                 </Button>
                 <Button Style="{StaticResource IconButton}" Command="{Binding EditCommand}"
                         ToolTip="{Binding Source={x:Static loc:Loc.Instance}, Path=[customer.rail.edit]}">
-                    <TextBlock Text="✎" FontSize="14" Foreground="{StaticResource PrimaryBrush}" />
+                    <TextBlock Text="✎" FontSize="14" />
                 </Button>
                 <Button Style="{StaticResource IconButton}" Click="OnSearchIconClick"
                         ToolTip="{Binding Source={x:Static loc:Loc.Instance}, Path=[medicines.searchAction]}">
-                    <TextBlock Text="🔍" FontSize="13" Foreground="{StaticResource PrimaryBrush}" />
+                    <TextBlock Text="🔍" FontSize="13" />
                 </Button>
                 <Button Style="{StaticResource IconButton}" Command="{Binding RefreshCommand}"
                         ToolTip="{Binding Source={x:Static loc:Loc.Instance}, Path=[medicines.refresh]}">
-                    <TextBlock Text="↻" FontSize="14" Foreground="{StaticResource PrimaryBrush}" />
+                    <TextBlock Text="↻" FontSize="14" />
                 </Button>
             </StackPanel>
         </Border>
@@ -201,11 +201,11 @@
                                    Foreground="{StaticResource OnSurfaceVariantBrush}"
                                    Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[customer.hint]}" />
                         <Button Command="{Binding NewCommand}"
-                                Content="{Binding NewLabel}" />
+                                Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[customer.new], StringFormat={}{0} (F3)}" />
                         <Button Margin="4,0,0,0" Command="{Binding EditCommand}"
-                                Content="{Binding EditLabel}" />
+                                Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[customer.rail.edit], StringFormat={}{0} (F4)}" />
                         <Button Margin="4,0,0,0" Command="{Binding RefreshCommand}"
-                                Content="{Binding RefreshLabel}" />
+                                Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[medicines.refresh], StringFormat={}{0} (F5)}" />
                     </StackPanel>
                 </Grid>
             </controls:ScreenLayout.ActionContent>

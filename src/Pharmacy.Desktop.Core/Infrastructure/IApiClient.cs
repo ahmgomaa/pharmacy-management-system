@@ -1,3 +1,5 @@
+using Pharmacy.Desktop.Core.Modules.Customers;
+
 namespace Pharmacy.Desktop.Core.Infrastructure;
 
 public interface IApiClient : IMedicinesGateway
@@ -14,7 +16,7 @@ public interface IApiClient : IMedicinesGateway
     Task<ApiResult<ShiftDto>> OpenShiftAsync(decimal openingAmount, CancellationToken cancellationToken);
 
     Task<ApiResult<SaleResultDto>> CreateSaleAsync(Guid shiftId, IReadOnlyList<SaleLineInput> lines,
-        IReadOnlyList<SalePaymentInput> payments, Guid? prescriptionId, CancellationToken cancellationToken);
+        IReadOnlyList<SalePaymentInput> payments, CancellationToken cancellationToken);
 
     Task<ApiResult<IReadOnlyList<SaleSummaryDto>>> FindSalesAsync(string receiptNo, CancellationToken cancellationToken);
 
@@ -43,6 +45,9 @@ public interface IApiClient : IMedicinesGateway
 
     Task<ApiResult<CustomerDto>> SaveCustomerAsync(CustomerWrite customer, CancellationToken cancellationToken);
 
+    Task<ApiResult<CustomerStatementDto>> GetCustomerStatementAsync(Guid customerId, DateOnly from, DateOnly to,
+        CancellationToken cancellationToken);
+
     Task<ApiResult<IReadOnlyList<ConsumptionDto>>> GetConsumptionAsync(string? query, bool sortByConsumption,
         CancellationToken cancellationToken);
 
@@ -64,19 +69,4 @@ public interface IApiClient : IMedicinesGateway
 
     Task<ApiResult<IReadOnlyList<IntegrationMessageDto>>> GetIntegrationMessagesAsync(string? status,
         CancellationToken cancellationToken);
-    Task<ApiResult<IReadOnlyList<PrescriptionDto>>> GetPrescriptionsAsync(string? query, string? status,
-        CancellationToken cancellationToken);
-
-    Task<ApiResult<PrescriptionDetailDto>> GetPrescriptionAsync(Guid id, CancellationToken cancellationToken);
-
-    Task<ApiResult<PrescriptionDto>> CreatePrescriptionAsync(PrescriptionWrite write, CancellationToken cancellationToken);
-
-    Task<ApiResult<PrescriptionDetailDto>> DispensePrescriptionAsync(Guid prescriptionId, Guid saleId,
-        CancellationToken cancellationToken);
-
-    Task<ApiResult<PrescriptionCheckDto>> ValidatePrescriptionAsync(Guid prescriptionId,
-        IReadOnlyList<PrescriptionCartLineInput> lines, CancellationToken cancellationToken);
-
-    Task<ApiResult<IReadOnlyList<ControlledRegisterEntryDto>>> GetControlledRegisterAsync(string? query,
-        DateOnly? from, DateOnly? to, CancellationToken cancellationToken);
 }
