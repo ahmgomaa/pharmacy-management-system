@@ -740,7 +740,7 @@ public sealed class Loc : ObservableObject
         ["basicdata.refresh"] = ("تحديث", "Refresh"),
         ["basicdata.save"] = ("حفظ", "Save"),
         ["basicdata.cancel"] = ("إلغاء", "Cancel"),
-        ["basicdata.hint"] = ("F2 بحث · F3 جديد · F4 تعديل · F6 إيقاف · F5 تحديث", "F2 search · F3 new · F4 edit · F6 deactivate · F5 refresh"),
+        ["basicdata.hint"] = ("F2 بحث · F3 جديد · F4 تعديل · F5 تحديث · F6 إيقاف أو تنشيط", "F2 search · F3 new · F4 edit · F5 refresh · F6 deactivate or activate"),
         ["basicdata.saved"] = ("تم الحفظ.", "Saved."),
         ["basicdata.failed"] = ("تعذر حفظ البيانات.", "The record could not be saved."),
         ["basicdata.activated"] = ("تم تنشيط السجل.", "The record is active again."),

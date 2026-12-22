@@ -466,6 +466,11 @@ public static class ScreenshotHarness
             basicShell.Dispose();
         }
 
+        var companyEditor = new CompanyEditViewModel(new DemoBasicDataGateway(), loc,
+            new CompanyDto(Guid.NewGuid(), "Nile Pharma", "النيل فارما", "EG", true, 3, 6));
+        var masterDialog = new MasterDialog { DataContext = companyEditor };
+        Render(masterDialog, 460, 420, Path.Combine(directory, "24-basic-data-dialog-en.png"));
+
         var englishNavigation = new NavigationService();
         ModuleRegistry.Register(englishNavigation, apiClient, loc);
         var englishViewModel = new ShellViewModel(AppConfig.FromEnvironment(), session, englishNavigation, loc, new DemoApiClient());
