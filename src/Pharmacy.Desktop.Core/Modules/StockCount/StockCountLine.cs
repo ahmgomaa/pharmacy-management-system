@@ -85,6 +85,7 @@ public sealed class StockCountLine : ObservableObject
             if (SetProperty(ref _reason, value ?? string.Empty))
             {
                 OnPropertyChanged(nameof(ReasonLabel));
+                OnPropertyChanged(nameof(ReasonDisplay));
                 OnPropertyChanged(nameof(NeedsReason));
             }
         }
@@ -94,6 +95,9 @@ public sealed class StockCountLine : ObservableObject
     public bool NeedsReason => Difference != 0 && string.IsNullOrWhiteSpace(Reason);
 
     public string ReasonLabel => NeedsReason ? "No reason given" : Reason;
+
+    /// <summary>What the reason cell shows: the reason, or the ask for one when a line moved without it.</summary>
+    public string ReasonDisplay => ReasonLabel;
 
     public string DifferenceSign => Difference < 0 ? "short" : Difference > 0 ? "over" : "even";
 
@@ -121,6 +125,7 @@ public sealed class StockCountLine : ObservableObject
             _reason = reason;
             OnPropertyChanged(nameof(Reason));
             OnPropertyChanged(nameof(ReasonLabel));
+            OnPropertyChanged(nameof(ReasonDisplay));
         }
         OnPropertyChanged(nameof(SystemQuantity));
         OnPropertyChanged(nameof(SystemLabel));
@@ -136,5 +141,6 @@ public sealed class StockCountLine : ObservableObject
         OnPropertyChanged(nameof(DifferenceSign));
         OnPropertyChanged(nameof(NeedsReason));
         OnPropertyChanged(nameof(ReasonLabel));
+        OnPropertyChanged(nameof(ReasonDisplay));
     }
 }

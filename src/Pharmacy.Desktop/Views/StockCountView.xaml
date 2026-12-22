@@ -208,21 +208,32 @@
                                     <Style TargetType="TextBlock" BasedOn="{StaticResource Num}" />
                                 </DataGridTextColumn.ElementStyle>
                             </DataGridTextColumn>
-                            <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[stockcount.reason]}"
-                                                Binding="{Binding Reason, UpdateSourceTrigger=PropertyChanged}" Width="*" MinWidth="150">
-                                <DataGridTextColumn.ElementStyle>
-                                    <Style TargetType="TextBlock">
-                                        <Setter Property="TextTrimming" Value="CharacterEllipsis" />
-                                        <Style.Triggers>
-                                            <DataTrigger Binding="{Binding NeedsReason}" Value="True">
-                                                <Setter Property="Text" Value="{Binding ReasonLabel}" />
-                                                <Setter Property="Foreground" Value="{StaticResource StockLowBrush}" />
-                                                <Setter Property="FontStyle" Value="Italic" />
-                                            </DataTrigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </DataGridTextColumn.ElementStyle>
-                            </DataGridTextColumn>
+                            <DataGridTemplateColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[stockcount.reason]}"
+                                                    Width="*" MinWidth="150">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding ReasonDisplay}" TextTrimming="CharacterEllipsis"
+                                                   VerticalAlignment="Center" Margin="4,0">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding NeedsReason}" Value="True">
+                                                            <Setter Property="FontStyle" Value="Italic" />
+                                                            <Setter Property="Foreground" Value="{StaticResource StockLowBrush}" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                                <DataGridTemplateColumn.CellEditingTemplate>
+                                    <DataTemplate>
+                                        <TextBox Text="{Binding Reason, UpdateSourceTrigger=PropertyChanged}"
+                                                 BorderThickness="0" VerticalAlignment="Center" />
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellEditingTemplate>
+                            </DataGridTemplateColumn>
                             <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.difference]}" Binding="{Binding DifferenceLabel}" Width="92" IsReadOnly="True">
                                 <DataGridTextColumn.ElementStyle>
                                     <Style TargetType="TextBlock" BasedOn="{StaticResource DiffCell}" />
