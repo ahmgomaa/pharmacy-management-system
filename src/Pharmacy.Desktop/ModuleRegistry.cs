@@ -3,6 +3,7 @@ using Pharmacy.Desktop.Core.Localization;
 using Pharmacy.Desktop.Core.Modules.Catalog;
 using Pharmacy.Desktop.Core.Modules.Returns;
 using Pharmacy.Desktop.Core.Modules.Sales;
+using Pharmacy.Desktop.Core.Modules.Shifts;
 using Pharmacy.Desktop.Core.Navigation;
 using Pharmacy.Desktop.Views;
 
@@ -19,6 +20,9 @@ public static class ModuleRegistry
             () => new SaleView { DataContext = new SaleViewModel(apiClient, loc) }));
         navigation.Register(new ScreenDefinition("sales.returns", "menu.returns",
             () => new ReturnView { DataContext = new ReturnViewModel(apiClient, loc) }));
+
+        navigation.Register(new ScreenDefinition("sales.shift", "menu.shift",
+            () => new ShiftView { DataContext = new ShiftViewModel(apiClient, loc) }));
 
         navigation.Register(new ScreenDefinition("purchases.orders", "menu.purchases", () => new PlaceholderView()));
         navigation.Register(new ScreenDefinition("inventory.shortages", "menu.shortages", () => new PlaceholderView()));

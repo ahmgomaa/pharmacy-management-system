@@ -26,3 +26,10 @@ public sealed record ReturnLineInput(Guid SaleLineId, decimal Quantity, bool Res
 public sealed record ReturnResultDto(Guid Id, string Status, decimal TotalRefund, IReadOnlyList<ReturnLineResultDto> Lines);
 
 public sealed record ReturnLineResultDto(Guid SaleLineId, decimal Quantity, decimal Refund, bool Restockable);
+
+public sealed record ShiftDetailDto(Guid Id, Guid RegisterId, Guid BranchId, decimal OpeningAmount,
+    decimal? ExpectedClosingAmount, decimal? ActualClosingAmount, decimal? Variance,
+    DateTimeOffset OpenedAt, DateTimeOffset? ClosedAt, string Status);
+
+public sealed record CashMovementDto(Guid Id, Guid? ShiftId, string MovementType, decimal Amount,
+    string? Description, DateTimeOffset CreatedAt);

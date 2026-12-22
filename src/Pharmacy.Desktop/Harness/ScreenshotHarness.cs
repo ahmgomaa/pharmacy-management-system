@@ -9,6 +9,7 @@ using Pharmacy.Desktop.Core.Modules.Catalog;
 using Pharmacy.Desktop.Core.Modules.Login;
 using Pharmacy.Desktop.Core.Modules.Returns;
 using Pharmacy.Desktop.Core.Modules.Sales;
+using Pharmacy.Desktop.Core.Modules.Shifts;
 using Pharmacy.Desktop.Core.Modules.Shell;
 using Pharmacy.Desktop.Core.Navigation;
 using Pharmacy.Desktop.Views;
@@ -130,6 +131,22 @@ public static class ScreenshotHarness
             }
         });
         returnShellViewModel.Dispose();
+
+        var shiftNavigation = new NavigationService();
+        ModuleRegistry.Register(shiftNavigation, apiClient, loc);
+        var shiftShellViewModel = new ShellViewModel(AppConfig.FromEnvironment(), session, shiftNavigation, loc, new DemoApiClient());
+        var shiftWindow = new ShellWindow { DataContext = shiftShellViewModel };
+
+        await RenderAsync(shiftWindow, 1280, 760, Path.Combine(directory, "06-shift-ar.png"), async () =>
+        {
+            shiftNavigation.Select("sales.shift");
+            if (shiftNavigation.CurrentContent is ShiftView { DataContext: ShiftViewModel shift })
+            {
+                await shift.LoadAsync();
+                shift.ClosingAmount = 265;
+            }
+        });
+        shiftShellViewModel.Dispose();
 
         loc.SetLanguage(false);
         var englishNavigation = new NavigationService();

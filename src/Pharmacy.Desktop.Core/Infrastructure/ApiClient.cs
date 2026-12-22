@@ -284,6 +284,102 @@ public sealed class ApiClient(HttpClient httpClient, SessionStore sessionStore) 
             results), 201);
     }
 
+    public async Task<ApiResult<ShiftDetailDto>> GetCurrentShiftDetailAsync(CancellationToken cancellationToken)
+    {
+        var response = await SendAsync(HttpMethod.Get, "/shifts/current", null, cancellationToken);
+        if (!response.IsSuccessStatusCode)
+        {
+            return ApiResult<ShiftDetailDto>.Fail(await ReadErrorAsync(response, cancellationToken), (int)response.StatusCode);
+        }
+
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
+        return ApiResult<ShiftDetailDto>.Ok(ReadShiftDetail(document.RootElement), 200);
+    }
+
+    public async Task<ApiResult<ShiftDetailDto>> OpenShiftDetailAsync(decimal openingAmount, CancellationToken cancellationToken)
+    {
+        var response = await SendAsync(HttpMethod.Post, "/shifts/open", new { openingAmount }, cancellationToken);
+        if (!response.IsSuccessStatusCode)
+        {
+            return ApiResult<ShiftDetailDto>.Fail(await ReadErrorAsync(response, cancellationToken), (int)response.StatusCode);
+        }
+
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
+        return ApiResult<ShiftDetailDto>.Ok(ReadShiftDetail(document.RootElement), 200);
+    }
+
+    public async Task<ApiResult<ShiftDetailDto>> CloseShiftAsync(Guid shiftId, decimal actualClosingAmount, CancellationToken cancellationToken)
+    {
+        var response = await SendAsync(HttpMethod.Post, $"/shifts/{shiftId}/close", new { actualClosingAmount }, cancellationToken);
+        if (!response.IsSuccessStatusCode)
+        {
+            return ApiResult<ShiftDetailDto>.Fail(await ReadErrorAsync(response, cancellationToken), (int)response.StatusCode);
+        }
+
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
+        return ApiResult<ShiftDetailDto>.Ok(ReadShiftDetail(document.RootElement), 200);
+    }
+
+    public async Task<ApiResult<CashMovementDto>> AddCashMovementAsync(string kind, decimal amount, string? reason,
+        Guid? shiftId, CancellationToken cancellationToken)
+    {
+        var body = new { kind, amount, reason, shiftId };
+        var response = await SendAsync(HttpMethod.Post, "/cash-movements", body, cancellationToken);
+        if (!response.IsSuccessStatusCode)
+        {
+            return ApiResult<CashMovementDto>.Fail(await ReadErrorAsync(response, cancellationToken), (int)response.StatusCode);
+        }
+
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
+        var root = document.RootElement;
+        return ApiResult<CashMovementDto>.Ok(new CashMovementDto(
+            ReadGuid(root, "id") ?? Guid.Empty,
+            ReadGuid(root, "shiftId"),
+            (ReadString(root, "kind") ?? kind).ToUpperInvariant(),
+            ReadDecimal(root, "amount") ?? amount,
+            ReadString(root, "reason") ?? reason,
+            ReadDateTime(root, "createdAt") ?? DateTimeOffset.Now), 200);
+    }
+
+    public async Task<ApiResult<IReadOnlyList<CashMovementDto>>> GetCashMovementsAsync(CancellationToken cancellationToken)
+    {
+        var response = await SendAsync(HttpMethod.Get, "/cash-movements", null, cancellationToken);
+        if (!response.IsSuccessStatusCode)
+        {
+            return ApiResult<IReadOnlyList<CashMovementDto>>.Fail(await ReadErrorAsync(response, cancellationToken), (int)response.StatusCode);
+        }
+
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
+        var items = new List<CashMovementDto>();
+        if (TryGetProperty(document.RootElement, "items") is { ValueKind: JsonValueKind.Array } array)
+        {
+            foreach (var element in array.EnumerateArray())
+            {
+                items.Add(new CashMovementDto(
+                    ReadGuid(element, "id") ?? Guid.Empty,
+                    ReadGuid(element, "shiftId"),
+                    ReadString(element, "movementType") ?? string.Empty,
+                    ReadDecimal(element, "amount") ?? 0m,
+                    ReadString(element, "description"),
+                    ReadDateTime(element, "createdAt") ?? DateTimeOffset.MinValue));
+            }
+        }
+
+        return ApiResult<IReadOnlyList<CashMovementDto>>.Ok(items, 200);
+    }
+
+    private static ShiftDetailDto ReadShiftDetail(JsonElement element) => new(
+        ReadGuid(element, "id") ?? Guid.Empty,
+        ReadGuid(element, "registerId") ?? Guid.Empty,
+        ReadGuid(element, "branchId") ?? Guid.Empty,
+        ReadDecimal(element, "openingAmount") ?? 0m,
+        ReadDecimal(element, "expectedClosingAmount"),
+        ReadDecimal(element, "actualClosingAmount"),
+        ReadDecimal(element, "variance"),
+        ReadDateTime(element, "openedAt") ?? DateTimeOffset.UtcNow,
+        ReadDateTime(element, "closedAt"),
+        ReadString(element, "status") ?? "OPEN");
+
     private async Task<HttpResponseMessage> SendAsync(HttpMethod method, string path, object? body, CancellationToken cancellationToken)
     {
         var request = new HttpRequestMessage(method, path);

@@ -154,42 +154,9 @@ public sealed class SaleViewModelTests
         Assert.Equal("This product has no sellable stock.", viewModel.StatusMessage);
     }
 
-    private sealed class NoStockApiClient : IApiClient
+    private sealed class NoStockApiClient : DemoApiClient
     {
-        private readonly DemoApiClient _inner = new();
-
-        public Task<ApiResult<LoginResponseDto>> LoginAsync(string username, string password, CancellationToken cancellationToken) =>
-            _inner.LoginAsync(username, password, cancellationToken);
-
-        public Task<bool> IsHealthyAsync(CancellationToken cancellationToken) => _inner.IsHealthyAsync(cancellationToken);
-
-        public Task<ApiResult<MedicinePage>> GetPageAsync(string? query, int page, int pageSize, CancellationToken cancellationToken) =>
-            _inner.GetPageAsync(query, page, pageSize, cancellationToken);
-
-        public Task<ApiResult<IReadOnlyList<BatchDto>>> GetBatchesAsync(Guid productId, CancellationToken cancellationToken) =>
+        public override Task<ApiResult<IReadOnlyList<BatchDto>>> GetBatchesAsync(Guid productId, CancellationToken cancellationToken) =>
             Task.FromResult(ApiResult<IReadOnlyList<BatchDto>>.Ok(Array.Empty<BatchDto>(), 200));
-
-        public Task<ApiResult<IReadOnlyList<MedicineDto>>> GetAlternativesAsync(Guid productId, CancellationToken cancellationToken) =>
-            _inner.GetAlternativesAsync(productId, cancellationToken);
-
-        public Task<ApiResult<ShiftDto>> GetCurrentShiftAsync(CancellationToken cancellationToken) =>
-            _inner.GetCurrentShiftAsync(cancellationToken);
-
-        public Task<ApiResult<ShiftDto>> OpenShiftAsync(decimal openingAmount, CancellationToken cancellationToken) =>
-            _inner.OpenShiftAsync(openingAmount, cancellationToken);
-
-        public Task<ApiResult<SaleResultDto>> CreateSaleAsync(Guid shiftId, IReadOnlyList<SaleLineInput> lines,
-            IReadOnlyList<SalePaymentInput> payments, CancellationToken cancellationToken) =>
-            _inner.CreateSaleAsync(shiftId, lines, payments, cancellationToken);
-
-        public Task<ApiResult<IReadOnlyList<SaleSummaryDto>>> FindSalesAsync(string receiptNo, CancellationToken cancellationToken) =>
-            _inner.FindSalesAsync(receiptNo, cancellationToken);
-
-        public Task<ApiResult<SaleDetailDto>> GetSaleAsync(Guid saleId, CancellationToken cancellationToken) =>
-            _inner.GetSaleAsync(saleId, cancellationToken);
-
-        public Task<ApiResult<ReturnResultDto>> CreateSalesReturnAsync(Guid saleId, string? reason,
-            IReadOnlyList<ReturnLineInput> lines, CancellationToken cancellationToken) =>
-            _inner.CreateSalesReturnAsync(saleId, reason, lines, cancellationToken);
     }
 }

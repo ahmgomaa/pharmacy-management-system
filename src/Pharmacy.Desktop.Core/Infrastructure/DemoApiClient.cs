@@ -1,6 +1,6 @@
 namespace Pharmacy.Desktop.Core.Infrastructure;
 
-public sealed class DemoApiClient : IApiClient
+public class DemoApiClient : IApiClient
 {
     private readonly DemoMedicinesGateway _medicines = new();
     private readonly Guid _shiftId = Guid.NewGuid();
@@ -21,7 +21,7 @@ public sealed class DemoApiClient : IApiClient
     public Task<ApiResult<MedicinePage>> GetPageAsync(string? query, int page, int pageSize, CancellationToken cancellationToken) =>
         _medicines.GetPageAsync(query, page, pageSize, cancellationToken);
 
-    public Task<ApiResult<IReadOnlyList<BatchDto>>> GetBatchesAsync(Guid productId, CancellationToken cancellationToken) =>
+    public virtual Task<ApiResult<IReadOnlyList<BatchDto>>> GetBatchesAsync(Guid productId, CancellationToken cancellationToken) =>
         Task.FromResult(ApiResult<IReadOnlyList<BatchDto>>.Ok(
             new List<BatchDto>
             {
@@ -63,6 +63,56 @@ public sealed class DemoApiClient : IApiClient
         return Task.FromResult(ApiResult<ReturnResultDto>.Ok(
             new ReturnResultDto(Guid.NewGuid(), "POSTED", results.Sum(x => x.Refund), results), 201));
     }
+
+    private ShiftDetailDto _shiftDetail = new(Guid.Parse("44444444-4444-4444-4444-444444444444"),
+        Guid.Parse("55555555-5555-5555-5555-555555555555"), Guid.Parse("66666666-6666-6666-6666-666666666666"),
+        200m, null, null, null, DateTimeOffset.Now.AddHours(-3), null, "OPEN");
+
+    private readonly List<CashMovementDto> _movements =
+    [
+        new(Guid.Parse("77777777-7777-7777-7777-777777777771"), Guid.Parse("44444444-4444-4444-4444-444444444444"),
+            "ADJUSTMENT", 100m, "عهدة إضافية", DateTimeOffset.Now.AddHours(-2)),
+        new(Guid.Parse("77777777-7777-7777-7777-777777777772"), Guid.Parse("44444444-4444-4444-4444-444444444444"),
+            "EXPENSE", -35m, "أكياس تغليف", DateTimeOffset.Now.AddHours(-1))
+    ];
+
+    public Task<ApiResult<ShiftDetailDto>> GetCurrentShiftDetailAsync(CancellationToken cancellationToken) =>
+        Task.FromResult(ApiResult<ShiftDetailDto>.Ok(_shiftDetail, 200));
+
+    public Task<ApiResult<ShiftDetailDto>> OpenShiftDetailAsync(decimal openingAmount, CancellationToken cancellationToken)
+    {
+        _shiftDetail = _shiftDetail with { OpeningAmount = openingAmount, Status = "OPEN", ClosedAt = null };
+        return Task.FromResult(ApiResult<ShiftDetailDto>.Ok(_shiftDetail, 200));
+    }
+
+    public Task<ApiResult<ShiftDetailDto>> CloseShiftAsync(Guid shiftId, decimal actualClosingAmount, CancellationToken cancellationToken)
+    {
+        var expected = _shiftDetail.OpeningAmount;
+        _shiftDetail = _shiftDetail with
+        {
+            ExpectedClosingAmount = expected,
+            ActualClosingAmount = actualClosingAmount,
+            Variance = Math.Round(actualClosingAmount - expected, 2),
+            Status = "CLOSED",
+            ClosedAt = DateTimeOffset.Now
+        };
+
+        return Task.FromResult(ApiResult<ShiftDetailDto>.Ok(_shiftDetail, 200));
+    }
+
+    public Task<ApiResult<CashMovementDto>> AddCashMovementAsync(string kind, decimal amount, string? reason, Guid? shiftId,
+        CancellationToken cancellationToken)
+    {
+        var signed = string.Equals(kind, "in", StringComparison.OrdinalIgnoreCase) ? amount : -amount;
+        var movement = new CashMovementDto(Guid.NewGuid(), _shiftDetail.Id,
+            string.Equals(kind, "expense", StringComparison.OrdinalIgnoreCase) ? "EXPENSE" : "ADJUSTMENT",
+            signed, reason, DateTimeOffset.Now);
+        _movements.Insert(0, movement);
+        return Task.FromResult(ApiResult<CashMovementDto>.Ok(movement, 200));
+    }
+
+    public Task<ApiResult<IReadOnlyList<CashMovementDto>>> GetCashMovementsAsync(CancellationToken cancellationToken) =>
+        Task.FromResult(ApiResult<IReadOnlyList<CashMovementDto>>.Ok(_movements.ToList(), 200));
 
     private static Guid StableId(Guid productId, byte suffix)
     {
