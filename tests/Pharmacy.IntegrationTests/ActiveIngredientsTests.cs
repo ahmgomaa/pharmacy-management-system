@@ -48,8 +48,11 @@ public sealed class ActiveIngredientsTests(ApiFactory factory) : IClassFixture<A
             SELECT @sku, @nameEn, @nameAr, (SELECT id FROM tax_rates ORDER BY tax_code LIMIT 1), 10
             RETURNING id
             """, connection);
-        command.Parameters.AddWithValue("sku", sku);
-        command.Parameters.AddWithValue("nameEn", "Ingredient test " + sku);
+        // The sku is tagged per run: a fixed code collides with the same test's earlier row, or with a seeded
+        // catalogue, and a suite that only passes on a virgin database cannot be trusted.
+        var uniqueSku = sku + "-" + Guid.NewGuid().ToString("N")[..6];
+        command.Parameters.AddWithValue("sku", uniqueSku);
+        command.Parameters.AddWithValue("nameEn", "Ingredient test " + uniqueSku);
         command.Parameters.AddWithValue("nameAr", "صنف اختبار");
         return (Guid)(await command.ExecuteScalarAsync())!;
     }
