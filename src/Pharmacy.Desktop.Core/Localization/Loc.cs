@@ -448,7 +448,7 @@ public sealed class Loc : ObservableObject
         ["orders.status"] = ("الحالة", "Status"),
         ["orders.status.all"] = ("الكل", "All"),
         ["orders.status.approved"] = ("معتمد", "Approved"),
-        ["orders.status.partial"] = ("استلام جزئي", "Partly received"),
+        ["orders.status.partial"] = ("استلام جزئي", "Partial"),
         ["orders.status.received"] = ("تم الاستلام", "Received"),
         ["orders.search"] = ("رقم الأمر أو المورد (F2)", "Order number or supplier (F2)"),
         ["orders.refresh"] = ("تحديث F5", "Refresh F5"),
