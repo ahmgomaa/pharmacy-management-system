@@ -73,6 +73,30 @@ public sealed class SaleTenderTests
         Assert.Contains((total - 10m).ToString("0.00"), viewModel.StatusMessage);
     }
 
+
+    /// <summary>
+    /// A read that fails is not "no shift is open". The till used to open one on that guess, and the database
+    /// refused the second open shift with a unique violation - the shift is already open, the screen went
+    /// blank, and the terminal could not sell. Here the first read throws, the second answers, and no shift is
+    /// opened at all.
+    /// </summary>
+    [Fact]
+    public async Task A_failed_read_is_retried_and_never_opens_a_second_shift()
+    {
+        var loc = new Loc();
+        loc.SetLanguage(false);
+        var session = new SessionContext { UserId = Guid.NewGuid(), BranchId = Guid.NewGuid() };
+        var repository = new StubSaleRepository { FailReadsLeft = 1 };
+        var gateway = new SaleGateway(new DemoApiClient(), () => repository, session, () => new RecordingWriteRepository());
+        var viewModel = new SaleViewModel(new DemoApiClient(), loc, "tester", gateway);
+
+        await viewModel.EnsureShiftAsync();
+
+        Assert.Equal(0, repository.Opens);
+        Assert.NotEqual(loc["sale.noShift"], viewModel.ShiftLabel);
+        Assert.DoesNotContain(loc["sale.shiftFailed"], viewModel.StatusMessage);
+    }
+
     private sealed class RecordingWriteRepository : ISaleWriteRepository
     {
         public SaleWriteRequest? Request { get; private set; }
@@ -91,12 +115,29 @@ public sealed class SaleTenderTests
 
         public Task<bool> CanReadAsync(CancellationToken cancellationToken = default) => Task.FromResult(true);
 
-        public Task<SaleShift?> GetCurrentShiftAsync(Guid branchId, Guid? registerId, CancellationToken cancellationToken = default) =>
-            Task.FromResult<SaleShift?>(new SaleShift(Guid.NewGuid(), Guid.NewGuid(), branchId, 0m, "OPEN", DateTimeOffset.Now));
+        /// <summary>How many times the read threw before it answered, so a test can make the first one fail.</summary>
+        public int FailReadsLeft { get; set; }
+
+        /// <summary>How many shifts were opened: a till that opens on a failed read opens one too many.</summary>
+        public int Opens { get; private set; }
+
+        public Task<SaleShift?> GetCurrentShiftAsync(Guid branchId, Guid? registerId, CancellationToken cancellationToken = default)
+        {
+            if (FailReadsLeft > 0)
+            {
+                FailReadsLeft--;
+                throw new Npgsql.NpgsqlException("the connection dropped");
+            }
+
+            return Task.FromResult<SaleShift?>(new SaleShift(Guid.NewGuid(), Guid.NewGuid(), branchId, 0m, "OPEN", DateTimeOffset.Now));
+        }
 
         public Task<SaleShift> OpenShiftAsync(Guid branchId, Guid userId, decimal openingAmount, Guid? registerId,
-            CancellationToken cancellationToken = default) =>
-            Task.FromResult(new SaleShift(Guid.NewGuid(), Guid.NewGuid(), branchId, openingAmount, "OPEN", DateTimeOffset.Now));
+            CancellationToken cancellationToken = default)
+        {
+            Opens++;
+            return Task.FromResult(new SaleShift(Guid.NewGuid(), Guid.NewGuid(), branchId, openingAmount, "OPEN", DateTimeOffset.Now));
+        }
 
         public Task<IReadOnlyList<SaleCatalogueItem>> SearchAsync(string? term, Guid branchId, int limit = 20,
             CancellationToken cancellationToken = default) =>

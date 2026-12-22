@@ -466,23 +466,52 @@ public sealed class SaleViewModel : ObservableObject
             StatusMessage = _loc["sale.databaseUnavailable"] + " " + unavailable;
         }
 
-        var current = await _gateway.GetCurrentShiftAsync(CancellationToken.None);
-        if (current.IsSuccess)
+        try
         {
-            _shift = current.Value;
-            OnPropertyChanged(nameof(ShiftLabel));
-            return;
-        }
+            // A failed read is not "no shift is open": the first one may have been a dropped connection, and
+            // opening on that guess is what made the database refuse a second open shift. Retry once.
+            var current = await _gateway.GetCurrentShiftAsync(CancellationToken.None);
+            if (!current.IsSuccess)
+            {
+                current = await _gateway.GetCurrentShiftAsync(CancellationToken.None);
+            }
 
-        var opened = await _gateway.OpenShiftAsync(0m, CancellationToken.None);
-        if (opened.IsSuccess)
+            if (current.IsSuccess)
+            {
+                _shift = current.Value;
+                OnPropertyChanged(nameof(ShiftLabel));
+                return;
+            }
+
+            var opened = await _gateway.OpenShiftAsync(0m, CancellationToken.None);
+            if (opened.IsSuccess)
+            {
+                _shift = opened.Value;
+                OnPropertyChanged(nameof(ShiftLabel));
+                return;
+            }
+
+            // The open was refused, and the likeliest reason is that a shift is open now - someone opened the
+            // register between the read and the insert. Read again and work on that shift; only if there
+            // really is none does the cashier see the refusal.
+            var afterRefusal = await _gateway.GetCurrentShiftAsync(CancellationToken.None);
+            if (afterRefusal.IsSuccess)
+            {
+                _shift = afterRefusal.Value;
+                OnPropertyChanged(nameof(ShiftLabel));
+                return;
+            }
+
+            StatusMessage = DescribeError(opened.Error);
+        }
+        catch (Exception exception)
         {
-            _shift = opened.Value;
+            // The till's own load must never leave the screen blank: the exception lands in the status line
+            // and the till stays usable.
+            _shift = null;
+            StatusMessage = _loc["sale.shiftFailed"] + " " + exception.GetBaseException().Message;
             OnPropertyChanged(nameof(ShiftLabel));
-            return;
         }
-
-        StatusMessage = DescribeError(opened.Error);
     }
 
     public async Task SearchAsync()

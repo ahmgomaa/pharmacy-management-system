@@ -29,7 +29,17 @@ public sealed class ShiftGateway(
             return await apiClient.GetCurrentShiftDetailAsync(cancellationToken);
         }
 
-        var shift = await repository.GetCurrentAsync(branchId, session.RegisterId, cancellationToken);
+        ShiftDetail? shift;
+        try
+        {
+            shift = await repository.GetCurrentAsync(branchId, session.RegisterId, cancellationToken);
+        }
+        catch (Exception exception)
+        {
+            return ApiResult<ShiftDetailDto>.Fail(
+                new ApiErrorBody("DATABASE_ERROR", exception.GetBaseException().Message, null), 503);
+        }
+
         return shift is null
             ? ApiResult<ShiftDetailDto>.Fail(
                 new ApiErrorBody("NO_OPEN_SHIFT", "No shift is open for this register.", null), 404)

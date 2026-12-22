@@ -404,6 +404,7 @@ public sealed class Loc : ObservableObject
         ["sale.creditNeedsCustomer"] = ("اختر عميلاً أولاً للبيع الآجل.", "Pick a customer first for a credit sale."),
         ["sale.disc"] = ("خصم", "Disc"),
         ["sale.net"] = ("الصافي", "Net"),
+        ["sale.shiftFailed"] = ("تعذر تجهيز الوردية:", "The shift could not be prepared:"),
         ["sale.shortTender"] = ("المدفوع أقل من الصافي. المتبقي:", "Tendered is less than the net. Still due:"),
         ["sale.notImplemented"] = ("غير متاح بعد", "Not available yet"),
         ["column.line"] = ("م", "#"),

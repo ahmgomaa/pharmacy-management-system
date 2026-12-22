@@ -191,6 +191,14 @@ public sealed class ShiftViewModel : ObservableObject
 
             RaiseTotals();
         }
+        catch (Exception exception)
+        {
+            // A read that throws must leave the screen usable and say why: a blank shift screen on the first
+            // minute of the day is worse than a message the cashier can read and retry.
+            Shift = null;
+            StatusMessage = _loc["shift.failed"] + " " + exception.GetBaseException().Message;
+            RaiseTotals();
+        }
         finally
         {
             IsBusy = false;

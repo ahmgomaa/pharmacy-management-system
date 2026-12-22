@@ -62,10 +62,33 @@ public sealed class EfSaleRepository(PmsDbContext db) : ISaleRepository
         }
 
         var shiftId = Guid.NewGuid();
-        await db.Database.ExecuteSqlInterpolatedAsync($"""
-            INSERT INTO cash_sessions (id, branch_id, register_id, cash_container_id, opened_by, opening_amount, status)
-            VALUES ({shiftId}, {branchId}, {register}, {container}, {userId}, {openingAmount}, 'OPEN')
-            """, cancellationToken);
+        try
+        {
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO cash_sessions (id, branch_id, register_id, cash_container_id, opened_by, opening_amount, status)
+                VALUES ({shiftId}, {branchId}, {register}, {container}, {userId}, {openingAmount}, 'OPEN')
+                """, cancellationToken);
+        }
+        catch (Npgsql.PostgresException exception) when (exception.SqlState == "23505")
+        {
+            // ux_cash_sessions_one_open refusing a second open shift is the database enforcing the rule we
+            // want, not a failure: someone opened this register between the read and the insert, so the shift
+            // to work on is that one. Throwing here is what left the till on a blank screen.
+            var existing = await db.Database.SqlQuery<SaleShift>($"""
+                SELECT s.id AS "Id", s.register_id AS "RegisterId", s.branch_id AS "BranchId",
+                       s.opening_amount AS "OpeningAmount", s.status AS "Status", s.opened_at AS "OpenedAt"
+                FROM cash_sessions s
+                WHERE s.register_id = {register} AND s.status = 'OPEN'
+                ORDER BY s.opened_at DESC LIMIT 1
+                """).FirstOrDefaultAsync(cancellationToken);
+
+            if (existing is not null)
+            {
+                return existing;
+            }
+
+            throw;
+        }
 
         var opened = await db.Database.SqlQuery<SaleShift>($"""
             SELECT s.id AS "Id", s.register_id AS "RegisterId", s.branch_id AS "BranchId",

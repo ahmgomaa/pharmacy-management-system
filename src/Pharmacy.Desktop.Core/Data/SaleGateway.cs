@@ -76,10 +76,19 @@ public sealed class SaleGateway(IApiClient apiClient, Func<ISaleRepository>? rep
             return await apiClient.GetCurrentShiftAsync(cancellationToken);
         }
 
-        var shift = await repository.GetCurrentShiftAsync(branchId, session.RegisterId, cancellationToken);
-        return shift is null
-            ? ApiResult<ShiftDto>.Fail(new ApiErrorBody("NO_SHIFT", "No shift is open on this register.", null), 404)
-            : ApiResult<ShiftDto>.Ok(Map(shift), 200);
+        try
+        {
+            var shift = await repository.GetCurrentShiftAsync(branchId, session.RegisterId, cancellationToken);
+            return shift is null
+                ? ApiResult<ShiftDto>.Fail(new ApiErrorBody("NO_SHIFT", "No shift is open on this register.", null), 404)
+                : ApiResult<ShiftDto>.Ok(Map(shift), 200);
+        }
+        catch (Exception exception)
+        {
+            // A read that threw is not the same answer as "no shift is open", and the till must be able to
+            // tell them apart: it retries the read rather than opening a second drawer on a guess.
+            return ApiResult<ShiftDto>.Fail(new ApiErrorBody("DATABASE_ERROR", exception.GetBaseException().Message, null), 503);
+        }
     }
 
     public async Task<ApiResult<ShiftDto>> OpenShiftAsync(decimal openingAmount, CancellationToken cancellationToken)
@@ -89,8 +98,15 @@ public sealed class SaleGateway(IApiClient apiClient, Func<ISaleRepository>? rep
             return await apiClient.OpenShiftAsync(openingAmount, cancellationToken);
         }
 
-        var shift = await repository.OpenShiftAsync(branchId, userId, openingAmount, session.RegisterId, cancellationToken);
-        return ApiResult<ShiftDto>.Ok(Map(shift), 200);
+        try
+        {
+            var shift = await repository.OpenShiftAsync(branchId, userId, openingAmount, session.RegisterId, cancellationToken);
+            return ApiResult<ShiftDto>.Ok(Map(shift), 200);
+        }
+        catch (Exception exception)
+        {
+            return ApiResult<ShiftDto>.Fail(new ApiErrorBody("DATABASE_ERROR", exception.GetBaseException().Message, null), 503);
+        }
     }
 
     public async Task<ApiResult<MedicinePage>> GetPageAsync(string? term, int page, int pageSize,
