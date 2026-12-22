@@ -60,7 +60,7 @@ public sealed class SaleWriteIdempotencyTests(ApiFactory factory) : IClassFixtur
     private static async Task<Seed> SeedAsync(PmsDbContext db)
     {
         var branchId = await db.Database.SqlQuery<Guid>(
-            $"SELECT id AS \"Value\" FROM branches WHERE is_active ORDER BY name_en LIMIT 1").SingleAsync();
+            $"SELECT id AS \"Value\" FROM branches WHERE is_active ORDER BY created_at, id LIMIT 1").SingleAsync();
         var userId = await db.Database.SqlQuery<Guid>(
             $"SELECT id AS \"Value\" FROM users ORDER BY id LIMIT 1").SingleAsync();
 
@@ -71,8 +71,8 @@ public sealed class SaleWriteIdempotencyTests(ApiFactory factory) : IClassFixtur
         {
             registerId = Guid.NewGuid();
             await db.Database.ExecuteSqlInterpolatedAsync($"""
-                INSERT INTO registers (id, branch_id, register_code, name_en, name_ar, is_active)
-                VALUES ({registerId}, {branchId}, {"IDEM-" + Guid.NewGuid().ToString("N")[..5]}, 'Idempotency register', 'كاشير', TRUE)
+                INSERT INTO registers (id, branch_id, register_code, register_name, is_active)
+                VALUES ({registerId}, {branchId}, {"IDEM-" + Guid.NewGuid().ToString("N")[..5]}, 'Idempotency register', TRUE)
                 """);
         }
 

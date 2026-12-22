@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Pharmacy.Domain.Rules;
 
 namespace Pharmacy.Infrastructure.Persistence;
 
@@ -26,6 +27,7 @@ public sealed class JournalWriter(PmsDbContext db)
     public const string SalesRevenue = "4010";
     public const string SalesReturns = "4020";
     public const string CostOfGoodsSold = "5010";
+    public const string CashOverShort = "5095";
     public const string RoundingIncome = "4090";
     public const string RoundingExpense = "5090";
 
@@ -71,7 +73,7 @@ public sealed class JournalWriter(PmsDbContext db)
         await db.Database.ExecuteSqlInterpolatedAsync($"""
             INSERT INTO journal_entries (id, entry_number, branch_id, entry_date, description, source_type, source_id,
                                          status, posted_by, posted_at)
-            VALUES ({entryId}, {entryNumber}, {branchId}, CURRENT_DATE, {description}, {sourceType}, {sourceId},
+            VALUES ({entryId}, {entryNumber}, {branchId}, {CairoTime.Today}, {description}, {sourceType}, {sourceId},
                     'POSTED', {userId}, NOW())
             """, cancellationToken);
 

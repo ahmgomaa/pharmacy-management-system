@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using Pharmacy.Api.Authorization;
 using Pharmacy.Api.Problems;
 using Pharmacy.Application.Abstractions;
+using Pharmacy.Domain.Rules;
 using Pharmacy.Infrastructure.Persistence;
 
 namespace Pharmacy.Api.Controllers;
@@ -57,6 +58,23 @@ public sealed class GoodsReceiptsController(PmsDbContext db, ICurrentRequestCont
                 return this.ProblemWithCode(StatusCodes.Status400BadRequest, "INVALID_REQUEST", "The bonus quantity cannot be negative.");
             }
 
+            var precision = line.ExpiryPrecision ?? ExpiryPrecision.Month;
+            if (precision is not (ExpiryPrecision.Month or ExpiryPrecision.Day))
+            {
+                return this.ProblemWithCode(StatusCodes.Status400BadRequest, "INVALID_REQUEST",
+                    "The expiry precision must be MONTH or DAY.");
+            }
+
+            // A batch already past its last sellable day is not stock, it is waste - and the sale path
+            // refuses it anyway. Receiving it as ACTIVE only hid expired goods on the shelf.
+            if (ExpiryDatePolicy.IsExpired(line.ExpiryDate, precision, CairoTime.Today))
+            {
+                return this.ProblemWithCode(StatusCodes.Status400BadRequest, "BATCH_EXPIRED",
+                    $"Batch {line.BatchNumber.Trim()} expired on " +
+                    $"{ExpiryDatePolicy.GetEffectiveLastSellableDay(line.ExpiryDate, precision):yyyy-MM-dd} " +
+                    "and cannot be received as sellable stock.");
+            }
+
             var unit = await db.Database.SqlQuery<UnitRow>($"""
                 SELECT u.id AS "Id", m.name_en AS "NameEn", m.name_ar AS "NameAr"
                 FROM medicine_units u
@@ -93,8 +111,16 @@ public sealed class GoodsReceiptsController(PmsDbContext db, ICurrentRequestCont
             }
         }
 
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+
         if (purchaseOrderId is not null)
         {
+            // One receipt at a time per order: two tills that check outstanding against the same
+            // uncommitted rows both pass and both deliver.
+            await db.Database.SqlQuery<Guid>($"""
+                SELECT id AS "Value" FROM purchase_orders WHERE id = {purchaseOrderId.Value} FOR UPDATE
+                """).SingleAsync(cancellationToken);
+
             // A receipt cannot deliver more than the order still has outstanding for that product.
             var openLines = await db.Database.SqlQuery<OpenOrderLine>($"""
                 SELECT poi.medicine_id AS "ProductId",
@@ -110,36 +136,44 @@ public sealed class GoodsReceiptsController(PmsDbContext db, ICurrentRequestCont
                 GROUP BY poi.medicine_id
                 """).ToListAsync(cancellationToken);
 
-            foreach (var line in request.Lines)
+            // The check is per product over the whole request: two lines of four against six outstanding
+            // each pass a per-line check and deliver eight. The order is locked while it is checked and
+            // received so another till cannot take the same outstanding units between the two.
+            var requested = request.Lines
+                .GroupBy(line => line.ProductId)
+                .ToDictionary(group => group.Key, group => group.Sum(line => line.Quantity));
+
+            foreach (var (productId, quantity) in requested)
             {
-                var remaining = openLines.FirstOrDefault(x => x.ProductId == line.ProductId)?.Remaining ?? 0m;
-                if (line.Quantity > remaining)
+                var remaining = openLines.FirstOrDefault(x => x.ProductId == productId)?.Remaining ?? 0m;
+                if (quantity > remaining)
                 {
                     return this.ProblemWithCode(StatusCodes.Status409Conflict, "OVER_RECEIPT",
-                        $"Product {line.ProductId} has {remaining:0.###} units outstanding and {line.Quantity:0.###} were received.");
+                        $"Product {productId} has {remaining:0.###} units outstanding and {quantity:0.###} were received.");
                 }
             }
         }
 
-        var orderLines = new Dictionary<Guid, Guid>();
+        var orderLines = new List<OrderLineRef>();
         if (purchaseOrderId is not null)
         {
-            var lines = await db.Database.SqlQuery<OrderLineRef>($"""
-                SELECT id AS "LineId", medicine_id AS "ProductId"
-                FROM purchase_order_items WHERE purchase_order_id = {purchaseOrderId.Value}
-                ORDER BY id
+            orderLines = await db.Database.SqlQuery<OrderLineRef>($"""
+                SELECT poi.id AS "LineId", poi.medicine_id AS "ProductId",
+                       (poi.quantity - coalesce(rec.received, 0))::numeric AS "Remaining"
+                FROM purchase_order_items poi
+                LEFT JOIN (
+                    SELECT gri.purchase_order_item_id, sum(gri.quantity_received) AS received
+                    FROM goods_receipt_items gri
+                    JOIN goods_receipts gr ON gr.id = gri.goods_receipt_id AND gr.status = 'POSTED'
+                    GROUP BY gri.purchase_order_item_id
+                ) rec ON rec.purchase_order_item_id = poi.id
+                WHERE poi.purchase_order_id = {purchaseOrderId.Value}
+                ORDER BY poi.id
                 """).ToListAsync(cancellationToken);
-
-            foreach (var line in lines)
-            {
-                orderLines.TryAdd(line.ProductId, line.LineId);
-            }
         }
 
         var receiptId = Guid.NewGuid();
         var receiptNumber = $"GRN-{DateTime.UtcNow:yyyyMMdd}-{Guid.NewGuid().ToString("N")[..6].ToUpperInvariant()}";
-
-        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
 
         await db.Database.ExecuteSqlInterpolatedAsync($"""
             INSERT INTO goods_receipts (id, receipt_number, purchase_order_id, supplier_id, branch_id, status, posted_at, received_by)
@@ -149,8 +183,27 @@ public sealed class GoodsReceiptsController(PmsDbContext db, ICurrentRequestCont
         foreach (var (line, unitId, locationId, _) in prepared)
         {
             // A line of a linked receipt points at the order line it fulfils, so received quantities and the
-            // order's status come from the same rows.
-            Guid? orderLineId = orderLines.TryGetValue(line.ProductId, out var orderLine) ? orderLine : null;
+            // order's status come from the same rows. The largest remaining line takes it, so duplicate
+            // request lines do not pile every unit on the first order line and drive it negative.
+            Guid? orderLineId = null;
+            var slotIndex = -1;
+            for (var index = 0; index < orderLines.Count; index++)
+            {
+                if (orderLines[index].ProductId == line.ProductId && orderLines[index].Remaining > 0
+                    && (slotIndex < 0 || orderLines[index].Remaining > orderLines[slotIndex].Remaining))
+                {
+                    slotIndex = index;
+                }
+            }
+
+            if (slotIndex >= 0)
+            {
+                orderLineId = orderLines[slotIndex].LineId;
+                orderLines[slotIndex] = orderLines[slotIndex] with
+                {
+                    Remaining = orderLines[slotIndex].Remaining - line.Quantity
+                };
+            }
             // A distributor's 3 + 1 is priced on the units paid for, so the free units are stock too and the cost
             // of the whole delivery is spread over everything that arrived. Without this the shelf is short by
             // the bonus and the margin on that line is wrong for as long as the batch lives.
@@ -175,6 +228,18 @@ public sealed class GoodsReceiptsController(PmsDbContext db, ICurrentRequestCont
                 SELECT id AS "Value" FROM batches
                 WHERE medicine_id = {line.ProductId} AND batch_number = {batchNumber} AND expiration_date = {line.ExpiryDate}
                 """).SingleAsync(cancellationToken);
+
+            // A recalled, quarantined or otherwise retired batch is not a shelf. Receiving into it put
+            // recalled medicine back in sellable stock.
+            var batchStatus = await db.Database.SqlQuery<string>($"""
+                SELECT status AS "Value" FROM batches WHERE id = {batchId}
+                """).SingleAsync(cancellationToken);
+            if (batchStatus != "ACTIVE")
+            {
+                await transaction.RollbackAsync(cancellationToken);
+                return this.ProblemWithCode(StatusCodes.Status409Conflict, "BATCH_NOT_RECEIVABLE",
+                    $"Batch {batchNumber} is {batchStatus} and cannot receive stock.");
+            }
 
             await db.Database.ExecuteSqlInterpolatedAsync($"""
                 INSERT INTO goods_receipt_items (goods_receipt_id, purchase_order_item_id, medicine_id, batch_id, batch_number,
@@ -258,6 +323,41 @@ public sealed class GoodsReceiptsController(PmsDbContext db, ICurrentRequestCont
                 """, cancellationToken);
         }
 
+        // The delivery is a debt, exactly as the in-process receiving writer records it: the shelf gained
+        // what the delivery is worth and the supplier is owed it. Without this the API path left the
+        // supplier's balance at zero while their goods sat on the shelf.
+        var delivered = Math.Round(
+            prepared.Sum(item => (item.Line.Quantity + item.Line.BonusQuantity) * item.Line.UnitCost),
+            2, MidpointRounding.AwayFromZero);
+
+        if (delivered > 0m)
+        {
+            var supplierBalance = await db.Database.SqlQuery<decimal>($"""
+                SELECT (coalesce(s.opening_balance, 0) + coalesce(sum(l.credit - l.debit), 0))::numeric AS "Value"
+                FROM suppliers s
+                LEFT JOIN supplier_ledger l ON l.supplier_id = s.id
+                WHERE s.id = {supplierId.Value}
+                GROUP BY s.opening_balance
+                """).SingleAsync(cancellationToken);
+
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO supplier_ledger (supplier_id, branch_id, document_type, document_id, debit, credit, balance_after)
+                VALUES ({supplierId.Value}, {branchId}, 'GOODS_RECEIPT', {receiptId}, 0, {delivered},
+                        {supplierBalance + delivered})
+                """, cancellationToken);
+
+            await new JournalWriter(db).PostAsync(branchId, requestContext.UserId.Value, "GOODS_RECEIPT",
+                receiptId, "Goods receipt " + receiptNumber,
+                [
+                    new JournalLine(JournalWriter.Inventory, delivered, 0m, "Received " + receiptNumber),
+                    new JournalLine(JournalWriter.AccountsPayable, 0m, delivered, "Owed to supplier")
+                ], cancellationToken);
+        }
+
+        await AuditSql.WriteAsync(db, branchId, requestContext.UserId.Value, "GOODS_RECEIPT_POSTED",
+            "goods_receipts", receiptId, new { receiptNumber, lineCount = prepared.Count, purchaseOrderId },
+            cancellationToken);
+
         await transaction.CommitAsync(cancellationToken);
 
         var batches = await db.Database.SqlQuery<BatchRow>($"""
@@ -317,7 +417,7 @@ public sealed class GoodsReceiptsController(PmsDbContext db, ICurrentRequestCont
 
     internal sealed record OpenOrderLine(Guid ProductId, decimal Remaining);
 
-    internal sealed record OrderLineRef(Guid LineId, Guid ProductId);
+    internal sealed record OrderLineRef(Guid LineId, Guid ProductId, decimal Remaining);
 
     private sealed record UnitRow(Guid Id, string NameEn, string NameAr);
 }

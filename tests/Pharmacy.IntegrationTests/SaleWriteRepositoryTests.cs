@@ -22,7 +22,7 @@ public sealed class SaleWriteRepositoryTests(ApiFactory factory) : IClassFixture
     }
 
     private static async Task<Guid> BranchIdAsync(PmsDbContext db) =>
-        await db.Database.SqlQuery<Guid>($"SELECT id AS \"Value\" FROM branches WHERE is_active ORDER BY name_en LIMIT 1")
+        await db.Database.SqlQuery<Guid>($"SELECT id AS \"Value\" FROM branches WHERE is_active ORDER BY created_at, id LIMIT 1")
             .FirstAsync();
 
     private static async Task<Guid> AdminIdAsync(PmsDbContext db) =>
@@ -119,5 +119,42 @@ public sealed class SaleWriteRepositoryTests(ApiFactory factory) : IClassFixture
         Assert.False(result.Success);
         Assert.Equal("INVALID_REQUEST", result.ErrorCode);
         Assert.Equal(before, await OnHandAsync(db, branchId, batchId));
+    }
+
+    [Fact]
+    public async Task A_cashier_without_sales_discount_cannot_give_one()
+    {
+        await using var db = NewContext();
+        var branchId = await BranchIdAsync(db);
+        var adminId = await AdminIdAsync(db);
+        var shift = await new EfSaleRepository(db).GetCurrentShiftAsync(branchId, null)
+                    ?? await new EfSaleRepository(db).OpenShiftAsync(branchId, adminId, 0m, null);
+        var (batchId, _) = await StockedBatchAsync(db, branchId);
+
+        // A cashier: they can sell, and they cannot decide what the owner gives away.
+        var cashierId = Guid.NewGuid();
+        var username = "cashier-" + Guid.NewGuid().ToString("N")[..6];
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO users (id, username, password_hash, full_name, is_active)
+            VALUES ({cashierId}, {username}, 'x', 'Cashier', TRUE)
+            """);
+        await PermissionGrants.GrantAsync(db, cashierId, "sales.create", "sales.view");
+
+        var repository = new EfSaleWriteRepository(db);
+        var refused = await repository.CreateAsync(new SaleWriteRequest(shift.Id, branchId, cashierId,
+            [new SaleWriteLine(batchId, 1)],
+            [new SaleWritePayment("CASH", 1000m)], DiscountPercent: 10m));
+
+        Assert.False(refused.Success);
+        Assert.Equal("FORBIDDEN", refused.ErrorCode);
+
+        // With the permission the same discount is accepted.
+        await PermissionGrants.GrantAsync(db, cashierId, "sales.discount");
+        var allowed = await repository.CreateAsync(new SaleWriteRequest(shift.Id, branchId, cashierId,
+            [new SaleWriteLine(batchId, 1)],
+            [new SaleWritePayment("CASH", 1000m)], DiscountPercent: 10m));
+
+        Assert.True(allowed.Success, allowed.ErrorMessage);
+        Assert.True(allowed.DiscountAmount > 0m);
     }
 }

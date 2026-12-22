@@ -99,6 +99,45 @@ public sealed class CustomersTests(ApiFactory factory) : IClassFixture<ApiFactor
     }
 
     [Fact]
+    public async Task An_edit_that_omits_is_active_leaves_the_customer_as_it_was()
+    {
+        using var client = await SignedInClientAsync();
+        var created = await client.PostAsJsonAsync("/customers", new { fullName = "Keep State " + Guid.NewGuid().ToString("N")[..6] });
+        created.EnsureSuccessStatusCode();
+        using var createdPayload = JsonDocument.Parse(await created.Content.ReadAsStringAsync());
+        var id = createdPayload.RootElement.GetProperty("id").GetGuid();
+
+        var deactivated = await client.PutAsJsonAsync($"/customers/{id}", new { fullName = "Keep State", isActive = false });
+        deactivated.EnsureSuccessStatusCode();
+
+        // No isActive in the body: the customer must stay deactivated, not quietly come back.
+        var edited = await client.PutAsJsonAsync($"/customers/{id}", new { fullName = "Keep State Renamed" });
+        edited.EnsureSuccessStatusCode();
+        using var editedPayload = JsonDocument.Parse(await edited.Content.ReadAsStringAsync());
+        Assert.False(editedPayload.RootElement.GetProperty("isActive").GetBoolean());
+        Assert.Equal("Keep State Renamed", editedPayload.RootElement.GetProperty("fullName").GetString());
+    }
+
+    [Fact]
+    public async Task The_list_reports_the_total_beyond_the_page()
+    {
+        using var client = await SignedInClientAsync();
+        for (var index = 0; index < 3; index++)
+        {
+            var created = await client.PostAsJsonAsync("/customers",
+                new { fullName = "Paged " + Guid.NewGuid().ToString("N")[..6] });
+            created.EnsureSuccessStatusCode();
+        }
+
+        var response = await client.GetAsync("/customers?page=1&pageSize=1");
+        response.EnsureSuccessStatusCode();
+        using var payload = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+
+        Assert.Single(payload.RootElement.GetProperty("items").EnumerateArray());
+        Assert.True(payload.RootElement.GetProperty("totalCount").GetInt32() >= 3);
+    }
+
+    [Fact]
     public async Task A_customer_without_a_name_is_refused()
     {
         using var client = await SignedInClientAsync();

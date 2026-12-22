@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 using Pharmacy.Application.Abstractions;
 
 namespace Pharmacy.Infrastructure.Persistence;
@@ -39,8 +40,10 @@ public sealed class EfShiftRepository(PmsDbContext db) : IShiftRepository
             return ShiftWriteResult.Fail("NO_REGISTER", "No active register exists for this branch.", 409);
         }
 
+        // A REOPENED session is an open shift: the unique index covers both states, and a read that only
+        // looked for OPEN would try to open a second one and fail on the index instead of explaining.
         var open = await db.Database
-            .SqlQuery<Guid>($"SELECT id AS \"Value\" FROM cash_sessions WHERE register_id = {register} AND status = 'OPEN'")
+            .SqlQuery<Guid>($"SELECT id AS \"Value\" FROM cash_sessions WHERE register_id = {register} AND status IN ('OPEN', 'REOPENED')")
             .FirstOrDefaultAsync(cancellationToken);
         if (open != Guid.Empty)
         {
@@ -56,10 +59,25 @@ public sealed class EfShiftRepository(PmsDbContext db) : IShiftRepository
         }
 
         var shiftId = Guid.NewGuid();
-        await db.Database.ExecuteSqlInterpolatedAsync($"""
-            INSERT INTO cash_sessions (id, branch_id, register_id, cash_container_id, opened_by, opening_amount, status)
-            VALUES ({shiftId}, {branchId}, {register}, {container}, {userId}, {openingAmount}, 'OPEN')
-            """, cancellationToken);
+        try
+        {
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO cash_sessions (id, branch_id, register_id, cash_container_id, opened_by, opening_amount, status)
+                VALUES ({shiftId}, {branchId}, {register}, {container}, {userId}, {openingAmount}, 'OPEN')
+                """, cancellationToken);
+        }
+        catch (PostgresException exception) when (exception.SqlState == "23505")
+        {
+            // Another till opened this register between the read and the insert. The index is the rule
+            // working, not an error: hand back the shift that is now open.
+            var existing = await GetCurrentAsync(branchId, register, cancellationToken);
+            if (existing is not null)
+            {
+                return new ShiftWriteResult(true, existing);
+            }
+
+            throw;
+        }
 
         return new ShiftWriteResult(true, await GetAsync(shiftId, cancellationToken));
     }
@@ -67,20 +85,40 @@ public sealed class EfShiftRepository(PmsDbContext db) : IShiftRepository
     public async Task<ShiftWriteResult> CloseAsync(Guid shiftId, Guid userId, decimal actualClosingAmount,
         CancellationToken cancellationToken = default)
     {
-        var shift = await GetAsync(shiftId, cancellationToken);
-        if (shift is null)
-        {
-            return ShiftWriteResult.Fail("NOT_FOUND", "No shift exists with this identifier.", 404);
-        }
-
-        if (shift.Status != "OPEN")
-        {
-            return ShiftWriteResult.Fail("SHIFT_ALREADY_CLOSED", "This shift is already closed.", 409);
-        }
-
         if (actualClosingAmount < 0)
         {
             return ShiftWriteResult.Fail("INVALID_REQUEST", "The closing amount cannot be negative.", 400);
+        }
+
+        // The close reads the shift, adds up its money and writes the variance. Two closes at once used to
+        // both see OPEN and both write: one drawer, two variances, and a journal with two entries for the
+        // same difference. The row lock and the guarded UPDATE make the second one lose cleanly.
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+
+        var locked = await db.Database.SqlQuery<ShiftLock>($"""
+            SELECT id AS "Id", status AS "Status"
+            FROM cash_sessions
+            WHERE id = {shiftId}
+            FOR UPDATE
+            """).FirstOrDefaultAsync(cancellationToken);
+
+        if (locked is null)
+        {
+            await transaction.RollbackAsync(cancellationToken);
+            return ShiftWriteResult.Fail("NOT_FOUND", "No shift exists with this identifier.", 404);
+        }
+
+        if (locked.Status is not ("OPEN" or "REOPENED"))
+        {
+            await transaction.RollbackAsync(cancellationToken);
+            return ShiftWriteResult.Fail("SHIFT_ALREADY_CLOSED", "This shift is already closed.", 409);
+        }
+
+        var shift = await GetAsync(shiftId, cancellationToken);
+        if (shift is null)
+        {
+            await transaction.RollbackAsync(cancellationToken);
+            return ShiftWriteResult.Fail("NOT_FOUND", "No shift exists with this identifier.", 404);
         }
 
         var cashSales = await db.Database.SqlQuery<decimal>($"""
@@ -99,7 +137,7 @@ public sealed class EfShiftRepository(PmsDbContext db) : IShiftRepository
         var expected = shift.OpeningAmount + cashSales + cashMovements;
         var variance = actualClosingAmount - expected;
 
-        await db.Database.ExecuteSqlInterpolatedAsync($"""
+        var updated = await db.Database.ExecuteSqlInterpolatedAsync($"""
             UPDATE cash_sessions
             SET status = 'CLOSED',
                 closed_by = {userId},
@@ -108,8 +146,40 @@ public sealed class EfShiftRepository(PmsDbContext db) : IShiftRepository
                 actual_closing_amount = {actualClosingAmount},
                 variance = {variance},
                 row_version = row_version + 1
-            WHERE id = {shiftId}
+            WHERE id = {shiftId} AND status IN ('OPEN', 'REOPENED')
             """, cancellationToken);
+
+        if (updated == 0)
+        {
+            await transaction.RollbackAsync(cancellationToken);
+            return ShiftWriteResult.Fail("SHIFT_ALREADY_CLOSED", "This shift is already closed.", 409);
+        }
+
+        // A counted drawer that differs from the till is money that appeared or went missing. It belongs in
+        // the books as a cash over/short, not only in the variance column of one row.
+        if (variance != 0m)
+        {
+            var journal = new JournalWriter(db);
+            var amount = Math.Abs(variance);
+            var lines = variance < 0m
+                ? new List<JournalLine>
+                {
+                    new(JournalWriter.CashOverShort, amount, 0m, "Drawer short at close"),
+                    new(JournalWriter.Cash, 0m, amount, "Drawer short at close")
+                }
+                : new List<JournalLine>
+                {
+                    new(JournalWriter.Cash, amount, 0m, "Drawer over at close"),
+                    new(JournalWriter.CashOverShort, 0m, amount, "Drawer over at close")
+                };
+            await journal.PostAsync(shift.BranchId, userId, "SHIFT_CLOSE", shiftId,
+                $"Shift close variance {variance:0.00}", lines, cancellationToken);
+        }
+
+        await AuditSql.WriteAsync(db, shift.BranchId, userId, "SHIFT_CLOSED", "cash_sessions", shiftId,
+            new { expected, actual = actualClosingAmount, variance }, cancellationToken);
+
+        await transaction.CommitAsync(cancellationToken);
 
         return new ShiftWriteResult(true, await GetAsync(shiftId, cancellationToken));
     }
@@ -122,7 +192,7 @@ public sealed class EfShiftRepository(PmsDbContext db) : IShiftRepository
         var sql = ShiftSelect + """
 
             WHERE s.branch_id = {0}
-              AND s.status = 'OPEN'
+              AND s.status IN ('OPEN', 'REOPENED')
               AND (CAST({1} AS uuid) IS NULL OR s.register_id = CAST({1} AS uuid))
             ORDER BY s.opened_at DESC
             LIMIT 1
@@ -178,7 +248,7 @@ public sealed class EfShiftRepository(PmsDbContext db) : IShiftRepository
             FROM cash_sessions s
             WHERE s.branch_id = {branchId}
               AND (CAST({shiftId} AS uuid) IS NULL OR s.id = CAST({shiftId} AS uuid))
-              AND s.status = 'OPEN'
+              AND s.status IN ('OPEN', 'REOPENED')
             ORDER BY s.opened_at DESC
             LIMIT 1
             """).FirstOrDefaultAsync(cancellationToken);
@@ -268,4 +338,6 @@ public sealed class EfShiftRepository(PmsDbContext db) : IShiftRepository
         """;
 
     private sealed record ShiftCashState(Guid Id, Guid ContainerId, string Status);
+
+    private sealed record ShiftLock(Guid Id, string Status);
 }

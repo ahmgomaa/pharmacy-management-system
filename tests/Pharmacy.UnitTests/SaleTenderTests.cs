@@ -97,6 +97,54 @@ public sealed class SaleTenderTests
         Assert.DoesNotContain(loc["sale.shiftFailed"], viewModel.StatusMessage);
     }
 
+    [Fact]
+    public async Task A_discount_typed_on_the_till_is_sent_with_the_sale()
+    {
+        var loc = new Loc();
+        loc.SetLanguage(false);
+        var session = new SessionContext { UserId = Guid.NewGuid(), BranchId = Guid.NewGuid() };
+        var writer = new RecordingWriteRepository();
+        var gateway = new SaleGateway(new DemoApiClient(), () => new StubSaleRepository(), session, () => writer);
+        var viewModel = new SaleViewModel(new DemoApiClient(), loc, "tester", gateway);
+
+        await viewModel.EnsureShiftAsync();
+        viewModel.SearchText = "Cataflam";
+        await viewModel.SearchAsync();
+        Assert.True(await viewModel.AddProductAsync(viewModel.Results[0]));
+
+        viewModel.DiscountPercent = 10m;
+        await viewModel.PayAsync();
+
+        Assert.NotNull(writer.Request);
+        Assert.Equal(10m, writer.Request!.DiscountPercent);
+    }
+
+    [Fact]
+    public async Task An_expired_batch_is_skipped_and_only_a_real_shelf_is_offered()
+    {
+        var loc = new Loc();
+        loc.SetLanguage(false);
+        var session = new SessionContext { UserId = Guid.NewGuid(), BranchId = Guid.NewGuid() };
+        var repository = new StubSaleRepository();
+        var expiredId = Guid.NewGuid();
+        var freshId = Guid.NewGuid();
+        repository.Batches.Clear();
+        repository.Batches.Add(new SaleBatch(expiredId, Guid.Empty, "OLD", new DateOnly(2020, 1, 1), 10m, 5m, "ACTIVE", "DAY"));
+        repository.Batches.Add(new SaleBatch(freshId, Guid.Empty, "NEW", new DateOnly(2030, 1, 1), 10m, 5m, "ACTIVE", "DAY"));
+
+        var gateway = new SaleGateway(new DemoApiClient(), () => repository, session, () => new RecordingWriteRepository());
+        var viewModel = new SaleViewModel(new DemoApiClient(), loc, "tester", gateway);
+
+        await viewModel.EnsureShiftAsync();
+        viewModel.SearchText = "Cataflam";
+        await viewModel.SearchAsync();
+        Assert.True(await viewModel.AddProductAsync(viewModel.Results[0]));
+
+        // The earliest batch is expired: the line must come from the fresh one, not be blocked by it.
+        Assert.Equal(freshId, Assert.Single(viewModel.Cart).BatchId);
+        Assert.Equal(10m, Assert.Single(viewModel.Cart).OnHand);
+    }
+
     private sealed class RecordingWriteRepository : ISaleWriteRepository
     {
         public SaleWriteRequest? Request { get; private set; }
@@ -162,9 +210,14 @@ public sealed class SaleTenderTests
 
         public Task<IReadOnlyList<SaleBatch>> GetBatchesAsync(Guid productId, Guid branchId,
             CancellationToken cancellationToken = default) =>
-            Task.FromResult<IReadOnlyList<SaleBatch>>(
-            [
-                new SaleBatch(Guid.NewGuid(), productId, "B1", new DateOnly(2030, 1, 1), 10m, 50m, "ACTIVE")
-            ]);
+            Task.FromResult<IReadOnlyList<SaleBatch>>(Batches
+                .Select(batch => batch with { ProductId = productId })
+                .ToList());
+
+        /// <summary>The shelf this stub reports, so a test can put an expired batch in front of a fresh one.</summary>
+        public List<SaleBatch> Batches { get; } =
+        [
+            new(Guid.NewGuid(), Guid.Empty, "B1", new DateOnly(2030, 1, 1), 10m, 50m, "ACTIVE")
+        ];
     }
 }

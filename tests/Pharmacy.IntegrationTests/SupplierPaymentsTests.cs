@@ -217,7 +217,7 @@ public sealed class SupplierPaymentsTests(ApiFactory factory) : IClassFixture<Ap
         using var paidPayload = JsonDocument.Parse(await paid.Content.ReadAsStringAsync());
         var paymentId = paidPayload.RootElement.GetProperty("payment").GetProperty("id").GetGuid();
 
-        var today = DateTime.Now.ToString("yyyy-MM-dd");
+        var today = BusinessDate.Today.ToString("yyyy-MM-dd");
         var listed = await client.GetAsync($"/supplier-payments?supplierId={supplierId}&from={today}&to={today}");
         Assert.Equal(HttpStatusCode.OK, listed.StatusCode);
         using var listedPayload = JsonDocument.Parse(await listed.Content.ReadAsStringAsync());

@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Pharmacy.Application.Abstractions;
+using Pharmacy.Domain.Rules;
 
 namespace Pharmacy.Infrastructure.Persistence;
 
@@ -153,7 +154,7 @@ public sealed class EfStockCountWriteRepository(PmsDbContext db) : IStockCountWr
         }
 
         var countId = Guid.NewGuid();
-        var countNumber = $"CNT-{DateTime.UtcNow:yyyyMMdd}-{Guid.NewGuid().ToString("N")[..6].ToUpperInvariant()}";
+        var countNumber = $"CNT-{CairoTime.Today:yyyyMMdd}-{Guid.NewGuid().ToString("N")[..6].ToUpperInvariant()}";
 
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
 
@@ -164,12 +165,22 @@ public sealed class EfStockCountWriteRepository(PmsDbContext db) : IStockCountWr
                     {request.UserId}, {request.UserId}, {request.ParentCountId})
             """, cancellationToken);
 
+        var seenBatches = new HashSet<Guid>();
+
         foreach (var line in request.Lines)
         {
             if (line.CountedQuantity < 0)
             {
                 await transaction.RollbackAsync(cancellationToken);
                 return StockCountWriteResult.Fail("INVALID_REQUEST", "A counted quantity cannot be negative.", 400);
+            }
+
+            // Two lines for one batch would be applied against the same shelf twice.
+            if (!seenBatches.Add(line.BatchId))
+            {
+                await transaction.RollbackAsync(cancellationToken);
+                return StockCountWriteResult.Fail("INVALID_REQUEST",
+                    "Each batch may appear once; combine its lines into one counted quantity.", 400);
             }
 
             var reason = string.IsNullOrWhiteSpace(line.Reason) ? null : line.Reason.Trim();
@@ -278,7 +289,11 @@ public sealed class EfStockCountWriteRepository(PmsDbContext db) : IStockCountWr
         // Nothing moved, so nobody approved anything: the column stays empty when the counter posts their own
         // zero-difference sheet, which is what the four-eyes check on the table asks for.
         Guid? appliedBy = approverId ?? (count.CountedByUserId == userId ? null : userId);
-        await ApplyAsync(count, appliedBy, branchId, userId, cancellationToken);
+        if (await ApplyAsync(count, appliedBy, branchId, userId, cancellationToken) is { } failure)
+        {
+            return failure;
+        }
+
         return new StockCountWriteResult(true, await GetAsync(countId, cancellationToken));
     }
 
@@ -329,7 +344,10 @@ public sealed class EfStockCountWriteRepository(PmsDbContext db) : IStockCountWr
                 "This count was posted to a named approver; only that person can approve it.", 409);
         }
 
-        await ApplyAsync(count, userId, branchId, userId, cancellationToken);
+        if (await ApplyAsync(count, userId, branchId, userId, cancellationToken) is { } approveFailure)
+        {
+            return approveFailure;
+        }
 
         if (count.ParentCountId is { } parentId)
         {
@@ -376,11 +394,27 @@ public sealed class EfStockCountWriteRepository(PmsDbContext db) : IStockCountWr
     /// <summary>
     /// Applies the differences to the balances and the ledger and marks the count approved. Shared by the
     /// straight-through post and by the approver, so the two can never apply a count differently.
+    /// Returns the refusal, or null when the count was applied.
     /// </summary>
-    private async Task ApplyAsync(StockCountDetail count, Guid? approvedBy, Guid branchId, Guid userId,
-        CancellationToken cancellationToken)
+    private async Task<StockCountWriteResult?> ApplyAsync(StockCountDetail count, Guid? approvedBy, Guid branchId,
+        Guid userId, CancellationToken cancellationToken)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+
+        // Claim the count before moving anything. Two posts of one count used to both read its lines and
+        // apply the differences twice; the status in the WHERE clause makes the second one lose.
+        var claimed = await db.Database.ExecuteSqlInterpolatedAsync($"""
+            UPDATE stock_counts
+            SET status = 'APPROVED', approved_by = {approvedBy}, approved_at = NOW(),
+                updated_at = NOW(), row_version = row_version + 1
+            WHERE id = {count.Id} AND status IN ('COUNTING', 'OPEN', 'PENDING_APPROVAL')
+            """, cancellationToken);
+
+        if (claimed == 0)
+        {
+            await transaction.RollbackAsync(cancellationToken);
+            return StockCountWriteResult.Fail("COUNT_ALREADY_POSTED", "This count has already been posted.", 409);
+        }
 
         foreach (var line in count.Lines)
         {
@@ -389,28 +423,66 @@ public sealed class EfStockCountWriteRepository(PmsDbContext db) : IStockCountWr
                 continue;
             }
 
-            await db.Database.ExecuteSqlInterpolatedAsync($"""
-                UPDATE stock_balances SET on_hand = on_hand + {line.Difference.Value}, row_version = row_version + 1
+            var difference = line.Difference.Value;
+
+            // The shelf is read under its own lock: the difference was computed against a snapshot, and
+            // another sale may have moved the balance since.
+            var balances = await db.Database.SqlQuery<BalanceRow>($"""
+                SELECT on_hand AS "OnHand", reserved AS "Reserved"
+                FROM stock_balances
                 WHERE batch_id = {line.BatchId} AND branch_id = {branchId}
-                """, cancellationToken);
+                FOR UPDATE
+                """).ToListAsync(cancellationToken);
+
+            var onHand = balances.Sum(balance => balance.OnHand);
+            var reserved = balances.Sum(balance => balance.Reserved);
+
+            if (onHand + difference < reserved)
+            {
+                await transaction.RollbackAsync(cancellationToken);
+                return StockCountWriteResult.Fail("RESERVED_STOCK",
+                    $"The count would leave {onHand + difference:0.###} units against {reserved:0.###} reserved.", 409);
+            }
+
+            if (balances.Count == 0)
+            {
+                if (difference < 0)
+                {
+                    await transaction.RollbackAsync(cancellationToken);
+                    return StockCountWriteResult.Fail("NO_BALANCE",
+                        "That batch has no stock record on this branch, so there is nothing to count down.", 409);
+                }
+
+                await db.Database.ExecuteSqlInterpolatedAsync($"""
+                    INSERT INTO stock_balances (branch_id, batch_id, on_hand, reserved)
+                    VALUES ({branchId}, {line.BatchId}, {difference}, 0)
+                    """, cancellationToken);
+            }
+            else
+            {
+                await db.Database.ExecuteSqlInterpolatedAsync($"""
+                    UPDATE stock_balances
+                    SET on_hand = on_hand + {difference}, row_version = row_version + 1, updated_at = NOW(),
+                        updated_by = {userId}
+                    WHERE batch_id = {line.BatchId} AND branch_id = {branchId}
+                    """, cancellationToken);
+            }
 
             await db.Database.ExecuteSqlInterpolatedAsync($"""
                 INSERT INTO stock_movements (branch_id, batch_id, movement_type, quantity_change, reference_type,
                                              reference_id, reason, created_by)
                 VALUES ({branchId}, {line.BatchId},
-                        {(line.Difference.Value > 0 ? "ADJUSTMENT_GAIN" : "ADJUSTMENT_LOSS")},
-                        {line.Difference.Value}, 'STOCK_COUNT', {count.Id}, {"Stock count " + count.CountNumber},
+                        {(difference > 0 ? "ADJUSTMENT_GAIN" : "ADJUSTMENT_LOSS")},
+                        {difference}, 'STOCK_COUNT', {count.Id}, {"Stock count " + count.CountNumber},
                         {userId})
                 """, cancellationToken);
         }
 
-        await db.Database.ExecuteSqlInterpolatedAsync($"""
-            UPDATE stock_counts SET status = 'APPROVED', approved_by = {approvedBy},
-                                    approved_at = NOW(), updated_at = NOW(), row_version = row_version + 1
-            WHERE id = {count.Id}
-            """, cancellationToken);
+        await AuditSql.WriteAsync(db, branchId, userId, "STOCK_COUNT_APPLIED", "stock_counts", count.Id,
+            new { count.CountNumber, approvedBy }, cancellationToken);
 
         await transaction.CommitAsync(cancellationToken);
+        return null;
     }
 
     private async Task<bool> HasRecountAsync(Guid countId, CancellationToken cancellationToken) =>
@@ -420,4 +492,6 @@ public sealed class EfStockCountWriteRepository(PmsDbContext db) : IStockCountWr
 
     private sealed record StockCountHeader(Guid Id, string CountNumber, string Status, string? Scope,
         DateTimeOffset CreatedAt, Guid? ParentCountId, string? ParentCountNumber, Guid? CountedByUserId);
+
+    private sealed record BalanceRow(decimal OnHand, decimal Reserved);
 }
