@@ -13,6 +13,7 @@ public sealed class SaleViewModel : ObservableObject
     private readonly Loc _loc;
     private string _searchText = string.Empty;
     private string _customerName = string.Empty;
+    private decimal? _creditAvailable;
     private string? _statusMessage;
     private bool _isBusy;
     private decimal _discount;
@@ -106,6 +107,44 @@ public sealed class SaleViewModel : ObservableObject
     }
 
     public string CustomerLabel => string.IsNullOrWhiteSpace(CustomerName) ? _loc["sale.walkIn"] : CustomerName;
+
+    /// <summary>The customer a credit sale is on; null until one is picked.</summary>
+    public Guid? CustomerId { get; private set; }
+
+    /// <summary>The credit the picked customer has left: limit less what is outstanding.</summary>
+    public decimal? CreditAvailable
+    {
+        get => _creditAvailable;
+        private set
+        {
+            if (SetProperty(ref _creditAvailable, value))
+            {
+                OnPropertyChanged(nameof(CreditLabel));
+            }
+        }
+    }
+
+    public string CreditLabel => CreditAvailable is { } left
+        ? _loc["sale.creditAvailable"] + ": " + _loc.FormatMoney(left)
+        : string.Empty;
+
+    public void ApplyCustomer(CustomerDto customer)
+    {
+        CustomerName = customer.FullName;
+        CustomerId = customer.Id;
+        CreditAvailable = customer.CreditLimit;
+        _ = RefreshCreditAsync(customer);
+    }
+
+    private async Task RefreshCreditAsync(CustomerDto customer)
+    {
+        var to = DateOnly.FromDateTime(DateTime.Today);
+        var statement = await _apiClient.GetCustomerStatementAsync(customer.Id, to.AddDays(-365), to, CancellationToken.None);
+        if (statement.IsSuccess && statement.Value is { } value && CustomerId == customer.Id)
+        {
+            CreditAvailable = customer.CreditLimit - value.ClosingBalance;
+        }
+    }
 
     public decimal Discount
     {
@@ -267,7 +306,17 @@ public sealed class SaleViewModel : ObservableObject
         }
     }
 
-    public bool IsCredit => _invoiceType == "credit";
+    public bool IsCredit
+    {
+        get => _invoiceType == "credit";
+        set
+        {
+            if (value)
+            {
+                InvoiceType = "credit";
+            }
+        }
+    }
 
     public int TotalUnits => (int)Math.Round(Cart.Sum(line => line.Units), MidpointRounding.AwayFromZero);
 
@@ -554,6 +603,23 @@ public sealed class SaleViewModel : ObservableObject
         var tendered = Tendered;
         var total = Total;
 
+        // A credit sale needs a customer to owe it, and it cannot pass the credit they have left.
+        if (tender == "CREDIT")
+        {
+            if (CustomerId is null)
+            {
+                StatusMessage = _loc["sale.creditNeedsCustomer"];
+                return false;
+            }
+
+            if (CreditAvailable is { } left && total > left)
+            {
+                StatusMessage = _loc["sale.creditLimit"] + " " + _loc["sale.creditAvailable"] + ": "
+                    + _loc.FormatMoney(left);
+                return false;
+            }
+        }
+
         IsBusy = true;
         try
         {
@@ -578,7 +644,8 @@ public sealed class SaleViewModel : ObservableObject
                 }
             }
 
-            var result = await _gateway.CreateSaleAsync(_shift.Id, lines, payments, PrescriptionId, CancellationToken.None);
+            var result = await _gateway.CreateSaleAsync(_shift.Id, lines, payments, PrescriptionId, CustomerId,
+                CancellationToken.None);
             if (!result.IsSuccess || result.Value is null)
             {
                 StatusMessage = result.Error?.Code == "PRESCRIPTION_REQUIRED"
@@ -652,8 +719,7 @@ public sealed class SaleViewModel : ObservableObject
         foreach (var line in lines)
         {
             builder.AppendLine(line.NameAr);
-            builder.AppendLine("  " + line.Units.ToString("0.###") + " " + line.UnitLabel + " x "
-                + line.UnitPrice.ToString("0.00") + " = " + line.LineTotal.ToString("0.00"));
+            builder.AppendLine("  " + line.Units.ToString("0.###") + " x " + line.UnitPrice.ToString("0.00") + " = " + line.LineTotal.ToString("0.00"));
         }
 
         builder.AppendLine(rule);

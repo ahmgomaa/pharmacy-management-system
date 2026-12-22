@@ -216,12 +216,14 @@ public sealed class ApiClient(HttpClient httpClient, SessionStore sessionStore) 
     }
 
     public async Task<ApiResult<SaleResultDto>> CreateSaleAsync(Guid shiftId, IReadOnlyList<SaleLineInput> lines,
-        IReadOnlyList<SalePaymentInput> payments, Guid? prescriptionId, CancellationToken cancellationToken)
+        IReadOnlyList<SalePaymentInput> payments, Guid? prescriptionId, Guid? customerId,
+        CancellationToken cancellationToken)
     {
         var body = new
         {
             shiftId,
             prescriptionId,
+            customerId,
             lines = lines.Select(line => new { batchId = line.BatchId, units = line.Units, unitId = line.UnitId }),
             payments = payments.Select(payment => new { method = payment.Method, amount = payment.Amount })
         };

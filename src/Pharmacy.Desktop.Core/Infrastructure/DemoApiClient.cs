@@ -1190,7 +1190,8 @@ public class DemoApiClient : IApiClient
     public Guid? LastSaleId { get; private set; }
 
     public Task<ApiResult<SaleResultDto>> CreateSaleAsync(Guid shiftId, IReadOnlyList<SaleLineInput> lines,
-        IReadOnlyList<SalePaymentInput> payments, Guid? prescriptionId, CancellationToken cancellationToken)
+        IReadOnlyList<SalePaymentInput> payments, Guid? prescriptionId, Guid? customerId,
+        CancellationToken cancellationToken)
     {
         // The demo till refuses what the server refuses: a controlled medicine leaves only with a prescription.
         if (prescriptionId is null && lines.Any(line => IsControlledBatch(line.BatchId)))

@@ -48,6 +48,8 @@ public static class ScreenshotHarness
     {
         Failures++;
         File.WriteAllText(path, exception.ToString());
+        // The sidecar says why on disk; the log says why to whoever is reading the run.
+        Console.Error.WriteLine($"screenshot {Path.GetFileName(path)} failed: {exception.Message}");
     }
 
     public static string ResolveOutputDirectory(string[] args)
@@ -205,6 +207,94 @@ public static class ScreenshotHarness
         });
 
         saleShellViewModel.Dispose();
+
+        // The till with a customer picked and a credit sale that would pass the limit. Its own window,
+        // like every other screen, and the cart is built through the row the way a cashier builds it.
+        // The frame needs something to sell and somebody to owe it. A mode without either says so in the
+        // timings and moves on, because a blank frame fails that mode's own guard.
+        var tillProbe = await apiClient.GetPageAsync("para", 1, 5, CancellationToken.None);
+        var customerProbe = await apiClient.GetCustomersAsync(null, CancellationToken.None);
+        if (tillProbe.Value is not { Items.Count: > 0 } || customerProbe.Value is not { Count: > 0 })
+        {
+            File.AppendAllText(Path.Combine(directory, "timings.log"),
+                "04b-sale-credit-limit-en.png\tskipped, no catalogue or no customers in this mode" + Environment.NewLine);
+        }
+        else
+        {
+        try
+        {
+        var creditNavigation = new NavigationService();
+        ModuleRegistry.Register(creditNavigation, apiClient, loc);
+        var creditShellViewModel = new ShellViewModel(AppConfig.FromEnvironment(), session, creditNavigation, loc, new DemoApiClient());
+        var creditWindow = new ShellWindow { DataContext = creditShellViewModel };
+
+        await RenderAsync(creditWindow, 1280, 760, Path.Combine(directory, "04b-sale-credit-limit-en.png"), async () =>
+        {
+            creditNavigation.Select("sales.pos");
+            if (creditNavigation.CurrentContent is SaleView { DataContext: SaleViewModel creditSale })
+            {
+                await creditSale.EnsureShiftAsync();
+                creditSale.SearchText = "para";
+                await creditSale.SearchAsync();
+                var creditProduct = creditSale.Results.FirstOrDefault()
+                    ?? throw new InvalidOperationException("The till search returned no products.");
+                await creditSale.AddProductAsync(creditProduct);
+
+                // Through the row, not the cart line: the grid edits the row, and a change written straight
+                // onto the line never reaches the cells on screen.
+                if (creditSale.Rows.FirstOrDefault(row => !row.IsEmpty) is { } creditRow)
+                {
+                    var box = creditRow.UnitOptions.FirstOrDefault(unit => unit.Name == "Box");
+                    if (box is not null)
+                    {
+                        creditRow.SelectedUnit = box;
+                    }
+
+                    creditRow.Quantity = 1m;
+                }
+
+                var picker = new CustomerPickerViewModel(apiClient, loc) { SearchText = "Ahmed" };
+                await picker.SearchAsync();
+                var pickedCustomer = picker.Rows.FirstOrDefault()
+                    ?? throw new InvalidOperationException("The customer search for Ahmed returned nobody.");
+                creditSale.ApplyCustomer(pickedCustomer);
+
+                // How many units it takes to pass the limit comes from the limit, not from a constant, so the
+                // frame survives a change of price or of the customer's credit.
+                var overRow = creditSale.Rows.FirstOrDefault(row => !row.IsEmpty);
+                if (overRow?.Line is { } pricedRow
+                    && creditSale.CreditAvailable is { } creditLeft && creditSale.Total <= creditLeft)
+                {
+                    overRow.Quantity = Math.Ceiling(creditLeft / pricedRow.UnitPrice) + 1;
+                }
+
+                // Tender first, method last: setting another property pumps the bindings, and the segmented
+                // control writes its own segment back over the method.
+                creditSale.Tendered = 0m;
+                creditSale.InvoiceType = "credit";
+
+                if (creditSale.Cart.Count == 0)
+                {
+                    throw new InvalidOperationException("The credit capture has no cart line to sell.");
+                }
+
+                if (creditSale.CreditAvailable is not { } left || creditSale.Total <= left)
+                {
+                    throw new InvalidOperationException(
+                        $"The credit capture cart is {creditSale.Total:0.00} against {creditSale.CreditAvailable:0.00} of credit; it has to be over.");
+                }
+
+                await creditSale.PayAsync();
+            }
+        });
+        creditShellViewModel.Dispose();
+        }
+        catch (InvalidOperationException skipped)
+        {
+            File.AppendAllText(Path.Combine(directory, "timings.log"),
+                "04b-sale-credit-limit-en.png\tskipped: " + skipped.Message + Environment.NewLine);
+        }
+        }
 
         var returnNavigation = new NavigationService();
         ModuleRegistry.Register(returnNavigation, apiClient, loc);

@@ -86,7 +86,7 @@
                         </StackPanel>
                         <StackPanel Grid.Column="4" Orientation="Horizontal" HorizontalAlignment="Right">
                             <TextBlock Style="{StaticResource Caption}" Margin="0,0,3,0" Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[sale.receiver]}" />
-                            <TextBlock Style="{StaticResource Caption}" Text="{Binding ReceiverLabel}" />
+                            <TextBlock Style="{StaticResource Caption}" MaxWidth="160" TextTrimming="CharacterEllipsis" Text="{Binding ReceiverLabel}" />
                         </StackPanel>
                     </Grid>
 
@@ -102,6 +102,8 @@
                         <StackPanel Grid.Column="0" Orientation="Horizontal" Margin="0,0,10,0">
                             <TextBlock Style="{StaticResource Caption}" Margin="0,0,3,0" Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[sale.customer]}" />
                             <TextBox x:Name="CustomerBox" Width="150" Text="{Binding CustomerName, UpdateSourceTrigger=PropertyChanged}" />
+                            <TextBlock Style="{StaticResource Caption}" Margin="8,0,0,0" VerticalAlignment="Center"
+                                       TextTrimming="CharacterEllipsis" Text="{Binding CreditLabel}" />
                         </StackPanel>
                         <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="0,0,10,0">
                             <TextBlock Style="{StaticResource Caption}" Margin="0,0,3,0" Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[sale.prescription]}" />
@@ -152,8 +154,7 @@
                                           Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[sale.type.instapay]}" />
                             <ToggleButton Style="{StaticResource SegmentedMiddle}" IsChecked="{Binding IsWallet, Mode=TwoWay}"
                                           Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[sale.type.wallet]}" />
-                            <ToggleButton Style="{StaticResource SegmentedLast}" IsEnabled="False"
-                                          ToolTip="{Binding Source={x:Static loc:Loc.Instance}, Path=[sale.notImplemented]}"
+                            <ToggleButton Style="{StaticResource SegmentedLast}" IsChecked="{Binding IsCredit, Mode=TwoWay}"
                                           Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[sale.type.credit]}" />
                         </StackPanel>
                     </Grid>
