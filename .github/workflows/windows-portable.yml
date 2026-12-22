@@ -264,13 +264,19 @@ jobs:
           # up on a connection rather than sit on one.
           $env:PGCONNECT_TIMEOUT = '10'
 
+          # pg_ctl hands its pipes to the postgres it starts, and that process keeps them open, so piping its
+          # output into Write-Host waits on a pipe that never closes. It is started and waited on as a process
+          # instead, and its exit code is the answer.
           function Start-Cluster {
-            & "$pg\pg_ctl.exe" -D $data -o "-p $port" -l (Join-Path $root 'logs\proof-postgres.log') -w start | Write-Host
-            if ($LASTEXITCODE -ne 0) { throw "the engine would not start for the count ($LASTEXITCODE)" }
+            $ctl = Start-Process -FilePath "$pg\pg_ctl.exe" -NoNewWindow -PassThru -Wait `
+              -ArgumentList '-D', $data, '-o', "-p $port", '-l', (Join-Path $root 'logs\proof-postgres.log'), '-w', 'start'
+            if ($ctl.ExitCode -ne 0) { throw "the engine would not start for the count ($($ctl.ExitCode))" }
             Write-Host "the engine is up on port $port"
           }
           function Stop-Cluster {
-            & "$pg\pg_ctl.exe" -D $data -m fast -w stop | Write-Host
+            $ctl = Start-Process -FilePath "$pg\pg_ctl.exe" -NoNewWindow -PassThru -Wait `
+              -ArgumentList '-D', $data, '-m', 'fast', '-w', 'stop'
+            if ($ctl.ExitCode -ne 0) { throw "the engine would not stop ($($ctl.ExitCode))" }
             Write-Host 'the engine is stopped'
           }
           function Get-SaleCount {
