@@ -397,6 +397,8 @@ public sealed class DoctorRow(DoctorDto doctor, Loc loc) : IBasicDataRow
 
     public string Phone => Doctor.Phone ?? string.Empty;
 
+    public string License => Doctor.License ?? string.Empty;
+
     public int PrescriptionCount => Doctor.PrescriptionCount;
 
     public string PrescriptionCountLabel => PrescriptionCount.ToString();

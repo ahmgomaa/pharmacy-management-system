@@ -146,6 +146,9 @@
                             <DataGridTextColumn Width="130"
                                                 Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[basicdata.column.phone]}"
                                                 Binding="{Binding Phone}" />
+                            <DataGridTextColumn Width="140"
+                                                Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[basicdata.column.license]}"
+                                                Binding="{Binding License}" />
                             <DataGridTextColumn Width="100"
                                                 Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[basicdata.column.prescriptions]}"
                                                 Binding="{Binding PrescriptionCountLabel}"

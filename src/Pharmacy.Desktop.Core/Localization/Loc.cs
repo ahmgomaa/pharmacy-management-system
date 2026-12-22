@@ -785,6 +785,7 @@ public sealed class Loc : ObservableObject
         ["basicdata.column.clinic"] = ("العيادة", "Clinic"),
         ["basicdata.column.phone"] = ("الهاتف", "Phone"),
         ["basicdata.column.prescriptions"] = ("الوصفات", "Prescriptions"),
+        ["basicdata.column.license"] = ("الترخيص", "Licence"),
         ["basicdata.column.deliveries"] = ("التوصيلات", "Deliveries"),
         ["basicdata.column.number"] = ("رقم الوصفة", "Prescription"),
         ["basicdata.column.patient"] = ("المريض", "Patient"),
