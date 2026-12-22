@@ -129,8 +129,8 @@ public sealed class SaleLineItem(Guid productId, string nameAr, string nameEn, G
         }
     }
 
-    /// <summary>On-hand expressed in the unit the line is sold in.</summary>
-    public string BalanceLabel => (SelectedUnit.Conversion <= 0 ? _onHand : Math.Round(_onHand / SelectedUnit.Conversion, 3, MidpointRounding.AwayFromZero)).ToString("0.###");
+    /// <summary>On-hand in pieces, always: a cashier reading "52" next to "1 Box" needs no arithmetic.</summary>
+    public string BalanceLabel => _onHand.ToString("0.###");
 
     public decimal DiscountPercent => 0m;
 

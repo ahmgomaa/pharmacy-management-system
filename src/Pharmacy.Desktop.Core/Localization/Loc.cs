@@ -192,7 +192,7 @@ public sealed class Loc : ObservableObject
         ["column.validity"] = ("ت.الصلاحية", "Validity"),
         ["column.quantity"] = ("الكمية", "Qty"),
         ["column.salePrice"] = ("س.البيع", "Sale price"),
-        ["column.balance"] = ("الرصيد", "Balance"),
+        ["column.balance"] = ("الرصيد", "Balance (pc)"),
         ["column.orderLimit"] = ("حد الطلب", "Order limit"),
         ["column.extraCost"] = ("قيمة ق.خ", "Extra cost"),
         ["column.bonusCost"] = ("قيمة ق.ب.ح", "Bonus cost"),
