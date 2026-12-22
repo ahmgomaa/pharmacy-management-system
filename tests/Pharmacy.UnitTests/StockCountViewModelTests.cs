@@ -167,11 +167,44 @@ public sealed class StockCountViewModelTests
     }
 
     [Fact]
+    public async Task A_count_cannot_be_posted_without_naming_the_approver()
+    {
+        var viewModel = await WithPanadolAsync();
+        await viewModel.StartAsync();
+
+        var posted = await viewModel.PostAsync();
+
+        Assert.False(posted);
+        Assert.False(viewModel.IsPosted);
+        Assert.Equal("A count has to be approved by someone other than the person who counted it. Choose the approver first.",
+            viewModel.StatusMessage);
+    }
+
+    [Fact]
+    public async Task The_chosen_approver_is_the_one_the_server_is_given()
+    {
+        var loc = new Loc();
+        loc.SetLanguage(false);
+        var client = new DemoApiClient();
+        var viewModel = new StockCountViewModel(client, loc);
+        viewModel.SearchText = "Panadol";
+        await viewModel.SearchAsync();
+        await viewModel.StartAsync();
+        await viewModel.LoadApproversAsync();
+        viewModel.SelectedApprover = viewModel.Approvers[2];
+
+        Assert.True(await viewModel.PostAsync(), viewModel.StatusMessage);
+        Assert.Equal(viewModel.Approvers[2].Id, client.LastApproverId);
+    }
+
+    [Fact]
     public async Task Posting_applies_the_differences_once()
     {
         var viewModel = await WithPanadolAsync();
         viewModel.Lines[0].CountedQuantity = viewModel.Lines[0].SystemQuantity - 3;
         await viewModel.StartAsync();
+        await viewModel.LoadApproversAsync();
+        viewModel.SelectedApprover = viewModel.Approvers[1];
 
         var posted = await viewModel.PostAsync();
 
@@ -193,6 +226,8 @@ public sealed class StockCountViewModelTests
     {
         var viewModel = await WithPanadolAsync();
         await viewModel.StartAsync();
+        await viewModel.LoadApproversAsync();
+        viewModel.SelectedApprover = viewModel.Approvers[1];
         await viewModel.PostAsync();
 
         viewModel.Clear();

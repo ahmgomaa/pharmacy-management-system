@@ -269,8 +269,24 @@ public class DemoApiClient : IApiClient
         return Task.FromResult(ApiResult<StockCountDetailDto>.Ok(_stockCount, 201));
     }
 
-    public Task<ApiResult<StockCountDetailDto>> PostStockCountAsync(Guid stockCountId, CancellationToken cancellationToken)
+    /// <summary>The approver the demo count was posted with, so a test can see the screen named one.</summary>
+    public Guid? LastApproverId { get; private set; }
+
+    private static readonly List<ApproverDto> _approvers =
+    [
+        new(Guid.Parse("77777777-7777-7777-7777-777777777701"), "admin", "Ahmed Gomaa"),
+        new(Guid.Parse("77777777-7777-7777-7777-777777777702"), "sherif", "Dr. Sherif Kamal"),
+        new(Guid.Parse("77777777-7777-7777-7777-777777777703"), "mona", "Mona Salah")
+    ];
+
+    public Task<ApiResult<IReadOnlyList<ApproverDto>>> GetApproversAsync(CancellationToken cancellationToken) =>
+        Task.FromResult(ApiResult<IReadOnlyList<ApproverDto>>.Ok(_approvers, 200));
+
+    public Task<ApiResult<StockCountDetailDto>> PostStockCountAsync(Guid stockCountId, Guid? approverId,
+        CancellationToken cancellationToken)
     {
+        LastApproverId = approverId;
+
         if (_stockCount is null || _stockCount.Id != stockCountId)
         {
             return Task.FromResult(ApiResult<StockCountDetailDto>.Fail(

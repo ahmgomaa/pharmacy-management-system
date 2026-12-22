@@ -453,6 +453,35 @@ public sealed class ApiClient(HttpClient httpClient, SessionStore sessionStore) 
         return ApiResult<IReadOnlyList<SupplierDto>>.Ok(items, 200);
     }
 
+    public async Task<ApiResult<IReadOnlyList<ApproverDto>>> GetApproversAsync(CancellationToken cancellationToken)
+    {
+        var response = await SendAsync(HttpMethod.Get, "/api/v1/users?page=1&pageSize=200", null, cancellationToken);
+        if (!response.IsSuccessStatusCode)
+        {
+            return ApiResult<IReadOnlyList<ApproverDto>>.Fail(await ReadErrorAsync(response, cancellationToken), (int)response.StatusCode);
+        }
+
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
+        var items = new List<ApproverDto>();
+        if (TryGetProperty(document.RootElement, "items") is { ValueKind: JsonValueKind.Array } array)
+        {
+            foreach (var element in array.EnumerateArray())
+            {
+                if (TryGetProperty(element, "isActive") is { ValueKind: JsonValueKind.False })
+                {
+                    continue;
+                }
+
+                items.Add(new ApproverDto(
+                    ReadGuid(element, "id") ?? Guid.Empty,
+                    ReadString(element, "username") ?? string.Empty,
+                    ReadString(element, "fullName") ?? string.Empty));
+            }
+        }
+
+        return ApiResult<IReadOnlyList<ApproverDto>>.Ok(items, 200);
+    }
+
     public async Task<ApiResult<IReadOnlyList<CustomerDto>>> GetCustomersAsync(string? query, CancellationToken cancellationToken)
     {
         var path = string.IsNullOrWhiteSpace(query)
@@ -589,9 +618,10 @@ public sealed class ApiClient(HttpClient httpClient, SessionStore sessionStore) 
         return ApiResult<StockCountDetailDto>.Ok(ReadStockCount(document.RootElement), (int)response.StatusCode);
     }
 
-    public async Task<ApiResult<StockCountDetailDto>> PostStockCountAsync(Guid stockCountId, CancellationToken cancellationToken)
+    public async Task<ApiResult<StockCountDetailDto>> PostStockCountAsync(Guid stockCountId, Guid? approverId,
+        CancellationToken cancellationToken)
     {
-        var response = await SendAsync(HttpMethod.Post, $"/stock-counts/{stockCountId}/post", null, cancellationToken);
+        var response = await SendAsync(HttpMethod.Post, $"/stock-counts/{stockCountId}/post", new { approverId }, cancellationToken);
         if (!response.IsSuccessStatusCode)
         {
             return ApiResult<StockCountDetailDto>.Fail(await ReadProblemAsync(response, cancellationToken), (int)response.StatusCode);

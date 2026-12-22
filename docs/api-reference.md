@@ -38,7 +38,7 @@ Conventions:
 | `GET /shifts/current` | GET | `/shifts/current` | `sales.view` | The signed-in user's open shift | - | 200 with the rows, or `{ items: [...] }` for lists | `NOT_ALLOWED`, `NO_OPEN_SHIFT` |
 | `POST /stock-adjustments` | POST | `/stock-adjustments` | `inventory.adjust` | Adjust or destroy stock with a reason | `StockAdjustmentRequest` | 201 with the created record, or 200 for actions | `INVALID_REQUEST`, `NOT_ALLOWED` |
 | `POST /stock-counts` | POST | `/stock-counts` | `inventory.adjust` | Start a stock count with counted quantities | `StockCountRequest` | 201 with the created record, or 200 for actions | `INVALID_REQUEST`, `NOT_ALLOWED` |
-| `POST /stock-counts/{id:guid}/post` | POST | `/stock-counts/{id:guid}/post` | `inventory.adjust` | Post the differences of a count | - | 201 with the created record, or 200 for actions | `COUNT_ALREADY_POSTED`, `NOT_ALLOWED`, `NOT_FOUND` |
+| `POST /stock-counts/{id:guid}/post` | POST | `/stock-counts/{id:guid}/post` | `inventory.adjust` | Post the differences of a count, approved by someone other than the counter | `{ approverId }` | 201 with the created record, or 200 for actions | `APPROVER_REQUIRED`, `COUNT_ALREADY_POSTED`, `NOT_ALLOWED`, `NOT_FOUND`, `SELF_APPROVAL` |
 | `GET /stock-counts/{id:guid}` | GET | `/stock-counts/{id:guid}` | `inventory.view` | One count with its differences | - | 200 with the rows, or `{ items: [...] }` for lists | `NOT_FOUND` |
 
 ## Added after the first alignment
@@ -69,6 +69,11 @@ the shelf whatever state its batch is in; `available` is what can be sold, meani
 expired less what is reserved; `quarantined` covers quarantined and recalled batches; `expired` is batches past
 their expiry date. Quarantined and expired units are also part of `onHand`, so the columns are not additive.
 `GET /reports/expiry` takes `days` (default 90) and lists the batches that run out inside that window.
+
+A stock count records the person who counted it (`counted_by`) when it is created, and posting names the
+approver in `{ "approverId": "..." }`. The approver has to be an active user other than the counter; the
+schema's `CHECK (approved_by <> counted_by)` is what that enforces. A count posted without an approver by the
+person who counted it answers 409 `APPROVER_REQUIRED`, and naming the counter answers 409 `SELF_APPROVAL`.
 
 Consumption is computed from the sale lines and the posted returns every time it is read. It is defined as units sold in the window, minus units returned against those sales in the same window, divided by the days in the window, so returns reduce consumption and no cached counter can drift.
 
