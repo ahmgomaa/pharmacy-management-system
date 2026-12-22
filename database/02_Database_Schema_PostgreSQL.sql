@@ -1000,6 +1000,9 @@ CREATE TABLE prescription_items (
     prescribed_quantity NUMERIC(18,3),
     dispensed_quantity NUMERIC(18,3) NOT NULL DEFAULT 0,
     instructions VARCHAR(250),
+    dose VARCHAR(60),
+    frequency VARCHAR(60),
+    duration VARCHAR(60),
     CHECK (prescribed_quantity IS NULL OR prescribed_quantity > 0),
     CHECK (dispensed_quantity >= 0),
     CHECK (dispensed_quantity <= COALESCE(prescribed_quantity, dispensed_quantity))
@@ -1025,6 +1028,16 @@ CREATE TABLE controlled_register_entries (
     dispensed_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     UNIQUE (branch_id, register_seq),
     CHECK (quantity_dispensed > 0)
+);
+
+-- What the pharmacy keeps about a patient by hand: allergies, a warning, a preference.
+CREATE TABLE patient_notes (
+    patient_key VARCHAR(200) PRIMARY KEY,
+    patient_name VARCHAR(150) NOT NULL,
+    note TEXT,
+    row_version INTEGER NOT NULL DEFAULT 1,
+    updated_by UUID REFERENCES users(id),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
 CREATE TABLE interaction_dataset_versions (
