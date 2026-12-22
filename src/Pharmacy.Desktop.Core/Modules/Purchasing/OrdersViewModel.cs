@@ -802,12 +802,19 @@ public sealed class OrdersViewModel : ObservableObject
             return false;
         }
 
+        // Read what the draft holds before the screen goes busy: a grid that re-renders while IsBusy is
+        // set can write its cells back, and the order must be the one the operator saw when they pressed
+        // F9. The same reasoning the till's tender follows.
+        var supplierId = _selectedNewSupplier?.Id;
+        var notes = string.IsNullOrWhiteSpace(Notes) ? null : Notes.Trim();
+        var draftLines = NewOrderLines
+            .Select(line => new PurchaseOrderLineInput(line.ProductId, line.Quantity, line.UnitCost))
+            .ToList();
+
         IsBusy = true;
         try
         {
-            var input = new PurchaseOrderInput(_selectedNewSupplier?.Id, expected,
-                string.IsNullOrWhiteSpace(Notes) ? null : Notes.Trim(),
-                NewOrderLines.Select(line => new PurchaseOrderLineInput(line.ProductId, line.Quantity, line.UnitCost)).ToList());
+            var input = new PurchaseOrderInput(supplierId, expected, notes, draftLines);
 
             var result = await _gateway.CreateOrderAsync(input, CancellationToken.None);
             if (!result.IsSuccess || result.Value is null)
@@ -878,17 +885,23 @@ public sealed class OrdersViewModel : ObservableObject
             return false;
         }
 
+        // Pinned before the screen goes busy, for the same reason as the draft above: the quantities and
+        // costs the receipt carries are the ones that were on screen when the operator pressed receive.
+        Guid? supplierId = order.SupplierId == Guid.Empty ? null : order.SupplierId;
+        var orderNumber = order.Number;
+        var supplierInvoiceNumber = string.IsNullOrWhiteSpace(SupplierInvoiceNumber) ? null : SupplierInvoiceNumber.Trim();
+        var supplierInvoiceDate = ParseDate(SupplierInvoiceDateText);
+        var receiptLines = lines
+            .Select(line => new PurchaseReceiptLineInput(line.ProductId, line.BatchNumber.Trim(), line.Expiry,
+                line.Quantity, line.UnitCost, line.BonusQuantity,
+                string.IsNullOrWhiteSpace(line.ShelfLocation) ? null : line.ShelfLocation.Trim()))
+            .ToList();
+
         IsBusy = true;
         try
         {
-            var input = new PurchaseReceiptInput(
-                order.SupplierId == Guid.Empty ? null : order.SupplierId,
-                order.Number,
-                string.IsNullOrWhiteSpace(SupplierInvoiceNumber) ? null : SupplierInvoiceNumber.Trim(),
-                ParseDate(SupplierInvoiceDateText),
-                lines.Select(line => new PurchaseReceiptLineInput(line.ProductId, line.BatchNumber.Trim(), line.Expiry,
-                    line.Quantity, line.UnitCost, line.BonusQuantity,
-                    string.IsNullOrWhiteSpace(line.ShelfLocation) ? null : line.ShelfLocation.Trim())).ToList());
+            var input = new PurchaseReceiptInput(supplierId, orderNumber, supplierInvoiceNumber, supplierInvoiceDate,
+                receiptLines);
 
             var result = await _gateway.PostGoodsReceiptAsync(input, CancellationToken.None);
             if (!result.IsSuccess || result.Value is null)
