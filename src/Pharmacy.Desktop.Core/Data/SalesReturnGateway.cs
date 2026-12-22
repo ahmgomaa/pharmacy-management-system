@@ -15,6 +15,9 @@ public sealed class SalesReturnGateway(
 {
     public string? UnavailableReason { get; private set; }
 
+    /// <summary>Whether the database answered the first time this gateway asked.</summary>
+    private bool? _databaseAnswered;
+
     public async Task<ApiResult<ReturnResultDto>> CreateAsync(Guid saleId, string reason, string refundMethod,
         IReadOnlyList<ReturnLineInput> lines, CancellationToken cancellationToken)
     {
@@ -26,7 +29,8 @@ public sealed class SalesReturnGateway(
         try
         {
             var repository = repositoryFactory();
-            if (!await repository.CanReadAsync(cancellationToken))
+            _databaseAnswered ??= await repository.CanReadAsync(cancellationToken);
+            if (_databaseAnswered is false)
             {
                 UnavailableReason = "the database did not answer";
                 return await apiClient.CreateSalesReturnAsync(saleId, reason, refundMethod, lines, cancellationToken);
@@ -51,6 +55,7 @@ public sealed class SalesReturnGateway(
         }
         catch (Exception exception)
         {
+            _databaseAnswered = false;
             // The database was reachable and the write failed on it: that is a refusal, not a reason to try
             // the server and post the refund a second time.
             UnavailableReason = exception.Message;

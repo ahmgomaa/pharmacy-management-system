@@ -18,6 +18,13 @@ public sealed class SaleGateway(IApiClient apiClient, Func<ISaleRepository>? rep
     public string? UnavailableReason { get; private set; }
 
     /// <summary>
+    /// Whether the database answered the first time this gateway asked. A terminal whose database is down
+    /// has to say so on the screen rather than throw on the next keystroke, and asking once keeps that
+    /// answer honest without probing the server on every call.
+    /// </summary>
+    private bool? _databaseAnswered;
+
+    /// <summary>
     /// A repository when the database is reachable and the session knows the branch. A terminal with no
     /// database falls back to the server rather than failing the screen, and a database that answers is
     /// the path the till takes. The fallback is temporary: it goes when sale and receiving are both
@@ -36,10 +43,16 @@ public sealed class SaleGateway(IApiClient apiClient, Func<ISaleRepository>? rep
             return null;
         }
 
+        if (_databaseAnswered is false)
+        {
+            return null;
+        }
+
         try
         {
             var repository = repositoryFactory();
-            if (await repository.CanReadAsync(cancellationToken))
+            _databaseAnswered ??= await repository.CanReadAsync(cancellationToken);
+            if (_databaseAnswered is true)
             {
                 UnavailableReason = null;
                 return repository;
@@ -50,6 +63,7 @@ public sealed class SaleGateway(IApiClient apiClient, Func<ISaleRepository>? rep
         }
         catch (Exception exception)
         {
+            _databaseAnswered = false;
             UnavailableReason = exception.Message;
             return null;
         }

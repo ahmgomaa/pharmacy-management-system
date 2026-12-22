@@ -16,6 +16,13 @@ public sealed class ReceivingGateway(
 {
     public string? UnavailableReason { get; private set; }
 
+    /// <summary>
+    /// Whether the database answered the first time this gateway asked. A terminal whose database is down
+    /// has to say so on the screen rather than throw on the next keystroke, and asking once keeps that
+    /// answer honest without probing the server on every call.
+    /// </summary>
+    private bool? _databaseAnswered;
+
     public async Task<ApiResult<IReadOnlyList<SupplierDto>>> GetSuppliersAsync(string? term,
         CancellationToken cancellationToken)
     {
@@ -113,10 +120,16 @@ public sealed class ReceivingGateway(
             return null;
         }
 
+        if (_databaseAnswered is false)
+        {
+            return null;
+        }
+
         try
         {
             var repository = receivingRepositoryFactory();
-            if (await repository.CanReadAsync(cancellationToken))
+            _databaseAnswered ??= await repository.CanReadAsync(cancellationToken);
+            if (_databaseAnswered is true)
             {
                 UnavailableReason = null;
                 return repository;
@@ -127,6 +140,7 @@ public sealed class ReceivingGateway(
         }
         catch (Exception exception)
         {
+            _databaseAnswered = false;
             UnavailableReason = exception.Message;
             return null;
         }

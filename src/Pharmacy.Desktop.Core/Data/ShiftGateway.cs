@@ -15,6 +15,13 @@ public sealed class ShiftGateway(
 {
     public string? UnavailableReason { get; private set; }
 
+    /// <summary>
+    /// Whether the database answered the first time this gateway asked. A terminal whose database is down
+    /// has to say so on the screen rather than throw on the next keystroke, and asking once keeps that
+    /// answer honest without probing the server on every call.
+    /// </summary>
+    private bool? _databaseAnswered;
+
     public async Task<ApiResult<ShiftDetailDto>> GetCurrentShiftDetailAsync(CancellationToken cancellationToken)
     {
         if (await OpenAsync(cancellationToken) is not { } repository || session.BranchId is not { } branchId)
@@ -128,10 +135,16 @@ public sealed class ShiftGateway(
             return null;
         }
 
+        if (_databaseAnswered is false)
+        {
+            return null;
+        }
+
         try
         {
             var repository = repositoryFactory();
-            if (await repository.CanReadAsync(cancellationToken))
+            _databaseAnswered ??= await repository.CanReadAsync(cancellationToken);
+            if (_databaseAnswered is true)
             {
                 UnavailableReason = null;
                 return repository;
@@ -142,6 +155,7 @@ public sealed class ShiftGateway(
         }
         catch (Exception exception)
         {
+            _databaseAnswered = false;
             UnavailableReason = exception.Message;
             return null;
         }
