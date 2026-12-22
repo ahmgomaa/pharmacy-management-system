@@ -109,7 +109,7 @@ $script:LogFile = Join-Path $LogDirectory 'install.log'
 function Add-LogLine([string]$Text) {
     try {
         New-Item -ItemType Directory -Force -Path $LogDirectory | Out-Null
-        Add-Content -Path $script:LogFile -Value ("{0:HH:mm:ss} {1}" -f (Get-Date), $Text) -Encoding UTF8
+        [IO.File]::AppendAllText($script:LogFile, ("{0:HH:mm:ss} {1}`r`n" -f (Get-Date), $Text), [Text.Encoding]::UTF8)
     }
     catch {
         # A log that cannot be written must never be the reason the install stops.
@@ -367,6 +367,15 @@ function Invoke-Psql {
     return @{ Output = $output; Code = $code }
 }
 
+# psql -tA prints the answer on its own line, sometimes with a blank line after it. Asking for a
+# number and getting an array of lines is what stopped the install at the table count.
+function Get-PsqlValue {
+    param([string]$Database = 'postgres', [string]$Sql)
+    $lines = @((Invoke-Psql -Database $Database -Sql $Sql).Output | Where-Object { "$_".Trim().Length -gt 0 })
+    if ($lines.Count -eq 0) { return '' }
+    return "$($lines[-1])".Trim()
+}
+
 function Wait-Postgres {
     $ready = Join-Path $script:PgBin 'pg_isready.exe'
     for ($attempt = 1; $attempt -le 30; $attempt++) {
@@ -448,8 +457,8 @@ function Ensure-Cluster {
 
     if (-not (Wait-Postgres)) { Stop-WithError "PostgreSQL did not answer on 127.0.0.1:$PostgresPort. Check the service $ServiceName and the log in $LogDirectory." }
 
-    $version = (Invoke-Psql -Sql 'select version()').Output
-    Write-Done ($version | Select-Object -First 1)
+    $version = Get-PsqlValue -Sql 'select version()'
+    Write-Done $version
 }
 
 # ---------------------------------------------------------------- database
@@ -457,7 +466,7 @@ function Ensure-Cluster {
 function Ensure-Database {
     Write-Step "The database '$DatabaseName' and the program's own role"
 
-    $exists = (Invoke-Psql -Sql "select 1 from pg_database where datname = '$DatabaseName'").Output
+    $exists = Get-PsqlValue -Sql "select 1 from pg_database where datname = '$DatabaseName'"
     if ($exists -eq '1') {
         Write-Skip "database $DatabaseName exists"
     }
@@ -483,7 +492,7 @@ function Ensure-Database {
 function Ensure-Schema {
     Write-Step 'The tables'
 
-    $count = (Invoke-Psql -Database $DatabaseName -Sql "select count(*) from information_schema.tables where table_schema = 'public' and table_type = 'BASE TABLE'").Output
+    $count = Get-PsqlValue -Database $DatabaseName -Sql "select count(*) from information_schema.tables where table_schema = 'public' and table_type = 'BASE TABLE'"
     $schema = Join-Path $script:SourcePath 'database\02_Database_Schema_PostgreSQL.sql'
     if ([int]$count -gt 0) {
         Write-Skip "$count tables are already in the database"
@@ -494,7 +503,7 @@ function Ensure-Schema {
 
         # The schema file is the only place a table is declared, so the file itself is the expected count.
         $expected = (Select-String -Path $schema -Pattern '^\s*CREATE TABLE ' -AllMatches).Count
-        $actual = (Invoke-Psql -Database $DatabaseName -Sql "select count(*) from information_schema.tables where table_schema = 'public' and table_type = 'BASE TABLE'").Output
+        $actual = Get-PsqlValue -Database $DatabaseName -Sql "select count(*) from information_schema.tables where table_schema = 'public' and table_type = 'BASE TABLE'"
         if ([int]$actual -ne $expected) { Stop-WithError "the schema made $actual tables but the file declares $expected." }
         Write-Done "$actual tables created"
     }
@@ -715,8 +724,8 @@ function Invoke-Restore([string]$File) {
         }
     }
 
-    $medicines = (Invoke-Psql -Database $DatabaseName -Sql 'select count(*) from medicines').Output
-    $sales = (Invoke-Psql -Database $DatabaseName -Sql 'select count(*) from sales').Output
+    $medicines = Get-PsqlValue -Database $DatabaseName -Sql 'select count(*) from medicines'
+    $sales = Get-PsqlValue -Database $DatabaseName -Sql 'select count(*) from sales'
     Write-Done "restored: $medicines medicine(s), $sales sale(s)"
 }
 
