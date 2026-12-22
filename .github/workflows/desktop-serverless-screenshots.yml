@@ -97,6 +97,18 @@ jobs:
           Jwt__Key: ci-only-signing-key-0123456789abcdef0123456789
         run: dotnet run --project tools/Pharmacy.Seeder -c Release --no-build
 
+      # The seeder creates users and settings, not a catalogue. The demo seed is the pharmacy's
+      # starter list; it is applied without ON_ERROR_STOP because one row of it trips a route
+      # foreign key and that must not stop the rest.
+      - name: Load the demo catalogue
+        timeout-minutes: 3
+        shell: pwsh
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h 127.0.0.1 -p 55432 -U postgres -d pms -f database/seeds/demo_catalogue.sql 2>&1 | Select-String -Pattern "ERROR" | ForEach-Object { Write-Host "seed: $_" }
+          psql -h 127.0.0.1 -p 55432 -U postgres -d pms -c "SELECT count(*) AS medicines FROM medicines"
+
       # The till cannot open a shift without a register and a drawer, and the seeder creates neither.
       # This is the same state a pharmacy sets up once when the terminal arrives.
       - name: Give the branch a register and a drawer
