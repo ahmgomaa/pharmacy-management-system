@@ -278,7 +278,7 @@ public sealed class Loc : ObservableObject
         ["receipt.change"] = ("الباقي", "Change")
     };
 
-    private bool _isArabic = true;
+    private bool _isArabic;
 
     public bool IsArabic => _isArabic;
 

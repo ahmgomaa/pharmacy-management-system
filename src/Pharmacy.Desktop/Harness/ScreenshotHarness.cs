@@ -48,13 +48,13 @@ public static class ScreenshotHarness
     private static async Task CaptureAsync(string directory)
     {
         var loc = Loc.Instance;
-        loc.SetLanguage(true);
+        loc.SetLanguage(false);
 
         var loginViewModel = new LoginViewModel(new DemoApiClient(), new SessionStore(), loc)
         {
             Username = "admin"
         };
-        Render(new LoginWindow { DataContext = loginViewModel }, 520, 640, Path.Combine(directory, "01-login-ar.png"));
+        Render(new LoginWindow { DataContext = loginViewModel }, 520, 640, Path.Combine(directory, "01-login-en.png"));
 
         var liveClient = await TryCreateLiveClientAsync();
         var apiClient = liveClient ?? (IApiClient)new DemoApiClient();
@@ -83,7 +83,7 @@ public static class ScreenshotHarness
             await medicines.LoadAsync(1);
         }
 
-        Render(shellWindow, 1280, 760, Path.Combine(directory, "02-shell-medicines-ar.png"));
+        Render(shellWindow, 1280, 760, Path.Combine(directory, "02-shell-medicines-en.png"));
         CaptureMenuBar(loc, session, apiClient, directory);
 
         shellViewModel.Dispose();
@@ -94,7 +94,7 @@ public static class ScreenshotHarness
         var saleWindow = new ShellWindow { DataContext = saleShellViewModel };
         SaleView.PrintingEnabled = false;
 
-        await RenderAsync(saleWindow, 1280, 760, Path.Combine(directory, "04-sale-ar.png"), async () =>
+        await RenderAsync(saleWindow, 1280, 760, Path.Combine(directory, "04-sale-en.png"), async () =>
         {
             saleNavigation.Select("sales.pos");
             if (saleNavigation.CurrentContent is SaleView { DataContext: SaleViewModel sale })
@@ -107,7 +107,7 @@ public static class ScreenshotHarness
                     await sale.AddProductAsync(product);
                 }
 
-                sale.CustomerName = "أحمد جمال";
+                sale.CustomerName = "Ahmed Gamal";
                 sale.Discount = 0.50m;
                 sale.Tendered = 10;
             }
@@ -119,7 +119,7 @@ public static class ScreenshotHarness
         var returnShellViewModel = new ShellViewModel(AppConfig.FromEnvironment(), session, returnNavigation, loc, new DemoApiClient());
         var returnWindow = new ShellWindow { DataContext = returnShellViewModel };
 
-        await RenderAsync(returnWindow, 1280, 760, Path.Combine(directory, "05-return-ar.png"), async () =>
+        await RenderAsync(returnWindow, 1280, 760, Path.Combine(directory, "05-return-en.png"), async () =>
         {
             returnNavigation.Select("sales.returns");
             if (returnNavigation.CurrentContent is ReturnView { DataContext: ReturnViewModel returns })
@@ -131,7 +131,7 @@ public static class ScreenshotHarness
                     returns.Lines[0].Quantity = 1;
                 }
 
-                returns.Reason = "العميل رجع باكيت مغلق";
+                returns.Reason = "Customer returned a sealed pack";
             }
         });
         returnShellViewModel.Dispose();
@@ -141,7 +141,7 @@ public static class ScreenshotHarness
         var shiftShellViewModel = new ShellViewModel(AppConfig.FromEnvironment(), session, shiftNavigation, loc, new DemoApiClient());
         var shiftWindow = new ShellWindow { DataContext = shiftShellViewModel };
 
-        await RenderAsync(shiftWindow, 1280, 760, Path.Combine(directory, "06-shift-ar.png"), async () =>
+        await RenderAsync(shiftWindow, 1280, 760, Path.Combine(directory, "06-shift-en.png"), async () =>
         {
             shiftNavigation.Select("sales.shift");
             if (shiftNavigation.CurrentContent is ShiftView { DataContext: ShiftViewModel shift })
@@ -157,7 +157,7 @@ public static class ScreenshotHarness
         var receivingShellViewModel = new ShellViewModel(AppConfig.FromEnvironment(), session, receivingNavigation, loc, new DemoApiClient());
         var receivingWindow = new ShellWindow { DataContext = receivingShellViewModel };
 
-        await RenderAsync(receivingWindow, 1280, 760, Path.Combine(directory, "07-receiving-ar.png"), async () =>
+        await RenderAsync(receivingWindow, 1280, 760, Path.Combine(directory, "07-receiving-en.png"), async () =>
         {
             receivingNavigation.Select("purchases.receiving");
             if (receivingNavigation.CurrentContent is ReceivingView { DataContext: ReceivingViewModel receiving })
@@ -185,7 +185,6 @@ public static class ScreenshotHarness
         });
         receivingShellViewModel.Dispose();
 
-        loc.SetLanguage(false);
         var englishNavigation = new NavigationService();
         ModuleRegistry.Register(englishNavigation, apiClient, loc);
         var englishViewModel = new ShellViewModel(AppConfig.FromEnvironment(), session, englishNavigation, loc, new DemoApiClient());
@@ -197,7 +196,7 @@ public static class ScreenshotHarness
             await englishMedicines.LoadAsync(1);
         }
 
-        Render(englishWindow, 1280, 760, Path.Combine(directory, "03-shell-medicines-en.png"));
+        Render(englishWindow, 1280, 760, Path.Combine(directory, "03-shell-catalogue-en.png"));
         englishViewModel.Dispose();
     }
 
@@ -225,7 +224,7 @@ public static class ScreenshotHarness
             using var bitmap = new System.Drawing.Bitmap(width, height);
             using var graphics = System.Drawing.Graphics.FromImage(bitmap);
             graphics.CopyFromScreen(left, top, 0, 0, new System.Drawing.Size(width, height));
-            bitmap.Save(Path.Combine(directory, "08-shell-menu-ar.png"), System.Drawing.Imaging.ImageFormat.Png);
+            bitmap.Save(Path.Combine(directory, "08-shell-menu-en.png"), System.Drawing.Imaging.ImageFormat.Png);
             window.Close();
         }
         catch (Exception exception)
