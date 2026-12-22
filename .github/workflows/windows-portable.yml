@@ -29,10 +29,18 @@ jobs:
         with:
           dotnet-version: '10.0.x'
 
+      # The runner image ships PostgreSQL 14, and the schema this program carries needs 15 or newer. The
+      # portable folder is built from an engine the proof installs itself, so the build is the same everywhere.
+      - name: A PostgreSQL new enough for the schema
+        shell: pwsh
+        run: |
+          choco install postgresql16 --no-progress -y --params '/Password:build-only'
+          & 'C:\Program Files\PostgreSQL\16\bin\postgres.exe' --version
+
       - name: Build it
         shell: pwsh
         run: |
-          .\scripts\windows\build-portable.ps1 -Output "$PWD\portable"
+          .\scripts\windows\build-portable.ps1 -Output "$PWD\portable" -PostgresSource 'C:\Program Files\PostgreSQL\16'
           if ($LASTEXITCODE -ne 0) { throw "the build exited with $LASTEXITCODE" }
           Get-ChildItem "$PWD\portable" | Select-Object Name, Length | Format-Table | Out-String | Write-Host
 

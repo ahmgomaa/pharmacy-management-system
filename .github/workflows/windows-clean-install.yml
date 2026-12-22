@@ -328,3 +328,19 @@ jobs:
           if (-not $refused) { throw 'the app role was able to delete from the audit ledger' }
           Write-Host 'the app role reads the restored tables and still cannot rewrite the audit ledger'
           exit 0
+
+      # The guide tells the pharmacy to extract this source package and run install-pharmacy.cmd.
+      - name: Package the install source
+        shell: pwsh
+        run: |
+          git archive --format=zip --prefix=Pharmacy/ --output=pms-install-package.zip HEAD
+          if ($LASTEXITCODE -ne 0) { throw 'could not create the install package' }
+          $package = Get-Item 'pms-install-package.zip'
+          if ($package.Length -lt 1000000) { throw 'the install package is unexpectedly small' }
+          Write-Host "install package: $($package.Name) ($([math]::Round($package.Length / 1MB, 2)) MB)"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pms-install-package
+          path: pms-install-package.zip
+          if-no-files-found: error
