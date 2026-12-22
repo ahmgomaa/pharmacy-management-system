@@ -302,7 +302,15 @@ function Resolve-PostgresBin {
 
 function Ensure-PostgresBinaries {
     $bin = Resolve-PostgresBin
-    if ($bin -and $PostgresSource -eq 'auto') { Write-Skip "using the PostgreSQL already installed at $bin"; return $bin }
+    if ($bin -and $PostgresSource -eq 'auto') {
+        # "already installed" has to mean the binaries are there and can run, not that a folder exists.
+        if (-not (Test-Path (Join-Path $bin 'initdb.exe')) -or -not (Test-Path (Join-Path $bin 'postgres.exe'))) {
+            Stop-WithError "the PostgreSQL at $bin has no initdb.exe or no postgres.exe in it. Delete that folder and run this file again."
+        }
+
+        Write-Skip "PostgreSQL found at $bin (initdb.exe and postgres.exe are there)"
+        return $bin
+    }
 
     $own = Join-Path $InstallRoot 'pgsql\bin'
     if (Test-Path (Join-Path $own 'initdb.exe')) { Write-Skip "using $own"; return $own }
@@ -394,7 +402,23 @@ function Ensure-Cluster {
 
     if (-not (Test-Path (Join-Path $DataDirectory 'PG_VERSION'))) {
         Write-Note "creating the database cluster at $DataDirectory (this takes a minute)"
-        New-Item -ItemType Directory -Force -Path $DataDirectory | Out-Null
+
+        # initdb makes the directory itself, so the directory belongs to whoever runs the install. Creating it
+        # here first is what broke a real install: an elevated shell makes the folder with an owner and a
+        # security descriptor that initdb cannot change, and every later run then stops on the same folder
+        # with "could not change permissions of directory". A folder with no PG_VERSION holds no data, so it
+        # is removed rather than repaired.
+        if (Test-Path $DataDirectory) {
+            Write-Note "removing the folder left by an earlier attempt (it holds no database)"
+            try {
+                Remove-Item $DataDirectory -Recurse -Force -ErrorAction Stop
+            }
+            catch {
+                Stop-WithError ("the folder $DataDirectory exists but could not be removed: " +
+                    $_.Exception.Message + ". Delete that folder yourself and run this file again.")
+            }
+        }
+
         $passwordFile = Join-Path $env:TEMP 'pg-initdb-password.txt'
         Set-Content -Path $passwordFile -Value $script:SuperuserPassword -NoNewline -Encoding ascii
         try {
@@ -402,7 +426,20 @@ function Ensure-Cluster {
             $run = Invoke-Native -Exe $initdb -Arguments @(
                 '-D', $DataDirectory, '-U', 'postgres', "--pwfile=$passwordFile",
                 '-A', 'scram-sha-256', '-E', 'UTF8', '--locale=C')
-            if ($run.Code -ne 0) { Stop-WithError "initdb failed (exit $($run.Code))." }
+            if ($run.Code -ne 0) {
+                $text = ($run.Output | Out-String)
+                if ($text -match 'permission|Permission') {
+                    Stop-WithError ("initdb could not take ownership of $DataDirectory. Run this file again: " +
+                        "it removes a folder that holds no database and lets initdb create its own. If it says " +
+                        "the folder cannot be removed, delete $DataDirectory yourself and start again.")
+                }
+
+                Stop-WithError "initdb failed (exit $($run.Code))."
+            }
+
+            if (-not (Test-Path (Join-Path $DataDirectory 'PG_VERSION'))) {
+                Stop-WithError "initdb reported success but $DataDirectory has no database in it."
+            }
         }
         finally { Remove-Item $passwordFile -Force -ErrorAction SilentlyContinue }
 
