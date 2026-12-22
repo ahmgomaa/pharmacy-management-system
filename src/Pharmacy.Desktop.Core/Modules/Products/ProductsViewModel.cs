@@ -235,7 +235,7 @@ public sealed class ProductsViewModel : ObservableObject
         try
         {
             var result = await _apiClient.QuarantineBatchAsync(batch.Id, QuarantineReason.Trim(), CancellationToken.None);
-            if (!result.IsSuccess || result.Value is null)
+            if (!result.IsSuccess)
             {
                 StatusMessage = string.Equals(result.Error?.Code, "BATCH_BLOCKED", StringComparison.OrdinalIgnoreCase)
                     ? _loc["products.quarantineBlocked"]

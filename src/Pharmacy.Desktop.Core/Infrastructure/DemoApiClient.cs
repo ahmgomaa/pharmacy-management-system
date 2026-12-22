@@ -6,6 +6,7 @@ namespace Pharmacy.Desktop.Core.Infrastructure;
 public class DemoApiClient : IApiClient
 {
     private readonly HashSet<string> _quarantinedBatches = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<Guid> _quarantinedIds = new();
     private readonly Dictionary<Guid, string> _supplierReturnDrafts = new();
     private readonly Dictionary<Guid, string> _batchNumbersById = new()
     {
@@ -36,28 +37,6 @@ public class DemoApiClient : IApiClient
     public Task<ApiResult<MedicinePage>> GetPageAsync(string? query, int page, int pageSize, CancellationToken cancellationToken) =>
         _medicines.GetPageAsync(query, page, pageSize, cancellationToken);
 
-    private readonly HashSet<Guid> _quarantined = new();
-
-    public Task<ApiResult<BatchQuarantineDto>> QuarantineBatchAsync(Guid batchId, string reason,
-        CancellationToken cancellationToken)
-    {
-        if (string.IsNullOrWhiteSpace(reason))
-        {
-            return Task.FromResult(ApiResult<BatchQuarantineDto>.Fail(
-                new ApiErrorBody("INVALID_REQUEST", "A reason is required.", null), 400));
-        }
-
-        if (!_quarantined.Add(batchId))
-        {
-            return Task.FromResult(ApiResult<BatchQuarantineDto>.Fail(
-                new ApiErrorBody("BATCH_BLOCKED", "This batch is already quarantined or recalled.", null), 409));
-        }
-
-        var onHand = _batchOnHand.TryGetValue(batchId, out var quantity) ? quantity : 0m;
-        _batchOnHand[batchId] = 0m;
-        return Task.FromResult(ApiResult<BatchQuarantineDto>.Ok(
-            new BatchQuarantineDto(batchId, "B2408", "QUARANTINED", onHand, reason), 200));
-    }
 
     public virtual Task<ApiResult<IReadOnlyList<BatchDto>>> GetBatchesAsync(Guid productId, CancellationToken cancellationToken)
     {
@@ -77,7 +56,7 @@ public class DemoApiClient : IApiClient
         }
 
         batches = batches
-            .Select(batch => _quarantined.Contains(batch.Id)
+            .Select(batch => _quarantinedIds.Contains(batch.Id) || _quarantinedBatches.Contains(batch.BatchNumber)
                 ? batch with { Status = "QUARANTINED", OnHand = 0m }
                 : batch with { OnHand = _batchOnHand[batch.Id] })
             .ToList();
@@ -631,6 +610,9 @@ public class DemoApiClient : IApiClient
             _quarantinedBatches.Add(number);
         }
 
+        // The products screen quarantines a batch by the identifier its own grid carries, which is not one of
+        // the numbers above, so the identifier is remembered too.
+        _quarantinedIds.Add(batchId);
         return Task.FromResult(ApiResult<string>.Ok("Quarantined", 200));
     }
 
@@ -642,6 +624,7 @@ public class DemoApiClient : IApiClient
             _quarantinedBatches.Remove(number);
         }
 
+        _quarantinedIds.Remove(batchId);
         return Task.FromResult(ApiResult<string>.Ok("Released", 200));
     }
 

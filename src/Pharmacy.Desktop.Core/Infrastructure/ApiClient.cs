@@ -678,25 +678,6 @@ public sealed class ApiClient(HttpClient httpClient, SessionStore sessionStore) 
         element.TryGetProperty("isActive", out var active) && active.ValueKind == JsonValueKind.True,
         (int)(ReadDecimal(element, "rowVersion") ?? 0m));
 
-    public async Task<ApiResult<BatchQuarantineDto>> QuarantineBatchAsync(Guid batchId, string reason,
-        CancellationToken cancellationToken)
-    {
-        var response = await SendAsync(HttpMethod.Post, $"/traceability/batches/{batchId}/quarantine",
-            new { reason }, cancellationToken);
-        if (!response.IsSuccessStatusCode)
-        {
-            return ApiResult<BatchQuarantineDto>.Fail(await ReadErrorAsync(response, cancellationToken), (int)response.StatusCode);
-        }
-
-        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
-        var root = document.RootElement;
-        return ApiResult<BatchQuarantineDto>.Ok(new BatchQuarantineDto(
-            ReadGuid(root, "id") ?? batchId,
-            ReadString(root, "batchNumber") ?? string.Empty,
-            ReadString(root, "status") ?? "QUARANTINED",
-            ReadDecimal(root, "quarantined") ?? 0m,
-            ReadString(root, "reason")), 200);
-    }
 
     public async Task<ApiResult<ProductEditDto>> GetProductAsync(Guid id, CancellationToken cancellationToken)
     {
