@@ -841,6 +841,69 @@ public sealed class ApiClient(HttpClient httpClient, SessionStore sessionStore) 
         element.TryGetProperty("isActive", out var active) && active.ValueKind == JsonValueKind.True,
         (int)(ReadDecimal(element, "rowVersion") ?? 0m));
 
+
+    public async Task<ApiResult<ProductEditDto>> GetProductAsync(Guid id, CancellationToken cancellationToken)
+    {
+        var response = await SendAsync(HttpMethod.Get, $"/products/{id}", null, cancellationToken);
+        if (!response.IsSuccessStatusCode)
+        {
+            return ApiResult<ProductEditDto>.Fail(await ReadErrorAsync(response, cancellationToken), (int)response.StatusCode);
+        }
+
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
+        return ApiResult<ProductEditDto>.Ok(ReadProduct(document.RootElement), 200);
+    }
+
+    public async Task<ApiResult<ProductEditDto>> SaveProductAsync(ProductWrite product, CancellationToken cancellationToken)
+    {
+        var body = new
+        {
+            sku = product.Sku,
+            nameEn = product.NameEn,
+            nameAr = product.NameAr,
+            genericName = product.GenericName,
+            dosageForm = product.DosageForm,
+            unitsPerPack = product.UnitsPerPack,
+            sellingPrice = product.SellingPrice,
+            requiresRx = product.RequiresRx,
+            controlSchedule = product.ControlSchedule,
+            rowVersion = product.RowVersion,
+            priceChangeReason = product.PriceChangeReason,
+            defaultLocationCode = product.DefaultLocationCode
+        };
+
+        var isNew = product.Id is null;
+        var path = isNew ? "/products" : $"/products/{product.Id}";
+        var response = await SendAsync(isNew ? HttpMethod.Post : HttpMethod.Put, path, body, cancellationToken);
+        if (!response.IsSuccessStatusCode)
+        {
+            return ApiResult<ProductEditDto>.Fail(await ReadErrorAsync(response, cancellationToken), (int)response.StatusCode);
+        }
+
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
+        return ApiResult<ProductEditDto>.Ok(ReadProduct(document.RootElement), isNew ? 201 : 200);
+    }
+
+    private static ProductEditDto ReadProduct(JsonElement element) => new(
+        ReadGuid(element, "id") ?? Guid.Empty,
+        ReadString(element, "sku") ?? string.Empty,
+        ReadString(element, "nameEn") ?? string.Empty,
+        ReadString(element, "nameAr") ?? string.Empty,
+        ReadString(element, "genericName"),
+        ReadString(element, "dosageForm"),
+        ReadDecimal(element, "unitsPerPack") is { } pack ? (int)pack : null,
+        ReadDecimal(element, "sellingPrice") ?? 0m,
+        element.TryGetProperty("requiresRx", out var requiresRx) && requiresRx.ValueKind == JsonValueKind.True,
+        ReadString(element, "controlSchedule"),
+        !(element.TryGetProperty("isActive", out var isActive) && isActive.ValueKind == JsonValueKind.False),
+        ReadDecimal(element, "rowVersion") is { } version ? (int)version : 0,
+        null,
+        ReadDecimal(element, "lastPrice"),
+        ReadDecimal(element, "previousPrice"),
+        ReadString(element, "lastPriceReason"),
+        ReadDateTime(element, "lastPriceChangedAt"),
+        ReadString(element, "defaultLocationCode"));
+
     public async Task<ApiResult<IReadOnlyList<ConsumptionDto>>> GetConsumptionAsync(string? query, bool sortByConsumption,
         CancellationToken cancellationToken)
     {
@@ -1617,7 +1680,8 @@ public sealed class ApiClient(HttpClient httpClient, SessionStore sessionStore) 
         ReadDecimal(element, "sellingPrice", "selling_price") ?? 0m,
         ReadBool(element, "requiresRx", "requires_rx", "prescriptionRequired", "prescription_required") ?? false,
         ReadString(element, "controlSchedule", "control_schedule", "controlledClass", "controlled_class") ?? "NONE",
-        ReadBool(element, "isActive", "is_active") ?? true);
+        ReadBool(element, "isActive", "is_active") ?? true,
+        ReadString(element, "defaultLocationCode", "default_location_code"));
 
     private static async Task<ApiErrorBody> ReadErrorAsync(HttpResponseMessage response, CancellationToken cancellationToken)
     {

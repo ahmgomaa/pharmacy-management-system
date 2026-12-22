@@ -56,7 +56,16 @@ public sealed class ReceivingViewModel : ObservableObject
     public string ShelfLocation
     {
         get => _shelfLocation;
-        set => SetProperty(ref _shelfLocation, value);
+        set
+        {
+            if (SetProperty(ref _shelfLocation, value))
+            {
+                foreach (var line in Lines.Where(line => string.IsNullOrWhiteSpace(line.Shelf)))
+                {
+                    line.Shelf = value;
+                }
+            }
+        }
     }
     public ObservableCollection<ReceivingLineItem> Lines { get; }
 
@@ -238,13 +247,30 @@ public sealed class ReceivingViewModel : ObservableObject
         }
         else
         {
-            Lines.Add(new ReceivingLineItem(product));
+            var line = new ReceivingLineItem(product);
+            if (string.IsNullOrWhiteSpace(line.Shelf))
+            {
+                line.Shelf = ShelfLocation;
+            }
+
+            Lines.Add(line);
         }
 
         StatusMessage = null;
         Results.Clear();
         SearchText = string.Empty;
         RaiseTotals();
+    }
+
+    /// <summary>The line's own shelf wins; the header shelf is the fallback for a line nobody gave one.</summary>
+    private string? ShelfFor(ReceivingLineItem line)
+    {
+        if (!string.IsNullOrWhiteSpace(line.Shelf))
+        {
+            return line.Shelf.Trim();
+        }
+
+        return string.IsNullOrWhiteSpace(ShelfLocation) ? null : ShelfLocation.Trim();
     }
 
     public void RemoveLine(ReceivingLineItem? line)
@@ -287,7 +313,7 @@ public sealed class ReceivingViewModel : ObservableObject
         {
             var lines = Lines
                 .Select(line => new GoodsReceiptLineInput(line.ProductId, line.BatchNumber.Trim(), line.Expiry,
-                    line.Quantity, line.UnitCost, line.Bonus, string.IsNullOrWhiteSpace(ShelfLocation) ? null : ShelfLocation.Trim()))
+                    line.Quantity, line.UnitCost, line.Bonus, ShelfFor(line)))
                 .ToList();
 
             var result = await _apiClient.CreateGoodsReceiptAsync(SelectedSupplier?.Id, lines, null,

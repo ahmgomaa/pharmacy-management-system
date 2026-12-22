@@ -107,7 +107,6 @@ public static class ScreenshotHarness
         ModuleRegistry.Register(saleNavigation, apiClient, loc);
         var saleShellViewModel = new ShellViewModel(AppConfig.FromEnvironment(), session, saleNavigation, loc, new DemoApiClient());
         var saleWindow = new ShellWindow { DataContext = saleShellViewModel };
-        SaleView.PrintingEnabled = false;
 
         await RenderAsync(saleWindow, 1280, 760, Path.Combine(directory, "04-sale-en.png"), async () =>
         {

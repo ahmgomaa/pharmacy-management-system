@@ -18,7 +18,7 @@ Conventions:
 | `GET /products` | GET | `/products` | `medicines.view` | Search the catalogue by name, code or generic | - | 200 with the rows, or `{ items: [...] }` for lists | `INVALID_REQUEST` |
 | `GET /products/{id:guid}` | GET | `/products/{id:guid}` | `medicines.view` | One product with its pricing and flags | - | 200 with the rows, or `{ items: [...] }` for lists | `NOT_FOUND` |
 | `POST /products` | POST | `/products` | `medicines.create` | Create a product | `ProductWriteRequest` | 201 with the created record, or 200 for actions | `DUPLICATE_SKU`, `INVALID_REQUEST` |
-| `PUT /products/{id:guid}` | PUT | `/products/{id:guid}` | `medicines.edit` | Update a product | `ProductWriteRequest` | 200 with the updated record | `INVALID_REQUEST`, `NOT_FOUND`, `ROW_VERSION_CONFLICT` |
+| `PUT /products/{id:guid}` | PUT | `/products/{id:guid}` | `medicines.edit` | Update a product; a price change needs a reason and `medicines.change_price` | `ProductWriteRequest` | 200 with the updated record | `INVALID_REQUEST`, `NOT_FOUND`, `PRICE_PERMISSION_REQUIRED`, `PRICE_REASON_REQUIRED`, `ROW_VERSION_CONFLICT` |
 | `POST /purchase-orders` | POST | `/purchase-orders` | `purchases.create` | Raise a purchase order with lines | `PurchaseOrderRequest` | 201 with the created record, or 200 for actions | `INVALID_REQUEST`, `NOT_ALLOWED`, `NOT_FOUND` |
 | `GET /reorder-suggestions` | GET | `/reorder-suggestions?q=&page=&pageSize=` | `purchases.create` | What to buy next: items whose sellable stock is under their minimum stock, with the sales rate, pack size and last cost and supplier | - | 200 with the rows, `page`, `pageSize`, `totalCount` and a `definition` string | `NOT_ALLOWED` |
 | `GET /purchase-orders` | GET | `/purchase-orders?status=&supplierId=&from=&to=&page=&pageSize=` | `purchases.create` | Paged purchase orders for the branch | - | 200 `PagedResult<PurchaseOrderRow>` | `NOT_ALLOWED` |
@@ -80,6 +80,19 @@ expired less what is reserved; `quarantined` covers quarantined and recalled bat
 their expiry date. Quarantined and expired units are also part of `onHand`, so the columns are not additive.
 `GET /reports/expiry` takes `days` (default 90) and lists the batches that run out inside that window.
 
+Changing a product's `sellingPrice` on `PUT /products/{id}` needs `priceChangeReason` and the
+`medicines.change_price` permission. Without the reason the route answers 400 `PRICE_REASON_REQUIRED`; without
+the permission, 403 `PRICE_PERMISSION_REQUIRED`. The change is written to `medicine_price_history` with the old
+price, the new price, the user and the reason. A save that does not move the price needs neither.
+`GET /products/{id}` returns the newest history row alongside the product as `lastPrice`, `previousPrice`,
+`lastPriceReason` and `lastPriceChangedAt` (all null when the price never changed), so a client can show the last
+change without a second call.
+
+A product carries a default shelf as `defaultLocationCode` on `GET /products`, `GET /products/{id}`,
+`POST /products` and `PUT /products/{id}`. It is written to `medicines.default_location_id`; a code that has never
+been used is created as a `storage_locations` row for the user's branch, the same rule the goods receipt route
+applies to a line's `locationCode`. The desktop receiving screen prefills each line from it and the receiver can
+still override the shelf per line, so one delivery can be put away on several shelves.
 A stock count records the person who counted it (`counted_by`) when it is created, and posting names the
 approver in `{ "approverId": "..." }`. The approver has to be an active user other than the counter; the
 schema's `CHECK (approved_by <> counted_by)` is what that enforces. A count posted without an approver by the
