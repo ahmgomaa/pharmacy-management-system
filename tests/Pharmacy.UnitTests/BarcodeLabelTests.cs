@@ -84,10 +84,10 @@ public sealed class BarcodeLabelTests
         Assert.Equal(new LabelFieldBox(LabelField.CompanyName, 60, 10, 2600, 260), boxes[0]);
         Assert.Equal(new LabelFieldBox(LabelField.Phone, 2700, 40, 1040, 200), boxes[1]);
         Assert.Equal(new LabelFieldBox(LabelField.Barcode, 60, 290, 3680, 300), boxes[2]);
-        Assert.Equal(new LabelFieldBox(LabelField.ItemCode, 60, 620, 1300, 260), boxes[3]);
-        Assert.Equal(new LabelFieldBox(LabelField.ExpireDate, 1420, 620, 900, 260), boxes[4]);
-        Assert.Equal(new LabelFieldBox(LabelField.Price, 2400, 620, 1340, 260), boxes[5]);
-        Assert.Equal(new LabelFieldBox(LabelField.ItemName, 60, 900, 3680, 140), boxes[6]);
+        Assert.Equal(new LabelFieldBox(LabelField.ItemCode, 60, 610, 1300, 240), boxes[3]);
+        Assert.Equal(new LabelFieldBox(LabelField.ExpireDate, 1420, 610, 900, 240), boxes[4]);
+        Assert.Equal(new LabelFieldBox(LabelField.Price, 2400, 610, 1340, 240), boxes[5]);
+        Assert.Equal(new LabelFieldBox(LabelField.ItemName, 60, 850, 3680, 190), boxes[6]);
     }
 
     [Theory]
@@ -168,7 +168,15 @@ public sealed class BarcodeLabelTests
         Assert.Contains(layout.Texts, text => text.Text == "MED-0001" && text.Bold);
         Assert.Contains(layout.Texts, text => text.Text == "08/2027");
         Assert.Contains(layout.Texts, text => text.Text == "EGP 12.50" && text.Bold);
-        Assert.Contains(layout.Texts, text => text.Text == "Panadol Extra 24 tabs");
+        Assert.Contains(layout.Texts, text => text.Text == "Panadol Extra 24 tabs" && text.Bold);
+
+        // The item name is the largest line on the label after the barcode, and the pharmacy name is
+        // back to the size it had before the item name took the prominence.
+        var itemName = layout.Texts.Single(text => text.Text == "Panadol Extra 24 tabs");
+        var company = layout.Texts.Single(text => text.Text == "Al Nour Pharmacy");
+        var code = layout.Texts.Single(text => text.Text == "MED-0001");
+        Assert.True(itemName.FontSizeMm > company.FontSizeMm, "the item name should be the larger line");
+        Assert.True(itemName.FontSizeMm > code.FontSizeMm, "the item name should be larger than the code");
     }
 
     [Fact]

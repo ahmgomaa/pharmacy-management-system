@@ -42,9 +42,13 @@ public sealed record BarcodeLabelLayout(
     public const double DesignHeight = 1040;
     public const double QuietZoneUnits = 40;
 
-    private const double CompanyNameFontRatio = 0.80;
+    private const double CompanyNameFontRatio = 0.62;
     private const double FieldFontRatio = 0.56;
     private const double ItemCodeFontRatio = 0.72;
+    private const double ItemNameFontRatio = 0.92;
+
+    /// <summary>How much larger the item name stays than the pharmacy name, whatever the name's length.</summary>
+    private const double ItemNameDominance = 1.18;
     private const double AverageGlyphWidth = 0.62;
     private const double BoldGlyphWidth = 0.72;
     private const double FitSafety = 0.94;
@@ -55,10 +59,12 @@ public sealed record BarcodeLabelLayout(
         new(LabelField.CompanyName, 60, 10, 2600, 260),
         new(LabelField.Phone, 2700, 40, 1040, 200),
         new(LabelField.Barcode, 60, 290, 3680, 300),
-        new(LabelField.ItemCode, 60, 620, 1300, 260),
-        new(LabelField.ExpireDate, 1420, 620, 900, 260),
-        new(LabelField.Price, 2400, 620, 1340, 260),
-        new(LabelField.ItemName, 60, 900, 3680, 140)
+        // The item name takes the bottom band at Y 850 with H 190. The row above ends there, so it
+        // starts at 610 instead of 620: the same fields, ten units higher, clear of the name's band.
+        new(LabelField.ItemCode, 60, 610, 1300, 240),
+        new(LabelField.ExpireDate, 1420, 610, 900, 240),
+        new(LabelField.Price, 2400, 610, 1340, 240),
+        new(LabelField.ItemName, 60, 850, 3680, 190)
     ];
 
     public static BarcodeLabelLayout Build(BarcodeLabel label, LabelSpec spec) => Build(label, spec, ReferenceBoxes);
@@ -137,9 +143,28 @@ public sealed record BarcodeLabelLayout(
                     break;
 
                 case LabelField.ItemName:
+                    // The most prominent line on the label after the barcode.
                     texts.Add(Fit(box.Field, label.Name, box, box.Y, box.Height,
-                        box.Height * FieldFontRatio, false, LabelAlign.Center));
+                        box.Height * ItemNameFontRatio, true, LabelAlign.Center));
                     break;
+            }
+        }
+
+        // The item name is the line the eye should land on after the barcode. A long name shrinks to fit
+        // its box, so the pharmacy name is held below it rather than allowed to overtake it.
+        var itemNameText = texts.FirstOrDefault(text => text.Text.Length > 0 && IsItemName(text, boxes));
+        if (itemNameText is not null)
+        {
+            var ceiling = itemNameText.FontSizeMm * ItemNameDominance;
+            for (var index = 0; index < texts.Count; index++)
+            {
+                var text = texts[index];
+                if (!IsCompanyName(text, boxes) || text.FontSizeMm <= ceiling)
+                {
+                    continue;
+                }
+
+                texts[index] = text with { FontSizeMm = ceiling };
             }
         }
 
@@ -168,6 +193,14 @@ public sealed record BarcodeLabelLayout(
 
         return new LabelText(value, box.X, yMm, box.Width, heightMm, font, bold, align);
     }
+
+    private static bool IsCompanyName(LabelText text, IReadOnlyList<LabelFieldBox> boxes) =>
+        boxes.Any(box => box.Field == LabelField.CompanyName && Math.Abs(box.X - text.XMm) < 0.0001 &&
+                         Math.Abs(box.Y - text.YMm) < 0.0001);
+
+    private static bool IsItemName(LabelText text, IReadOnlyList<LabelFieldBox> boxes) =>
+        boxes.Any(box => box.Field == LabelField.ItemName && Math.Abs(box.X - text.XMm) < 0.0001 &&
+                         Math.Abs(box.Y - text.YMm) < 0.0001);
 
     /// <summary>
     /// The expiry as the label carries it: month and year, MM/yyyy. A date typed as yyyy-MM-dd is
