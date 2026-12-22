@@ -246,6 +246,7 @@ public sealed class Loc : ObservableObject
         ["menu.cash"] = ("النقدية والخزينة", "Cash and drawer"),
         ["menu.reportsList"] = ("التقارير", "Reports"),
         ["menu.basicdata"] = ("البيانات الأساسية", "Basic data"),
+        ["menu.compliance"] = ("الالتزام الضريبي", "Compliance"),
         ["menu.system"] = ("النظام", "System"),
         ["menu.help"] = ("مساعدة", "Help"),
         ["menu.about"] = ("عن البرنامج", "About"),
