@@ -137,6 +137,55 @@ public sealed class ReportsViewModelTests
     }
 
     [Fact]
+    public async Task A_group_opens_to_its_items_and_closes_again()
+    {
+        var viewModel = Create(Today);
+
+        await viewModel.LoadAsync();
+        viewModel.ItemGroupBy = "category";
+
+        var groups = viewModel.ItemRows.ToList();
+        Assert.NotEmpty(groups);
+        Assert.All(groups, group => Assert.True(group.IsGroup));
+        Assert.All(groups, group => Assert.Equal("\u25b8", group.Chevron));
+
+        var group = groups[0];
+        var collapsedCount = viewModel.ItemRows.Count;
+        var valueWhileCollapsed = viewModel.ItemValueLabel;
+
+        viewModel.ToggleGroupCommand.Execute(group);
+
+        Assert.True(group.IsExpanded);
+        Assert.Equal("\u25be", group.Chevron);
+        Assert.Equal(collapsedCount + group.Children.Count, viewModel.ItemRows.Count);
+        Assert.Equal(group.Children.Sum(child => child.Quantity), group.Quantity);
+        // The summary above the grid counts each item once, open or closed.
+        Assert.Equal(valueWhileCollapsed, viewModel.ItemValueLabel);
+
+        viewModel.ToggleGroupCommand.Execute(group);
+
+        Assert.False(group.IsExpanded);
+        Assert.Equal("\u25b8", group.Chevron);
+        Assert.Equal(collapsedCount, viewModel.ItemRows.Count);
+    }
+
+    [Fact]
+    public async Task Every_money_figure_uses_the_one_formatter()
+    {
+        var loc = new Loc();
+        loc.SetLanguage(false);
+        var viewModel = Create(Today);
+
+        await viewModel.LoadAsync();
+
+        Assert.Equal("EGP 3,410.00", loc.FormatMoney(3410m));
+        Assert.Equal("EGP 41,062.00", loc.FormatMoney(41062m));
+        Assert.StartsWith("EGP ", viewModel.ItemValueLabel);
+        Assert.StartsWith("EGP ", viewModel.SalesInvoiceTotalLabel);
+        Assert.StartsWith("EGP ", viewModel.PurchaseInvoiceTotalLabel);
+    }
+
+    [Fact]
     public async Task The_movement_tab_lists_movements_and_can_narrow_to_one_item()
     {
         var viewModel = Create(Today);

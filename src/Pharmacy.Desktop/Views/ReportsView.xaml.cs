@@ -1,5 +1,7 @@
+using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
 using Pharmacy.Desktop.Core.Modules.Reports;
 
 namespace Pharmacy.Desktop.Views;
@@ -32,6 +34,31 @@ public partial class ReportsView : UserControl
             e.Handled = true;
             await viewModel.LoadAsync();
         }
+    }
+
+    private void OnItemRowClick(object sender, MouseButtonEventArgs e)
+    {
+        if (ViewModel is not { } viewModel || e.OriginalSource is not DependencyObject source)
+        {
+            return;
+        }
+
+        if (FindRow(source)?.Item is ItemSalesViewRow { IsGroup: true } group)
+        {
+            viewModel.ToggleGroupCommand.Execute(group);
+        }
+    }
+
+    private static DataGridRow? FindRow(DependencyObject? node)
+    {
+        while (node is not null and not DataGridRow)
+        {
+            node = node is Visual or System.Windows.Media.Media3D.Visual3D
+                ? VisualTreeHelper.GetParent(node)
+                : LogicalTreeHelper.GetParent(node);
+        }
+
+        return node as DataGridRow;
     }
 
     private async void OnMovementKeyDown(object sender, KeyEventArgs e)

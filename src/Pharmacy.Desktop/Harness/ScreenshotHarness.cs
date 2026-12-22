@@ -313,9 +313,16 @@ public static class ScreenshotHarness
             {
                 await items.LoadAsync();
                 items.SelectedTab = 2;
+                items.ItemGroupBy = "category";
+                var group = items.ItemRows.FirstOrDefault(row => row.IsGroup);
+                if (group is not null)
+                {
+                    items.ToggleGroupCommand.Execute(group);
+                    items.SelectedItem = group.Children.FirstOrDefault();
+                    await items.LoadItemLinesAsync();
+                }
+
                 await Task.Delay(120);
-                items.SelectedItem = items.ItemRows.FirstOrDefault();
-                await items.LoadItemLinesAsync();
             }
 
             await Task.Delay(150);
