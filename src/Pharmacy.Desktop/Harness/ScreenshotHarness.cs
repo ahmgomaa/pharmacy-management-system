@@ -777,8 +777,9 @@ public static class ScreenshotHarness
         importViewModel.SetFile("DOC-20261222-WA0012.csv");
         await importViewModel.PreviewAsync();
         importViewModel.AskImportCommand.Execute(null);
-        var importWindow = new ProductImportWindow { DataContext = importViewModel };
-        Render(importWindow, 1240, 700, Path.Combine(directory, "14-import-en.png"));
+        // Named apart from the import frame taken from the menu, which lives in this same method.
+        var importPreviewWindow = new ProductImportWindow { DataContext = importViewModel };
+        Render(importPreviewWindow, 1240, 700, Path.Combine(directory, "14-import-en.png"));
 
 
         // The label window, with three items from the catalogue and one of them on three copies.

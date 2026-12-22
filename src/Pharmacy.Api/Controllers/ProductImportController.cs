@@ -50,10 +50,9 @@ public sealed class ProductImportController(IItemImportWriter writer) : Controll
                 $"The file has no {string.Join(", ", missing)} column.");
         }
 
+        // The preview is built by the same code the desktop screen uses in process, so the numbers a
+        // pharmacist reads here and there are the same numbers, from one classification of one file.
         var known = await writer.LoadKnownAsync(cancellationToken);
-
-        // The classification itself lives in the application layer: the desktop's import screen runs the
-        // same call over its own database, so the two cannot drift apart the way two copies do.
         var preview = ItemImportPreview.Build(header, rows, known, barcodePolicy);
 
         return Ok(new
@@ -62,14 +61,14 @@ public sealed class ProductImportController(IItemImportWriter writer) : Controll
             totalRows = preview.TotalRows,
             counts = preview.Counts,
             samples = preview.Samples,
-            conflicts = preview.Conflicts.Take(ItemImportPreview.SampleLimit).ToList(),
+            conflicts = preview.Conflicts,
             conflictCount = preview.ConflictCount,
             willAdd = preview.WillAdd,
             withPackSize = preview.WithPackSize,
             needsPackSize = preview.NeedsPackSize,
             singleContainers = preview.SingleContainers,
-            packSamples = preview.PackSamples.Take(ItemImportPreview.SampleLimit).ToList(),
-            needsSamples = preview.NeedsSamples.Take(ItemImportPreview.SampleLimit).ToList()
+            packSamples = preview.PackSamples,
+            needsSamples = preview.NeedsSamples
         });
     }
 
