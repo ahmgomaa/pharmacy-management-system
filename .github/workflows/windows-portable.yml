@@ -174,10 +174,13 @@ jobs:
             $log = Join-Path $PWD "$label.txt"
             $p = Start-Process -FilePath 'C:\portable\Pharmacy.Desktop.exe' -ArgumentList '--screenshots', $out -PassThru -Wait `
               -RedirectStandardOutput $log -RedirectStandardError "$log.err"
+            # What the program said is printed whether it passed or not: a screen that failed without
+            # stopping the run is still the reason the next check fails, and it has to be visible here.
+            Write-Host "--- what the program printed ($label) ---"
+            Get-Content $log -ErrorAction SilentlyContinue | Select-Object -Last 60 | Write-Host
+            $screens = @(Get-Content "$log.err" -ErrorAction SilentlyContinue)
+            if ($screens.Count -gt 0) { Write-Host "--- screens it could not draw ($label) ---"; $screens | Write-Host }
             if ($p.ExitCode -ne 0) {
-              Write-Host "--- what the program printed ($label) ---"
-              Get-Content $log -ErrorAction SilentlyContinue | Write-Host
-              Get-Content "$log.err" -ErrorAction SilentlyContinue | Write-Host
               $why = Join-Path $env:LOCALAPPDATA 'PharmacyManagementSystem\startup-error.txt'
               if (Test-Path $why) { Write-Host "--- startup-error.txt ---"; Get-Content $why | Write-Host }
               throw "the $label launch exited with $($p.ExitCode)"
