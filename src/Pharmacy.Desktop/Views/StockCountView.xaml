@@ -223,6 +223,108 @@
                 </Grid>
             </Border>
 
+            <!-- Count history: past counts found by date, status or scope, opened read-only -->
+            <Border Grid.Row="2" Margin="0,0,0,4" Padding="6" CornerRadius="{StaticResource ShapeMedium}"
+                    Background="{StaticResource SurfaceContainerBrush}"
+                    BorderBrush="{StaticResource OutlineVariantBrush}" BorderThickness="1"
+                    Visibility="{Binding IsHistoryOpen, Converter={StaticResource BoolToVisibility}}">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+
+                    <TextBlock Grid.Row="0" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,6"
+                               Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[stockcount.historyTitle]}" />
+
+                    <Grid Grid.Row="1" Margin="0,0,0,6">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0" Style="{StaticResource Caption}" VerticalAlignment="Center" Margin="0,0,4,0"
+                                   Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[stockcount.historyFrom]}" />
+                        <TextBox Grid.Column="1" Width="104"
+                                 ToolTip="{Binding Source={x:Static loc:Loc.Instance}, Path=[stockcount.historyBadDate]}"
+                                 Text="{Binding HistoryFrom, UpdateSourceTrigger=PropertyChanged}" />
+                        <TextBlock Grid.Column="2" Style="{StaticResource Caption}" VerticalAlignment="Center" Margin="10,0,4,0"
+                                   Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[stockcount.historyTo]}" />
+                        <TextBox Grid.Column="3" Width="104"
+                                 Text="{Binding HistoryTo, UpdateSourceTrigger=PropertyChanged}" />
+                        <ComboBox Grid.Column="4" Width="150" Margin="10,0,0,0" VerticalAlignment="Center"
+                                  ItemsSource="{Binding HistoryStatuses}" SelectedItem="{Binding HistoryStatus, Mode=TwoWay}" />
+                        <TextBox Grid.Column="5" Width="150" Margin="6,0,0,0"
+                                 ToolTip="{Binding Source={x:Static loc:Loc.Instance}, Path=[stockcount.historyScope]}"
+                                 Text="{Binding HistoryScope, UpdateSourceTrigger=PropertyChanged}" />
+                        <Button Grid.Column="6" MinWidth="80" Margin="6,0,0,0" Command="{Binding SearchHistoryCommand}"
+                                Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[stockcount.historySearch]}" />
+                        <TextBlock Grid.Column="7" Margin="12,0,0,0" VerticalAlignment="Center"
+                                   Foreground="{StaticResource OnSurfaceVariantBrush}" Text="{Binding HistorySummary}" />
+                    </Grid>
+
+                    <Grid Grid.Row="2">
+                        <DataGrid AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
+                                  CanUserDeleteRows="False" SelectionUnit="FullRow"
+                                  ItemsSource="{Binding History}" SelectedItem="{Binding SelectedHistoryRow}">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[stockcount.historyNumber]}"
+                                                    Binding="{Binding CountNumber}" Width="150" />
+                                <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[stockcount.historyWhen]}"
+                                                    Binding="{Binding CreatedLabel}" Width="120" />
+                                <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[stockcount.historyStatus]}"
+                                                    Binding="{Binding Status}" Width="130" />
+                                <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[stockcount.scope]}"
+                                                    Binding="{Binding Scope}" Width="*" MinWidth="140" />
+                                <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[stockcount.historyLines]}"
+                                                    Binding="{Binding LineCount}" Width="60" />
+                                <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[stockcount.historyVariances]}"
+                                                    Binding="{Binding VarianceCount}" Width="72" />
+                                <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[stockcount.historyNet]}"
+                                                    Binding="{Binding NetDifference, StringFormat={}{0:0.###}}" Width="96">
+                                    <DataGridTextColumn.ElementStyle>
+                                        <Style TargetType="TextBlock" BasedOn="{StaticResource Num}" />
+                                    </DataGridTextColumn.ElementStyle>
+                                </DataGridTextColumn>
+                                <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[stockcount.historyCountedBy]}"
+                                                    Binding="{Binding CountedByLabel}" Width="130" />
+                                <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[stockcount.historyApprovedBy]}"
+                                                    Binding="{Binding ApprovedByLabel}" Width="140" />
+                            </DataGrid.Columns>
+                        </DataGrid>
+
+                        <TextBlock HorizontalAlignment="Center" VerticalAlignment="Center"
+                                   Foreground="{StaticResource OnSurfaceVariantBrush}"
+                                   Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[stockcount.historyEmpty]}">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding HasHistory}" Value="False">
+                                            <Setter Property="Visibility" Value="Visible" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                    </Grid>
+
+                    <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,6,0,0">
+                        <Button MinWidth="100" Command="{Binding OpenHistoryCommand}"
+                                Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[stockcount.historyOpen]}" />
+                        <Button MinWidth="90" Margin="6,0,0,0" Command="{Binding ToggleHistoryCommand}"
+                                Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[stockcount.historyClose]}" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+
             <!-- Totals strip -->
             <Border Grid.Row="3" Style="{StaticResource GroupFrame}" Margin="0,0,0,4">
                 <Grid HorizontalAlignment="Right">
@@ -289,6 +391,8 @@
                                 Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[stockcount.recount]}" />
                         <Button MinWidth="90" Margin="4,0,0,0" Command="{Binding ClearCommand}"
                                 Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[stockcount.clear]}" />
+                        <Button MinWidth="100" Margin="4,0,0,0" Command="{Binding ToggleHistoryCommand}"
+                                Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[stockcount.history]}" />
                         <Button MinWidth="110" Margin="4,0,0,0" Command="{Binding RefreshCommand}"
                                 Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[stockcount.refresh]}" />
                         <Button MinWidth="70" Margin="10,0,0,0" Style="{StaticResource TextButton}" Click="OnExitClick"

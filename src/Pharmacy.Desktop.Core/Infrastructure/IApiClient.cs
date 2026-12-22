@@ -61,6 +61,13 @@ public interface IApiClient : IMedicinesGateway
     Task<ApiResult<StockCountDetailDto>> ApproveStockCountAsync(Guid stockCountId, CancellationToken cancellationToken);
 
     Task<ApiResult<StockCountDetailDto>> GetStockCountAsync(Guid stockCountId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Past counts, newest first, narrowed by a date range, a status or a word from the scope or the count
+    /// number. The screen uses it for the history list rather than keeping its own record of counts.
+    /// </summary>
+    Task<ApiResult<StockCountPage>> SearchStockCountsAsync(DateOnly? from, DateOnly? to, string? status, string? scope,
+        int page, int pageSize, CancellationToken cancellationToken);
     Task<ApiResult<IReadOnlyList<SalesSummaryRowDto>>> GetSalesSummaryAsync(DateOnly from, DateOnly to,
         CancellationToken cancellationToken);
 

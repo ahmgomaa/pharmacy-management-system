@@ -344,4 +344,64 @@ public sealed class StockCountViewModelTests
         false,
         "NONE",
         true);
+
+    [Fact]
+    public async Task The_history_lists_past_counts_and_narrows_by_status()
+    {
+        var viewModel = Create();
+
+        await viewModel.SearchHistoryAsync();
+
+        Assert.True(viewModel.HasHistory);
+        Assert.Equal(3, viewModel.History.Count);
+        Assert.Contains("3", viewModel.HistorySummary);
+
+        viewModel.HistoryStatus = viewModel.HistoryStatuses.Single(option => option.Value == "APPROVED");
+        await viewModel.SearchHistoryAsync();
+
+        Assert.All(viewModel.History, row => Assert.Equal("APPROVED", row.Status));
+        Assert.Equal(2, viewModel.History.Count);
+    }
+
+    [Fact]
+    public async Task A_date_the_user_cannot_have_meant_is_reported_instead_of_sent_to_the_server()
+    {
+        var viewModel = Create();
+        viewModel.HistoryFrom = "22/12/2026 nonsense";
+
+        await viewModel.SearchHistoryAsync();
+
+        Assert.Empty(viewModel.History);
+        Assert.Contains("2026-12-22", viewModel.StatusMessage);
+    }
+
+    [Fact]
+    public async Task Opening_a_past_count_loads_it_read_only_with_its_lines()
+    {
+        var viewModel = Create();
+        await viewModel.SearchHistoryAsync();
+        viewModel.SelectedHistoryRow = viewModel.History[0];
+        var number = viewModel.History[0].CountNumber;
+
+        var opened = await viewModel.OpenHistoryAsync();
+
+        Assert.True(opened);
+        Assert.Equal(number, viewModel.CountNumber);
+        Assert.Equal(2, viewModel.Lines.Count);
+        Assert.False(viewModel.IsEditable);
+        Assert.False(viewModel.IsHistoryOpen);
+        Assert.Contains(number, viewModel.StatusMessage);
+    }
+
+    [Fact]
+    public async Task A_past_count_cannot_be_posted_again_from_the_sheet()
+    {
+        var viewModel = Create();
+        await viewModel.SearchHistoryAsync();
+        viewModel.SelectedHistoryRow = viewModel.History.First(row => row.Status == "APPROVED");
+
+        await viewModel.OpenHistoryAsync();
+
+        Assert.False(viewModel.PostCommand.CanExecute(null));
+    }
 }

@@ -28,6 +28,13 @@ public sealed class StockCountViewModel : ObservableObject
     private string _countNumber = string.Empty;
     private string _status = string.Empty;
     private bool _isBusy;
+    private bool _isHistoryOpen;
+    private string _historyFrom = string.Empty;
+    private string _historyTo = string.Empty;
+    private string _historyScope = string.Empty;
+    private HistoryStatusOption? _historyStatus;
+    private StockCountRowDto? _selectedHistoryRow;
+    private int _historyTotal;
 
     public StockCountViewModel(IApiClient apiClient, Loc loc, Guid? currentUserId = null)
     {
@@ -50,6 +57,12 @@ public sealed class StockCountViewModel : ObservableObject
 
         Lines.CollectionChanged += OnLinesChanged;
         Results.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasResults));
+
+        HistoryStatuses = HistoryStatusOption.Build(loc);
+        _historyStatus = HistoryStatuses[0];
+        ToggleHistoryCommand = new RelayCommand(ToggleHistory, () => !IsBusy);
+        SearchHistoryCommand = new AsyncRelayCommand(SearchHistoryAsync, () => !IsBusy);
+        OpenHistoryCommand = new AsyncRelayCommand(OpenHistoryAsync, () => !IsBusy && SelectedHistoryRow is not null);
     }
 
     public ObservableCollection<StockCountLine> Lines { get; }
@@ -625,6 +638,175 @@ public sealed class StockCountViewModel : ObservableObject
         RaiseCountState();
     }
 
+    // ---- Count history: past counts found by date, status or scope, opened read-only ----
+
+    public ObservableCollection<StockCountRowDto> History { get; } = new();
+
+    public IReadOnlyList<HistoryStatusOption> HistoryStatuses { get; }
+
+    public bool IsHistoryOpen
+    {
+        get => _isHistoryOpen;
+        private set => SetProperty(ref _isHistoryOpen, value);
+    }
+
+    public string HistoryFrom
+    {
+        get => _historyFrom;
+        set => SetProperty(ref _historyFrom, value);
+    }
+
+    public string HistoryTo
+    {
+        get => _historyTo;
+        set => SetProperty(ref _historyTo, value);
+    }
+
+    public string HistoryScope
+    {
+        get => _historyScope;
+        set => SetProperty(ref _historyScope, value);
+    }
+
+    public HistoryStatusOption? HistoryStatus
+    {
+        get => _historyStatus;
+        set => SetProperty(ref _historyStatus, value);
+    }
+
+    public StockCountRowDto? SelectedHistoryRow
+    {
+        get => _selectedHistoryRow;
+        set
+        {
+            if (SetProperty(ref _selectedHistoryRow, value))
+            {
+                OpenHistoryCommand.RaiseCanExecuteChanged();
+            }
+        }
+    }
+
+    public bool HasHistory => History.Count > 0;
+
+    public string HistorySummary => string.Format(CultureInfo.CurrentCulture, _loc["stockcount.historySummary"],
+        History.Count, _historyTotal);
+
+    public RelayCommand ToggleHistoryCommand { get; }
+    public AsyncRelayCommand SearchHistoryCommand { get; }
+    public AsyncRelayCommand OpenHistoryCommand { get; }
+
+    /// <summary>
+    /// Opens the history panel and reads the first page, so the list is never an empty box the user has to
+    /// guess about. Closing it leaves the count sheet as it was.
+    /// </summary>
+    private async void ToggleHistory()
+    {
+        IsHistoryOpen = !IsHistoryOpen;
+        if (IsHistoryOpen)
+        {
+            await SearchHistoryAsync();
+        }
+    }
+
+    public async Task SearchHistoryAsync()
+    {
+        if (IsBusy)
+        {
+            return;
+        }
+
+        if (!TryParseDate(HistoryFrom, out var from, out var fromError))
+        {
+            StatusMessage = fromError;
+            return;
+        }
+
+        if (!TryParseDate(HistoryTo, out var to, out var toError))
+        {
+            StatusMessage = toError;
+            return;
+        }
+
+        IsBusy = true;
+        try
+        {
+            var result = await _apiClient.SearchStockCountsAsync(from, to, HistoryStatus?.Value, HistoryScope, 1, 50,
+                CancellationToken.None);
+            if (!result.IsSuccess || result.Value is null)
+            {
+                StatusMessage = DescribeError(result.Error, _loc["stockcount.historyFailed"]);
+                return;
+            }
+
+            History.Clear();
+            foreach (var row in result.Value.Items)
+            {
+                History.Add(row);
+            }
+
+            _historyTotal = result.Value.TotalCount;
+            SelectedHistoryRow = null;
+            StatusMessage = null;
+            OnPropertyChanged(nameof(HasHistory));
+            OnPropertyChanged(nameof(HistorySummary));
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    /// <summary>
+    /// Loads a past count onto the sheet read-only. The sheet refuses edits because a count that already
+    /// exists is not the one being counted, so nothing here can move stock.
+    /// </summary>
+    public async Task<bool> OpenHistoryAsync()
+    {
+        if (SelectedHistoryRow is not { } row || IsBusy)
+        {
+            return false;
+        }
+
+        IsBusy = true;
+        try
+        {
+            var result = await _apiClient.GetStockCountAsync(row.Id, CancellationToken.None);
+            if (!result.IsSuccess || result.Value is null)
+            {
+                StatusMessage = DescribeError(result.Error, _loc["stockcount.historyOpenFailed"]);
+                return false;
+            }
+
+            Apply(result.Value);
+            IsHistoryOpen = false;
+            StatusMessage = _loc["stockcount.historyOpened"] + " " + result.Value.CountNumber;
+            return true;
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    private bool TryParseDate(string text, out DateOnly? value, out string? error)
+    {
+        value = null;
+        error = null;
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return true;
+        }
+
+        if (DateOnly.TryParse(text.Trim(), CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsed))
+        {
+            value = parsed;
+            return true;
+        }
+
+        error = _loc["stockcount.historyBadDate"] + " " + text.Trim();
+        return false;
+    }
+
     public async Task<bool> RefreshAsync()
     {
         if (CountId is not { } countId)
@@ -672,6 +854,19 @@ public sealed class StockCountViewModel : ObservableObject
         foreach (var serverLine in detail.Lines)
         {
             var line = Lines.FirstOrDefault(candidate => candidate.BatchId == serverLine.BatchId);
+            if (line is null && !string.IsNullOrWhiteSpace(serverLine.Sku))
+            {
+                // A count opened from the history has no sheet yet, so its lines are built from what the
+                // server sent back rather than left out.
+                var product = new MedicineDto(Guid.Empty, serverLine.Sku, serverLine.NameAr, serverLine.NameEn,
+                    null, null, null, null, 0m, false, string.Empty, true);
+                var batch = new BatchDto(serverLine.BatchId, Guid.Empty, serverLine.BatchNumber,
+                    serverLine.ExpiryDate == default ? DateOnly.MinValue : serverLine.ExpiryDate, "ACTIVE",
+                    serverLine.SystemQuantity, 0m);
+                line = new StockCountLine(product, batch);
+                Lines.Add(line);
+            }
+
             line?.ApplyServerValues(serverLine.SystemQuantity, serverLine.CountedQuantity, serverLine.Difference);
         }
 

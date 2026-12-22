@@ -4,6 +4,7 @@ public class DemoApiClient : IApiClient
 {
     private readonly HashSet<string> _quarantinedBatches = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<Guid, string> _supplierReturnDrafts = new();
+    private readonly Dictionary<Guid, StockCountRowDto> _historyRows = new();
     private readonly Dictionary<Guid, string> _batchNumbersById = new()
     {
         [DemoBatchId("B2408")] = "B2408",
@@ -325,6 +326,52 @@ public class DemoApiClient : IApiClient
         return Task.FromResult(ApiResult<StockCountDetailDto>.Ok(_stockCount, 200));
     }
 
+    public Task<ApiResult<StockCountPage>> SearchStockCountsAsync(DateOnly? from, DateOnly? to, string? status,
+        string? scope, int page, int pageSize, CancellationToken cancellationToken)
+    {
+        var today = DateOnly.FromDateTime(DateTime.Today);
+        var rows = new List<StockCountRowDto>
+        {
+            new(Guid.NewGuid(), "CNT-20261219-002", "APPROVED", "Back shelf, antibiotics", today.AddDays(-3).ToDateTime(TimeOnly.MinValue),
+                today.AddDays(-3).ToDateTime(TimeOnly.FromTimeSpan(TimeSpan.FromHours(15))), "Mona Adel", "Karim Fahmy", null, 24, 3, -6m),
+            new(Guid.NewGuid(), "CNT-20261218-001", "PENDING_APPROVAL", "Front shelf", today.AddDays(-4).ToDateTime(TimeOnly.MinValue),
+                null, "Mona Adel", null, null, 18, 2, 4m),
+            new(Guid.NewGuid(), "CNT-20261215-003", "APPROVED", "Cold room", today.AddDays(-7).ToDateTime(TimeOnly.MinValue),
+                today.AddDays(-7).ToDateTime(TimeOnly.FromTimeSpan(TimeSpan.FromHours(11))), "Karim Fahmy", "Mona Adel",
+                "CNT-20261214-002", 12, 1, -2m)
+        };
+
+        var filtered = rows.AsEnumerable();
+        if (!string.IsNullOrWhiteSpace(status) && !string.Equals(status, "ALL", StringComparison.OrdinalIgnoreCase))
+        {
+            filtered = filtered.Where(row => string.Equals(row.Status, status, StringComparison.OrdinalIgnoreCase));
+        }
+
+        if (!string.IsNullOrWhiteSpace(scope))
+        {
+            filtered = filtered.Where(row => (row.Scope ?? string.Empty).Contains(scope, StringComparison.OrdinalIgnoreCase)
+                                             || row.CountNumber.Contains(scope, StringComparison.OrdinalIgnoreCase));
+        }
+
+        if (from is { } fromDate)
+        {
+            filtered = filtered.Where(row => DateOnly.FromDateTime(row.CreatedAt.LocalDateTime) >= fromDate);
+        }
+
+        if (to is { } toDate)
+        {
+            filtered = filtered.Where(row => DateOnly.FromDateTime(row.CreatedAt.LocalDateTime) <= toDate);
+        }
+
+        var items = filtered.ToList();
+        foreach (var row in items)
+        {
+            _historyRows[row.Id] = row;
+        }
+
+        return Task.FromResult(ApiResult<StockCountPage>.Ok(new StockCountPage(items, page, pageSize, items.Count), 200));
+    }
+
     public Task<ApiResult<StockCountDetailDto>> ApproveStockCountAsync(Guid stockCountId, CancellationToken cancellationToken)
     {
         if (_stockCount is null || _stockCount.Id != stockCountId)
@@ -345,6 +392,20 @@ public class DemoApiClient : IApiClient
 
     public Task<ApiResult<StockCountDetailDto>> GetStockCountAsync(Guid stockCountId, CancellationToken cancellationToken)
     {
+        if (_historyRows.TryGetValue(stockCountId, out var history))
+        {
+            var lines = new List<StockCountLineDto>
+            {
+                new(Guid.NewGuid(), 18m, 16m, -2m, "PARA-24", "بنادول إكسترا 24 قرص", "Panadol Extra 24 tabs", "B2408",
+                    DateOnly.FromDateTime(DateTime.Today).AddDays(11)),
+                new(Guid.NewGuid(), 24m, 25m, 1m, "CONG-20", "كونجستال 20 قرص", "Congestal 20 tabs", "B2409",
+                    DateOnly.FromDateTime(DateTime.Today).AddDays(24))
+            };
+
+            return Task.FromResult(ApiResult<StockCountDetailDto>.Ok(new StockCountDetailDto(history.Id, history.CountNumber,
+                history.Status, history.Scope, history.CreatedAt, null, history.ParentCountNumber, null, lines), 200));
+        }
+
         if (_stockCount is null || _stockCount.Id != stockCountId)
         {
             return Task.FromResult(ApiResult<StockCountDetailDto>.Fail(
