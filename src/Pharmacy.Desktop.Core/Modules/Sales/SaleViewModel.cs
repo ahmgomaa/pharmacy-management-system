@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Text;
+using Pharmacy.Desktop.Core.Data;
 using Pharmacy.Desktop.Core.Infrastructure;
 using Pharmacy.Desktop.Core.Localization;
 
@@ -8,6 +9,7 @@ namespace Pharmacy.Desktop.Core.Modules.Sales;
 public sealed class SaleViewModel : ObservableObject
 {
     private readonly IApiClient _apiClient;
+    private readonly SaleGateway _gateway;
     private readonly Loc _loc;
     private string _searchText = string.Empty;
     private string _customerName = string.Empty;
@@ -22,9 +24,10 @@ public sealed class SaleViewModel : ObservableObject
     private string _prescriptionQuery = string.Empty;
     private PrescriptionDto? _prescription;
 
-    public SaleViewModel(IApiClient apiClient, Loc loc, string userName = "")
+    public SaleViewModel(IApiClient apiClient, Loc loc, string userName = "", SaleGateway? gateway = null)
     {
         _apiClient = apiClient;
+        _gateway = gateway ?? new SaleGateway(apiClient, null, new SessionContext());
         _loc = loc;
         ReceiverLabel = string.IsNullOrWhiteSpace(userName) ? "-" : userName;
         UserLabel = ReceiverLabel;
@@ -322,7 +325,7 @@ public sealed class SaleViewModel : ObservableObject
 
     public async Task EnsureShiftAsync()
     {
-        var current = await _apiClient.GetCurrentShiftAsync(CancellationToken.None);
+        var current = await _gateway.GetCurrentShiftAsync(CancellationToken.None);
         if (current.IsSuccess)
         {
             _shift = current.Value;
@@ -330,7 +333,7 @@ public sealed class SaleViewModel : ObservableObject
             return;
         }
 
-        var opened = await _apiClient.OpenShiftAsync(0m, CancellationToken.None);
+        var opened = await _gateway.OpenShiftAsync(0m, CancellationToken.None);
         if (opened.IsSuccess)
         {
             _shift = opened.Value;
@@ -352,7 +355,7 @@ public sealed class SaleViewModel : ObservableObject
         IsBusy = true;
         try
         {
-            var result = await _apiClient.GetPageAsync(SearchText, 1, 20, CancellationToken.None);
+            var result = await _gateway.GetPageAsync(SearchText, 1, 20, CancellationToken.None);
             Results.Clear();
 
             if (!result.IsSuccess || result.Value is null)
@@ -379,7 +382,7 @@ public sealed class SaleViewModel : ObservableObject
 
     public async Task<bool> AddProductAsync(MedicineDto product)
     {
-        var batches = await _apiClient.GetBatchesAsync(product.Id, CancellationToken.None);
+        var batches = await _gateway.GetBatchesAsync(product.Id, CancellationToken.None);
         if (!batches.IsSuccess || batches.Value is null)
         {
             StatusMessage = DescribeError(batches.Error);
@@ -698,7 +701,7 @@ public sealed class SaleViewModel : ObservableObject
         // A scanner types the code and then Enter, which is exactly what a cashier does, so a scanned
         // label takes this same path. The code is looked up as a barcode first, because that is what the
         // label carries, and only then as a catalogue search.
-        var scanned = await _apiClient.GetByBarcodeAsync(code, CancellationToken.None);
+        var scanned = await _gateway.GetByBarcodeAsync(code, CancellationToken.None);
         if (scanned.IsSuccess && scanned.Value is not null)
         {
             var addedFromBarcode = await AddProductAsync(scanned.Value);
@@ -710,7 +713,7 @@ public sealed class SaleViewModel : ObservableObject
             return addedFromBarcode;
         }
 
-        var found = await _apiClient.GetPageAsync(code, 1, 5, CancellationToken.None);
+        var found = await _gateway.GetPageAsync(code, 1, 5, CancellationToken.None);
         var product = found.IsSuccess && found.Value is not null
             ? found.Value.Items.FirstOrDefault(item =>
                 string.Equals(item.Sku, code, StringComparison.OrdinalIgnoreCase) ||
