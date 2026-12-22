@@ -73,6 +73,11 @@ public sealed class StockCountInProcessTests
             await db.Database.ExecuteSqlInterpolatedAsync($"""
                 INSERT INTO stock_balances (branch_id, batch_id, on_hand) VALUES ({branchId}, {batchId}, 25)
                 """);
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO stock_movements (branch_id, batch_id, movement_type, quantity_change, reference_type,
+                                             reference_id, reason, created_by)
+                VALUES ({branchId}, {batchId}, 'OPENING_BALANCE', 25, 'TEST', {batchId}, 'test opening', {counterId})
+                """);
 
             await PermissionGrants.GrantAsync(db, counterId, "inventory.adjust", "inventory.view");
             await PermissionGrants.GrantAsync(db, approverId, "inventory.adjust", "inventory.approve_adjustment",

@@ -49,8 +49,17 @@ public sealed class CatalogueConsumptionTests(ApiFactory factory) : IClassFixtur
             INSERT INTO batches (id, medicine_id, batch_number, expiration_date, expiry_precision, effective_unit_cost, status)
             VALUES ({batchId}, {productId}, {"B-EDIT-" + tag}, DATE '2031-05-01', 'DAY', 20, 'ACTIVE')
             """);
+        // The shelf row and the movement that put it there go together: a balance with no movement is the
+        // drift the reconciliation reports, and a test must not create it.
+        var seededBy = await db.Database.SqlQuery<Guid>(
+            $"SELECT id AS \"Value\" FROM users ORDER BY id LIMIT 1").SingleAsync();
         await db.Database.ExecuteSqlInterpolatedAsync($"""
             INSERT INTO stock_balances (branch_id, batch_id, on_hand) VALUES ({branchId}, {batchId}, 7)
+            """);
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO stock_movements (branch_id, batch_id, movement_type, quantity_change, reference_type,
+                                         reference_id, reason, created_by)
+            VALUES ({branchId}, {batchId}, 'OPENING_BALANCE', 7, 'TEST', {batchId}, 'test opening', {seededBy})
             """);
 
         var product = await repository.GetProductAsync(productId, CancellationToken.None);

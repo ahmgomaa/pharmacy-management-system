@@ -205,7 +205,9 @@ public sealed class EmbeddedEngine
 
         foreach (var name in names)
         {
-            var target = Path.Combine(Home, name.Replace('/', Path.DirectorySeparatorChar));
+            // Resource names carry the build machine's separator: normalize both so the file lands in the same
+            // folder whether the program was built on Windows or Linux.
+            var target = Path.Combine(Home, name.Replace('\\', '/').Replace('/', Path.DirectorySeparatorChar));
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);
 
             await using var resource = assembly.GetManifestResourceStream(name)
