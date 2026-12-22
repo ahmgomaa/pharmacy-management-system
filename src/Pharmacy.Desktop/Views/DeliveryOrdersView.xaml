@@ -140,28 +140,28 @@
                               ItemsSource="{Binding Orders}" SelectedItem="{Binding Selected, Mode=TwoWay}"
                               MouseDoubleClick="OnGridDoubleClick">
                         <DataGrid.Columns>
-                            <DataGridTextColumn Width="96"
+                            <DataGridTextColumn Width="96" MinWidth="96"
                                                 Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[delivery.invoice]}"
                                                 Binding="{Binding InvoiceNumber}" />
-                            <DataGridTextColumn Width="96"
+                            <DataGridTextColumn Width="96" MinWidth="96"
                                                 Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[delivery.saleDate]}"
                                                 Binding="{Binding SaleDateLabel}" ElementStyle="{StaticResource CentreCell}" />
-                            <DataGridTextColumn Width="*" MinWidth="160"
+                            <DataGridTextColumn Width="*" MinWidth="220"
                                                 Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[delivery.address]}"
                                                 Binding="{Binding Address}" />
-                            <DataGridTextColumn Width="112"
+                            <DataGridTextColumn Width="112" MinWidth="112"
                                                 Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[delivery.courier]}"
                                                 Binding="{Binding CourierLabel}" />
-                            <DataGridTextColumn Width="96"
+                            <DataGridTextColumn Width="96" MinWidth="96"
                                                 Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[delivery.saleTotal]}"
                                                 Binding="{Binding SaleTotalLabel}" ElementStyle="{StaticResource RightCell}" />
-                            <DataGridTextColumn Width="88"
+                            <DataGridTextColumn Width="88" MinWidth="88"
                                                 Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[delivery.fee]}"
                                                 Binding="{Binding FeeLabel}" ElementStyle="{StaticResource RightCell}" />
-                            <DataGridTextColumn Width="96"
+                            <DataGridTextColumn Width="96" MinWidth="96"
                                                 Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[delivery.cod]}"
                                                 Binding="{Binding CodLabel}" ElementStyle="{StaticResource RightCell}" />
-                            <DataGridTextColumn Width="120"
+                            <DataGridTextColumn Width="120" MinWidth="120"
                                                 Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[delivery.status]}"
                                                 Binding="{Binding StatusLabel}" />
                         </DataGrid.Columns>
