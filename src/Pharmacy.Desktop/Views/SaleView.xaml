@@ -235,7 +235,7 @@
 
                         <DataGrid x:Name="CartGrid" Grid.Row="1" AutoGenerateColumns="False" IsReadOnly="False"
                                   CanUserAddRows="False" CanUserDeleteRows="False"
-                                  ItemsSource="{Binding Rows}" SelectionUnit="Cell"
+                                  ItemsSource="{Binding Rows}" SelectionUnit="CellOrRowHeader"
                                   PreviewKeyDown="OnGridKeyDown" CurrentCellChanged="OnCurrentCellChanged">
                             <DataGrid.Columns>
                                 <DataGridTemplateColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.barcode]}" Width="120">
