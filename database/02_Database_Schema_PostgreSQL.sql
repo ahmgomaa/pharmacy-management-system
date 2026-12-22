@@ -1476,29 +1476,8 @@ CREATE TABLE loyalty_point_transactions (
 );
 
 -- ============================================================================
--- 13. RELEASE 3 EXTENSIONS: UNIFIED OUTBOX, ETA & EDA DTTS
+-- 13. RELEASE 3 EXTENSIONS: ETA & EDA DTTS (local reference data only, nothing is sent)
 -- ============================================================================
-
--- Collapsed single typed outbox (replaces SRS duplicate outbox/external_documents overlap)
-CREATE TABLE integration_outbox (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    target_system VARCHAR(30) NOT NULL, -- 'ETA', 'EDA_DTTS', 'E_RX', 'WEBHOOK'
-    event_type VARCHAR(80) NOT NULL,
-    internal_reference_type VARCHAR(40) NOT NULL,
-    internal_reference_id UUID NOT NULL,
-    external_reference VARCHAR(150),
-    request_payload JSONB NOT NULL,
-    response_payload JSONB,
-    status VARCHAR(20) NOT NULL DEFAULT 'PENDING',
-    retry_count INTEGER NOT NULL DEFAULT 0,
-    next_attempt_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    last_error TEXT,
-    submitted_at TIMESTAMPTZ,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    CHECK (target_system IN ('ETA','EDA_DTTS','E_RX','WEBHOOK')),
-    CHECK (status IN ('PENDING','IN_FLIGHT','SUCCEEDED','REJECTED','DEAD_LETTER')),
-    CHECK (retry_count >= 0)
-);
 
 CREATE TABLE tax_document_submissions (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -1579,7 +1558,6 @@ CREATE INDEX idx_controlled_reg_date ON controlled_register_entries (branch_id, 
 CREATE INDEX idx_audit_entity ON audit_logs (entity_name, entity_id);
 CREATE INDEX idx_audit_created ON audit_logs (created_at DESC);
 CREATE INDEX idx_notifications_unread ON notifications (user_id, created_at DESC) WHERE is_read = FALSE;
-CREATE INDEX idx_outbox_pending ON integration_outbox (status, next_attempt_at) WHERE status IN ('PENDING','IN_FLIGHT');
 CREATE INDEX idx_lost_sales_open ON lost_sales (branch_id, created_at DESC) WHERE status = 'OPEN';
 
 -- Updated-at triggers on mutable master tables

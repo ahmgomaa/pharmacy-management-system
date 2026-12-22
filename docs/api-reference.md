@@ -15,8 +15,6 @@ Conventions:
 | `POST /cash-movements` | POST | `/cash-movements` | `finance.manage_payments` | Pay-in, pay-out or expense against the open shift | `CashMovementRequest` | 201 with the created record, or 200 for actions | `INVALID_REQUEST`, `NOT_ALLOWED`, `NO_OPEN_SHIFT` |
 | `GET /cash-movements` | GET | `/cash-movements` | `finance.view` | Cash movements, newest first | - | 200 with the rows, or `{ items: [...] }` for lists | `NOT_ALLOWED` |
 | `POST /goods-receipts` | POST | `/goods-receipts` | `purchases.receive` | Receive stock from a supplier invoice, creating batches | `GoodsReceiptRequest` | 201 with the created record, or 200 for actions | `INVALID_REQUEST`, `NOT_ALLOWED`, `NOT_FOUND` |
-| `GET /integration/messages` | GET | `/integration/messages` | `settings.manage` | Pending and rejected integration messages | - | 200 with the rows, or `{ items: [...] }` for lists | - |
-| `POST /integration/messages/{id:guid}/retry` | POST | `/integration/messages/{id:guid}/retry` | `settings.manage` | Queue a rejected message again | - | 201 with the created record, or 200 for actions | `ALREADY_PENDING`, `NOT_FOUND` |
 | `GET /products` | GET | `/products` | `medicines.view` | Search the catalogue by name, code or generic | - | 200 with the rows, or `{ items: [...] }` for lists | `INVALID_REQUEST` |
 | `GET /products/{id:guid}` | GET | `/products/{id:guid}` | `medicines.view` | One product with its pricing and flags | - | 200 with the rows, or `{ items: [...] }` for lists | `NOT_FOUND` |
 | `POST /products` | POST | `/products` | `medicines.create` | Create a product | `ProductWriteRequest` | 201 with the created record, or 200 for actions | `DUPLICATE_SKU`, `INVALID_REQUEST` |
@@ -59,19 +57,11 @@ Conventions:
 | POST | `/prescriptions/{id}/dispense` | `prescriptions.validate` | Dispense a receipt against a prescription: link the sale, move the dispensed quantities, write the controlled register entries. Idempotent on the sale | `{ saleId }` | 200 with `{ header, items }` | `NOT_FOUND`, `PRESCRIPTION_MISMATCH`, `OVER_DISPENSED`, `PRESCRIPTION_EXPIRED`, `PRESCRIPTION_REJECTED`, `PRESCRIPTION_EXHAUSTED` |
 | GET | `/controlled-register` | `clinical.view_controlled` | The append-only MED-014 register, filterable by text and date range | - | 200 with `{ items, page, pageSize, totalCount }` | `NOT_ALLOWED` |
 
-## Compliance: ETA documents and EDA track and trace
+## Traceability: batch quarantine
 
 | Method | Path | Permission | Purpose | Request body | Success | Error codes |
 | --- | --- | --- | --- | --- | --- | --- |
-| GET | `/tax-documents` | `finance.view` | The e-invoice and e-receipt documents with their state, searchable by invoice, authority UUID or error | - | 200 with `{ items, page, pageSize, totalCount }` | `NOT_ALLOWED` |
-| POST | `/tax-documents/{id}/retry` | `settings.manage` | Put a refused document back to PENDING and queue it again in the outbox | - | 200 with `{ id, status, queued }` | `NOT_FOUND`, `ALREADY_PENDING`, `ALREADY_ACCEPTED` |
-| GET | `/tax-settings` | `settings.manage` | The taxpayer registration and the environment | - | 200 with `{ taxpayerRegistration, environment, environments, ready }` | `NOT_ALLOWED` |
-| PUT | `/tax-settings` | `settings.manage` | Save the taxpayer registration and the environment | `{ taxpayerRegistration, environment }` | 200 with the saved settings | `INVALID_REQUEST` |
-| GET | `/traceability/events` | `inventory.view` | The DataMatrix reporting events with serial, batch, medicine and reported state | - | 200 with `{ items, page, pageSize, totalCount }` | `NOT_ALLOWED` |
-| POST | `/traceability/events/{id}/retry` | `settings.manage` | Queue a refused reporting event again | - | 200 with `{ id, submittedStatus, queued }` | `NOT_FOUND`, `ALREADY_PENDING` |
 | POST | `/traceability/batches/{id}/quarantine` | `inventory.adjust` | Block a batch the authority will not accept: quarantine the batch and its serials, take its stock off the shelf | `{ reason }` | 200 with `{ id, batchNumber, status, quarantined, reason }` | `NOT_FOUND`, `BATCH_BLOCKED` |
-
-A retry is never a state the sender cannot see: it puts the document or event back to PENDING and inserts a row in `integration_outbox` for `ETA` or `EDA_DTTS`, which is the queue the sender reads. An accepted document is refused a retry, because the authority has already registered it.
 
 `GET /reports/stock-on-hand` answers one row per active medicine with `sku`, `nameAr`, `nameEn`, `onHand`,
 `available`, `quarantined`, `expired` and `minimumStock`, plus a `definition` string. `onHand` is every unit on
@@ -84,7 +74,7 @@ Consumption is computed from the sale lines and the posted returns every time it
 
 ## Coverage against section 12
 
-Every request listed in section 12 of the design document now has a route: login, product search, alternatives, product create and update, batch stock, goods receipts, sales create and lookup, sales returns, shift open and close, cash movements, stock adjustments, stock counts and posting, purchase orders, supplier returns, batch recall, reports, the integration queue and health.
+Every request listed in section 12 of the design document now has a route: login, product search, alternatives, product create and update, batch stock, goods receipts, sales create and lookup, sales returns, shift open and close, cash movements, stock adjustments, stock counts and posting, purchase orders, supplier returns, batch recall, reports, batch quarantine and health.
 
 ## Deliberate deviations from the spec
 
@@ -92,7 +82,7 @@ These are the places where the implementation knowingly differs from the documen
 
 | Area | Spec says | We do | Why |
 | --- | --- | --- | --- |
-| Identifiers | Integer keys in the example payloads | UUID keys everywhere | The shipped schema (`database/02_Database_Schema_PostgreSQL.sql`) uses UUID primary keys on all 90 tables. Changing the key type is a destructive migration and is waiting on the owner's decision. |
+| Identifiers | Integer keys in the example payloads | UUID keys everywhere | The shipped schema (`database/02_Database_Schema_PostgreSQL.sql`) uses UUID primary keys on all 89 tables. Changing the key type is a destructive migration and is waiting on the owner's decision. |
 | Sale request `shiftId` | `12` (an integer) | A shift UUID | Same reason as above: `cash_sessions.id` is a UUID. |
 | Payment method | `"cash"` | `"CASH"`, `"INSTAPAY"`, `"WALLET"`, `"CREDIT"` in upper case | The column is upper case throughout the database and reports compare against it. The API accepts either case, stores the upper-case form, and refuses anything else with 400 `INVALID_TENDER`. Cash, InstaPay and wallet are label-only tenders that post like cash; credit writes a customer receivable. Visa and card are not tenders this till accepts. |
 | Errors from the pre-existing controllers | One RFC 9457 format everywhere | The routes in this reference return RFC 9457 with a `code` extension; the older controllers (users, roles, settings, audit logs, auth) still return their original envelope | Those controllers belong to the previous phase and are unchanged so nothing already working breaks. They are scheduled for the same format. |

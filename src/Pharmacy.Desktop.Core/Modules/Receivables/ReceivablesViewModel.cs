@@ -190,7 +190,7 @@ public sealed class ReceivablesViewModel : ObservableObject
         }
 
         var editor = new CustomerPaymentViewModel(_apiClient, _loc, _selected);
-        editor.Saved += _ => { _ = LoadAsync(); };
+        editor.Saved += saved => { _ = LoadAsync(); };
         PaymentRequested?.Invoke(editor);
     }
 
