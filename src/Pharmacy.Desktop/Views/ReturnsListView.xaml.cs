@@ -24,6 +24,10 @@ public partial class ReturnsListView : UserControl
             if (DataContext is ReturnsListViewModel viewModel)
             {
                 await viewModel.LoadAsync();
+
+                // The grid is measured before the window has its final width, so ask for the
+                // columns to be laid out again now that the rows are in and the width is real.
+                ReturnsGrid.UpdateLayout();
             }
         };
     }
