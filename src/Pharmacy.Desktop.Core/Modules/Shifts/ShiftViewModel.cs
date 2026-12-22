@@ -65,6 +65,9 @@ public sealed class ShiftViewModel : ObservableObject
 
     public bool IsOpen => _shift is { Status: "OPEN" };
 
+    /// <summary>Whether the shift has been closed, which is the only time there is a closer to name.</summary>
+    public bool IsClosed => _shift is { Status: "CLOSED" };
+
     public string Status => _shift?.Status ?? _loc["shift.none"];
 
     public string OpenedLabel => _shift is null
@@ -322,6 +325,7 @@ public sealed class ShiftViewModel : ObservableObject
     {
         OnPropertyChanged(nameof(HasShift));
         OnPropertyChanged(nameof(IsOpen));
+        OnPropertyChanged(nameof(IsClosed));
         OnPropertyChanged(nameof(Status));
         OnPropertyChanged(nameof(OpenedLabel));
         OnPropertyChanged(nameof(OpenedByLabel));
