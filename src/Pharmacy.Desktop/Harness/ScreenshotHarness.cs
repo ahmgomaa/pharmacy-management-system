@@ -567,7 +567,9 @@ public static class ScreenshotHarness
             if (shiftNavigation.CurrentContent is ShiftView { DataContext: ShiftViewModel shift })
             {
                 await shift.LoadAsync();
-                shift.ClosingAmount = 2050;
+                // Short by seven pounds, so the frame proves a real variance and its sign rather than
+                // two dashes: a shift close is exactly where a wrong number has to be visible.
+                shift.ClosingAmount = 1993;
             }
         });
         shiftShellViewModel.Dispose();

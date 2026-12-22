@@ -23,6 +23,9 @@ public sealed class ShiftViewModel : ObservableObject
     private string _movementKind = "in";
     private string _movementReason = string.Empty;
     private decimal _closingAmount;
+
+    /// <summary>True once a closing amount has been typed, so a zero is a real count, not a blank.</summary>
+    private bool _hasClosingAmount;
     private string? _statusMessage;
     private bool _isBusy;
 
@@ -99,9 +102,20 @@ public sealed class ShiftViewModel : ObservableObject
         ? _loc["shift.notClosed"]
         : _loc.FormatMoney(_shift.ExpectedClosingAmount ?? _shift.ExpectedCash);
 
-    public string ActualLabel => _shift?.ActualClosingAmount is { } actual ? _loc.FormatMoney(actual) : _loc["shift.notClosed"];
+    /// <summary>
+    /// The counted side: what was banked once the shift is closed, otherwise what the person has
+    /// typed into the closing box so the variance can be seen before they commit to it.
+    /// </summary>
+    public string ActualLabel => _shift?.ActualClosingAmount is { } actual
+        ? _loc.FormatMoney(actual)
+        : _hasClosingAmount ? _loc.FormatMoney(_closingAmount) : _loc["shift.notClosed"];
 
-    public string VarianceLabel => _shift?.Variance is { } variance ? _loc.FormatMoney(variance) : _loc["shift.notClosed"];
+    /// <summary>The difference, stored once closed and previewed from the box before that.</summary>
+    public string VarianceLabel => _shift?.Variance is { } variance
+        ? _loc.FormatMoney(variance)
+        : _hasClosingAmount && _shift is not null
+            ? _loc.FormatMoney(_closingAmount - (_shift.ExpectedClosingAmount ?? _shift.ExpectedCash))
+            : _loc["shift.notClosed"];
 
     public bool HasClosedAmounts => _shift?.Variance is not null;
 
@@ -132,7 +146,15 @@ public sealed class ShiftViewModel : ObservableObject
     public decimal ClosingAmount
     {
         get => _closingAmount;
-        set => SetProperty(ref _closingAmount, value);
+        set
+        {
+            if (SetProperty(ref _closingAmount, value))
+            {
+                _hasClosingAmount = true;
+                OnPropertyChanged(nameof(ActualLabel));
+                OnPropertyChanged(nameof(VarianceLabel));
+            }
+        }
     }
 
     public string? StatusMessage
@@ -189,6 +211,9 @@ public sealed class ShiftViewModel : ObservableObject
                 StatusMessage = DescribeError(current.Error, "shift.failed");
             }
 
+            // A fresh read starts from the drawer's own figures: an amount typed against the last shift
+            // must not turn into a variance preview against this one.
+            _hasClosingAmount = false;
             RaiseTotals();
         }
         catch (Exception exception)
@@ -300,7 +325,9 @@ public sealed class ShiftViewModel : ObservableObject
             }
 
             Shift = closed.Value;
+            _hasClosingAmount = false;
             StatusMessage = _loc["shift.closed"];
+            RaiseTotals();
             return true;
         }
         finally
