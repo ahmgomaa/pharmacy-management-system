@@ -581,7 +581,7 @@
                                         <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.lastCost]}"
                                                             Binding="{Binding LastCost, StringFormat={}{0:0.00}}" Width="50" MinWidth="50" IsReadOnly="True" />
                                         <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.reason]}"
-                                                            Binding="{Binding Reason}" Width="*" MinWidth="120" IsReadOnly="True">
+                                                            Binding="{Binding Reason}" Width="*" MinWidth="200" IsReadOnly="True">
                                             <DataGridTextColumn.ElementStyle>
                                                 <Style TargetType="TextBlock">
                                                     <Setter Property="TextTrimming" Value="CharacterEllipsis" />
