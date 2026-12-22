@@ -38,7 +38,7 @@ $app = $Output
 
 # The build clears the folder it writes into, so it refuses to clear anything that holds more than itself.
 if ($Output -eq $repo -or $Output -eq (Split-Path $repo -Parent) -or -not $Output.StartsWith($repo + [System.IO.Path]::DirectorySeparatorChar)) {
-    throw "refusing to build into $Output: give a folder of its own, such as portable\"
+    throw "refusing to build into ${Output}: give a folder of its own, such as portable"
 }
 
 Write-Host "building the portable folder at $Output" -ForegroundColor Cyan
