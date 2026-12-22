@@ -33,7 +33,7 @@ public sealed class StockCountViewModel : ObservableObject
     private string _historyTo = string.Empty;
     private string _historyScope = string.Empty;
     private HistoryStatusOption? _historyStatus;
-    private StockCountRowDto? _selectedHistoryRow;
+    private StockCountHistoryRow? _selectedHistoryRow;
     private int _historyTotal;
 
     public StockCountViewModel(IApiClient apiClient, Loc loc, Guid? currentUserId = null)
@@ -640,7 +640,7 @@ public sealed class StockCountViewModel : ObservableObject
 
     // ---- Count history: past counts found by date, status or scope, opened read-only ----
 
-    public ObservableCollection<StockCountRowDto> History { get; } = new();
+    public ObservableCollection<StockCountHistoryRow> History { get; } = new();
 
     public IReadOnlyList<HistoryStatusOption> HistoryStatuses { get; }
 
@@ -674,7 +674,7 @@ public sealed class StockCountViewModel : ObservableObject
         set => SetProperty(ref _historyStatus, value);
     }
 
-    public StockCountRowDto? SelectedHistoryRow
+    public StockCountHistoryRow? SelectedHistoryRow
     {
         get => _selectedHistoryRow;
         set
@@ -750,7 +750,7 @@ public sealed class StockCountViewModel : ObservableObject
             History.Clear();
             foreach (var row in result.Value.Items)
             {
-                History.Add(row);
+                History.Add(new StockCountHistoryRow(row, _loc));
             }
 
             _historyTotal = result.Value.TotalCount;
@@ -779,7 +779,7 @@ public sealed class StockCountViewModel : ObservableObject
         IsBusy = true;
         try
         {
-            var result = await _apiClient.GetStockCountAsync(row.Id, CancellationToken.None);
+            var result = await _apiClient.GetStockCountAsync(row.Row.Id, CancellationToken.None);
             if (!result.IsSuccess || result.Value is null)
             {
                 StatusMessage = DescribeError(result.Error, _loc["stockcount.historyOpenFailed"]);

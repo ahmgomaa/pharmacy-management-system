@@ -248,6 +248,7 @@
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
                         <TextBlock Grid.Column="0" Style="{StaticResource Caption}" VerticalAlignment="Center" Margin="0,0,4,0"
@@ -261,12 +262,14 @@
                                  Text="{Binding HistoryTo, UpdateSourceTrigger=PropertyChanged}" />
                         <ComboBox Grid.Column="4" Width="150" Margin="10,0,0,0" VerticalAlignment="Center"
                                   ItemsSource="{Binding HistoryStatuses}" SelectedItem="{Binding HistoryStatus, Mode=TwoWay}" />
-                        <TextBox Grid.Column="5" Width="150" Margin="6,0,0,0"
-                                 ToolTip="{Binding Source={x:Static loc:Loc.Instance}, Path=[stockcount.historyScope]}"
+                        <TextBlock Grid.Column="5" Style="{StaticResource Caption}" VerticalAlignment="Center" Margin="10,0,4,0"
+                                   Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[stockcount.historyScopeLabel]}" />
+                        <TextBox Grid.Column="6" Width="140"
+                                 ToolTip="{Binding Source={x:Static loc:Loc.Instance}, Path=[stockcount.historyScopeHint]}"
                                  Text="{Binding HistoryScope, UpdateSourceTrigger=PropertyChanged}" />
-                        <Button Grid.Column="6" MinWidth="80" Margin="6,0,0,0" Command="{Binding SearchHistoryCommand}"
+                        <Button Grid.Column="7" MinWidth="80" Margin="6,0,0,0" Command="{Binding SearchHistoryCommand}"
                                 Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[stockcount.historySearch]}" />
-                        <TextBlock Grid.Column="7" Margin="12,0,0,0" VerticalAlignment="Center"
+                        <TextBlock Grid.Column="8" Margin="12,0,0,0" VerticalAlignment="Center"
                                    Foreground="{StaticResource OnSurfaceVariantBrush}" Text="{Binding HistorySummary}" />
                     </Grid>
 
@@ -281,9 +284,16 @@
                                 <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[stockcount.historyWhen]}"
                                                     Binding="{Binding CreatedLabel}" Width="108" />
                                 <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[stockcount.historyStatus]}"
-                                                    Binding="{Binding Status}" Width="120" />
+                                                    Binding="{Binding StatusLabel}" Width="120" />
                                 <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[stockcount.scope]}"
-                                                    Binding="{Binding Scope}" Width="*" MinWidth="110" />
+                                                    Binding="{Binding Scope}" Width="*" MinWidth="110">
+                                    <DataGridTextColumn.ElementStyle>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+                                            <Setter Property="ToolTip" Value="{Binding Scope}" />
+                                        </Style>
+                                    </DataGridTextColumn.ElementStyle>
+                                </DataGridTextColumn>
                                 <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[stockcount.historyLines]}"
                                                     Binding="{Binding LineCount}" Width="48" />
                                 <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[stockcount.historyVariances]}"

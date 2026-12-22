@@ -437,6 +437,8 @@ public sealed class Loc : ObservableObject
         ["stockcount.historyFrom"] = ("من", "From"),
         ["stockcount.historyTo"] = ("إلى", "To"),
         ["stockcount.historyScope"] = ("بحث", "Search"),
+        ["stockcount.historyScopeLabel"] = ("النطاق أو الرقم", "Scope or number"),
+        ["stockcount.historyScopeHint"] = ("ابحث في نطاق الجرد أو رقمه", "Search the count scope or its number"),
         ["stockcount.historyAnyStatus"] = ("كل الحالات", "Any status"),
         ["stockcount.historySummary"] = ("{0} من {1} جرد", "{0} of {1} counts"),
         ["stockcount.historyOpen"] = ("فتح", "Open"),
