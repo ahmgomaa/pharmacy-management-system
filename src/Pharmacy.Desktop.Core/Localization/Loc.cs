@@ -511,6 +511,7 @@ public sealed class Loc : ObservableObject
         ["orders.noBatches"] = ("لا توجد تشغيلات بها رصيد لهذا الصنف.", "This item has no batch with stock."),
         ["prescription.tab.list"] = ("الوصفات", "Prescriptions"),
         ["prescription.tab.register"] = ("سجل المراقبة", "Controlled register"),
+        ["menu.clinical"] = ("الوصفات", "Prescriptions"),
         ["prescription.title"] = ("الوصفات وسجل المراقبة", "Prescriptions and controlled register"),
         ["prescription.new"] = ("وصفة جديدة", "New prescription"),
         ["prescription.search"] = ("بحث برقم الوصفة أو المريض أو الطبيب (F2)", "Search by number, patient or prescriber (F2)"),
