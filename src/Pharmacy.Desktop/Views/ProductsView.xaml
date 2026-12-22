@@ -68,6 +68,13 @@
             <Setter Property="VerticalAlignment" Value="Center" />
         </Style>
 
+        <Style x:Key="RailButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+            <Setter Property="Margin" Value="2,1" />
+            <Setter Property="Padding" Value="2,4" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="FontSize" Value="10" />
+        </Style>
+
         <Style x:Key="PanelTitle" TargetType="TextBlock">
             <Setter Property="FontFamily" Value="{StaticResource AppFontFamily}" />
             <Setter Property="FontSize" Value="{StaticResource TitleFontSize}" />
@@ -83,20 +90,40 @@
             <ColumnDefinition Width="*" />
         </Grid.ColumnDefinitions>
 
-        <Border Grid.Column="0" Width="40" Background="{StaticResource SurfaceContainerLowBrush}"
+        <Border Grid.Column="0" Width="92" Background="{StaticResource SurfaceContainerLowBrush}"
                 BorderBrush="{StaticResource OutlineVariantBrush}" BorderThickness="0,0,1,0">
             <StackPanel Margin="4,4,4,4">
-                <Button Style="{StaticResource IconButton}" Command="{Binding EditCommand}"
+                <Button Style="{StaticResource RailButton}" Command="{Binding EditCommand}"
                         ToolTip="{Binding Source={x:Static loc:Loc.Instance}, Path=[products.rail.edit]}">
-                    <TextBlock Text="✎" FontSize="14" />
+                    <StackPanel>
+                        <TextBlock Text="✎" HorizontalAlignment="Center" />
+                        <TextBlock HorizontalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center"
+                                   Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[products.rail.edit]}" />
+                    </StackPanel>
                 </Button>
-                <Button Style="{StaticResource IconButton}" Click="OnSearchIconClick"
+                <Button Style="{StaticResource RailButton}" Click="OnSearchIconClick"
                         ToolTip="{Binding Source={x:Static loc:Loc.Instance}, Path=[products.rail.search]}">
-                    <TextBlock Text="🔍" FontSize="13" />
+                    <StackPanel>
+                        <TextBlock Text="🔍" HorizontalAlignment="Center" />
+                        <TextBlock HorizontalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center"
+                                   Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[products.rail.search]}" />
+                    </StackPanel>
                 </Button>
-                <Button Style="{StaticResource IconButton}" Command="{Binding RefreshCommand}"
+                <Button Style="{StaticResource RailButton}" Command="{Binding SortCommand}"
+                        ToolTip="{Binding Source={x:Static loc:Loc.Instance}, Path=[products.sort]}">
+                    <StackPanel>
+                        <TextBlock Text="⇅" HorizontalAlignment="Center" />
+                        <TextBlock HorizontalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center"
+                                   Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[products.rail.sort]}" />
+                    </StackPanel>
+                </Button>
+                <Button Style="{StaticResource RailButton}" Command="{Binding RefreshCommand}"
                         ToolTip="{Binding Source={x:Static loc:Loc.Instance}, Path=[products.rail.refresh]}">
-                    <TextBlock Text="↻" FontSize="14" />
+                    <StackPanel>
+                        <TextBlock Text="↻" HorizontalAlignment="Center" />
+                        <TextBlock HorizontalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center"
+                                   Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[products.rail.refresh]}" />
+                    </StackPanel>
                 </Button>
             </StackPanel>
         </Border>
@@ -127,13 +154,14 @@
             <controls:ScreenLayout.MainContent>
                 <Grid>
                     <Grid.RowDefinitions>
-                        <RowDefinition Height="*" />
-                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" MinHeight="200" />
+                        <RowDefinition Height="168" />
                     </Grid.RowDefinitions>
 
                     <Grid Grid.Row="0">
                         <DataGrid x:Name="ProductsGrid" AutoGenerateColumns="False" IsReadOnly="True"
-                                  HorizontalScrollBarVisibility="Auto"
+                                  HorizontalScrollBarVisibility="Disabled"
+                                  VerticalScrollBarVisibility="Auto"
                                   SelectionMode="Single" CanUserAddRows="False" CanUserDeleteRows="False"
                                   ItemsSource="{Binding Products}" SelectedItem="{Binding Selected, Mode=TwoWay}"
                                   MouseDoubleClick="OnGridDoubleClick">
@@ -183,7 +211,7 @@
                     <Border Grid.Row="1" Margin="0,4,0,0" Padding="6"
                             Background="{StaticResource SurfaceContainerLowBrush}"
                             BorderBrush="{StaticResource OutlineVariantBrush}" BorderThickness="1"
-                            CornerRadius="{StaticResource ShapeMedium}" Height="176">
+                            CornerRadius="{StaticResource ShapeMedium}">
                         <Grid>
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="Auto" />

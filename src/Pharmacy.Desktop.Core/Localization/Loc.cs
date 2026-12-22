@@ -108,6 +108,7 @@ public sealed class Loc : ObservableObject
         ["products.quarantineBlocked"] = ("التشغيلة محجوزة أو مسحوبة بالفعل.", "This batch is already quarantined or recalled."),
         ["products.quarantineFailed"] = ("تعذر حجز التشغيلة.", "The batch could not be quarantined."),
         ["products.rail.search"] = ("بحث", "Search"),
+        ["products.rail.sort"] = ("ترتيب", "Sort"),
         ["products.rail.refresh"] = ("تحديث", "Refresh"),
         ["product.edit"] = ("تعديل الصنف", "Edit product"),
         ["product.sku"] = ("الكود", "Code"),
