@@ -6,6 +6,12 @@ namespace Pharmacy.Desktop;
 
 public partial class App : System.Windows.Application
 {
+    /// <summary>
+    /// Where the harness is writing, when it is running. Set only in screenshot mode, so the handler
+    /// below knows a crash belongs to a capture that must carry on rather than to a pharmacist's session.
+    /// </summary>
+    private static string? HarnessDirectory { get; set; }
+
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
@@ -26,8 +32,28 @@ public partial class App : System.Windows.Application
     /// Reports a crash that reached the dispatcher, then lets it end the program as it would have.
     /// The screen is whatever was open; the payload carries the exception type and stack only.
     /// </summary>
-    private static void OnDispatcherUnhandledException(object sender, System.Windows.Threading.DispatcherUnhandledExceptionEventArgs e) =>
+    private static void OnDispatcherUnhandledException(object sender, System.Windows.Threading.DispatcherUnhandledExceptionEventArgs e)
+    {
         _ = Core.Modules.Admin.TelemetryReporter.UnhandledException(AppHost.Navigation.CurrentId ?? "shell", e.Exception);
+
+        // In a capture, one screen must never end the run: the exception is written where the workflow
+        // looks for a failed screen, and the harness goes on to the next one. A person's session is
+        // left to end as it would have, because swallowing a crash in front of a pharmacist is worse.
+        if (HarnessDirectory is { } directory)
+        {
+            try
+            {
+                File.AppendAllText(Path.Combine(directory, "error.txt"),
+                    e.Exception.ToString() + Environment.NewLine);
+            }
+            catch (IOException)
+            {
+                // Nothing useful left to do if the file cannot be written; the run still continues.
+            }
+
+            e.Handled = true;
+        }
+    }
 
     /// <summary>
     /// Runs the screenshot harness and closes the application afterwards. The harness awaits on this
@@ -38,6 +64,7 @@ public partial class App : System.Windows.Application
     /// </summary>
     private void RunScreenshotHarness(string directory)
     {
+        HarnessDirectory = directory;
         var harness = ScreenshotHarness.RunAsync(directory);
 
         var watchdog = new System.Windows.Threading.DispatcherTimer(

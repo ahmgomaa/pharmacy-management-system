@@ -9,6 +9,9 @@ namespace Pharmacy.Application.Abstractions;
 /// </summary>
 public interface ISalesReturnWriteRepository
 {
+    /// <summary>Whether the database answers at all, so a terminal without one falls back deliberately.</summary>
+    Task<bool> CanReadAsync(CancellationToken cancellationToken = default);
+
     Task<SalesReturnWriteResult> CreateAsync(SalesReturnWriteRequest request, CancellationToken cancellationToken = default);
 }
 

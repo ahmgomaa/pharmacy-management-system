@@ -10,6 +10,18 @@ namespace Pharmacy.Infrastructure.Persistence;
 /// </summary>
 public sealed class EfShiftRepository(PmsDbContext db) : IShiftRepository
 {
+    public async Task<bool> CanReadAsync(CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            return await db.Database.SqlQuery<int>($"SELECT 1 AS \"Value\"").SingleAsync(cancellationToken) == 1;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
     public async Task<ShiftWriteResult> OpenAsync(Guid branchId, Guid userId, Guid? registerId,
         decimal openingAmount, CancellationToken cancellationToken = default)
     {

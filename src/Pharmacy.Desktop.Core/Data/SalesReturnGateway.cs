@@ -26,6 +26,12 @@ public sealed class SalesReturnGateway(
         try
         {
             var repository = repositoryFactory();
+            if (!await repository.CanReadAsync(cancellationToken))
+            {
+                UnavailableReason = "the database did not answer";
+                return await apiClient.CreateSalesReturnAsync(saleId, reason, refundMethod, lines, cancellationToken);
+            }
+
             var result = await repository.CreateAsync(new SalesReturnWriteRequest(branchId, userId, saleId, reason,
                 refundMethod,
                 lines.Select(line => new SalesReturnWriteLine(line.SaleLineId, line.Quantity, line.Restockable))

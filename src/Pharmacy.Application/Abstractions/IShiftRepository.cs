@@ -9,6 +9,9 @@ namespace Pharmacy.Application.Abstractions;
 /// </summary>
 public interface IShiftRepository
 {
+    /// <summary>Whether the database answers at all, so a terminal without one falls back deliberately.</summary>
+    Task<bool> CanReadAsync(CancellationToken cancellationToken = default);
+
     Task<ShiftWriteResult> OpenAsync(Guid branchId, Guid userId, Guid? registerId, decimal openingAmount,
         CancellationToken cancellationToken = default);
 

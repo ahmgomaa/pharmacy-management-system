@@ -11,6 +11,18 @@ namespace Pharmacy.Infrastructure.Persistence;
 /// </summary>
 public sealed class EfSalesReturnWriteRepository(PmsDbContext db) : ISalesReturnWriteRepository
 {
+    public async Task<bool> CanReadAsync(CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            return await db.Database.SqlQuery<int>($"SELECT 1 AS \"Value\"").SingleAsync(cancellationToken) == 1;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
     private static readonly string[] RefundMethods = ["CASH", "INSTAPAY", "WALLET", "CREDIT"];
 
     public async Task<SalesReturnWriteResult> CreateAsync(SalesReturnWriteRequest request,

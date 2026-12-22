@@ -131,9 +131,14 @@ public sealed class ShiftGateway(
         try
         {
             var repository = repositoryFactory();
-            UnavailableReason = null;
-            await Task.CompletedTask;
-            return repository;
+            if (await repository.CanReadAsync(cancellationToken))
+            {
+                UnavailableReason = null;
+                return repository;
+            }
+
+            UnavailableReason = "the database did not answer";
+            return null;
         }
         catch (Exception exception)
         {
