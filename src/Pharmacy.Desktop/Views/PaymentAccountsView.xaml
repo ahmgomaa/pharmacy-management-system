@@ -49,6 +49,7 @@
         <Style x:Key="StripLabelCell" TargetType="Border">
             <Setter Property="Background" Value="{StaticResource SurfaceContainerBrush}" />
             <Setter Property="Height" Value="24" />
+            <Setter Property="Width" Value="96" />
             <Setter Property="Padding" Value="6,0" />
         </Style>
 
@@ -58,6 +59,7 @@
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="CornerRadius" Value="{StaticResource ShapeExtraSmall}" />
             <Setter Property="Height" Value="24" />
+            <Setter Property="Width" Value="76" />
             <Setter Property="Padding" Value="6,0" />
             <Setter Property="Margin" Value="0,0,2,0" />
         </Style>
@@ -70,6 +72,12 @@
 
         <Style x:Key="CentreCell" TargetType="TextBlock">
             <Setter Property="HorizontalAlignment" Value="Center" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+
+        <Style x:Key="ArabicCell" TargetType="TextBlock">
+            <Setter Property="FlowDirection" Value="RightToLeft" />
+            <Setter Property="HorizontalAlignment" Value="Right" />
             <Setter Property="VerticalAlignment" Value="Center" />
         </Style>
     </UserControl.Resources>
@@ -170,21 +178,21 @@
                         <TextBlock Style="{StaticResource TotalsLabel}"
                                    Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[basicdata.column.count]}" />
                     </Border>
-                    <Border Style="{StaticResource StripValueCell}" MinWidth="96">
+                    <Border Style="{StaticResource StripValueCell}">
                         <TextBlock Style="{StaticResource TotalsValue}" Text="{Binding CountLabel}" />
                     </Border>
                     <Border Style="{StaticResource StripLabelCell}">
                         <TextBlock Style="{StaticResource TotalsLabel}"
                                    Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[basicdata.column.banks]}" />
                     </Border>
-                    <Border Style="{StaticResource StripValueCell}" MinWidth="96">
+                    <Border Style="{StaticResource StripValueCell}">
                         <TextBlock Style="{StaticResource TotalsValue}" Text="{Binding BankCountLabel}" />
                     </Border>
                     <Border Style="{StaticResource StripLabelCell}">
                         <TextBlock Style="{StaticResource TotalsLabel}"
                                    Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[basicdata.column.wallets]}" />
                     </Border>
-                    <Border Style="{StaticResource StripValueCell}" MinWidth="96">
+                    <Border Style="{StaticResource StripValueCell}">
                         <TextBlock Style="{StaticResource NetValue}" Text="{Binding WalletCountLabel}" />
                     </Border>
                 </StackPanel>

@@ -60,7 +60,9 @@ public sealed class CompaniesViewModel : MasterListViewModel<CompanyRow>
 
     public string ProductTotalLabel => ProductTotal.ToString();
 
-    public string ProductsTitle => Loc["basicdata.companies.products"];
+    public string ProductsTitle => Selected is { } row
+        ? $"{Loc["basicdata.companies.products"]} ({row.ProductCount})"
+        : Loc["basicdata.companies.products"];
 
     public bool HasProducts => _products.Count > 0;
 
@@ -102,6 +104,7 @@ public sealed class CompaniesViewModel : MasterListViewModel<CompanyRow>
         _products.Clear();
         OnPropertyChanged(nameof(Products));
         OnPropertyChanged(nameof(HasProducts));
+        OnPropertyChanged(nameof(ProductsTitle));
 
         if (row is null)
         {
@@ -130,7 +133,7 @@ public sealed class CompanyEditViewModel : MasterEditViewModel
     {
         _company = company;
         AddText("name", "basicdata.field.name", company?.Name);
-        AddText("nameAr", "basicdata.field.nameAr", company?.NameAr);
+        AddText("nameAr", "basicdata.field.nameAr", company?.NameAr, rightToLeft: true);
         AddText("country", "basicdata.field.country", company?.Country);
         AddFlag("active", "basicdata.field.active", company?.IsActive ?? true);
     }
@@ -237,7 +240,7 @@ public sealed class CategoryEditViewModel : MasterEditViewModel
     {
         _category = category;
         AddText("name", "basicdata.field.nameEn", category?.NameEn);
-        AddText("nameAr", "basicdata.field.nameAr", category?.NameAr);
+        AddText("nameAr", "basicdata.field.nameAr", category?.NameAr, rightToLeft: true);
 
         var options = new List<MasterChoice>();
         if (categories is not null)
@@ -406,7 +409,7 @@ public sealed class DoctorRow(DoctorDto doctor, Loc loc) : IBasicDataRow
     public string ActiveLabel => Doctor.IsActive ? loc["yes"] : loc["no"];
 }
 
-public sealed class DoctorPrescriptionRow(DoctorPrescriptionDto prescription)
+public sealed class DoctorPrescriptionRow(DoctorPrescriptionDto prescription, Loc loc)
 {
     public DoctorPrescriptionDto Prescription { get; } = prescription;
 
@@ -416,7 +419,15 @@ public sealed class DoctorPrescriptionRow(DoctorPrescriptionDto prescription)
 
     public string DateLabel => Prescription.IssueDate.ToString("yyyy-MM-dd");
 
-    public string Status => Prescription.Status;
+    public string Status => Prescription.Status switch
+    {
+        "VALIDATED" => loc["basicdata.status.validated"],
+        "PENDING" => loc["basicdata.status.pending"],
+        "EXHAUSTED" => loc["basicdata.status.exhausted"],
+        "REJECTED" => loc["basicdata.status.rejected"],
+        "EXPIRED" => loc["basicdata.status.expired"],
+        _ => Prescription.Status
+    };
 }
 
 public sealed class DoctorsViewModel : MasterListViewModel<DoctorRow>
@@ -437,7 +448,9 @@ public sealed class DoctorsViewModel : MasterListViewModel<DoctorRow>
 
     public string PrescriptionTotalLabel => PrescriptionTotal.ToString();
 
-    public string PrescriptionsTitle => Loc["basicdata.doctors.prescriptions"];
+    public string PrescriptionsTitle => Selected is { } row
+        ? $"{Loc["basicdata.doctors.prescriptions"]} ({row.PrescriptionCount})"
+        : Loc["basicdata.doctors.prescriptions"];
 
     public bool HasPrescriptions => _prescriptions.Count > 0;
 
@@ -472,6 +485,7 @@ public sealed class DoctorsViewModel : MasterListViewModel<DoctorRow>
     {
         _prescriptions.Clear();
         OnPropertyChanged(nameof(HasPrescriptions));
+        OnPropertyChanged(nameof(PrescriptionsTitle));
 
         if (row is null)
         {
@@ -483,7 +497,7 @@ public sealed class DoctorsViewModel : MasterListViewModel<DoctorRow>
         {
             foreach (var prescription in result.Value)
             {
-                _prescriptions.Add(new DoctorPrescriptionRow(prescription));
+                _prescriptions.Add(new DoctorPrescriptionRow(prescription, Loc));
             }
         }
 

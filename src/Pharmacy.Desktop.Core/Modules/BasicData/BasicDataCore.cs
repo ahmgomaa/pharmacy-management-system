@@ -20,11 +20,13 @@ public sealed class MasterField : ObservableObject
     private string? _selectedCode;
     private string? _error;
 
-    public MasterField(string name, string labelKey, MasterFieldKind kind = MasterFieldKind.Text, string? value = null)
+    public MasterField(string name, string labelKey, MasterFieldKind kind = MasterFieldKind.Text, string? value = null,
+        bool isRightToLeft = false)
     {
         Name = name;
         LabelKey = labelKey;
         Kind = kind;
+        IsRightToLeft = isRightToLeft;
         _value = value ?? string.Empty;
         Options = new ObservableCollection<MasterChoice>();
     }
@@ -34,6 +36,8 @@ public sealed class MasterField : ObservableObject
     public string LabelKey { get; }
 
     public MasterFieldKind Kind { get; }
+
+    public bool IsRightToLeft { get; }
 
     public ObservableCollection<MasterChoice> Options { get; }
 
@@ -194,9 +198,9 @@ public abstract class MasterEditViewModel : ObservableObject
 
     protected abstract bool Validate();
 
-    protected MasterField AddText(string name, string labelKey, string? value = null)
+    protected MasterField AddText(string name, string labelKey, string? value = null, bool rightToLeft = false)
     {
-        var field = new MasterField(name, labelKey, MasterFieldKind.Text, value);
+        var field = new MasterField(name, labelKey, MasterFieldKind.Text, value, rightToLeft);
         Fields.Add(field);
         return field;
     }

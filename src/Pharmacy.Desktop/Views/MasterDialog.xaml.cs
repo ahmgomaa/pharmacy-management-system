@@ -78,6 +78,12 @@ public partial class MasterDialog : Window
 
             default:
                 var box = new TextBox { Height = 26, Text = field.Value };
+                if (field.IsRightToLeft)
+                {
+                    box.FlowDirection = FlowDirection.RightToLeft;
+                    box.TextAlignment = TextAlignment.Right;
+                }
+
                 box.SetBinding(TextBox.TextProperty,
                     new Binding(nameof(MasterField.Value))
                     {
