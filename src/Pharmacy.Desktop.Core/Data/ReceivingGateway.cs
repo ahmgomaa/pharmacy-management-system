@@ -135,7 +135,8 @@ public sealed class ReceivingGateway(
     }
 
     public async Task<ApiResult<GoodsReceiptResultDto>> PostAsync(Guid? supplierId,
-        IReadOnlyList<GoodsReceiptLineInput> lines, string? invoiceNumber, CancellationToken cancellationToken)
+        IReadOnlyList<GoodsReceiptLineInput> lines, string? invoiceNumber, CancellationToken cancellationToken,
+        ReceivingInvoiceDetails? details = null)
     {
         if (writeRepositoryFactory is null || session.BranchId is not { } branchId || session.UserId is not { } userId)
         {
@@ -149,7 +150,12 @@ public sealed class ReceivingGateway(
                 lines.Select(line => new GoodsReceiptWriteLine(line.ProductId, line.BatchNumber, line.ExpiryDate,
                     line.Quantity, line.UnitCost, "MONTH", line.BonusQuantity, line.LocationCode,
                     line.DiscountAmount, line.TaxPercent)).ToList(),
-                SupplierInvoiceNumber: invoiceNumber);
+                SupplierInvoiceNumber: invoiceNumber,
+                DueDate: details?.DueDate,
+                CashPaid: details?.CashPaid ?? 0m,
+                CompanyDiscount: details?.CompanyDiscount ?? 0m,
+                RealPurchasePrice: details?.RealPurchasePrice,
+                Notes: details?.Notes);
 
             var result = await repository.PostAsync(request, cancellationToken);
             if (!result.Success)

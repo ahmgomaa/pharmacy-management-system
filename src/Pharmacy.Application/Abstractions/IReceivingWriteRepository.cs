@@ -13,7 +13,8 @@ public interface IReceivingWriteRepository
 
 public sealed record GoodsReceiptWriteRequest(Guid BranchId, Guid UserId, Guid? SupplierId,
     IReadOnlyList<GoodsReceiptWriteLine> Lines, string? PurchaseOrderNumber = null,
-    string? SupplierInvoiceNumber = null, DateOnly? SupplierInvoiceDate = null);
+    string? SupplierInvoiceNumber = null, DateOnly? SupplierInvoiceDate = null, DateOnly? DueDate = null,
+    decimal CashPaid = 0m, decimal CompanyDiscount = 0m, decimal? RealPurchasePrice = null, string? Notes = null);
 
 public sealed record GoodsReceiptWriteLine(Guid ProductId, string BatchNumber, DateOnly ExpiryDate, decimal Quantity,
     decimal UnitCost, string? ExpiryPrecision = null, decimal BonusQuantity = 0m, string? LocationCode = null,

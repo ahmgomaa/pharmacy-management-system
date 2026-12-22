@@ -39,6 +39,7 @@
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
@@ -154,8 +155,28 @@
                 </StackPanel>
             </Border>
 
+            <!-- The rest of the invoice: what was handed over, the distributor's discount, the real price,
+                 when the balance falls due and the receiver's notes. Recorded with the document, not shown
+                 and forgotten. -->
+            <Border Grid.Row="3" Style="{StaticResource GroupFrame}" Margin="0,0,0,4">
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Left">
+                    <TextBlock Style="{StaticResource Caption}" Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[purchase.cashPaid]}" />
+                    <Border Style="{StaticResource StripCell}" Width="70" Margin="4,0,8,0"><TextBox Text="{Binding CashPaid, UpdateSourceTrigger=PropertyChanged}" /></Border>
+                    <TextBlock Style="{StaticResource Caption}" Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[purchase.companyDiscount]}" />
+                    <Border Style="{StaticResource StripCell}" Width="70" Margin="4,0,8,0"><TextBox Text="{Binding CompanyDiscount, UpdateSourceTrigger=PropertyChanged}" /></Border>
+                    <TextBlock Style="{StaticResource Caption}" Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[purchase.realPrice]}" />
+                    <Border Style="{StaticResource StripCell}" Width="70" Margin="4,0,8,0"><TextBox Text="{Binding RealPurchasePrice, UpdateSourceTrigger=PropertyChanged}" /></Border>
+                    <TextBlock Style="{StaticResource Caption}" Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[purchase.dueDate]}" />
+                    <Border Style="{StaticResource StripCell}" Width="104" Margin="4,0,8,0"><DatePicker SelectedDate="{Binding DueDate}" /></Border>
+                    <TextBlock Style="{StaticResource Caption}" Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[purchase.notes]}" />
+                    <Border Style="{StaticResource StripCell}" Width="170" Margin="4,0,8,0"><TextBox Text="{Binding Notes, UpdateSourceTrigger=PropertyChanged}" /></Border>
+                    <TextBlock Style="{StaticResource Caption}" Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[purchase.remaining]}" />
+                    <Border Style="{StaticResource StripCell}" Width="88"><TextBlock Style="{StaticResource StripValue}" Text="{Binding RemainingLabel}" /></Border>
+                </StackPanel>
+            </Border>
+
             <!-- Grid and results -->
-            <Grid Grid.Row="3">
+            <Grid Grid.Row="4">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
@@ -214,7 +235,7 @@
             </Grid>
 
             <!-- Footer bar -->
-            <Border Grid.Row="4" Margin="0,4,0,0" Padding="4,2" Background="{StaticResource PanelBrush}"
+            <Border Grid.Row="5" Margin="0,4,0,0" Padding="4,2" Background="{StaticResource PanelBrush}"
                     BorderBrush="{StaticResource BevelLightBrush}" BorderThickness="0,1,0,0">
                 <Grid>
                     <Grid.ColumnDefinitions>
@@ -246,7 +267,7 @@
             </Border>
 
             <!-- Status strip -->
-            <Border Grid.Row="5" Margin="0,4,0,0" Background="{StaticResource StatusBandBrush}"
+            <Border Grid.Row="6" Margin="0,4,0,0" Background="{StaticResource StatusBandBrush}"
                     BorderBrush="{StaticResource BevelLightBrush}" BorderThickness="0,1,0,0" Padding="4,2">
                 <Grid>
                     <Grid.ColumnDefinitions>
