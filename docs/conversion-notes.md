@@ -31,3 +31,14 @@ So:
 
 Sale and receiving first, then the screen queue on top of the in-process path rather than on the
 HTTP client that is about to disappear.
+
+## Captures must never wait for a person
+
+A capture path that opens a modal dialog (`ShowDialog`) never returns in a headless run: the run
+sits until the step ceiling and reads as a hung screen. The customers screen hit this and cost two
+agents forty minutes.
+
+- The harness gives every screen thirty seconds and fails it by name when it runs over, instead of
+  the whole run dying at a round number.
+- A screen whose view model opens a dialog for the cashier needs a public step the harness can call
+  directly (`ApplyCustomer`, for example). The cashier keeps the dialog; the capture takes the short path.
