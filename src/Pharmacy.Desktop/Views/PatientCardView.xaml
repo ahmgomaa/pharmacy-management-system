@@ -58,6 +58,7 @@
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
@@ -72,14 +73,14 @@
                 <TextBlock Grid.Row="0" Grid.Column="3" Margin="0,0,16,4" Text="{Binding PhoneLabel}" />
                 <TextBlock Grid.Row="0" Grid.Column="4" Style="{StaticResource Caption}" Margin="0,0,6,4"
                            Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[patient.code]}" />
-                <TextBlock Grid.Row="0" Grid.Column="4" Margin="80,0,0,4" Text="{Binding CodeLabel}" />
+                <TextBlock Grid.Row="0" Grid.Column="5" Margin="0,0,16,4" Text="{Binding CodeLabel}" />
 
                 <TextBlock Grid.Row="1" Grid.Column="0" Style="{StaticResource Caption}" Margin="0,0,6,0"
                            Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[patient.note]}" />
-                <TextBox Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Height="46" AcceptsReturn="True"
+                <TextBox Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="3" Height="46" AcceptsReturn="True"
                          TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" Margin="0,0,16,0"
                          Text="{Binding Note, UpdateSourceTrigger=PropertyChanged}" />
-                <Button Grid.Row="1" Grid.Column="3" MinWidth="130" HorizontalAlignment="Left"
+                <Button Grid.Row="1" Grid.Column="4" Grid.ColumnSpan="2" MinWidth="130" HorizontalAlignment="Left"
                         Command="{Binding SaveNoteCommand}"
                         Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[patient.saveNote]}" />
             </Grid>
@@ -87,7 +88,13 @@
 
         <Border Grid.Row="2" Style="{StaticResource SunkenFrame}" Margin="0,0,0,4">
             <TabControl Background="{StaticResource PanelBrush}">
-                <TabItem Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[patient.tab.prescriptions]}">
+                <TabItem>
+                    <TabItem.Header>
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[patient.tab.prescriptions]}" />
+                            <TextBlock Text="{Binding PrescriptionsLabel}" Margin="6,0,0,0" Foreground="{StaticResource MutedTextBrush}" />
+                        </StackPanel>
+                    </TabItem.Header>
                     <DataGrid x:Name="PrescriptionsGrid" AutoGenerateColumns="False" IsReadOnly="True"
                               ItemsSource="{Binding Prescriptions}" SelectedItem="{Binding SelectedPrescription}">
                         <DataGrid.Columns>
@@ -115,7 +122,13 @@
                     </DataGrid>
                 </TabItem>
 
-                <TabItem Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[patient.tab.dispensed]}">
+                <TabItem>
+                    <TabItem.Header>
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[patient.tab.dispensed]}" />
+                            <TextBlock Text="{Binding DispensedLabel}" Margin="6,0,0,0" Foreground="{StaticResource MutedTextBrush}" />
+                        </StackPanel>
+                    </TabItem.Header>
                     <DataGrid AutoGenerateColumns="False" IsReadOnly="True" ItemsSource="{Binding Dispensed}">
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.dispensedOn]}"
@@ -138,7 +151,13 @@
                     </DataGrid>
                 </TabItem>
 
-                <TabItem Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[patient.tab.controlled]}">
+                <TabItem>
+                    <TabItem.Header>
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[patient.tab.controlled]}" />
+                            <TextBlock Text="{Binding ControlledLabel}" Margin="6,0,0,0" Foreground="{StaticResource MutedTextBrush}" />
+                        </StackPanel>
+                    </TabItem.Header>
                     <DataGrid AutoGenerateColumns="False" IsReadOnly="True" ItemsSource="{Binding Controlled}">
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.regSeq]}"
