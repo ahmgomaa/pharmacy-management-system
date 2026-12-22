@@ -32,7 +32,7 @@
                     </Grid>
 
                     <Grid>
-                        <DataGrid Height="128" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
+                        <DataGrid MinHeight="46" MaxHeight="132" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
                                   CanUserDeleteRows="False" SelectionUnit="FullRow"
                                   ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow}">
                             <DataGrid.Columns>
@@ -76,10 +76,13 @@
 
                     <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
                         <Button Style="{StaticResource CardButton}" Command="{Binding QuarantineCommand}"
+                                Visibility="{Binding CanAdjust, Converter={StaticResource BoolToVisibility}}"
                                 Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[expiry.quarantine]}" />
                         <Button Style="{StaticResource CardButton}" Command="{Binding ReleaseCommand}"
+                                Visibility="{Binding CanAdjust, Converter={StaticResource BoolToVisibility}}"
                                 Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[expiry.release]}" />
                         <Button Style="{StaticResource CardButton}" MinWidth="176" Command="{Binding ReturnCommand}"
+                                Visibility="{Binding CanReturn, Converter={StaticResource BoolToVisibility}}"
                                 Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[expiry.return]}" />
                         <Button Style="{StaticResource CardButton}" Command="{Binding CountCommand}"
                                 Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[expiry.count]}" />

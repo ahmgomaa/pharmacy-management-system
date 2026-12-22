@@ -11,7 +11,7 @@ public sealed class ExpiryViewModelTests
     {
         var loc = new Loc();
         loc.SetLanguage(false);
-        return new ExpiryViewModel(new DemoApiClient(), loc, navigate);
+        return new ExpiryViewModel(new DemoApiClient(), loc, navigate, ["inventory.adjust", "purchases.create"]);
     }
 
     private static async Task<ExpiryViewModel> LoadedAsync(Action<string>? navigate = null)
@@ -142,5 +142,38 @@ public sealed class ExpiryViewModelTests
         Assert.False(horizon.ReleaseCommand.CanExecute(null));
         Assert.True(horizon.ReturnCommand.CanExecute(null));
         Assert.True(horizon.CountCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public async Task A_user_without_the_purchasing_permission_does_not_get_the_supplier_return_action()
+    {
+        var loc = new Loc();
+        loc.SetLanguage(false);
+        var viewModel = new ExpiryViewModel(new DemoApiClient(), loc, null, ["inventory.adjust"]);
+        await viewModel.LoadAsync();
+        var horizon = viewModel.Horizons[0];
+        horizon.SelectedRow = horizon.Rows[0];
+
+        Assert.True(viewModel.CanAdjust);
+        Assert.False(viewModel.CanReturn);
+        Assert.True(horizon.QuarantineCommand.CanExecute(null));
+        Assert.False(horizon.ReturnCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public async Task A_user_without_the_stock_permission_does_not_get_quarantine_or_release()
+    {
+        var loc = new Loc();
+        loc.SetLanguage(false);
+        var viewModel = new ExpiryViewModel(new DemoApiClient(), loc, null, ["purchases.create"]);
+        await viewModel.LoadAsync();
+        var horizon = viewModel.Horizons[0];
+        horizon.SelectedRow = horizon.Rows[0];
+
+        Assert.False(viewModel.CanAdjust);
+        Assert.True(viewModel.CanReturn);
+        Assert.False(horizon.QuarantineCommand.CanExecute(null));
+        Assert.False(horizon.ReleaseCommand.CanExecute(null));
+        Assert.True(horizon.ReturnCommand.CanExecute(null));
     }
 }

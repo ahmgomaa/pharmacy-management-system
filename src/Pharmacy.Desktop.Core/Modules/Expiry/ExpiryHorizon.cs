@@ -20,10 +20,11 @@ public sealed class ExpiryHorizon : ObservableObject
         TitleKey = titleKey;
 
         QuarantineCommand = new AsyncRelayCommand(() => _owner.QuarantineAsync(this),
-            () => !_owner.IsBusy && SelectedRow is { IsQuarantined: false });
+            () => !_owner.IsBusy && _owner.CanAdjust && SelectedRow is { IsQuarantined: false });
         ReleaseCommand = new AsyncRelayCommand(() => _owner.ReleaseAsync(this),
-            () => !_owner.IsBusy && SelectedRow is { IsQuarantined: true });
-        ReturnCommand = new AsyncRelayCommand(() => _owner.DraftReturnAsync(this), () => !_owner.IsBusy && SelectedRow is not null);
+            () => !_owner.IsBusy && _owner.CanAdjust && SelectedRow is { IsQuarantined: true });
+        ReturnCommand = new AsyncRelayCommand(() => _owner.DraftReturnAsync(this),
+            () => !_owner.IsBusy && _owner.CanReturn && SelectedRow is not null);
         CountCommand = new AsyncRelayCommand(() => _owner.CountBatchAsync(this), () => !_owner.IsBusy && SelectedRow is not null);
     }
 
@@ -49,6 +50,10 @@ public sealed class ExpiryHorizon : ObservableObject
     }
 
     public bool HasSelection => SelectedRow is not null;
+
+    public bool CanAdjust => _owner.CanAdjust;
+
+    public bool CanReturn => _owner.CanReturn;
 
     public bool HasRows => Rows.Count > 0;
 

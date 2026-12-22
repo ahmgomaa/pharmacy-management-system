@@ -17,16 +17,19 @@ public sealed class ExpiryViewModel : ObservableObject
     private readonly IApiClient _apiClient;
     private readonly Loc _loc;
     private readonly Action<string>? _navigate;
+    private readonly HashSet<string> _permissions;
     private bool _isBusy;
     private bool _isLoaded;
     private string? _statusMessage;
     private string _reason;
 
-    public ExpiryViewModel(IApiClient apiClient, Loc loc, Action<string>? navigate = null)
+    public ExpiryViewModel(IApiClient apiClient, Loc loc, Action<string>? navigate = null,
+        IReadOnlyList<string>? permissions = null)
     {
         _apiClient = apiClient;
         _loc = loc;
         _navigate = navigate;
+        _permissions = new HashSet<string>(permissions ?? Array.Empty<string>(), StringComparer.OrdinalIgnoreCase);
         _reason = loc["expiry.reason.default"];
 
         Horizons = new ObservableCollection<ExpiryHorizon>
@@ -111,6 +114,15 @@ public sealed class ExpiryViewModel : ObservableObject
     public string CountLabel => _loc["expiry.count"];
     public string RefreshLabel => _loc["expiry.refresh"];
     public string EmptyText => _loc["expiry.empty"];
+
+    /// <summary>
+    /// Quarantine and release change stock, so they need the permission the API asks for. Hiding the
+    /// buttons keeps the screen honest about what this user can do; the API refusal stays as the backstop.
+    /// </summary>
+    public bool CanAdjust => _permissions.Contains("inventory.adjust");
+
+    /// <summary>Writing a supplier return is purchasing work, gated the same way the API gates it.</summary>
+    public bool CanReturn => _permissions.Contains("purchases.create");
 
     public string Text(string key) => _loc[key];
 

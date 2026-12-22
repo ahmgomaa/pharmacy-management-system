@@ -58,7 +58,8 @@ public static class ModuleRegistry
         navigation.Register(new ScreenDefinition("inventory.expiry", "menu.expiry",
             () => new ExpiryView
             {
-                DataContext = new ExpiryViewModel(apiClient, loc, screenId => navigation.Select(screenId))
+                DataContext = new ExpiryViewModel(apiClient, loc, screenId => navigation.Select(screenId),
+                    AppHost.Sessions.Current?.Permissions)
             }));
         navigation.Register(new ScreenDefinition("help.about", "menu.about", () => new PlaceholderView()));
     }
