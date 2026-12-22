@@ -450,6 +450,27 @@ public static class ScreenshotHarness
         });
         reportShell.Dispose();
 
+        var editor = new PrescriptionEditViewModel(new DemoApiClient(), loc);
+        editor.FixPatient("Ahmed Gamal", Guid.Parse("88888888-8888-8888-8888-888888888881"));
+        editor.PrescriberName = "Dr. Hany Farouk";
+        editor.PrescriberLicense = "EG-PH-4471";
+        editor.RefillsAllowed = 2;
+        var editorDialog = new PrescriptionDialog { DataContext = editor };
+
+        await RenderAsync(editorDialog, 820, 560, Path.Combine(directory, "18-prescription-entry-en.png"), async () =>
+        {
+            editor.MedicineQuery = "Panadol";
+            await editor.AddMedicineAsync();
+            editor.MedicineQuery = "Tramal";
+            await editor.AddMedicineAsync();
+            foreach (var line in editor.Items)
+            {
+                line.Dose = line.IsControlled ? "كبسولة" : "قرص";
+                line.Frequency = "كل 8 ساعات";
+                line.Duration = "5 أيام";
+            }
+        });
+
         var englishNavigation = new NavigationService();
         ModuleRegistry.Register(englishNavigation, apiClient, loc);
         var englishViewModel = new ShellViewModel(AppConfig.FromEnvironment(), session, englishNavigation, loc, new DemoApiClient());
