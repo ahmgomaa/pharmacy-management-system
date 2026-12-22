@@ -7,6 +7,12 @@
     <PackageReference Include="Microsoft.EntityFrameworkCore" />
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
   </ItemGroup>
+  <!-- The schema, the migrations, the grants and the seed travel inside the program, and they live in this
+       assembly because this is the one that unpacks them: a portable copy that reached for a folder beside it
+       would break the moment somebody moved the file. -->
+  <ItemGroup>
+    <EmbeddedResource Include="..\..\database\**\*.sql" LogicalName="database/%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Pharmacy.Domain\Pharmacy.Domain.csproj" />
     <ProjectReference Include="..\Pharmacy.Application\Pharmacy.Application.csproj" />

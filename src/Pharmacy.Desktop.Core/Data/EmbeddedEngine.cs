@@ -185,7 +185,9 @@ public sealed class EmbeddedEngine
     /// <summary>The schema, migrations, grants and seed files travel inside the program, not in a folder beside it.</summary>
     private async Task UnpackScriptsAsync(CancellationToken cancellationToken)
     {
-        var assembly = Assembly.GetExecutingAssembly();
+        // The assembly the scripts are embedded in, which is this one - not whichever assembly happens to be
+        // executing, which is how a published build ended up saying it carried no database scripts.
+        var assembly = typeof(EmbeddedEngine).Assembly;
         var names = assembly.GetManifestResourceNames()
             .Where(name => name.StartsWith("database/", StringComparison.Ordinal) && name.EndsWith(".sql", StringComparison.Ordinal))
             .ToList();

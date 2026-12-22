@@ -17,11 +17,6 @@
     <Resource Include="Assets\Fonts\GoogleSans.ttf" />
   </ItemGroup>
 
-  <!-- The schema, the migrations, the grants and the seed travel inside the program: a portable copy that
-       reached for a folder beside it would break the moment somebody moved the file. -->
-  <ItemGroup>
-    <EmbeddedResource Include="..\..\database\**\*.sql" LogicalName="database/%(RecursiveDir)%(Filename)%(Extension)" />
-  </ItemGroup>
 
   <!-- What makes the single file: everything the program needs, including the runtime, in one exe. -->
   <PropertyGroup Condition="'$(PortableBuild)' == 'true'">
