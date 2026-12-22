@@ -132,29 +132,29 @@
                               ItemsSource="{Binding Returns}" SelectedItem="{Binding Selected, Mode=TwoWay}"
                               MouseDoubleClick="OnGridDoubleClick">
                         <DataGrid.Columns>
-                            <DataGridTextColumn Width="120"
+                            <DataGridTextColumn Width="120" MinWidth="110"
                                                 Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[returns.list.number]}"
                                                 Binding="{Binding Number}" />
-                            <DataGridTextColumn Width="130"
+                            <DataGridTextColumn Width="130" MinWidth="110"
                                                 Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.invoice]}"
                                                 Binding="{Binding InvoiceNumber}" />
-                            <DataGridTextColumn Width="130"
+                            <DataGridTextColumn Width="130" MinWidth="110"
                                                 Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.date]}"
                                                 Binding="{Binding ReturnedAt, StringFormat={}{0:yyyy-MM-dd HH:mm}}" />
-                            <DataGridTextColumn Width="60"
+                            <DataGridTextColumn Width="60" MinWidth="48"
                                                 Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[returns.list.items]}"
                                                 Binding="{Binding ItemCount}"
                                                 ElementStyle="{StaticResource RightCell}" />
                             <DataGridTextColumn Width="*" MinWidth="160"
                                                 Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[returns.list.reason]}"
                                                 Binding="{Binding Reason}" />
-                            <DataGridTextColumn Width="110"
+                            <DataGridTextColumn Width="110" MinWidth="90"
                                                 Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[returns.list.method]}"
                                                 Binding="{Binding Method}" />
-                            <DataGridTextColumn Width="140"
+                            <DataGridTextColumn Width="140" MinWidth="110"
                                                 Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.user]}"
                                                 Binding="{Binding CreatedByName}" />
-                            <DataGridTextColumn Width="110"
+                            <DataGridTextColumn Width="110" MinWidth="90"
                                                 Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.total]}"
                                                 Binding="{Binding TotalLabel}"
                                                 ElementStyle="{StaticResource RightCell}" />
