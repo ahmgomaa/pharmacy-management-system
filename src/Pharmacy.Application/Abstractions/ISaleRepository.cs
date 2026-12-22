@@ -13,6 +13,14 @@ public interface ISaleRepository
     /// <summary>True when the database answers, so a terminal with none can fall back to the server.</summary>
     Task<bool> CanReadAsync(CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// A branch's sales, narrowed by a receipt number or a customer when one is given. A caller with neither
+    /// gets the most recent sales rather than an empty list - a customer's history is a question the till has
+    /// to be able to answer.
+    /// </summary>
+    Task<IReadOnlyList<SaleSummary>> SearchSalesAsync(Guid branchId, string? receiptNo, Guid? customerId, int limit,
+        CancellationToken cancellationToken = default);
+
     /// <summary>The open shift on this branch's register, or null when nobody has opened one.</summary>
     Task<SaleShift?> GetCurrentShiftAsync(Guid branchId, Guid? registerId, CancellationToken cancellationToken = default);
 
@@ -49,3 +57,6 @@ public sealed record SaleUnit(Guid Id, string NameEn, string? NameAr, decimal Co
 
 public sealed record SaleBatch(Guid Id, Guid ProductId, string BatchNumber, DateOnly ExpiryDate, decimal OnHand,
     decimal UnitCost, string Status);
+
+public sealed record SaleSummary(Guid Id, string InvoiceNumber, DateTimeOffset SaleDate, decimal TotalAmount,
+    string Status);

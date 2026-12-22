@@ -14,6 +14,7 @@ namespace Pharmacy.Desktop.Core.Modules.Patients;
 public sealed class PatientCardViewModel : ObservableObject
 {
     private readonly IApiClient _apiClient;
+    private readonly Pharmacy.Desktop.Core.Data.SaleGateway? _sales;
     private readonly Loc _loc;
     private string _searchText = string.Empty;
     private PatientSummaryDto? _selectedPatient;
@@ -25,10 +26,11 @@ public sealed class PatientCardViewModel : ObservableObject
     private bool _isBusy;
     private string _receiptNo = string.Empty;
 
-    public PatientCardViewModel(IApiClient apiClient, Loc loc)
+    public PatientCardViewModel(IApiClient apiClient, Loc loc, Pharmacy.Desktop.Core.Data.SaleGateway? sales = null)
     {
         _apiClient = apiClient;
         _loc = loc;
+        _sales = sales;
 
         Patients = new ObservableCollection<PatientSummaryDto>();
         Prescriptions = new ObservableCollection<PatientPrescriptionDto>();
@@ -307,7 +309,19 @@ public sealed class PatientCardViewModel : ObservableObject
             return;
         }
 
-        var sales = await _apiClient.FindSalesAsync(ReceiptNo.Trim(), CancellationToken.None);
+        // The terminal's own database first: this is the receipt a pharmacist is holding, and a terminal with
+        // no server must still be able to find the sale it is about to link a prescription to.
+        IReadOnlyList<SaleSummaryDto>? found = null;
+        if (_sales is { } gateway && _sales.BranchId is { } branchId)
+        {
+            var local = await gateway.SearchSalesAsync(branchId, ReceiptNo.Trim(), null, 10, CancellationToken.None);
+            found = local?.Select(row => new SaleSummaryDto(row.Id, row.InvoiceNumber, row.SaleDate, row.TotalAmount,
+                "PAID", row.Status)).ToList();
+        }
+
+        var sales = found is not null
+            ? ApiResult<IReadOnlyList<SaleSummaryDto>>.Ok(found, 200)
+            : await _apiClient.FindSalesAsync(ReceiptNo.Trim(), CancellationToken.None);
         if (!sales.IsSuccess || sales.Value is null || sales.Value.Count == 0)
         {
             SetError(_loc["prescription.receiptNotFound"]);
