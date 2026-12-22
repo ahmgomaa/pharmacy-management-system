@@ -66,35 +66,35 @@
             <DataGrid x:Name="EntriesGrid" AutoGenerateColumns="False" IsReadOnly="True" ItemsSource="{Binding Entries}">
                 <DataGrid.Columns>
                     <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.regSeq]}"
-                                        Binding="{Binding RegisterSeq}" Width="56">
+                                        Binding="{Binding RegisterSeq}" Width="48">
                         <DataGridTextColumn.ElementStyle>
                             <Style TargetType="TextBlock" BasedOn="{StaticResource Num}" />
                         </DataGridTextColumn.ElementStyle>
                     </DataGridTextColumn>
                     <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.regDate]}"
-                                        Binding="{Binding DispensedAt, StringFormat={}{0:yyyy-MM-dd HH:mm}}" Width="110" />
+                                        Binding="{Binding DispensedAt, StringFormat={}{0:yyyy-MM-dd HH:mm}}" Width="100" />
                     <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.nameEn]}"
                                         Binding="{Binding MedicineName}" Width="*" MinWidth="150" />
                     <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.rxClass]}"
-                                        Binding="{Binding ControlledClass}" Width="110" />
+                                        Binding="{Binding ControlledClass}" Width="95" />
                     <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.qty]}"
-                                        Binding="{Binding QuantityDispensed, StringFormat={}{0:0.###}}" Width="64">
+                                        Binding="{Binding QuantityDispensed, StringFormat={}{0:0.###}}" Width="56">
                         <DataGridTextColumn.ElementStyle>
                             <Style TargetType="TextBlock" BasedOn="{StaticResource Num}" />
                         </DataGridTextColumn.ElementStyle>
                     </DataGridTextColumn>
                     <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.regBatch]}"
-                                        Binding="{Binding BatchNumber}" Width="100" />
+                                        Binding="{Binding BatchNumber}" Width="90" />
                     <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.rxPatient]}"
-                                        Binding="{Binding PatientName}" Width="120" />
+                                        Binding="{Binding PatientName}" Width="105" />
                     <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.rxPrescriber]}"
-                                        Binding="{Binding PrescriberName}" Width="120" />
+                                        Binding="{Binding PrescriberName}" Width="105" />
                     <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.regPharmacist]}"
-                                        Binding="{Binding PharmacistName}" Width="110" />
+                                        Binding="{Binding PharmacistName}" Width="100" />
                     <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.regPrescription]}"
-                                        Binding="{Binding PrescriptionNumber}" Width="110" />
+                                        Binding="{Binding PrescriptionNumber}" Width="100" />
                     <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.regInvoice]}"
-                                        Binding="{Binding InvoiceNumber}" Width="100" />
+                                        Binding="{Binding InvoiceNumber}" Width="95" />
                 </DataGrid.Columns>
             </DataGrid>
         </Border>
