@@ -59,7 +59,7 @@ public sealed class EfSalesReturnWriteRepository(PmsDbContext db) : ISalesReturn
         var branchId = request.BranchId;
         var sale = await db.Database.SqlQuery<SaleHeader>($"""
             SELECT s.id AS "Id", s.invoice_number AS "InvoiceNumber", s.cash_session_id AS "ShiftId",
-                   s.total_amount AS "Total"
+                   s.total_amount AS "Total", s.subtotal AS "Subtotal", s.discount_amount AS "DiscountAmount"
             FROM sales s
             WHERE s.id = {request.SaleId} AND s.branch_id = {branchId} AND s.status = 'COMPLETED'
             """).FirstOrDefaultAsync(cancellationToken);
@@ -101,9 +101,22 @@ public sealed class EfSalesReturnWriteRepository(PmsDbContext db) : ISalesReturn
                     $"Only {remaining:0.###} units of this line can still be returned.", 409);
             }
 
-            var refund = Math.Round(item.LineTotal / item.Quantity * line.Quantity, 2, MidpointRounding.AwayFromZero);
-            var tax = Math.Round(item.TaxAmount / item.Quantity * line.Quantity, 2, MidpointRounding.AwayFromZero);
-            prepared.Add(new PreparedReturn(item.Id, item.BatchId, line.Quantity, refund, tax, line.Restockable));
+            // Refund what was actually paid for these units. The line total is tax inclusive and net of the
+            // line's own discount, but not of the invoice-level discount, so apportion that discount across the
+            // lines by their net share of the subtotal - otherwise a discounted invoice refunds more than the
+            // customer handed over, and the drawer is short by the difference every time.
+            var netTotal = item.LineTotal - item.TaxAmount;
+            var lineDiscount = sale.Subtotal > 0m
+                ? Math.Round(sale.DiscountAmount * netTotal / sale.Subtotal, 2, MidpointRounding.AwayFromZero)
+                : 0m;
+            var units = item.Quantity > 0m ? item.Quantity : 1m;
+
+            var refundNet = Math.Round((netTotal - lineDiscount) / units * line.Quantity, 2, MidpointRounding.AwayFromZero);
+            var tax = Math.Round(item.TaxAmount / units * line.Quantity, 2, MidpointRounding.AwayFromZero);
+            var discountReversed = Math.Round(lineDiscount / units * line.Quantity, 2, MidpointRounding.AwayFromZero);
+
+            prepared.Add(new PreparedReturn(item.Id, item.BatchId, line.Quantity, refundNet + tax, tax,
+                discountReversed, line.Restockable));
         }
 
         var totalRefund = prepared.Sum(x => x.Refund);
@@ -129,8 +142,8 @@ public sealed class EfSalesReturnWriteRepository(PmsDbContext db) : ISalesReturn
             await db.Database.ExecuteSqlInterpolatedAsync($"""
                 INSERT INTO sales_return_items (sales_return_id, sale_item_id, batch_id, quantity, refund_amount,
                                                 tax_reversed, discount_reversed, restockable)
-                VALUES ({returnId}, {line.SaleItemId}, {line.BatchId}, {line.Quantity}, {line.Refund}, {line.Tax}, 0,
-                        {line.Restockable})
+                VALUES ({returnId}, {line.SaleItemId}, {line.BatchId}, {line.Quantity}, {line.Refund}, {line.Tax},
+                        {line.DiscountReversed}, {line.Restockable})
                 """, cancellationToken);
 
             await db.Database.ExecuteSqlInterpolatedAsync($"""
@@ -208,11 +221,12 @@ public sealed class EfSalesReturnWriteRepository(PmsDbContext db) : ISalesReturn
                 line.Restockable)).ToList());
     }
 
-    private sealed record SaleHeader(Guid Id, string InvoiceNumber, Guid ShiftId, decimal Total);
+    private sealed record SaleHeader(Guid Id, string InvoiceNumber, Guid ShiftId, decimal Total, decimal Subtotal,
+        decimal DiscountAmount);
 
     private sealed record SaleItemState(Guid Id, decimal Quantity, decimal LineTotal, decimal TaxAmount,
         decimal ReturnedQuantity, Guid? BatchId);
 
     private sealed record PreparedReturn(Guid SaleItemId, Guid? BatchId, decimal Quantity, decimal Refund,
-        decimal Tax, bool Restockable);
+        decimal Tax, decimal DiscountReversed, bool Restockable);
 }

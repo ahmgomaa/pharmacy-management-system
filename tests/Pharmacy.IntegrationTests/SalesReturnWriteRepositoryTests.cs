@@ -103,6 +103,39 @@ public sealed class SalesReturnWriteRepositoryTests(ApiFactory factory) : IClass
     }
 
     [Fact]
+    public async Task A_discounted_invoice_refunds_what_was_paid_not_the_line_total()
+    {
+        await using var db = NewContext();
+        var repository = new EfSalesReturnWriteRepository(db);
+
+        // A hundred of goods with a ten pound invoice discount: the customer handed over ninety.
+        var sale = await SeedSaleAsync(db, invoiceDiscount: 10m);
+
+        var result = await repository.CreateAsync(new SalesReturnWriteRequest(sale.BranchId, sale.UserId, sale.SaleId,
+            "whole order returned", "CASH",
+            [new SalesReturnWriteLine(sale.SaleItemId, 2m, true)]));
+
+        Assert.True(result.Success, result.ErrorMessage);
+
+        // The refund is the ninety, not the hundred on the line: the discount comes back with the goods.
+        Assert.Equal(90m, result.TotalRefund);
+
+        var line = await db.Database.SqlQuery<ReturnLineAmounts>($"""
+            SELECT refund_amount AS "Refund", discount_reversed AS "DiscountReversed"
+            FROM sales_return_items WHERE sales_return_id = {result.ReturnId}
+            """).SingleAsync();
+        Assert.Equal(90m, line.Refund);
+        Assert.Equal(10m, line.DiscountReversed);
+
+        // And the drawer carries out exactly what was paid in.
+        var cash = await db.Database.SqlQuery<decimal>($"""
+            SELECT coalesce(sum(amount), 0)::numeric AS "Value" FROM cash_movements
+            WHERE reference_id = {result.ReturnId} AND movement_type = 'CASH_REFUND'
+            """).SingleAsync();
+        Assert.Equal(-90m, cash);
+    }
+
+    [Fact]
     public async Task A_user_without_sales_refund_cannot_take_a_return()
     {
         await using var db = NewContext();
@@ -147,7 +180,7 @@ public sealed class SalesReturnWriteRepositoryTests(ApiFactory factory) : IClass
     /// A completed sale of one line: two pieces at 50, taken from a batch the test creates, so the arithmetic
     /// and the stock are the test's own rather than whatever other tests left behind.
     /// </summary>
-    private static async Task<SeededSale> SeedSaleAsync(PmsDbContext db)
+    private static async Task<SeededSale> SeedSaleAsync(PmsDbContext db, decimal invoiceDiscount = 0m)
     {
         var branchId = await db.Database.SqlQuery<Guid>($"SELECT id AS \"Value\" FROM branches WHERE is_active ORDER BY name_en LIMIT 1").SingleAsync();
         var userId = await db.Database.SqlQuery<Guid>($"SELECT id AS \"Value\" FROM users ORDER BY id LIMIT 1").SingleAsync();
@@ -223,11 +256,12 @@ public sealed class SalesReturnWriteRepositoryTests(ApiFactory factory) : IClass
             """);
 
         var saleId = Guid.NewGuid();
+        var saleTotal = 100m - invoiceDiscount;
         await db.Database.ExecuteSqlInterpolatedAsync($"""
             INSERT INTO sales (id, invoice_number, branch_id, register_id, cash_session_id, cashier_id, subtotal,
-                               total_amount, amount_due, payment_status, status)
+                               discount_amount, total_amount, amount_due, payment_status, status)
             VALUES ({saleId}, {"TEST-RET-" + Guid.NewGuid().ToString("N")[..8]}, {branchId}, {registerId}, {shiftId},
-                    {userId}, 100, 100, 0, 'PAID', 'COMPLETED')
+                    {userId}, 100, {invoiceDiscount}, {saleTotal}, 0, 'PAID', 'COMPLETED')
             """);
 
         var saleItemId = Guid.NewGuid();
@@ -251,4 +285,6 @@ public sealed class SalesReturnWriteRepositoryTests(ApiFactory factory) : IClass
     private sealed record MovementRow(string MovementType, decimal Quantity, Guid ReferenceId);
 
     private sealed record BalanceRow(decimal OnHand);
+
+    private sealed record ReturnLineAmounts(decimal Refund, decimal DiscountReversed);
 }
