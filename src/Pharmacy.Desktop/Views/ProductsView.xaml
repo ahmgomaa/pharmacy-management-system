@@ -170,7 +170,7 @@
 
                     <Grid Grid.Row="0">
                         <DataGrid x:Name="ProductsGrid" AutoGenerateColumns="False" IsReadOnly="True"
-                                  HorizontalScrollBarVisibility="Disabled"
+                                  HorizontalScrollBarVisibility="Auto"
                                   VerticalScrollBarVisibility="Auto"
                                   SelectionMode="Extended" CanUserAddRows="False" CanUserDeleteRows="False"
                                   ItemsSource="{Binding Products}" SelectedItem="{Binding Selected, Mode=TwoWay}"

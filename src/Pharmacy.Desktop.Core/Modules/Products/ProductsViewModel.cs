@@ -107,6 +107,17 @@ public sealed class ProductsViewModel : ObservableObject
             {
                 OnPropertyChanged(nameof(HasSelection));
                 EditCommand.RaiseCanExecuteChanged();
+
+                if (value is null)
+                {
+                    // The batches of the row that was selected a moment ago must not stay under a hint
+                    // that says to select one; the picture showed exactly that, rows and hint at once.
+                    Batches.Clear();
+                    SelectedTitle = string.Empty;
+                    SelectedPriceChange = string.Empty;
+                    NotifyBatchHint();
+                }
+
                 _ = LoadBatchesAsync();
             }
         }
@@ -250,9 +261,9 @@ public sealed class ProductsViewModel : ObservableObject
 
     public string EmptyMessage => _loc["medicines.empty"];
 
-    public string BatchHint => _selected is null ? _loc["products.noBatch"] : string.Empty;
+    public string BatchHint => ShowBatchHint ? _loc["products.noBatch"] : string.Empty;
 
-    public bool ShowBatchHint => _selected is null;
+    public bool ShowBatchHint => _selected is null && Batches.Count == 0;
 
     /// <summary>The batch the operator picked; quarantine acts on this row.</summary>
     public BatchDto? SelectedBatch
@@ -422,6 +433,10 @@ public sealed class ProductsViewModel : ObservableObject
             Batches.Add(batch);
         }
 
+        // The hint was decided while the list was still empty; the rows have arrived since, so it is
+        // asked again here or it stays drawn across them.
+        NotifyBatchHint();
+
         // Nothing is preselected: quarantine acts on a row the operator picked, so an empty selection
         // offers neither the reason box nor the button.
         var keep = SelectedBatch?.Id;
@@ -509,7 +524,11 @@ public sealed class ProductsViewModel : ObservableObject
         OnPropertyChanged(nameof(IsEmpty));
     }
 
-    private void NotifyBatchHint() => OnPropertyChanged(nameof(ShowBatchHint));
+    private void NotifyBatchHint()
+    {
+        OnPropertyChanged(nameof(ShowBatchHint));
+        OnPropertyChanged(nameof(BatchHint));
+    }
 
     private static string Quantity(decimal value) => value.ToString("#,##0.###", CultureInfo.InvariantCulture);
 }
