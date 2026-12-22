@@ -279,6 +279,7 @@ CREATE TABLE manufacturers (
     name VARCHAR(150) UNIQUE NOT NULL,
     name_ar VARCHAR(150),
     country VARCHAR(80),
+    is_active BOOLEAN NOT NULL DEFAULT TRUE,
     row_version INTEGER NOT NULL DEFAULT 1,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
@@ -969,11 +970,25 @@ CREATE TABLE sale_payments (
 -- 8. CLINICAL: PRESCRIPTIONS, CONTROLLED REGISTER & INTERACTIONS
 -- ============================================================================
 
+CREATE TABLE doctors (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    branch_id UUID NOT NULL REFERENCES branches(id),
+    full_name VARCHAR(150) NOT NULL,
+    clinic VARCHAR(150),
+    phone VARCHAR(30),
+    license VARCHAR(80),
+    is_active BOOLEAN NOT NULL DEFAULT TRUE,
+    row_version INTEGER NOT NULL DEFAULT 1,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
 CREATE TABLE prescriptions (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     prescription_number VARCHAR(60) UNIQUE NOT NULL,
     branch_id UUID NOT NULL REFERENCES branches(id),
     customer_id UUID REFERENCES customers(id),
+    doctor_id UUID REFERENCES doctors(id),
     patient_name VARCHAR(150) NOT NULL,
     patient_national_id_encrypted BYTEA,
     prescriber_name VARCHAR(150) NOT NULL,
@@ -1210,6 +1225,21 @@ CREATE TABLE accounts (
 
 ALTER TABLE expense_categories
     ADD CONSTRAINT fk_expense_cat_account FOREIGN KEY (account_id) REFERENCES accounts(id);
+
+CREATE TABLE payment_accounts (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    branch_id UUID NOT NULL REFERENCES branches(id),
+    name VARCHAR(150) NOT NULL,
+    kind VARCHAR(10) NOT NULL,
+    account_number VARCHAR(60),
+    holder_name VARCHAR(150),
+    is_active BOOLEAN NOT NULL DEFAULT TRUE,
+    row_version INTEGER NOT NULL DEFAULT 1,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CHECK (kind IN ('BANK','WALLET')),
+    UNIQUE (branch_id, name)
+);
 
 CREATE TABLE expenses (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -1469,7 +1499,8 @@ CREATE TABLE couriers (
     branch_id UUID NOT NULL REFERENCES branches(id),
     full_name VARCHAR(120) NOT NULL,
     phone VARCHAR(30) NOT NULL,
-    is_active BOOLEAN NOT NULL DEFAULT TRUE
+    is_active BOOLEAN NOT NULL DEFAULT TRUE,
+    row_version INTEGER NOT NULL DEFAULT 1
 );
 
 CREATE TABLE delivery_orders (

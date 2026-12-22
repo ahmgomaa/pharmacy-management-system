@@ -1,4 +1,4 @@
-using Pharmacy.Desktop.Core.Modules.Admin;
+﻿using Pharmacy.Desktop.Core.Modules.Admin;
 using Pharmacy.Domain.Rules;
 using Pharmacy.Desktop.Core.Modules.Customers;
 using Pharmacy.Desktop.Core.Modules.Receivables;
@@ -7,7 +7,7 @@ using Pharmacy.Desktop.Core.Modules.Delivery;
 
 namespace Pharmacy.Desktop.Core.Infrastructure;
 
-public class DemoApiClient : IApiClient
+public partial class DemoApiClient : IApiClient
 {
     private readonly HashSet<string> _quarantinedBatches = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<Guid> _quarantinedIds = new();
