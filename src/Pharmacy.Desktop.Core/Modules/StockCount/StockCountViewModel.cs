@@ -60,7 +60,7 @@ public sealed class StockCountViewModel : ObservableObject
 
         HistoryStatuses = HistoryStatusOption.Build(loc);
         _historyStatus = HistoryStatuses[0];
-        ToggleHistoryCommand = new RelayCommand(ToggleHistory, () => !IsBusy);
+        ToggleHistoryCommand = new RelayCommand(() => _ = ToggleHistoryAsync(), () => !IsBusy);
         SearchHistoryCommand = new AsyncRelayCommand(SearchHistoryAsync, () => !IsBusy);
         OpenHistoryCommand = new AsyncRelayCommand(OpenHistoryAsync, () => !IsBusy && SelectedHistoryRow is not null);
     }
@@ -700,7 +700,11 @@ public sealed class StockCountViewModel : ObservableObject
     /// Opens the history panel and reads the first page, so the list is never an empty box the user has to
     /// guess about. Closing it leaves the count sheet as it was.
     /// </summary>
-    private async void ToggleHistory()
+    /// <summary>
+    /// A command cannot await, and an async void method takes the whole application down if the read throws.
+    /// The work is a task the caller drops on purpose, the way the other panel loads in this screen do.
+    /// </summary>
+    private async Task ToggleHistoryAsync()
     {
         if (IsHistoryOpen)
         {
