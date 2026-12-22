@@ -767,6 +767,8 @@ public static class ScreenshotHarness
         });
         registerShell.Dispose();
 
+        // No server answers on this runner, so these six must render off the client the harness injects,
+        // the way every other screen here does.
         var basicDataScreens = new[]
         {
             ("basicdata.companies", "18-companies-en.png"),
