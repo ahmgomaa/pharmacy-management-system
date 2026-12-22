@@ -103,4 +103,5 @@ jobs:
           path: |
             screenshots/*.png
             screenshots/*.txt
+            screenshots/*.log
             pg.log

@@ -891,7 +891,7 @@ public static class ScreenshotHarness
                 return;
             }
 
-            File.AppendAllText(Path.Combine(directory, "timings.txt"),
+            File.AppendAllText(Path.Combine(directory, "timings.log"),
                 $"{Path.GetFileName(path)}\t{elapsed.TotalMilliseconds:0} ms{Environment.NewLine}");
         }
         catch (IOException)

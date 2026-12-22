@@ -65,9 +65,9 @@ jobs:
             exit 1
           }
           Get-ChildItem $output | Select-Object Name, Length
-          if (Test-Path "$output\timings.txt") {
+          if (Test-Path "$output\timings.log") {
             Write-Host "Per-screen capture time:"
-            Get-Content "$output\timings.txt"
+            Get-Content "$output\timings.log"
           }
           if ($proc.ExitCode -ne 0) { Write-Host "::error::capture exited with $($proc.ExitCode)"; exit 1 }
           if (Test-Path "$output\timeout.txt") { Get-Content "$output\timeout.txt"; exit 1 }
@@ -90,3 +90,4 @@ jobs:
           path: |
             screenshots/*.png
             screenshots/*.txt
+            screenshots/*.log
