@@ -76,8 +76,22 @@ public sealed class PurchasingDbGateway(Func<PmsDbContext> contextFactory, Guid?
     public Task<ApiResult<PurchaseReceiptResultDto>> PostGoodsReceiptAsync(PurchaseReceiptInput input,
         CancellationToken cancellationToken) => fallback.PostGoodsReceiptAsync(input, cancellationToken);
 
-    public Task<ApiResult<IReadOnlyList<SupplierReturnDto>>> GetReturnsAsync(OrderFilter filter,
-        CancellationToken cancellationToken) => fallback.GetReturnsAsync(filter, cancellationToken);
+    public async Task<ApiResult<IReadOnlyList<SupplierReturnDto>>> GetReturnsAsync(OrderFilter filter,
+        CancellationToken cancellationToken)
+    {
+        if (await RepositoryAsync(cancellationToken) is not { } repository)
+        {
+            return await fallback.GetReturnsAsync(filter, cancellationToken);
+        }
+
+        var rows = await repository.ListReturnsAsync(branchId!.Value, filter.SupplierId, filter.From, filter.To,
+            filter.Page, filter.PageSize, cancellationToken);
+        IReadOnlyList<SupplierReturnDto> returns = rows
+            .Select(row => new SupplierReturnDto(row.Id, row.Number, row.ReturnType, row.SupplierId, row.SupplierName,
+                row.ReturnDate, row.Status, row.TotalCredit, []))
+            .ToList();
+        return ApiResult<IReadOnlyList<SupplierReturnDto>>.Ok(returns, 200);
+    }
 
     public Task<ApiResult<SupplierReturnDto>> CreateReturnAsync(SupplierReturnInput input,
         CancellationToken cancellationToken) => fallback.CreateReturnAsync(input, cancellationToken);
@@ -95,8 +109,22 @@ public sealed class PurchasingDbGateway(Func<PmsDbContext> contextFactory, Guid?
     public Task<ApiResult<bool>> DeleteReturnAsync(Guid id, CancellationToken cancellationToken) =>
         fallback.DeleteReturnAsync(id, cancellationToken);
 
-    public Task<ApiResult<IReadOnlyList<ReorderItemDto>>> GetReorderSuggestionsAsync(string? query,
-        CancellationToken cancellationToken) => fallback.GetReorderSuggestionsAsync(query, cancellationToken);
+    public async Task<ApiResult<IReadOnlyList<ReorderItemDto>>> GetReorderSuggestionsAsync(string? query,
+        CancellationToken cancellationToken)
+    {
+        if (await RepositoryAsync(cancellationToken) is not { } repository)
+        {
+            return await fallback.GetReorderSuggestionsAsync(query, cancellationToken);
+        }
+
+        var rows = await repository.ListReorderSuggestionsAsync(branchId!.Value, query, 100, cancellationToken);
+        IReadOnlyList<ReorderItemDto> items = rows
+            .Select(row => new ReorderItemDto(row.ProductId, row.Sku, row.NameAr, row.NameEn, row.MinimumStock,
+                row.Available, row.Units30, row.Units90, row.PerDay30, row.PerDay90, row.PackSize, row.LastCost,
+                row.LastSupplierId, row.LastSupplierName))
+            .ToList();
+        return ApiResult<IReadOnlyList<ReorderItemDto>>.Ok(items, 200);
+    }
 
     private async Task<IPurchaseOrderReadRepository?> RepositoryAsync(CancellationToken cancellationToken)
     {
