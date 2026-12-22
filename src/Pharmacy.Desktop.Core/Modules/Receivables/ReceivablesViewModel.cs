@@ -283,8 +283,8 @@ public sealed class CustomerPaymentViewModel : ObservableObject
             if (SetProperty(ref _method, value))
             {
                 OnPropertyChanged(nameof(IsCash));
-                OnPropertyChanged(nameof(IsCard));
-                OnPropertyChanged(nameof(IsTransfer));
+                OnPropertyChanged(nameof(IsInstaPay));
+                OnPropertyChanged(nameof(IsWallet));
             }
         }
     }
@@ -301,26 +301,26 @@ public sealed class CustomerPaymentViewModel : ObservableObject
         }
     }
 
-    public bool IsCard
+    public bool IsInstaPay
     {
-        get => _method == "CARD";
+        get => _method == "INSTAPAY";
         set
         {
             if (value)
             {
-                Method = "CARD";
+                Method = "INSTAPAY";
             }
         }
     }
 
-    public bool IsTransfer
+    public bool IsWallet
     {
-        get => _method == "BANK_TRANSFER";
+        get => _method == "WALLET";
         set
         {
             if (value)
             {
-                Method = "BANK_TRANSFER";
+                Method = "WALLET";
             }
         }
     }

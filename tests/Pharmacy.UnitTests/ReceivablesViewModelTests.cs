@@ -111,11 +111,28 @@ public sealed class ReceivablesViewModelTests
         viewModel.Selected = viewModel.Customers[0];
         viewModel.OpenPayment();
         editor!.Amount = 100m;
-        editor.IsCard = true;
+        editor.IsInstaPay = true;
 
-        Assert.Equal("CARD", editor.Method);
+        Assert.Equal("INSTAPAY", editor.Method);
         Assert.True(await editor.SaveAsync());
         Assert.Null(editor.StatusMessage);
+    }
+
+    [Fact]
+    public void The_tender_choice_posts_one_of_the_three_accepted_methods()
+    {
+        var row = new ReceivableRowDto(Guid.NewGuid(), "CUS-1", "Someone", null, 50m, 0m, 0m, false,
+            DateTimeOffset.Now, 3, 50m, 0m, 0m, 0m);
+        var loc = new Loc();
+        loc.SetLanguage(false);
+        var editor = new CustomerPaymentViewModel(new DemoApiClient(), loc, new ReceivableRow(row, loc));
+
+        Assert.Equal("CASH", editor.Method);
+        editor.IsWallet = true;
+        Assert.Equal("WALLET", editor.Method);
+        editor.IsInstaPay = true;
+        Assert.Equal("INSTAPAY", editor.Method);
+        Assert.False(editor.IsWallet);
     }
 
     [Fact]

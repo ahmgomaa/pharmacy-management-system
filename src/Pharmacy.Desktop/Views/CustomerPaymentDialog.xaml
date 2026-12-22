@@ -61,10 +61,10 @@
             <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
                 <ToggleButton Style="{StaticResource SegmentedFirst}" IsChecked="{Binding IsCash, Mode=TwoWay}"
                               Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[receivables.method.cash]}" />
-                <ToggleButton Style="{StaticResource SegmentedMiddle}" IsChecked="{Binding IsCard, Mode=TwoWay}"
-                              Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[receivables.method.card]}" />
-                <ToggleButton Style="{StaticResource SegmentedLast}" IsChecked="{Binding IsTransfer, Mode=TwoWay}"
-                              Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[receivables.method.transfer]}" />
+                <ToggleButton Style="{StaticResource SegmentedMiddle}" IsChecked="{Binding IsInstaPay, Mode=TwoWay}"
+                              Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[receivables.method.instapay]}" />
+                <ToggleButton Style="{StaticResource SegmentedLast}" IsChecked="{Binding IsWallet, Mode=TwoWay}"
+                              Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[receivables.method.wallet]}" />
             </StackPanel>
         </StackPanel>
 
