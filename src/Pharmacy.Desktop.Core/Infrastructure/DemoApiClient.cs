@@ -4,6 +4,18 @@ namespace Pharmacy.Desktop.Core.Infrastructure;
 
 public class DemoApiClient : IApiClient
 {
+    private readonly HashSet<string> _quarantinedBatches = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<Guid, string> _supplierReturnDrafts = new();
+    private readonly Dictionary<Guid, string> _batchNumbersById = new()
+    {
+        [DemoBatchId("B2408")] = "B2408",
+        [DemoBatchId("B2409")] = "B2409",
+        [DemoBatchId("B2411")] = "B2411",
+        [DemoBatchId("B2413")] = "B2413",
+        [DemoBatchId("B2415")] = "B2415",
+        [DemoBatchId("B2417")] = "B2417"
+    };
+
     private readonly DemoMedicinesGateway _medicines = new();
     private readonly Guid _shiftId = Guid.NewGuid();
 
@@ -168,7 +180,7 @@ public class DemoApiClient : IApiClient
         new(Guid.Parse("88888888-8888-8888-8888-888888888883"), "CUS-00003", "Mostafa Kamel", "01098765432", "Alexandria, Sidi Gaber", 1500m, true, 1)
     ];
 
-    public Task<ApiResult<IReadOnlyList<CustomerDto>>> GetCustomersAsync(string? query, CancellationToken cancellationToken)
+    public virtual Task<ApiResult<IReadOnlyList<CustomerDto>>> GetCustomersAsync(string? query, CancellationToken cancellationToken)
     {
         var matches = string.IsNullOrWhiteSpace(query)
             ? _customers
@@ -188,7 +200,7 @@ public class DemoApiClient : IApiClient
             : ApiResult<CustomerDto>.Ok(found, 200));
     }
 
-    public Task<ApiResult<CustomerDto>> SaveCustomerAsync(CustomerWrite customer, CancellationToken cancellationToken)
+    public virtual Task<ApiResult<CustomerDto>> SaveCustomerAsync(CustomerWrite customer, CancellationToken cancellationToken)
     {
         if (customer.Id is { } id)
         {
@@ -417,16 +429,73 @@ public class DemoApiClient : IApiClient
         var today = DateOnly.FromDateTime(DateTime.Today);
         var rows = new List<ExpiryAlertDto>
         {
-            new("PARA-24", "بنادول إكسترا 24 قرص", "Panadol Extra 24 tabs", "B2408", today.AddDays(11), 18m),
-            new("CONG-20", "كونجستال 20 قرص", "Congestal 20 tabs", "B2409", today.AddDays(24), 42m),
-            new("AUGM-1G", "أوجمنتين 1 جم 14 قرص", "Augmentin 1g 14 tabs", "B2411", today.AddDays(38), 26m),
-            new("VENT-100", "فنتولين بخاخ 100 ميكروجرام", "Ventolin inhaler 100mcg", "B2413", today.AddDays(52), 9m),
-            new("FLAG-500", "فلاجيل 500 مجم 20 قرص", "Flagyl 500mg 20 tabs", "B2415", today.AddDays(67), 31m),
-            new("ZITH-500", "زيثروماكس 500 مجم 3 أقراص", "Zithromax 500mg 3 tabs", "B2417", today.AddDays(84), 14m)
+            new("PARA-24", "بنادول إكسترا 24 قرص", "Panadol Extra 24 tabs", "B2408", today.AddDays(11), 18m,
+                DemoBatchId("B2408"), 42.5m, BatchStatus("B2408"), 11),
+            new("CONG-20", "كونجستال 20 قرص", "Congestal 20 tabs", "B2409", today.AddDays(24), 42m,
+                DemoBatchId("B2409"), 18.75m, BatchStatus("B2409"), 24),
+            new("AUGM-1G", "أوجمنتين 1 جم 14 قرص", "Augmentin 1g 14 tabs", "B2411", today.AddDays(38), 26m,
+                DemoBatchId("B2411"), 96m, BatchStatus("B2411"), 38),
+            new("VENT-100", "فنتولين بخاخ 100 ميكروجرام", "Ventolin inhaler 100mcg", "B2413", today.AddDays(52), 9m,
+                DemoBatchId("B2413"), 64m, BatchStatus("B2413"), 52),
+            new("FLAG-500", "فلاجيل 500 مجم 20 قرص", "Flagyl 500mg 20 tabs", "B2415", today.AddDays(67), 31m,
+                DemoBatchId("B2415"), 12.4m, BatchStatus("B2415"), 67),
+            new("ZITH-500", "زيثروماكس 500 مجم 3 أقراص", "Zithromax 500mg 3 tabs", "B2417", today.AddDays(84), 14m,
+                DemoBatchId("B2417"), 118m, BatchStatus("B2417"), 84)
         };
 
         var withinWindow = rows.Where(row => row.ExpiryDate.DayNumber - today.DayNumber <= days).ToList();
         return Task.FromResult(ApiResult<IReadOnlyList<ExpiryAlertDto>>.Ok(withinWindow, 200));
+    }
+
+    /// <summary>A stable id per batch number so the demo rows can be quarantined and returned like real ones.</summary>
+    private static Guid DemoBatchId(string batchNumber) =>
+        new(System.Security.Cryptography.MD5.HashData(System.Text.Encoding.UTF8.GetBytes("batch:" + batchNumber)));
+
+    private string BatchStatus(string batchNumber) =>
+        _quarantinedBatches.Contains(batchNumber) ? "QUARANTINED" : "ACTIVE";
+
+    public Task<ApiResult<string>> QuarantineBatchAsync(Guid batchId, string reason, CancellationToken cancellationToken)
+    {
+        var number = _batchNumbersById.GetValueOrDefault(batchId, string.Empty);
+        if (!string.IsNullOrEmpty(number))
+        {
+            _quarantinedBatches.Add(number);
+        }
+
+        return Task.FromResult(ApiResult<string>.Ok("Quarantined", 200));
+    }
+
+    public Task<ApiResult<string>> ReleaseBatchAsync(Guid batchId, string reason, CancellationToken cancellationToken)
+    {
+        var number = _batchNumbersById.GetValueOrDefault(batchId, string.Empty);
+        if (!string.IsNullOrEmpty(number))
+        {
+            _quarantinedBatches.Remove(number);
+        }
+
+        return Task.FromResult(ApiResult<string>.Ok("Released", 200));
+    }
+
+    public Task<ApiResult<SupplierReturnDraftDto>> CreateDraftSupplierReturnAsync(Guid batchId, decimal quantity, string reason,
+        CancellationToken cancellationToken)
+    {
+        var id = Guid.NewGuid();
+        var number = $"PRET-{DateTime.Today:yyyyMMdd}-{_supplierReturnDrafts.Count + 1:000}";
+        _supplierReturnDrafts[id] = number;
+        return Task.FromResult(ApiResult<SupplierReturnDraftDto>.Ok(
+            new SupplierReturnDraftDto(id, number, "DRAFT", 0m), 200));
+    }
+
+    public Task<ApiResult<SupplierReturnDraftDto>> PostSupplierReturnAsync(Guid returnId, CancellationToken cancellationToken)
+    {
+        if (!_supplierReturnDrafts.TryGetValue(returnId, out var number))
+        {
+            return Task.FromResult(ApiResult<SupplierReturnDraftDto>.Fail(
+                new ApiErrorBody("NOT_FOUND", "No supplier return with that id.", null), 404));
+        }
+
+        return Task.FromResult(ApiResult<SupplierReturnDraftDto>.Ok(
+            new SupplierReturnDraftDto(returnId, number, "POSTED", 0m), 200));
     }
 
 

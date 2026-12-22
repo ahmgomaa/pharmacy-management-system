@@ -12,6 +12,7 @@ using Pharmacy.Desktop.Core.Modules.Reports;
 using Pharmacy.Desktop.Core.Modules.Returns;
 using Pharmacy.Desktop.Core.Modules.Sales;
 using Pharmacy.Desktop.Core.Modules.Shifts;
+using Pharmacy.Desktop.Core.Modules.Expiry;
 using Pharmacy.Desktop.Core.Modules.StockCount;
 using Pharmacy.Desktop.Core.Navigation;
 using Pharmacy.Desktop.Views;
@@ -56,6 +57,12 @@ public static class ModuleRegistry
             () => new AdminView { DataContext = new AdminViewModel(apiClient, loc, AppHost.Config.ApiBaseUrl, AppHost.Config.Version) }));
         navigation.Register(new ScreenDefinition("inventory.count", "menu.stockcount",
             () => new StockCountView { DataContext = new StockCountViewModel(apiClient, loc) }));
+        navigation.Register(new ScreenDefinition("inventory.expiry", "menu.expiry",
+            () => new ExpiryView
+            {
+                DataContext = new ExpiryViewModel(apiClient, loc, screenId => navigation.Select(screenId),
+                    AppHost.Sessions.Current?.Permissions)
+            }));
         navigation.Register(new ScreenDefinition("help.about", "menu.about", () => new PlaceholderView()));
     }
 }

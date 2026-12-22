@@ -249,9 +249,9 @@
                                 <DataGridTemplateColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.unit]}" Width="84" IsReadOnly="True">
                                     <DataGridTemplateColumn.CellTemplate>
                                         <DataTemplate>
-                                            <ComboBox ItemsSource="{Binding UnitOptions}"
-                                                      SelectedItem="{Binding SelectedUnit, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                                      DisplayMemberPath="Name" Margin="0" Padding="4,0" Height="20" />
+                                            <ComboBox ItemsSource="{Binding UnitNames}"
+                                                      SelectedItem="{Binding SelectedUnitName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                      Margin="0" Padding="4,0" Height="20" />
                                         </DataTemplate>
                                     </DataGridTemplateColumn.CellTemplate>
                                 </DataGridTemplateColumn>

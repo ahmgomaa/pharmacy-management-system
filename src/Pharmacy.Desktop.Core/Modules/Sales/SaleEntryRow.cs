@@ -43,6 +43,23 @@ public sealed class SaleEntryRow : ObservableObject
 
     public IReadOnlyList<SaleUnitOption> UnitOptions => _line?.UnitOptions ?? [];
 
+    public IReadOnlyList<string> UnitNames => _line?.UnitNames ?? [];
+
+    public string SelectedUnitName
+    {
+        get => _line?.SelectedUnitName ?? string.Empty;
+        set
+        {
+            if (_line is null)
+            {
+                return;
+            }
+
+            _line.SelectedUnitName = value;
+            RaiseLineChanged();
+        }
+    }
+
     public SaleUnitOption? SelectedUnit
     {
         get => _line?.SelectedUnit;
@@ -118,6 +135,8 @@ public sealed class SaleEntryRow : ObservableObject
         OnPropertyChanged(nameof(BalanceLabel));
         OnPropertyChanged(nameof(UnitOptions));
         OnPropertyChanged(nameof(SelectedUnit));
+        OnPropertyChanged(nameof(UnitNames));
+        OnPropertyChanged(nameof(SelectedUnitName));
         OnPropertyChanged(nameof(TotalLabel));
         OnPropertyChanged(nameof(Quantity));
     }

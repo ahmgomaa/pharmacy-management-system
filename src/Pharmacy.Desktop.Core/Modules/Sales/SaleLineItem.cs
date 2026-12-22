@@ -60,6 +60,8 @@ public sealed class SaleLineItem(Guid productId, string nameAr, string nameEn, G
         OnPropertyChanged(nameof(UnitPrice));
         OnPropertyChanged(nameof(LineTotal));
         OnPropertyChanged(nameof(UnitLabel));
+        OnPropertyChanged(nameof(SelectedUnitName));
+        OnPropertyChanged(nameof(UnitNames));
         OnPropertyChanged(nameof(BalanceLabel));
     }
 
@@ -111,8 +113,24 @@ public sealed class SaleLineItem(Guid productId, string nameAr, string nameEn, G
 
     public string UnitLabel => SelectedUnit.Name;
 
-    /// <summary>On-hand expressed in the unit the line is sold in.</summary>
-    public string BalanceLabel => (SelectedUnit.Conversion <= 0 ? _onHand : Math.Round(_onHand / SelectedUnit.Conversion, 3, MidpointRounding.AwayFromZero)).ToString("0.###");
+    /// <summary>The picker works on names, which render the same in every theme.</summary>
+    public IReadOnlyList<string> UnitNames => UnitOptions.Select(option => option.Name).ToList();
+
+    public string SelectedUnitName
+    {
+        get => SelectedUnit.Name;
+        set
+        {
+            var option = UnitOptions.FirstOrDefault(candidate => candidate.Name == value);
+            if (option is not null)
+            {
+                SelectedUnit = option;
+            }
+        }
+    }
+
+    /// <summary>On-hand in pieces, always: a cashier reading "52" next to "1 Box" needs no arithmetic.</summary>
+    public string BalanceLabel => _onHand.ToString("0.###");
 
     public decimal DiscountPercent => 0m;
 

@@ -848,11 +848,75 @@ public sealed class ApiClient(HttpClient httpClient, SessionStore sessionStore) 
                     ReadString(element, "nameEn") ?? string.Empty,
                     ReadString(element, "batchNumber") ?? string.Empty,
                     ReadDate(element, "expiryDate") ?? DateOnly.MinValue,
-                    ReadDecimal(element, "onHand") ?? 0m));
+                    ReadDecimal(element, "onHand") ?? 0m,
+                    ReadGuid(element, "batchId") ?? Guid.Empty,
+                    ReadDecimal(element, "unitCost") ?? 0m,
+                    ReadString(element, "status") ?? "ACTIVE",
+                    ReadInt(element, "daysLeft") ?? 0,
+                    ReadGuid(element, "productId") ?? Guid.Empty));
             }
         }
 
         return ApiResult<IReadOnlyList<ExpiryAlertDto>>.Ok(items, 200);
+    }
+
+    public async Task<ApiResult<string>> QuarantineBatchAsync(Guid batchId, string reason, CancellationToken cancellationToken) =>
+        await BatchActionAsync($"/traceability/batches/{batchId}/quarantine", reason, cancellationToken);
+
+    public async Task<ApiResult<string>> ReleaseBatchAsync(Guid batchId, string reason, CancellationToken cancellationToken) =>
+        await BatchActionAsync($"/traceability/batches/{batchId}/release", reason, cancellationToken);
+
+    private async Task<ApiResult<string>> BatchActionAsync(string path, string reason, CancellationToken cancellationToken)
+    {
+        var response = await SendAsync(HttpMethod.Post, path, new { reason }, cancellationToken);
+        if (!response.IsSuccessStatusCode)
+        {
+            return ApiResult<string>.Fail(await ReadErrorAsync(response, cancellationToken), (int)response.StatusCode);
+        }
+
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
+        var message = ReadString(document.RootElement, "message") ?? string.Empty;
+        return ApiResult<string>.Ok(message, (int)response.StatusCode);
+    }
+
+    public async Task<ApiResult<SupplierReturnDraftDto>> CreateDraftSupplierReturnAsync(Guid batchId, decimal quantity,
+        string reason, CancellationToken cancellationToken)
+    {
+        var body = new
+        {
+            reason,
+            returnType = "EXPIRY",
+            draft = true,
+            lines = new[] { new { batchId, quantity } }
+        };
+
+        return await SendSupplierReturnAsync(HttpMethod.Post, "/supplier-returns", body, cancellationToken);
+    }
+
+    public async Task<ApiResult<SupplierReturnDraftDto>> PostSupplierReturnAsync(Guid returnId,
+        CancellationToken cancellationToken)
+    {
+        return await SendSupplierReturnAsync(HttpMethod.Post, $"/supplier-returns/{returnId}/post", null, cancellationToken);
+    }
+
+    private async Task<ApiResult<SupplierReturnDraftDto>> SendSupplierReturnAsync(HttpMethod method, string path, object? body,
+        CancellationToken cancellationToken)
+    {
+        var response = await SendAsync(method, path, body, cancellationToken);
+        if (!response.IsSuccessStatusCode)
+        {
+            return ApiResult<SupplierReturnDraftDto>.Fail(await ReadErrorAsync(response, cancellationToken), (int)response.StatusCode);
+        }
+
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
+        var root = document.RootElement;
+        var draft = new SupplierReturnDraftDto(
+            ReadGuid(root, "id") ?? Guid.Empty,
+            ReadString(root, "returnNumber") ?? string.Empty,
+            ReadString(root, "status") ?? string.Empty,
+            ReadDecimal(root, "totalCredit") ?? 0m);
+
+        return ApiResult<SupplierReturnDraftDto>.Ok(draft, (int)response.StatusCode);
     }
 
 
