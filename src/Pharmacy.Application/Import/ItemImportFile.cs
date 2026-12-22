@@ -67,11 +67,16 @@ public static class ItemClassifier
 
             seenBarcodes[row.Barcode] = row.RowNumber;
 
-            if (known.Barcodes.Contains(row.Barcode))
-            {
-                row.Reason = $"Barcode {row.Barcode} already belongs to an item.";
-                return DuplicateStatus;
-            }
+
+        }
+
+        // The item's own code is what makes it the same item. A shared barcode is not: the second item on a
+        // code the catalogue already holds is still a new item, and the policy above decides what its barcode
+        // does.
+        if (known.Skus is { Count: > 0 } skus && skus.Contains(row.Code!.Trim()))
+        {
+            row.Reason = $"Item {row.Code} is already in the catalogue.";
+            return DuplicateStatus;
         }
 
         if (known.NameCompanyKeys.Contains(row.NameCompanyKey))
@@ -109,7 +114,13 @@ public static class ItemClassifier
 }
 
     /// <summary>What the database already holds, so a row can be told apart from an item that is already there.</summary>
-public sealed record KnownData(HashSet<string> Barcodes, HashSet<string> NameCompanyKeys);
+/// <summary>
+/// What the catalogue already holds, for telling a new row from one that is already there. The item's own
+/// code is the identity: a barcode is not, because one code can sit on two items - a distributor prints its
+/// number on both pack sizes - and the owner's file does exactly that on 2,487 rows. Treating a known barcode
+/// as "already imported" made the second item on a shared code disappear without an error.
+/// </summary>
+public sealed record KnownData(HashSet<string> Barcodes, HashSet<string> NameCompanyKeys, HashSet<string>? Skus = null);
 
 public sealed class ImportRow
     {

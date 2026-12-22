@@ -37,9 +37,14 @@ public sealed class EfItemImportWriter(PmsDbContext db) : IItemImportWriter
             LEFT JOIN manufacturers manufacturer ON manufacturer.id = m.manufacturer_id
             """).ToListAsync(cancellationToken);
 
+        var skus = await db.Database.SqlQuery<string>($"""
+            SELECT sku AS "Value" FROM medicines
+            """).ToListAsync(cancellationToken);
+
         return new KnownData(
             new HashSet<string>(barcodes.Where(value => !string.IsNullOrWhiteSpace(value)), StringComparer.Ordinal),
-            new HashSet<string>(keys.Where(value => !string.IsNullOrWhiteSpace(value)), StringComparer.Ordinal));
+            new HashSet<string>(keys.Where(value => !string.IsNullOrWhiteSpace(value)), StringComparer.Ordinal),
+            new HashSet<string>(skus.Where(value => !string.IsNullOrWhiteSpace(value)), StringComparer.Ordinal));
     }
 
     public async Task<ItemImportBatch> WriteBatchAsync(IReadOnlyList<ImportRow> rows, int from, int count,

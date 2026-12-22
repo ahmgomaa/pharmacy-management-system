@@ -264,8 +264,8 @@ CREATE TABLE tax_rates (
 -- English-only labels allowed (name_ar nullable per druglist.csv: 2,869 English categories)
 CREATE TABLE categories (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    name_en VARCHAR(120) NOT NULL,
-    name_ar VARCHAR(120),
+    name_en VARCHAR(300) NOT NULL,      -- the owner's own category strings run to 260 characters
+    name_ar VARCHAR(300),
     parent_id UUID REFERENCES categories(id),
     is_active BOOLEAN NOT NULL DEFAULT TRUE,
     row_version INTEGER NOT NULL DEFAULT 1,
@@ -287,8 +287,8 @@ CREATE TABLE manufacturers (
 
 CREATE TABLE ingredients (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    name VARCHAR(180) UNIQUE NOT NULL,
-    name_ar VARCHAR(180),
+    name TEXT UNIQUE NOT NULL,          -- an ingredient list from the owner's file can run to hundreds of characters
+    name_ar TEXT,
     row_version INTEGER NOT NULL DEFAULT 1,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
@@ -323,7 +323,8 @@ CREATE TABLE medicines (
     name_en VARCHAR(200) NOT NULL,
     name_ar VARCHAR(200) NOT NULL,
     name_ar_normalized TEXT GENERATED ALWAYS AS (pms_normalize_arabic(name_ar)) STORED,
-    generic_name VARCHAR(300),          -- denormalized summary; medicine_ingredients is source of truth
+    generic_name TEXT,                  -- denormalized summary; medicine_ingredients is source of truth
+                                        -- (TEXT, not 300: the owner's file has ingredient lists to 772 characters)
     category_id UUID REFERENCES categories(id),
     manufacturer_id UUID REFERENCES manufacturers(id),
     default_location_id UUID REFERENCES storage_locations(id),
