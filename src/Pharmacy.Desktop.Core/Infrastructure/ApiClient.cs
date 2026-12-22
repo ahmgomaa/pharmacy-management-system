@@ -94,6 +94,32 @@ public sealed class ApiClient(HttpClient httpClient, SessionStore sessionStore) 
         return ApiResult<IReadOnlyList<BatchDto>>.Ok(items, 200);
     }
 
+    public async Task<ApiResult<IReadOnlyList<MedicineUnitDto>>> GetUnitsAsync(Guid productId, CancellationToken cancellationToken)
+    {
+        var response = await SendAsync(HttpMethod.Get, $"/products/{productId}/units", null, cancellationToken);
+        if (!response.IsSuccessStatusCode)
+        {
+            return ApiResult<IReadOnlyList<MedicineUnitDto>>.Fail(await ReadErrorAsync(response, cancellationToken), (int)response.StatusCode);
+        }
+
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
+        var items = new List<MedicineUnitDto>();
+        if (TryGetProperty(document.RootElement, "items") is { ValueKind: JsonValueKind.Array } array)
+        {
+            foreach (var element in array.EnumerateArray())
+            {
+                items.Add(new MedicineUnitDto(
+                    element.GetProperty("id").GetGuid(),
+                    element.GetProperty("nameEn").GetString() ?? "Unit",
+                    element.TryGetProperty("nameAr", out var nameAr) && nameAr.ValueKind == JsonValueKind.String ? nameAr.GetString() : null,
+                    element.GetProperty("conversion").GetDecimal(),
+                    element.GetProperty("isBaseUnit").GetBoolean()));
+            }
+        }
+
+        return ApiResult<IReadOnlyList<MedicineUnitDto>>.Ok(items, 200);
+    }
+
     public async Task<ApiResult<IReadOnlyList<MedicineDto>>> GetAlternativesAsync(Guid productId, CancellationToken cancellationToken)
     {
         var response = await SendAsync(HttpMethod.Get, $"/products/{productId}/alternatives", null, cancellationToken);
@@ -146,7 +172,7 @@ public sealed class ApiClient(HttpClient httpClient, SessionStore sessionStore) 
         {
             shiftId,
             prescriptionId,
-            lines = lines.Select(line => new { batchId = line.BatchId, units = line.Units }),
+            lines = lines.Select(line => new { batchId = line.BatchId, units = line.Units, unitId = line.UnitId }),
             payments = payments.Select(payment => new { method = payment.Method, amount = payment.Amount })
         };
 
@@ -383,19 +409,23 @@ public sealed class ApiClient(HttpClient httpClient, SessionStore sessionStore) 
         ReadString(element, "status") ?? "OPEN");
 
     public async Task<ApiResult<GoodsReceiptResultDto>> CreateGoodsReceiptAsync(Guid? supplierId,
-        IReadOnlyList<GoodsReceiptLineInput> lines, string? purchaseOrderNumber, CancellationToken cancellationToken)
+        IReadOnlyList<GoodsReceiptLineInput> lines, string? purchaseOrderNumber, string? supplierInvoiceNumber,
+        CancellationToken cancellationToken)
     {
         var body = new
         {
             supplierId,
             purchaseOrderNumber,
+            supplierInvoiceNumber,
             lines = lines.Select(line => new
             {
                 productId = line.ProductId,
                 batchNumber = line.BatchNumber,
                 expiryDate = line.ExpiryDate.ToString("yyyy-MM-dd"),
                 quantity = line.Quantity,
-                unitCost = line.UnitCost
+                unitCost = line.UnitCost,
+                bonusQuantity = line.BonusQuantity,
+                locationCode = line.LocationCode
             })
         };
 
@@ -414,6 +444,68 @@ public sealed class ApiClient(HttpClient httpClient, SessionStore sessionStore) 
             ReadString(root, "receiptNumber") ?? string.Empty,
             ReadString(root, "status") ?? "POSTED",
             batchCount), 200);
+    }
+
+    public async Task<ApiResult<IReadOnlyList<SupplierDto>>> GetSuppliersAsync(string? query, CancellationToken cancellationToken)
+    {
+        var path = "/suppliers?pageSize=200";
+        if (!string.IsNullOrWhiteSpace(query))
+        {
+            path += "&q=" + Uri.EscapeDataString(query.Trim());
+        }
+
+        var response = await SendAsync(HttpMethod.Get, path, null, cancellationToken);
+        if (!response.IsSuccessStatusCode)
+        {
+            return ApiResult<IReadOnlyList<SupplierDto>>.Fail(await ReadErrorAsync(response, cancellationToken), (int)response.StatusCode);
+        }
+
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
+        var items = new List<SupplierDto>();
+        if (TryGetProperty(document.RootElement, "items") is { ValueKind: JsonValueKind.Array } array)
+        {
+            foreach (var element in array.EnumerateArray())
+            {
+                items.Add(new SupplierDto(
+                    ReadGuid(element, "id") ?? Guid.Empty,
+                    ReadString(element, "supplierCode") ?? string.Empty,
+                    ReadString(element, "name") ?? string.Empty,
+                    ReadString(element, "phone"),
+                    ReadString(element, "taxRegNo"),
+                    ReadDecimal(element, "balance") ?? 0m));
+            }
+        }
+
+        return ApiResult<IReadOnlyList<SupplierDto>>.Ok(items, 200);
+    }
+
+    public async Task<ApiResult<IReadOnlyList<ApproverDto>>> GetApproversAsync(CancellationToken cancellationToken)
+    {
+        var response = await SendAsync(HttpMethod.Get, "/api/v1/users?page=1&pageSize=200", null, cancellationToken);
+        if (!response.IsSuccessStatusCode)
+        {
+            return ApiResult<IReadOnlyList<ApproverDto>>.Fail(await ReadErrorAsync(response, cancellationToken), (int)response.StatusCode);
+        }
+
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
+        var items = new List<ApproverDto>();
+        if (TryGetProperty(document.RootElement, "items") is { ValueKind: JsonValueKind.Array } array)
+        {
+            foreach (var element in array.EnumerateArray())
+            {
+                if (TryGetProperty(element, "isActive") is { ValueKind: JsonValueKind.False })
+                {
+                    continue;
+                }
+
+                items.Add(new ApproverDto(
+                    ReadGuid(element, "id") ?? Guid.Empty,
+                    ReadString(element, "username") ?? string.Empty,
+                    ReadString(element, "fullName") ?? string.Empty));
+            }
+        }
+
+        return ApiResult<IReadOnlyList<ApproverDto>>.Ok(items, 200);
     }
 
     public async Task<ApiResult<IReadOnlyList<CustomerDto>>> GetCustomersAsync(string? query, CancellationToken cancellationToken)
@@ -534,11 +626,12 @@ public sealed class ApiClient(HttpClient httpClient, SessionStore sessionStore) 
     }
 
     public async Task<ApiResult<StockCountDetailDto>> CreateStockCountAsync(IReadOnlyList<StockCountLineInput> lines,
-        string? scope, CancellationToken cancellationToken)
+        string? scope, Guid? parentCountId, CancellationToken cancellationToken)
     {
         var body = new
         {
             scope,
+            parentCountId,
             lines = lines.Select(line => new { batchId = line.BatchId, countedQuantity = line.CountedQuantity })
         };
 
@@ -552,9 +645,22 @@ public sealed class ApiClient(HttpClient httpClient, SessionStore sessionStore) 
         return ApiResult<StockCountDetailDto>.Ok(ReadStockCount(document.RootElement), (int)response.StatusCode);
     }
 
-    public async Task<ApiResult<StockCountDetailDto>> PostStockCountAsync(Guid stockCountId, CancellationToken cancellationToken)
+    public async Task<ApiResult<StockCountDetailDto>> PostStockCountAsync(Guid stockCountId, Guid? approverId,
+        CancellationToken cancellationToken)
     {
-        var response = await SendAsync(HttpMethod.Post, $"/stock-counts/{stockCountId}/post", null, cancellationToken);
+        var response = await SendAsync(HttpMethod.Post, $"/stock-counts/{stockCountId}/post", new { approverId }, cancellationToken);
+        if (!response.IsSuccessStatusCode)
+        {
+            return ApiResult<StockCountDetailDto>.Fail(await ReadProblemAsync(response, cancellationToken), (int)response.StatusCode);
+        }
+
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
+        return ApiResult<StockCountDetailDto>.Ok(ReadStockCount(document.RootElement), (int)response.StatusCode);
+    }
+
+    public async Task<ApiResult<StockCountDetailDto>> ApproveStockCountAsync(Guid stockCountId, CancellationToken cancellationToken)
+    {
+        var response = await SendAsync(HttpMethod.Post, $"/stock-counts/{stockCountId}/approve", null, cancellationToken);
         if (!response.IsSuccessStatusCode)
         {
             return ApiResult<StockCountDetailDto>.Fail(await ReadProblemAsync(response, cancellationToken), (int)response.StatusCode);
@@ -629,6 +735,9 @@ public sealed class ApiClient(HttpClient httpClient, SessionStore sessionStore) 
             ReadString(element, "status") ?? "COUNTING",
             ReadString(element, "scope"),
             ReadDateTime(element, "createdAt") ?? DateTimeOffset.Now,
+            ReadGuid(element, "parentCountId"),
+            ReadString(element, "parentCountNumber"),
+            ReadGuid(element, "countedByUserId"),
             lines);
     }
 
@@ -677,6 +786,9 @@ public sealed class ApiClient(HttpClient httpClient, SessionStore sessionStore) 
                     ReadString(element, "nameAr") ?? string.Empty,
                     ReadString(element, "nameEn") ?? string.Empty,
                     ReadDecimal(element, "onHand") ?? 0m,
+                    ReadDecimal(element, "available") ?? 0m,
+                    ReadDecimal(element, "quarantined") ?? 0m,
+                    ReadDecimal(element, "expired") ?? 0m,
                     ReadDecimal(element, "minimumStock") ?? 0m));
             }
         }
@@ -734,45 +846,77 @@ public sealed class ApiClient(HttpClient httpClient, SessionStore sessionStore) 
                     ReadString(element, "nameEn") ?? string.Empty,
                     ReadString(element, "batchNumber") ?? string.Empty,
                     ReadDate(element, "expiryDate") ?? DateOnly.MinValue,
-                    ReadDecimal(element, "onHand") ?? 0m));
+                    ReadDecimal(element, "onHand") ?? 0m,
+                    ReadGuid(element, "batchId") ?? Guid.Empty,
+                    ReadDecimal(element, "unitCost") ?? 0m,
+                    ReadString(element, "status") ?? "ACTIVE",
+                    ReadInt(element, "daysLeft") ?? 0,
+                    ReadGuid(element, "productId") ?? Guid.Empty));
             }
         }
 
         return ApiResult<IReadOnlyList<ExpiryAlertDto>>.Ok(items, 200);
     }
 
-    public async Task<ApiResult<IReadOnlyList<IntegrationMessageDto>>> GetIntegrationMessagesAsync(string? status,
-        CancellationToken cancellationToken)
-    {
-        var path = string.IsNullOrWhiteSpace(status)
-            ? "/integration/messages"
-            : "/integration/messages?status=" + Uri.EscapeDataString(status.Trim());
+    public async Task<ApiResult<string>> QuarantineBatchAsync(Guid batchId, string reason, CancellationToken cancellationToken) =>
+        await BatchActionAsync($"/traceability/batches/{batchId}/quarantine", reason, cancellationToken);
 
-        var response = await SendAsync(HttpMethod.Get, path, null, cancellationToken);
+    public async Task<ApiResult<string>> ReleaseBatchAsync(Guid batchId, string reason, CancellationToken cancellationToken) =>
+        await BatchActionAsync($"/traceability/batches/{batchId}/release", reason, cancellationToken);
+
+    private async Task<ApiResult<string>> BatchActionAsync(string path, string reason, CancellationToken cancellationToken)
+    {
+        var response = await SendAsync(HttpMethod.Post, path, new { reason }, cancellationToken);
         if (!response.IsSuccessStatusCode)
         {
-            return ApiResult<IReadOnlyList<IntegrationMessageDto>>.Fail(await ReadErrorAsync(response, cancellationToken), (int)response.StatusCode);
+            return ApiResult<string>.Fail(await ReadErrorAsync(response, cancellationToken), (int)response.StatusCode);
         }
 
         using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
-        var items = new List<IntegrationMessageDto>();
-        if (TryGetProperty(document.RootElement, "items") is { ValueKind: JsonValueKind.Array } rows)
+        var message = ReadString(document.RootElement, "message") ?? string.Empty;
+        return ApiResult<string>.Ok(message, (int)response.StatusCode);
+    }
+
+    public async Task<ApiResult<SupplierReturnDraftDto>> CreateDraftSupplierReturnAsync(Guid batchId, decimal quantity,
+        string reason, CancellationToken cancellationToken)
+    {
+        var body = new
         {
-            foreach (var element in rows.EnumerateArray())
-            {
-                items.Add(new IntegrationMessageDto(
-                    ReadGuid(element, "id") ?? Guid.Empty,
-                    ReadString(element, "targetSystem") ?? string.Empty,
-                    ReadString(element, "eventType") ?? string.Empty,
-                    ReadString(element, "status") ?? string.Empty,
-                    ReadInt(element, "retryCount") ?? 0,
-                    ReadString(element, "lastError"),
-                    ReadDateTime(element, "createdAt") ?? DateTimeOffset.MinValue));
-            }
+            reason,
+            returnType = "EXPIRY",
+            draft = true,
+            lines = new[] { new { batchId, quantity } }
+        };
+
+        return await SendSupplierReturnAsync(HttpMethod.Post, "/supplier-returns", body, cancellationToken);
+    }
+
+    public async Task<ApiResult<SupplierReturnDraftDto>> PostSupplierReturnAsync(Guid returnId,
+        CancellationToken cancellationToken)
+    {
+        return await SendSupplierReturnAsync(HttpMethod.Post, $"/supplier-returns/{returnId}/post", null, cancellationToken);
+    }
+
+    private async Task<ApiResult<SupplierReturnDraftDto>> SendSupplierReturnAsync(HttpMethod method, string path, object? body,
+        CancellationToken cancellationToken)
+    {
+        var response = await SendAsync(method, path, body, cancellationToken);
+        if (!response.IsSuccessStatusCode)
+        {
+            return ApiResult<SupplierReturnDraftDto>.Fail(await ReadErrorAsync(response, cancellationToken), (int)response.StatusCode);
         }
 
-        return ApiResult<IReadOnlyList<IntegrationMessageDto>>.Ok(items, 200);
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
+        var root = document.RootElement;
+        var draft = new SupplierReturnDraftDto(
+            ReadGuid(root, "id") ?? Guid.Empty,
+            ReadString(root, "returnNumber") ?? string.Empty,
+            ReadString(root, "status") ?? string.Empty,
+            ReadDecimal(root, "totalCredit") ?? 0m);
+
+        return ApiResult<SupplierReturnDraftDto>.Ok(draft, (int)response.StatusCode);
     }
+
 
     private static string FormatDate(DateOnly value) => value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
     public async Task<ApiResult<IReadOnlyList<PrescriptionDto>>> GetPrescriptionsAsync(string? query, string? status,

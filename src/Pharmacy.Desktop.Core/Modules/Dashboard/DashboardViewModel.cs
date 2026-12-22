@@ -32,7 +32,6 @@ public sealed class DashboardViewModel : ObservableObject
         Expiring = new ObservableCollection<ExpiryAlertRow>();
         LowStock = new ObservableCollection<LowStockRow>();
         SalesDays = new ObservableCollection<SalesSummaryRowDto>();
-        FailedMessages = new ObservableCollection<IntegrationMessageDto>();
         RefreshCommand = new AsyncRelayCommand(LoadAsync, () => !IsBusy);
     }
 
@@ -42,7 +41,6 @@ public sealed class DashboardViewModel : ObservableObject
 
     public ObservableCollection<SalesSummaryRowDto> SalesDays { get; }
 
-    public ObservableCollection<IntegrationMessageDto> FailedMessages { get; }
 
     public AsyncRelayCommand RefreshCommand { get; }
 
@@ -82,7 +80,6 @@ public sealed class DashboardViewModel : ObservableObject
 
     public int LowStockCount => LowStock.Count;
 
-    public int FailedCount => FailedMessages.Count;
 
     public string TodayLabel => _loc.FormatDate(_today().ToDateTime(TimeOnly.MinValue));
 
@@ -94,7 +91,6 @@ public sealed class DashboardViewModel : ObservableObject
 
     public string LowStockCountLabel => LowStockCount.ToString(CultureInfo.InvariantCulture);
 
-    public string FailedCountLabel => FailedCount.ToString(CultureInfo.InvariantCulture);
 
     public async Task LoadAsync()
     {
@@ -131,7 +127,7 @@ public sealed class DashboardViewModel : ObservableObject
             if (stock.IsSuccess && stock.Value is not null)
             {
                 var rows = stock.Value
-                    .Where(row => row.MinimumStock > 0 && row.OnHand <= row.MinimumStock)
+                    .Where(row => row.IsBelowMinimum)
                     .Select(row => new LowStockRow(row))
                     .OrderByDescending(row => row.Shortfall)
                     .ThenBy(row => row.NameEn)
@@ -170,33 +166,6 @@ public sealed class DashboardViewModel : ObservableObject
                 failures++;
             }
 
-            var rejected = await _apiClient.GetIntegrationMessagesAsync("REJECTED", CancellationToken.None);
-            var deadLettered = await _apiClient.GetIntegrationMessagesAsync("DEAD_LETTER", CancellationToken.None);
-            FailedMessages.Clear();
-            var messages = new List<IntegrationMessageDto>();
-            if (rejected.IsSuccess && rejected.Value is not null)
-            {
-                messages.AddRange(rejected.Value);
-            }
-            else
-            {
-                failures++;
-            }
-
-            if (deadLettered.IsSuccess && deadLettered.Value is not null)
-            {
-                messages.AddRange(deadLettered.Value);
-            }
-            else
-            {
-                failures++;
-            }
-
-            foreach (var message in messages.OrderByDescending(message => message.CreatedAt).Take(50))
-            {
-                FailedMessages.Add(message);
-            }
-
             StatusMessage = failures > 0 ? _loc["dashboard.failedLoad"] : null;
             var now = DateTime.Now;
             UpdatedLabel = _loc.FormatDate(now) + " " + now.ToString("HH:mm", CultureInfo.InvariantCulture);
@@ -212,10 +181,8 @@ public sealed class DashboardViewModel : ObservableObject
     {
         OnPropertyChanged(nameof(ExpiringCount));
         OnPropertyChanged(nameof(LowStockCount));
-        OnPropertyChanged(nameof(FailedCount));
         OnPropertyChanged(nameof(ExpiringCountLabel));
         OnPropertyChanged(nameof(LowStockCountLabel));
-        OnPropertyChanged(nameof(FailedCountLabel));
         OnPropertyChanged(nameof(TodayReceiptsLabel));
         OnPropertyChanged(nameof(TodayTotalLabel));
     }

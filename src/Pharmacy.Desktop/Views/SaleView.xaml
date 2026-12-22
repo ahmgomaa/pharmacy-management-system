@@ -146,14 +146,13 @@
                                        Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[sale.invoiceType]}" />
                             <ToggleButton Style="{StaticResource SegmentedFirst}" IsChecked="{Binding IsCash, Mode=TwoWay}"
                                           Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[sale.type.cash]}" />
-                            <ToggleButton Style="{StaticResource SegmentedMiddle}" IsEnabled="False"
-                                          ToolTip="{Binding Source={x:Static loc:Loc.Instance}, Path=[sale.notImplemented]}"
-                                          Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[sale.type.credit]}" />
-                            <ToggleButton Style="{StaticResource SegmentedMiddle}" IsChecked="{Binding IsVisa, Mode=TwoWay}"
-                                          Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[sale.type.card]}" />
+                            <ToggleButton Style="{StaticResource SegmentedMiddle}" IsChecked="{Binding IsInstapay, Mode=TwoWay}"
+                                          Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[sale.type.instapay]}" />
+                            <ToggleButton Style="{StaticResource SegmentedMiddle}" IsChecked="{Binding IsWallet, Mode=TwoWay}"
+                                          Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[sale.type.wallet]}" />
                             <ToggleButton Style="{StaticResource SegmentedLast}" IsEnabled="False"
                                           ToolTip="{Binding Source={x:Static loc:Loc.Instance}, Path=[sale.notImplemented]}"
-                                          Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[sale.type.delivery]}" />
+                                          Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[sale.type.credit]}" />
                         </StackPanel>
                     </Grid>
                 </StackPanel>
@@ -247,7 +246,15 @@
                                     </DataGridTemplateColumn.CellTemplate>
                                 </DataGridTemplateColumn>
                                 <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.itemName]}" Binding="{Binding NameEn}" Width="*" MinWidth="200" IsReadOnly="True" />
-                                <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.unit]}" Binding="{Binding UnitLabel}" Width="70" IsReadOnly="True" />
+                                <DataGridTemplateColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.unit]}" Width="84" IsReadOnly="True">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <ComboBox ItemsSource="{Binding UnitNames}"
+                                                      SelectedItem="{Binding SelectedUnitName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                      Margin="0" Padding="4,0" Height="20" />
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
                                 <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.expiry]}" Binding="{Binding ExpiryLabel}" Width="92" IsReadOnly="True" />
                                 <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.quantity]}" Binding="{Binding Quantity, UpdateSourceTrigger=PropertyChanged, StringFormat={}{0:0.###}}" Width="70">
                                     <DataGridTextColumn.ElementStyle>
@@ -293,20 +300,16 @@
                                 </Grid.ColumnDefinitions>
                                 <TextBlock Grid.Column="0" VerticalAlignment="Center" Foreground="{StaticResource MutedTextBrush}" Text="" />
                                 <StackPanel Grid.Column="1" Orientation="Horizontal">
-                                    <Button Style="{StaticResource RailButton}" MinWidth="80" Margin="0,0,4,0" Click="OnSaveClick"
-                                            Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[sale.save]}" />
+                                    <Button Style="{StaticResource RailButton}" MinWidth="80" Margin="0,0,4,0"
+                                            Command="{Binding PayCommand}"
+                                            ToolTip="{Binding Source={x:Static loc:Loc.Instance}, Path=[sale.payHint]}"
+                                            Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[sale.pay]}" />
                                     <Button Style="{StaticResource RailButton}" MinWidth="80" Margin="0,0,4,0" Command="{Binding ClearCommand}"
                                             Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[sale.clearAll]}" />
                                     <Button Style="{StaticResource RailButton}" MinWidth="80" Margin="0,0,4,0" Click="OnGridviewClick"
                                             Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[sale.gridview]}" />
                                     <Button Style="{StaticResource RailButton}" MinWidth="80" Margin="0,0,4,0" Command="{Binding HoldCommand}"
                                             Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[sale.suspended]}" />
-                                    <Button Style="{StaticResource RailButton}" MinWidth="70" Margin="0,0,4,0" IsEnabled="False"
-                                            ToolTip="{Binding Source={x:Static loc:Loc.Instance}, Path=[sale.notImplemented]}"
-                                            Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[sale.package]}" />
-                                    <Button Style="{StaticResource RailButton}" MinWidth="70" Margin="0,0,4,0" IsEnabled="False"
-                                            ToolTip="{Binding Source={x:Static loc:Loc.Instance}, Path=[sale.notImplemented]}"
-                                            Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[sale.kobon]}" />
                                     <Button Style="{StaticResource RailButton}" MinWidth="70" Margin="0,0,10,0" Click="OnExitClick"
                                             Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[sale.exit]}" />
                                     <TextBlock Style="{StaticResource Caption}" Margin="0,0,4,0"
@@ -365,9 +368,10 @@
                         <StackPanel><TextBlock Text="📄" HorizontalAlignment="Center" /><TextBlock HorizontalAlignment="Center"
                             Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[sale.rail.new]}" /></StackPanel>
                     </Button>
-                    <Button Style="{StaticResource RailButton}" Click="OnSaveClick">
+                    <Button Style="{StaticResource RailButton}" Command="{Binding PayCommand}"
+                            ToolTip="{Binding Source={x:Static loc:Loc.Instance}, Path=[sale.payHint]}">
                         <StackPanel><TextBlock Text="💾" HorizontalAlignment="Center" /><TextBlock HorizontalAlignment="Center"
-                            Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[sale.rail.save]}" /></StackPanel>
+                            Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[sale.rail.pay]}" /></StackPanel>
                     </Button>
                     <Button Style="{StaticResource RailButton}" Click="OnPrintClick">
                         <StackPanel><TextBlock Text="🖨" HorizontalAlignment="Center" /><TextBlock HorizontalAlignment="Center"

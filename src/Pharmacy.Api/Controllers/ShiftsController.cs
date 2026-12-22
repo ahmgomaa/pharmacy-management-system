@@ -132,8 +132,21 @@ public sealed class ShiftsController(PmsDbContext db, ICurrentRequestContext req
                    s.opening_amount AS "OpeningAmount", s.expected_closing_amount AS "ExpectedClosingAmount",
                    s.actual_closing_amount AS "ActualClosingAmount", s.variance AS "Variance",
                    s.opened_at AS "OpenedAt", s.closed_at AS "ClosedAt", s.status AS "Status",
-                   s.row_version AS "RowVersion"
+                   s.row_version AS "RowVersion",
+                   coalesce(t.cash_total, 0)::numeric AS "CashTotal",
+                   coalesce(t.instapay_total, 0)::numeric AS "InstapayTotal",
+                   coalesce(t.wallet_total, 0)::numeric AS "WalletTotal",
+                   coalesce(t.credit_total, 0)::numeric AS "CreditTotal"
             FROM cash_sessions s
+            LEFT JOIN (
+                SELECT cash_session_id,
+                       sum(amount) FILTER (WHERE payment_method = 'CASH') AS cash_total,
+                       sum(amount) FILTER (WHERE payment_method = 'INSTAPAY') AS instapay_total,
+                       sum(amount) FILTER (WHERE payment_method = 'WALLET') AS wallet_total,
+                       sum(amount) FILTER (WHERE payment_method = 'CREDIT') AS credit_total
+                FROM sale_payments
+                GROUP BY cash_session_id
+            ) t ON t.cash_session_id = s.id
             WHERE s.branch_id = {branchId.Value}
               AND s.status = 'OPEN'
               AND (CAST({registerId} AS uuid) IS NULL OR s.register_id = CAST({registerId} AS uuid))
@@ -152,8 +165,21 @@ public sealed class ShiftsController(PmsDbContext db, ICurrentRequestContext req
                    s.opening_amount AS "OpeningAmount", s.expected_closing_amount AS "ExpectedClosingAmount",
                    s.actual_closing_amount AS "ActualClosingAmount", s.variance AS "Variance",
                    s.opened_at AS "OpenedAt", s.closed_at AS "ClosedAt", s.status AS "Status",
-                   s.row_version AS "RowVersion"
+                   s.row_version AS "RowVersion",
+                   coalesce(t.cash_total, 0)::numeric AS "CashTotal",
+                   coalesce(t.instapay_total, 0)::numeric AS "InstapayTotal",
+                   coalesce(t.wallet_total, 0)::numeric AS "WalletTotal",
+                   coalesce(t.credit_total, 0)::numeric AS "CreditTotal"
             FROM cash_sessions s
+            LEFT JOIN (
+                SELECT cash_session_id,
+                       sum(amount) FILTER (WHERE payment_method = 'CASH') AS cash_total,
+                       sum(amount) FILTER (WHERE payment_method = 'INSTAPAY') AS instapay_total,
+                       sum(amount) FILTER (WHERE payment_method = 'WALLET') AS wallet_total,
+                       sum(amount) FILTER (WHERE payment_method = 'CREDIT') AS credit_total
+                FROM sale_payments
+                GROUP BY cash_session_id
+            ) t ON t.cash_session_id = s.id
             WHERE s.id = {id}
             """).FirstOrDefaultAsync(cancellationToken);
 }
@@ -173,4 +199,8 @@ public sealed record ShiftRow(
     DateTimeOffset OpenedAt,
     DateTimeOffset? ClosedAt,
     string Status,
-    int RowVersion);
+    int RowVersion,
+    decimal CashTotal,
+    decimal InstapayTotal,
+    decimal WalletTotal,
+    decimal CreditTotal);

@@ -17,6 +17,7 @@ using Pharmacy.Desktop.Core.Modules.Reports;
 using Pharmacy.Desktop.Core.Modules.Returns;
 using Pharmacy.Desktop.Core.Modules.Sales;
 using Pharmacy.Desktop.Core.Modules.Shifts;
+using Pharmacy.Desktop.Core.Modules.Expiry;
 using Pharmacy.Desktop.Core.Modules.StockCount;
 using Pharmacy.Desktop.Core.Modules.Shell;
 using Pharmacy.Desktop.Core.Navigation;
@@ -72,7 +73,7 @@ public static class ScreenshotHarness
             UserId = Guid.NewGuid(),
             Username = "admin",
             FullName = "System Administrator",
-            Permissions = ["users.manage", "medicines.view"],
+            Permissions = ["users.manage", "medicines.view", "inventory.adjust", "purchases.create"],
             DefaultBranchId = Guid.NewGuid(),
             ExpiresAt = DateTimeOffset.Now.AddHours(8)
         };
@@ -117,6 +118,24 @@ public static class ScreenshotHarness
                 sale.CustomerName = "Ahmed Gamal";
                 sale.Discount = 0.50m;
                 sale.Tendered = 10;
+
+                // Show the unit picker doing its job: the first line sold by the box, with the price
+                // converted and the balance reading in boxes, and the cursor sitting in the unit cell.
+                if (sale.Cart.Count > 0)
+                {
+                    var line = sale.Cart[0];
+                    var box = line.UnitOptions.FirstOrDefault(unit => unit.Name == "Box");
+                    if (box is not null)
+                    {
+                        line.SelectedUnit = box;
+                        line.Units = 1;
+                    }
+
+                    if (saleNavigation.CurrentContent is SaleView view)
+                    {
+                        view.FocusCell(0, 1);
+                    }
+                }
             }
         });
         saleShellViewModel.Dispose();
@@ -295,6 +314,47 @@ public static class ScreenshotHarness
             }
         });
         stockShellViewModel.Dispose();
+
+        // The parked state: a count that found differences waits for the person named to approve it.
+        var approvalNavigation = new NavigationService();
+        ModuleRegistry.Register(approvalNavigation, apiClient, loc);
+        var approvalShellViewModel = new ShellViewModel(AppConfig.FromEnvironment(), session, approvalNavigation, loc, new DemoApiClient());
+        var approvalWindow = new ShellWindow { DataContext = approvalShellViewModel };
+
+        await RenderAsync(approvalWindow, 1280, 760, Path.Combine(directory, "14-stockcount-approval-en.png"), async () =>
+        {
+            approvalNavigation.Select("inventory.count");
+            if (approvalNavigation.CurrentContent is StockCountView { DataContext: StockCountViewModel stock })
+            {
+                stock.Scope = "Front shelf, antibiotics";
+                stock.SearchText = "Panadol";
+                await stock.SearchAsync();
+                stock.Lines[0].CountedQuantity = stock.Lines[0].SystemQuantity - 3;
+                await stock.StartAsync();
+                await stock.LoadApproversAsync();
+                stock.SelectedApprover = stock.Approvers.FirstOrDefault(approver => approver.Username != "admin");
+                await stock.PostAsync();
+            }
+        });
+        approvalShellViewModel.Dispose();
+
+        // The expiry screen: three horizons, what each batch cost, and the actions a row offers.
+        var expiryNavigation = new NavigationService();
+        ModuleRegistry.Register(expiryNavigation, apiClient, loc);
+        var expiryShellViewModel = new ShellViewModel(AppConfig.FromEnvironment(), session, expiryNavigation, loc, new DemoApiClient());
+        var expiryWindow = new ShellWindow { DataContext = expiryShellViewModel };
+
+        await RenderAsync(expiryWindow, 1280, 760, Path.Combine(directory, "15-expiry-en.png"), async () =>
+        {
+            expiryNavigation.Select("inventory.expiry");
+            if (expiryNavigation.CurrentContent is ExpiryView { DataContext: ExpiryViewModel expiry })
+            {
+                expiry.Reason = "Short expiry";
+                await expiry.LoadAsync();
+                expiry.Horizons[0].SelectedRow = expiry.Horizons[0].Rows.FirstOrDefault();
+            }
+        });
+        expiryShellViewModel.Dispose();
         var dashboardNavigation = new NavigationService();
         ModuleRegistry.Register(dashboardNavigation, apiClient, loc);
         var dashboardShellViewModel = new ShellViewModel(AppConfig.FromEnvironment(), session, dashboardNavigation, loc, new DemoApiClient());
