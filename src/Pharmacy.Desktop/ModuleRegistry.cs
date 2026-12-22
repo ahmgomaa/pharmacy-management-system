@@ -39,6 +39,12 @@ public static class ModuleRegistry
             () => new Pharmacy.Infrastructure.Persistence.EfSalesReturnWriteRepository(AppHost.Database.CreateContext()),
             AppHost.Session);
 
+        // The patient card finds the sale a prescription is dispensed against, so it reads sales the same way
+        // the till writes them: in process when the database is there.
+        Pharmacy.Desktop.Core.Data.SaleGateway SaleGatewayForCard() => new(apiClient,
+            () => new Pharmacy.Infrastructure.Persistence.EfSaleRepository(AppHost.Database.CreateContext()),
+            AppHost.Session);
+
         Pharmacy.Desktop.Core.Data.ShiftGateway ShiftGateway() => new(apiClient,
             () => new Pharmacy.Infrastructure.Persistence.EfShiftRepository(AppHost.Database.CreateContext()),
             AppHost.Session);
@@ -109,7 +115,7 @@ public static class ModuleRegistry
         navigation.Register(new ScreenDefinition("clinical.prescriptions", "prescription.title",
             () => new PrescriptionsView { DataContext = new PrescriptionsViewModel(apiClient, loc) }));
         navigation.Register(new ScreenDefinition("patients.card", "patient.title",
-            () => new PatientCardView { DataContext = new PatientCardViewModel(apiClient, loc) }));
+            () => new PatientCardView { DataContext = new PatientCardViewModel(apiClient, loc, SaleGatewayForCard()) }));
         navigation.Register(new ScreenDefinition("reports.controlled", "report.controlled.title",
             () => new ControlledReportView { DataContext = new ControlledReportViewModel(apiClient, loc) }));
         navigation.Register(new ScreenDefinition("suppliers.master", "menu.suppliers", () => new PlaceholderView()));

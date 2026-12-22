@@ -245,7 +245,12 @@ public static class ScreenshotHarness
             await medicines.LoadAsync(1);
         }
 
-        Render(shellWindow, 1280, 760, Path.Combine(directory, "02-shell-medicines-en.png"));
+        // Keep this window open: the frame below is the same shell showing a screen that could not open, and a
+        // Window cannot be shown again once it has been closed. Render closes the window when it is done, so the
+        // second render used to throw "Cannot set Visibility or call Show ... after a Window has closed" and
+        // photograph a blank frame instead of the failure.
+        await RenderAsync(shellWindow, 1280, 760, Path.Combine(directory, "02-shell-medicines-en.png"),
+            keepOpen: true);
 
         // What a person sees when one screen cannot open: the failure in that screen's frame, and the rest of
         // the program still there. This is the shape that used to be the process disappearing.

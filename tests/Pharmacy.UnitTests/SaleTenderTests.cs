@@ -146,7 +146,11 @@ public sealed class SaleTenderTests
                 new SaleCatalogueItem(Guid.NewGuid(), "MED-0001", "Cataflam 50", "كاتافلام", 110m, 5m, false)
             ]);
 
-        public Task<IReadOnlyList<SaleCatalogueItem>> GetByBarcodeMatchesAsync(string code, Guid branchId,
+            public Task<IReadOnlyList<Pharmacy.Application.Abstractions.SaleSummary>> SearchSalesAsync(
+        Guid branchId, string? receiptNo, Guid? customerId, int limit, CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<Pharmacy.Application.Abstractions.SaleSummary>>([]);
+
+    public Task<IReadOnlyList<SaleCatalogueItem>> GetByBarcodeMatchesAsync(string code, Guid branchId,
             CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<SaleCatalogueItem>>([]);
 
