@@ -23,9 +23,6 @@ public partial class SaleView : UserControl
         };
     }
 
-    /// <summary>Turned off by the screenshot harness so a headless run never opens a print dialog.</summary>
-    public static bool PrintingEnabled { get; set; } = true;
-
     private SaleViewModel? ViewModel => DataContext as SaleViewModel;
 
     private async void OnPreviewKeyDown(object sender, KeyEventArgs e)
@@ -153,18 +150,6 @@ public partial class SaleView : UserControl
         }
     }
 
-    /// <summary>
-    /// A grid whose SelectionUnit is Cell throws if anything sets SelectedItem, so the row is only
-    /// selected when the grid actually selects rows.
-    /// </summary>
-    private void SelectRow(SaleEntryRow row)
-    {
-        if (CartGrid.SelectionUnit != DataGridSelectionUnit.Cell)
-        {
-            CartGrid.SelectedItem = row;
-        }
-    }
-
     /// <summary>The screenshot harness uses this to show a cell the way the cashier sees it.</summary>
     public void FocusCell(int rowIndex, int columnIndex)
     {
@@ -176,7 +161,7 @@ public partial class SaleView : UserControl
 
         var row = viewModel.Rows[rowIndex];
         CartGrid.CurrentCell = new DataGridCellInfo(row, CartGrid.Columns[columnIndex]);
-        SelectRow(row);
+        CartGrid.SelectedItem = row;
         CartGrid.ScrollIntoView(row);
         CartGrid.BeginEdit();
     }
@@ -242,7 +227,7 @@ public partial class SaleView : UserControl
 
         var next = viewModel.Rows[targetRow];
         CartGrid.CurrentCell = new DataGridCellInfo(next, CartGrid.Columns[targetColumn]);
-        SelectRow(next);
+        CartGrid.SelectedItem = next;
         CartGrid.ScrollIntoView(next);
         CartGrid.BeginEdit();
     }
@@ -258,7 +243,7 @@ public partial class SaleView : UserControl
 
         var next = ViewModel!.Rows[index + 1];
         CartGrid.CurrentCell = new DataGridCellInfo(next, CartGrid.Columns[0]);
-        SelectRow(next);
+        CartGrid.SelectedItem = next;
         CartGrid.ScrollIntoView(next);
         CartGrid.BeginEdit();
     }
@@ -318,53 +303,8 @@ public partial class SaleView : UserControl
             return;
         }
 
-        if (await viewModel.PayAsync() && viewModel.LastReceipt is { Length: > 0 } receipt)
-        {
-            Print(receipt);
-        }
+        // The only thing this program prints is a barcode label, so paying never opens a print dialog.
+        await viewModel.PayAsync();
     }
 
-    private void OnPrintClick(object sender, RoutedEventArgs e)
-    {
-        if (ViewModel?.LastReceipt is { Length: > 0 } receipt)
-        {
-            Print(receipt);
-        }
-    }
-
-    private void Print(string receipt)
-    {
-        if (!PrintingEnabled)
-        {
-            return;
-        }
-
-        try
-        {
-            var dialog = new PrintDialog();
-            if (dialog.ShowDialog() != true)
-            {
-                return;
-            }
-
-            var document = new FlowDocument
-            {
-                FontFamily = new FontFamily("Consolas"),
-                FontSize = 12,
-                PagePadding = new Thickness(24),
-                ColumnWidth = double.PositiveInfinity
-            };
-            document.Blocks.Add(new Paragraph(new Run(receipt)));
-
-            var width = dialog.PrintableAreaWidth;
-            document.PageWidth = width;
-            document.PageHeight = dialog.PrintableAreaHeight;
-
-            dialog.PrintDocument(((IDocumentPaginatorSource)document).DocumentPaginator, Loc.Instance["receipt.header"]);
-        }
-        catch (Exception)
-        {
-            // No printer installed on this machine: the sale is still saved and the receipt stays on screen.
-        }
-    }
 }

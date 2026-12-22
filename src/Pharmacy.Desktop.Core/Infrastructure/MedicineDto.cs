@@ -12,6 +12,7 @@ public sealed record MedicineDto(
     decimal SellingPrice,
     bool PrescriptionRequired,
     string ControlledClass,
-    bool IsActive);
+    bool IsActive,
+    string? DefaultLocationCode = null);
 
 public sealed record MedicinePage(IReadOnlyList<MedicineDto> Items, int Page, int PageSize, int TotalCount);

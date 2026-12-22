@@ -1,4 +1,4 @@
-using Pharmacy.Desktop.Core.Infrastructure;
+﻿using Pharmacy.Desktop.Core.Infrastructure;
 using Pharmacy.Desktop.Core.Localization;
 using Pharmacy.Desktop.Core.Modules.BasicData;
 
@@ -165,6 +165,35 @@ public sealed class BasicDataViewModelTests
 
         Assert.True(editor.Field("nameAr").IsRightToLeft);
         Assert.False(editor.Field("name").IsRightToLeft);
+    }
+
+    [Fact]
+    public async Task The_screens_read_through_the_client_they_are_given()
+    {
+        // No server anywhere: the demo client is what the application hands a screen when it has none,
+        // and the screens must render off it rather than reaching for a connection of their own.
+        var client = new DemoApiClient();
+        var companies = new CompaniesViewModel(client, Loc);
+        var categories = new CategoriesViewModel(client, Loc);
+        var locations = new StorageLocationsViewModel(client, Loc);
+        var doctors = new DoctorsViewModel(client, Loc);
+        var couriers = new CouriersViewModel(client, Loc);
+        var accounts = new PaymentAccountsViewModel(client, Loc);
+
+        await companies.LoadAsync();
+        await categories.LoadAsync();
+        await locations.LoadAsync();
+        await doctors.LoadAsync();
+        await couriers.LoadAsync();
+        await accounts.LoadAsync();
+
+        Assert.True(companies.Count > 0);
+        Assert.True(categories.Count > 0);
+        Assert.True(locations.Count > 0);
+        Assert.True(doctors.Count > 0);
+        Assert.True(couriers.Count > 0);
+        Assert.True(accounts.Count > 0);
+        Assert.Null(companies.StatusMessage);
     }
 
     private sealed class FakeBasicDataGateway : IBasicDataGateway

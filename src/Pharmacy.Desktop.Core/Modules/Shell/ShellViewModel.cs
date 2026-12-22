@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using Pharmacy.Desktop.Core.Infrastructure;
 using Pharmacy.Desktop.Core.Localization;
+using Pharmacy.Desktop.Core.Modules.Admin;
 using Pharmacy.Desktop.Core.Navigation;
 
 namespace Pharmacy.Desktop.Core.Modules.Shell;
@@ -11,11 +12,11 @@ public sealed class ShellViewModel : ObservableObject, IDisposable
     private static readonly (string HeaderKey, (string TitleKey, string ScreenId)[] Items)[] MenuDefinition =
     [
         ("menu.sales", [("menu.sale", "sales.pos"), ("menu.returns", "sales.returns"), ("menu.shift", "sales.shift")]),
-        ("menu.purchases", [("menu.receiving", "purchases.receiving"), ("menu.orders", "purchases.orders")]),
+        ("menu.purchases", [("menu.receiving", "purchases.receiving"), ("menu.orders", "purchases.orders"), ("menu.supplierPayments", "purchases.supplierPayments")]),
         ("menu.inventory", [("menu.products", "catalog.medicines"), ("menu.stockcount", "inventory.count"), ("menu.expiry", "inventory.expiry")]),
         ("menu.clinical", [("prescription.title", "clinical.prescriptions")]),
         ("menu.shortages", [("menu.shortagesList", "inventory.shortages")]),
-        ("menu.customers", [("menu.customersList", "customers.master"), ("menu.receivables", "customers.receivables")]),
+        ("menu.customers", [("menu.customersList", "customers.master"), ("menu.receivables", "customers.receivables"), ("menu.delivery", "delivery.orders")]),
         ("menu.suppliers", [("menu.suppliersList", "suppliers.master")]),
         ("menu.finance", [("menu.cash", "finance.cash")]),
         ("menu.reports", [("menu.dashboard", "dashboard.home"), ("menu.reportsList", "reports.center")]),
@@ -166,6 +167,11 @@ public sealed class ShellViewModel : ObservableObject, IDisposable
         if (e.PropertyName == nameof(NavigationService.CurrentContent))
         {
             OnPropertyChanged(nameof(CurrentContent));
+        }
+
+        if (e.PropertyName == nameof(NavigationService.CurrentId) && Navigation.CurrentId is { Length: > 0 } screenId)
+        {
+            _ = TelemetryReporter.ScreenChanged(screenId);
         }
     }
 

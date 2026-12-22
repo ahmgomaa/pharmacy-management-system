@@ -1,0 +1,139 @@
+using Microsoft.EntityFrameworkCore;
+using Pharmacy.Application.Abstractions;
+using Pharmacy.Infrastructure.Persistence;
+
+namespace Pharmacy.IntegrationTests;
+
+/// <summary>
+/// Booking a delivery straight into the database with no server in the path. It asserts the shelf, not a
+/// response body: the balance went up by what arrived, the movement says where it came from, and the cost
+/// per unit is spread over the free units a distributor sends.
+/// </summary>
+[Collection(ShiftCollection.Name)]
+public sealed class ReceivingWriteRepositoryTests(ApiFactory factory) : IClassFixture<ApiFactory>
+{
+    private static string ConnectionString =>
+        Environment.GetEnvironmentVariable("ConnectionStrings__Pms")
+        ?? "Host=localhost;Port=5432;Database=pms;Username=postgres;Password=postgres";
+
+    private static PmsDbContext NewContext()
+    {
+        var options = new DbContextOptionsBuilder<PmsDbContext>().UseNpgsql(ConnectionString).Options;
+        return new PmsDbContext(options);
+    }
+
+    [Fact]
+    public async Task A_delivery_booked_in_process_lands_on_the_shelf_with_its_movement()
+    {
+        await using var db = NewContext();
+        var repository = new EfReceivingWriteRepository(db);
+
+        var productId = await CreateProductAsync(db);
+        var branchId = await db.Database.SqlQuery<Guid>($"""
+            SELECT id AS "Value" FROM branches WHERE is_active ORDER BY name_en LIMIT 1
+            """).FirstAsync();
+        var userId = await db.Database.SqlQuery<Guid>($"""
+            SELECT id AS "Value" FROM users ORDER BY id LIMIT 1
+            """).FirstAsync();
+
+        var batchNumber = "TEST-GRN-" + Guid.NewGuid().ToString("N")[..8].ToUpperInvariant();
+        Assert.Equal(0m, await OnHandAsync(db, branchId, productId, batchNumber));
+
+        // Twelve paid for and three free, the way a distributor's 3 + 1 arrives.
+        var result = await repository.PostAsync(new GoodsReceiptWriteRequest(branchId, userId, null,
+            [new GoodsReceiptWriteLine(productId, batchNumber, new DateOnly(2030, 1, 1), 12m, 5m, "DAY", 3m)]));
+
+        Assert.True(result.Success, result.ErrorMessage);
+        Assert.StartsWith("GRN-", result.ReceiptNumber);
+        Assert.Equal("POSTED", result.Status);
+        Assert.Equal(1, result.LineCount);
+
+        Assert.Equal(15m, await OnHandAsync(db, branchId, productId, batchNumber));
+
+        var movement = await db.Database.SqlQuery<MovementRow>($"""
+            SELECT sm.movement_type AS "MovementType", sm.quantity_change AS "Quantity",
+                   sm.reference_type AS "ReferenceType", sm.reference_id AS "ReferenceId"
+            FROM stock_movements sm
+            JOIN batches b ON b.id = sm.batch_id
+            WHERE b.medicine_id = {productId} AND b.batch_number = {batchNumber}
+            """).SingleAsync();
+
+        Assert.Equal("PURCHASE_RECEIPT", movement.MovementType);
+        Assert.Equal(15m, movement.Quantity);
+        Assert.Equal("GOODS_RECEIPT", movement.ReferenceType);
+        Assert.Equal(result.ReceiptId, movement.ReferenceId);
+
+        // The whole delivery's cost is spread over everything that arrived, so the free units are stock too
+        // and the margin on the batch is right for as long as it lives.
+        var unitCost = await db.Database.SqlQuery<decimal>($"""
+            SELECT effective_unit_cost AS "Value" FROM batches
+            WHERE medicine_id = {productId} AND batch_number = {batchNumber}
+            """).SingleAsync();
+        Assert.Equal(4m, unitCost);
+    }
+
+    [Fact]
+    public async Task A_line_with_no_batch_number_is_refused_and_nothing_is_written()
+    {
+        await using var db = NewContext();
+        var repository = new EfReceivingWriteRepository(db);
+
+        var productId = await CreateProductAsync(db);
+        var branchId = await db.Database.SqlQuery<Guid>($"""
+            SELECT id AS "Value" FROM branches WHERE is_active ORDER BY name_en LIMIT 1
+            """).FirstAsync();
+        var userId = await db.Database.SqlQuery<Guid>($"""
+            SELECT id AS "Value" FROM users ORDER BY id LIMIT 1
+            """).FirstAsync();
+
+        var receiptsBefore = await db.Database.SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM goods_receipts").SingleAsync();
+
+        var result = await repository.PostAsync(new GoodsReceiptWriteRequest(branchId, userId, null,
+            [new GoodsReceiptWriteLine(productId, "  ", new DateOnly(2030, 1, 1), 4m, 5m)]));
+
+        Assert.False(result.Success);
+        Assert.Equal("INVALID_REQUEST", result.ErrorCode);
+        Assert.Equal(receiptsBefore, await db.Database.SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM goods_receipts").SingleAsync());
+    }
+
+    /// <summary>
+    /// A product of the test's own with a base unit, so the receipt does not depend on what the seeder
+    /// happened to leave behind. A seeded catalogue may carry no units at all, and a missing unit is a
+    /// different failure from the one this test is about.
+    /// </summary>
+    private static async Task<Guid> CreateProductAsync(PmsDbContext db)
+    {
+        var sku = "TEST-GRN-" + Guid.NewGuid().ToString("N")[..8].ToUpperInvariant();
+        var taxCode = "TEST" + Guid.NewGuid().ToString("N")[..6].ToUpperInvariant();
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO tax_rates (tax_code, name_en, name_ar, rate, effective_from)
+            VALUES ({taxCode}, 'Test rate', 'ضريبة اختبار', 0.14, DATE '2020-01-01')
+            """);
+        var taxRateId = await db.Database.SqlQuery<Guid>($"""
+            SELECT id AS "Value" FROM tax_rates WHERE tax_code = {taxCode}
+            """).SingleAsync();
+
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO medicines (sku, name_en, name_ar, units_per_pack, selling_price, tax_rate_id)
+            VALUES ({sku}, 'Receipt test item', 'صنف اختبار الاستلام', 20, 50, {taxRateId})
+            """);
+        var productId = await db.Database.SqlQuery<Guid>($"SELECT id AS \"Value\" FROM medicines WHERE sku = {sku}").SingleAsync();
+
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO medicine_units (medicine_id, unit_name_en, unit_name_ar, conversion_to_base, is_base_unit, is_default_sale_unit)
+            VALUES ({productId}, 'Piece', 'قطعة', 1, TRUE, TRUE)
+            """);
+
+        return productId;
+    }
+
+    private static Task<decimal> OnHandAsync(PmsDbContext db, Guid branchId, Guid productId, string batchNumber) =>
+        db.Database.SqlQuery<decimal>($"""
+            SELECT coalesce(sum(sb.on_hand), 0)::numeric AS "Value"
+            FROM stock_balances sb
+            JOIN batches b ON b.id = sb.batch_id
+            WHERE sb.branch_id = {branchId} AND b.medicine_id = {productId} AND b.batch_number = {batchNumber}
+            """).SingleAsync();
+
+    private sealed record MovementRow(string MovementType, decimal Quantity, string ReferenceType, Guid ReferenceId);
+}

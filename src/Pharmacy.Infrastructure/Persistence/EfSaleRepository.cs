@@ -1,0 +1,182 @@
+using Microsoft.EntityFrameworkCore;
+using Npgsql;
+using Pharmacy.Application.Abstractions;
+
+namespace Pharmacy.Infrastructure.Persistence;
+
+/// <summary>
+/// The till's reads, straight from the tables. Stock is the sum of the branch's stock balances, so the
+/// figure on the screen is the figure the sale will take, with no cached counter in between.
+/// </summary>
+public sealed class EfSaleRepository(PmsDbContext db) : ISaleRepository
+{
+    public string Target
+    {
+        get
+        {
+            var builder = new NpgsqlConnectionStringBuilder(db.Database.GetConnectionString());
+            return $"{builder.Host}:{builder.Port}/{builder.Database}";
+        }
+    }
+
+    public Task<bool> CanReadAsync(CancellationToken cancellationToken = default) =>
+        db.Database.CanConnectAsync(cancellationToken);
+
+    public async Task<SaleShift?> GetCurrentShiftAsync(Guid branchId, Guid? registerId,
+        CancellationToken cancellationToken = default)
+    {
+        var register = registerId ?? await FirstRegisterAsync(branchId, cancellationToken);
+        if (register == Guid.Empty)
+        {
+            return null;
+        }
+
+        return await db.Database.SqlQuery<SaleShift>($"""
+            SELECT s.id AS "Id", s.register_id AS "RegisterId", s.branch_id AS "BranchId",
+                   s.opening_amount AS "OpeningAmount", s.status AS "Status", s.opened_at AS "OpenedAt"
+            FROM cash_sessions s
+            WHERE s.register_id = {register} AND s.status = 'OPEN'
+            ORDER BY s.opened_at DESC
+            LIMIT 1
+            """).FirstOrDefaultAsync(cancellationToken);
+    }
+
+    public async Task<SaleShift> OpenShiftAsync(Guid branchId, Guid userId, decimal openingAmount, Guid? registerId,
+        CancellationToken cancellationToken = default)
+    {
+        var register = registerId ?? await FirstRegisterAsync(branchId, cancellationToken);
+        if (register == Guid.Empty)
+        {
+            throw new InvalidOperationException("No active register exists for this branch.");
+        }
+
+        var container = await db.Database
+            .SqlQuery<Guid>($"""
+                SELECT id AS "Value" FROM cash_containers
+                WHERE branch_id = {branchId} AND register_id = {register} AND container_type = 'DRAWER' AND is_active
+                ORDER BY name_en LIMIT 1
+                """).FirstOrDefaultAsync(cancellationToken);
+        if (container == Guid.Empty)
+        {
+            throw new InvalidOperationException("No cash drawer is configured for this register.");
+        }
+
+        var shiftId = Guid.NewGuid();
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO cash_sessions (id, branch_id, register_id, cash_container_id, opened_by, opening_amount, status)
+            VALUES ({shiftId}, {branchId}, {register}, {container}, {userId}, {openingAmount}, 'OPEN')
+            """, cancellationToken);
+
+        var opened = await db.Database.SqlQuery<SaleShift>($"""
+            SELECT s.id AS "Id", s.register_id AS "RegisterId", s.branch_id AS "BranchId",
+                   s.opening_amount AS "OpeningAmount", s.status AS "Status", s.opened_at AS "OpenedAt"
+            FROM cash_sessions s WHERE s.id = {shiftId}
+            """).FirstAsync(cancellationToken);
+
+        return opened;
+    }
+
+    public async Task<IReadOnlyList<SaleCatalogueItem>> SearchAsync(string? term, Guid branchId, int limit = 20,
+        CancellationToken cancellationToken = default)
+    {
+        var text = string.IsNullOrWhiteSpace(term) ? null : term.Trim();
+        return await db.Database.SqlQuery<SaleCatalogueItem>($"""
+            SELECT m.id AS "ProductId", m.sku AS "Sku", m.name_en AS "NameEn", m.name_ar AS "NameAr",
+                   m.selling_price AS "SellingPrice", m.prescription_required AS "RequiresPrescription",
+                   coalesce(m.units_per_pack, 1)::int AS "UnitsPerPack",
+                   coalesce((SELECT sum(sb.on_hand) FROM stock_balances sb
+                             JOIN batches b ON b.id = sb.batch_id
+                             WHERE b.medicine_id = m.id AND sb.branch_id = {branchId}), 0)::numeric AS "OnHand"
+            FROM medicines m
+            WHERE m.is_active
+              AND (CAST({text} AS text) IS NULL
+                   OR m.name_ar ILIKE '%' || CAST({text} AS text) || '%'
+                   OR m.name_en ILIKE '%' || CAST({text} AS text) || '%'
+                   OR m.sku ILIKE '%' || CAST({text} AS text) || '%')
+            ORDER BY m.name_en
+            LIMIT {limit}
+            """).ToListAsync(cancellationToken);
+    }
+
+    public async Task<SaleCatalogueItem?> GetByBarcodeAsync(string code, Guid branchId,
+        CancellationToken cancellationToken = default)
+    {
+        var value = (code ?? string.Empty).Trim();
+        if (value.Length == 0)
+        {
+            return null;
+        }
+
+        return await db.Database.SqlQuery<SaleCatalogueItem>($"""
+            SELECT m.id AS "ProductId", m.sku AS "Sku", m.name_en AS "NameEn", m.name_ar AS "NameAr",
+                   m.selling_price AS "SellingPrice", m.prescription_required AS "RequiresPrescription",
+                   coalesce(m.units_per_pack, 1)::int AS "UnitsPerPack",
+                   coalesce((SELECT sum(sb.on_hand) FROM stock_balances sb
+                             JOIN batches b ON b.id = sb.batch_id
+                             WHERE b.medicine_id = m.id AND sb.branch_id = {branchId}), 0)::numeric AS "OnHand"
+            FROM medicine_barcodes bc
+            JOIN medicines m ON m.id = bc.medicine_id
+            WHERE bc.barcode = {value} AND m.is_active
+            ORDER BY bc.is_primary DESC, bc.created_at
+            LIMIT 1
+            """).FirstOrDefaultAsync(cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<SaleCatalogueItem>> GetByBarcodeMatchesAsync(string code, Guid branchId,
+        CancellationToken cancellationToken = default)
+    {
+        var value = (code ?? string.Empty).Trim();
+        if (value.Length == 0)
+        {
+            return [];
+        }
+
+        return await db.Database.SqlQuery<SaleCatalogueItem>($"""
+            SELECT m.id AS "ProductId", m.sku AS "Sku", m.name_en AS "NameEn", m.name_ar AS "NameAr",
+                   m.selling_price AS "SellingPrice", m.prescription_required AS "RequiresPrescription",
+                   coalesce(m.units_per_pack, 1)::int AS "UnitsPerPack",
+                   coalesce((SELECT sum(sb.on_hand) FROM stock_balances sb
+                             JOIN batches b ON b.id = sb.batch_id
+                             WHERE b.medicine_id = m.id AND sb.branch_id = {branchId}), 0)::numeric AS "OnHand"
+            FROM medicine_barcodes bc
+            JOIN medicines m ON m.id = bc.medicine_id
+            WHERE bc.barcode = {value} AND m.is_active
+            ORDER BY bc.is_primary DESC, m.name_en
+            LIMIT 20
+            """).ToListAsync(cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<SaleUnit>> GetUnitsAsync(Guid productId,
+        CancellationToken cancellationToken = default) =>
+        await db.Database.SqlQuery<SaleUnit>($"""
+            SELECT id AS "Id", unit_name_en AS "NameEn", unit_name_ar AS "NameAr",
+                   conversion_to_base AS "Conversion", is_base_unit AS "IsBaseUnit"
+            FROM medicine_units
+            WHERE medicine_id = {productId}
+            ORDER BY conversion_to_base
+            """).ToListAsync(cancellationToken);
+
+    public async Task<IReadOnlyList<SaleBatch>> GetBatchesAsync(Guid productId, Guid branchId,
+        CancellationToken cancellationToken = default)
+    {
+        return await db.Database.SqlQuery<SaleBatch>($"""
+            SELECT b.id AS "Id", b.medicine_id AS "ProductId", b.batch_number AS "BatchNumber",
+                   b.expiration_date AS "ExpiryDate", b.status AS "Status",
+                   b.effective_unit_cost AS "UnitCost",
+                   coalesce(sum(sb.on_hand), 0)::numeric AS "OnHand"
+            FROM batches b
+            LEFT JOIN stock_balances sb ON sb.batch_id = b.id AND sb.branch_id = {branchId}
+            WHERE b.medicine_id = {productId}
+            GROUP BY b.id, b.medicine_id, b.batch_number, b.expiration_date, b.status, b.effective_unit_cost
+            HAVING coalesce(sum(sb.on_hand), 0) <> 0
+            ORDER BY b.expiration_date, b.batch_number
+            """).ToListAsync(cancellationToken);
+    }
+
+    private Task<Guid> FirstRegisterAsync(Guid branchId, CancellationToken cancellationToken) =>
+        db.Database.SqlQuery<Guid>($"""
+            SELECT id AS "Value" FROM registers
+            WHERE branch_id = {branchId} AND is_active
+            ORDER BY register_code LIMIT 1
+            """).FirstOrDefaultAsync(cancellationToken);
+}
