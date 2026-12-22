@@ -68,7 +68,12 @@ if (-not $PostgresSource) {
 if (-not $PostgresSource) {
     Write-Host "no PostgreSQL on this machine; fetching $PostgresVersion"
     $zip = Join-Path $env:TEMP "postgresql-$PostgresVersion-windows-x64-binaries.zip"
-    Invoke-WebRequest -Uri "https://get.enterprisedb.com/postgresql/postgresql-$PostgresVersion-windows-x64-binaries.zip" -OutFile $zip
+    # The same download the installer makes, with the same client: the site answers Invoke-WebRequest with
+    # AccessDenied, and this is the one way that is known to work from a clean machine.
+    $url = "https://get.enterprisedb.com/postgresql/postgresql-$PostgresVersion-windows-x64-binaries.zip"
+    Write-Host "downloading $url (about 300 MB, one time)"
+    $client = New-Object System.Net.WebClient
+    try { $client.DownloadFile($url, $zip) } finally { $client.Dispose() }
     $staging = Join-Path $env:TEMP "pgsql-staging-$([guid]::NewGuid().ToString('N'))"
     Expand-Archive -Path $zip -DestinationPath $staging -Force
     $PostgresSource = (Get-ChildItem $staging -Directory | Select-Object -First 1).FullName
