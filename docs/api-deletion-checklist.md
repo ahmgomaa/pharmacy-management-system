@@ -1,0 +1,55 @@
+# What has to be true before the API is deleted
+
+The API is where a rule could live without anything else enforcing it. Moving a screen in process
+takes the attribute away and leaves the rule behind, and nothing on screen says so: a cashier could
+approve a stock count for exactly that reason, with the approver picker still listing names.
+
+So deletion is gated on this list. Every permission attribute in `src/Pharmacy.Api` is a row. A row
+is complete when the in-process path that now enforces it is named and a test proves a user without
+the permission is refused. A row with no home blocks the deletion until it has one.
+
+112 attributes across 25 permissions, read from the code.
+
+| Permission | Attributes | Controllers | Enforced in process today | Test |
+| --- | --- | --- | --- | --- |
+| `purchases.create` | 15 | PurchasingController (8), ReorderController, SupplierCatalogueController (3), SupplierPaymentsController (2), SupplierReturnReadController | ExpiryViewModel.CanReturn (expiry only) | none yet |
+| `basicdata.view` | 14 | CategoriesController (2), CompaniesController (3), CouriersController (2), DoctorsController (3), PaymentAccountsController (2), StorageLocationsController (2) | **none** | **none** |
+| `basicdata.manage` | 12 | CategoriesController (2), CompaniesController (2), CouriersController (2), DoctorsController (2), PaymentAccountsController (2), StorageLocationsController (2) | **none** | **none** |
+| `medicines.view` | 8 | ActiveIngredientsController, BarcodesController, ConsumptionController, ProductCardController, ProductsController (3), RecallAndAlternativesController | **none** | **none** |
+| `sales.view` | 7 | DeliveryOrdersController, ReportsController, SalesController (2), SalesReturnsController (2), ShiftsController | **none** | **none** |
+| `inventory.adjust` | 6 | RecallAndAlternativesController, StockAdjustmentsController, StockCountsController (2), TraceabilityController (2) | ExpiryViewModel.CanAdjust (expiry only); the count's post/start have no check | none yet |
+| `inventory.view` | 6 | BatchesController, PurchasingController, StockCountsController (2), SupplierCatalogueController (2) | **none** | **none** |
+| `sales.create` | 6 | DeliveryOrdersController (3), SalesController, ShiftsController (2) | **none** | **none** |
+| `customers.view` | 4 | CustomerCreditController (2), CustomersController (2) | **none** | **none** |
+| `finance.view` | 4 | CashMovementsController (2), ExpensesController (2) | **none** | **none** |
+| `prescriptions.view` | 4 | PatientsController (2), PrescriptionsController (2) | **none** | **none** |
+| `finance.manage_payments` | 3 | CashMovementsController, CustomerCreditController, SupplierPaymentsController | **none** | **none** |
+| `medicines.create` | 3 | ProductImportController (2), ProductsController | **none** | **none** |
+| `medicines.edit` | 3 | ActiveIngredientsController, LabelsController, ProductsController | **none** | **none** |
+| `customers.manage` | 2 | CustomersController (2) | **none** | **none** |
+| `finance.manage_expenses` | 2 | ExpensesController (2) | **none** | **none** |
+| `prescriptions.manage` | 2 | PatientsController, PrescriptionsController | **none** | **none** |
+| `prescriptions.validate` | 2 | PrescriptionsController (2) | **none** | **none** |
+| `settings.manage` | 2 | BackupController, SettingsController | **none** | **none** |
+| `users.manage` | 2 | RolesController, UsersController | **none** | **none** |
+| `audit.view` | 1 | AuditLogsController | **none** | **none** |
+| `clinical.view_controlled` | 1 | PrescriptionsController | **none** | **none** |
+| `inventory.approve_adjustment` | 1 | StockCountsController | StockCountRules.MayApprove in the stock count screen | StockCountApprovalPermissionTests |
+| `purchases.receive` | 1 | GoodsReceiptsController | **none** | **none** |
+| `sales.refund` | 1 | SalesReturnsController | **none** | **none** |
+
+## How to keep it current
+
+Re-read the attributes from the API rather than from this file:
+
+```
+grep -rn 'RequirePermission("' --include=*.cs src/Pharmacy.Api | wc -l
+```
+
+and the in-process checks from the screens:
+
+```
+grep -rn "permissions.Contains\|_permissions" --include=*.cs src/Pharmacy.Desktop.Core
+```
+
+A permission that appears in the first list and not the second is a rule the program does not have.
