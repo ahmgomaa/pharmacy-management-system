@@ -744,7 +744,8 @@ public sealed class StockCountViewModel : ObservableObject
     /// A command cannot await, and an async void method takes the whole application down if the read throws.
     /// The work is a task the caller drops on purpose, the way the other panel loads in this screen do.
     /// </summary>
-    private async Task ToggleHistoryAsync()
+    /// <summary>Opens the history panel and loads it; public so a capture can photograph it open.</summary>
+    public async Task ToggleHistoryAsync()
     {
         if (IsHistoryOpen)
         {

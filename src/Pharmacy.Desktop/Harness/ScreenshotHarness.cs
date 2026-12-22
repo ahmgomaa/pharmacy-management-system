@@ -909,6 +909,95 @@ public static class ScreenshotHarness
         });
         approvalShellViewModel.Dispose();
 
+        // ---- The three-role journey, end to end on one database -------------------------------------
+        // The pharmacist opens the register, the cashier sells two items for cash, one person counts a shelf
+        // and posts the difference, a second person approves it, and then the till sells the counted item
+        // again - which is the step that proves the count changed what the till thinks, not just the shelf.
+        var journeyNavigation = new NavigationService();
+        ModuleRegistry.Register(journeyNavigation, apiClient, loc);
+        var journeyShell = new ShellViewModel(AppConfig.FromEnvironment(), session, journeyNavigation, loc, new DemoApiClient());
+        var journeyWindow = new ShellWindow { DataContext = journeyShell };
+
+        await RenderAsync(journeyWindow, 1280, 760, Path.Combine(directory, "40-journey-1-shift-open-en.png"), async () =>
+        {
+            journeyNavigation.Select("sales.shift");
+            if (journeyNavigation.CurrentContent is ShiftView { DataContext: ShiftViewModel shift })
+            {
+                await shift.LoadAsync();
+                if (shift.Shift is null)
+                {
+                    await shift.OpenAsync();
+                    await shift.LoadAsync();
+                }
+            }
+        }, keepOpen: true);
+
+        await RenderAsync(journeyWindow, 1280, 760, Path.Combine(directory, "41-journey-2-cashier-sale-en.png"), async () =>
+        {
+            journeyNavigation.Select("sales.pos");
+            if (journeyNavigation.CurrentContent is SaleView { DataContext: SaleViewModel sale })
+            {
+                await sale.EnsureShiftAsync();
+                sale.SearchText = "para";
+                await sale.SearchAsync();
+                foreach (var product in sale.Results.Take(2).ToList())
+                {
+                    await sale.AddProductAsync(product);
+                }
+
+                sale.PaymentMethod = "CASH";
+                sale.Tendered = 500m;
+                await sale.PayAsync();
+            }
+        }, keepOpen: true);
+
+        await RenderAsync(journeyWindow, 1280, 760, Path.Combine(directory, "42-journey-3-count-posted-en.png"), async () =>
+        {
+            journeyNavigation.Select("inventory.count");
+            if (journeyNavigation.CurrentContent is StockCountView { DataContext: StockCountViewModel stock })
+            {
+                stock.Scope = "Journey shelf";
+                stock.SearchText = "para";
+                await stock.SearchAsync();
+                if (stock.Lines.Count > 0)
+                {
+                    stock.Lines[0].CountedQuantity = stock.Lines[0].SystemQuantity - 2;
+                    stock.Lines[0].Reason = "Two short on the shelf";
+                }
+
+                await stock.StartAsync();
+                await stock.LoadApproversAsync();
+                stock.SelectedApprover = stock.Approvers.FirstOrDefault(approver => approver.Username != "admin")
+                    ?? stock.Approvers.FirstOrDefault();
+                await stock.PostAsync();
+            }
+        }, keepOpen: true);
+
+        await RenderAsync(journeyWindow, 1280, 760, Path.Combine(directory, "43-journey-4-count-approved-en.png"), async () =>
+        {
+            if (journeyNavigation.CurrentContent is StockCountView { DataContext: StockCountViewModel stock })
+            {
+                await stock.ApproveAsync();
+                await stock.ToggleHistoryAsync();
+            }
+        }, keepOpen: true);
+
+        await RenderAsync(journeyWindow, 1280, 760, Path.Combine(directory, "44-journey-5-sale-after-count-en.png"), async () =>
+        {
+            journeyNavigation.Select("sales.pos");
+            if (journeyNavigation.CurrentContent is SaleView { DataContext: SaleViewModel sale })
+            {
+                sale.SearchText = "para";
+                await sale.SearchAsync();
+                if (sale.Results.Count > 0)
+                {
+                    await sale.AddProductAsync(sale.Results[0]);
+                }
+            }
+        });
+
+        journeyShell.Dispose();
+
         // The expiry screen: three horizons, what each batch cost, and the actions a row offers.
         var expiryNavigation = new NavigationService();
         ModuleRegistry.Register(expiryNavigation, apiClient, loc);
