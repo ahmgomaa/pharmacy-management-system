@@ -43,7 +43,11 @@ public sealed class SalesReturnWriteRepositoryTests(ApiFactory factory) : IClass
         var posted = await db.Database.SqlQuery<DateTimeOffset>($"""
             SELECT posted_at AS "Value" FROM sales_returns WHERE id = {result.ReturnId}
             """).SingleAsync();
-        Assert.Equal(backOn, DateOnly.FromDateTime(posted.LocalDateTime));
+
+        // The day is the pharmacy's day, so it is read back in Cairo rather than in the session's zone: the
+        // server runs on UTC and the first hour of a Cairo day belongs to the previous UTC day.
+        var cairo = TimeZoneInfo.FindSystemTimeZoneById("Africa/Cairo");
+        Assert.Equal(backOn, DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(posted, cairo).DateTime));
     }
 
     public async Task A_restocked_return_puts_the_money_back_and_the_stock_back()
