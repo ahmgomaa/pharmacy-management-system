@@ -1,11 +1,11 @@
 name: One exe spike
 
-# Phase 0 of todo-01MAF3FRN76Y3M4SD4RV2YZYPF. Before any bootstrap code is written, this answers the three
-# questions that could sink the single-file design:
+# Phase 0 of todo-01MAF3FRN76Y3M4SD4RV2YZYPF. Answers the questions that decide the single-file design:
 #   1. does the desktop program publish as ONE self-contained file, and how big is it
-#   2. how big is the PostgreSQL we would have to carry, trimmed to the server plus the tools we call
-#   3. can that PostgreSQL run as a plain child process, no service, no administrator rights, with its data
-#      directory in the user's own folder - and can it be stopped again without leaving a process behind
+#   2. how big is the PostgreSQL we would have to carry (whole distribution vs bin+lib+share)
+#   3. can that PostgreSQL run as a plain child process, no service, no administrator rights, data directory
+#      in the user's own folder - and stop again with nothing left behind
+# Every number is printed as a ::notice:: so it can be read from the API without paging a 900 MB log.
 on:
   workflow_dispatch:
   push:
@@ -33,18 +33,11 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'the single-file publish failed' }
 
           $exe = Get-Item (Join-Path $out 'Pharmacy.Desktop.exe')
-          $all = (Get-ChildItem $out -Recurse -File | Measure-Object Length -Sum).Sum
-          Write-Host "single file: $([math]::Round($exe.Length/1MB,1)) MB"
-          Write-Host "everything in the publish folder: $([math]::Round($all/1MB,1)) MB"
-          Get-ChildItem $out -File | Select-Object Name, Length | Format-Table | Out-String | Write-Host
-
           $beside = @(Get-ChildItem $out -File | Where-Object { $_.Name -ne 'Pharmacy.Desktop.exe' })
-          if ($beside.Count -gt 0) {
-            Write-Host "::warning::$($beside.Count) file(s) are published beside the exe:"
-            $beside | ForEach-Object { Write-Host "   $($_.Name)" }
-          }
+          Write-Host "::notice::single-file exe: $([math]::Round($exe.Length/1MB,1)) MB, $($beside.Count) file(s) beside it"
+          foreach ($file in $beside) { Write-Host "   beside: $($file.Name) $([math]::Round($file.Length/1KB,1)) KB" }
 
-      - name: PostgreSQL as a plain child process, no service, no admin
+      - name: PostgreSQL sizes and a real start with no service
         shell: pwsh
         run: |
           $root = Join-Path $env:LOCALAPPDATA 'PharmacySpike'
@@ -56,77 +49,83 @@ jobs:
             Select-Object -First 1).FullName
           if (-not $source) { throw 'no PostgreSQL on the runner to copy from' }
 
-          $pgsql = Join-Path $root 'pgsql'
-          if (Test-Path $pgsql) { Remove-Item $pgsql -Recurse -Force }
-          Copy-Item $source $pgsql -Recurse -Force
+          $full = Join-Path $root 'pgsql'
+          if (Test-Path $full) { Remove-Item $full -Recurse -Force }
+          Copy-Item $source $full -Recurse -Force
+          $fullSize = (Get-ChildItem $full -Recurse -File | Measure-Object Length -Sum).Sum
+          Write-Host "::notice::PostgreSQL as shipped on the machine: $([math]::Round($fullSize/1MB,1)) MB"
 
-          # What we would actually carry: the server and the tools the program calls, not the whole distribution.
-          $keepBin = @('postgres.exe', 'initdb.exe', 'pg_ctl.exe', 'psql.exe', 'pg_dump.exe', 'pg_restore.exe', 'createdb.exe', 'dropdb.exe', 'pg_isready.exe')
-          $keepDll = @('libpq.dll', 'libiconv-2.dll', 'libintl-9.dll', 'libwinpthread-1.dll', 'libssl-3-x64.dll', 'libcrypto-3-x64.dll', 'zlib1.dll', 'libzstd.dll', 'liblz4.dll', 'libxml2.dll', 'libxslt.dll', 'libreadline8.dll', 'libtermcap.dll', 'libuuid.dll', 'libecpg.dll', 'libpgtypes.dll', 'libb2-1.dll', 'libunistring-5.dll', 'libffi-8.dll', 'libgcc_s_seh-1.dll', 'libstdc++-6.dll')
+          # What we would carry: the server, its libraries and its shared files. No pgAdmin, no StackBuilder,
+          # no documentation, no include headers, no debug symbols.
           $trimmed = Join-Path $root 'pgsql-trimmed'
           if (Test-Path $trimmed) { Remove-Item $trimmed -Recurse -Force }
-          New-Item -ItemType Directory -Force -Path (Join-Path $trimmed 'bin') | Out-Null
-          foreach ($name in $keepBin) {
-            $file = Join-Path $pgsql "bin\$name"
-            if (Test-Path $file) { Copy-Item $file (Join-Path $trimmed 'bin') -Force }
+          New-Item -ItemType Directory -Force -Path $trimmed | Out-Null
+          foreach ($dir in @('bin', 'lib', 'share')) {
+            if (Test-Path (Join-Path $full $dir)) { Copy-Item (Join-Path $full $dir) (Join-Path $trimmed $dir) -Recurse -Force }
           }
-          Get-ChildItem (Join-Path $pgsql 'bin') -Filter *.dll -File |
-            Where-Object { $keepDll -contains $_.Name } |
-            ForEach-Object { Copy-Item $_.FullName (Join-Path $trimmed 'bin') -Force }
-          foreach ($dir in @('lib', 'share')) {
-            if (Test-Path (Join-Path $pgsql $dir)) { Copy-Item (Join-Path $pgsql $dir) (Join-Path $trimmed $dir) -Recurse -Force }
-          }
-
-          $fullSize = (Get-ChildItem $pgsql -Recurse -File | Measure-Object Length -Sum).Sum
+          Get-ChildItem $trimmed -Recurse -File -Filter *.pdb | Remove-Item -Force -ErrorAction SilentlyContinue
           $trimSize = (Get-ChildItem $trimmed -Recurse -File | Measure-Object Length -Sum).Sum
-          Write-Host "pgsql as shipped: $([math]::Round($fullSize/1MB,1)) MB"
-          Write-Host "pgsql trimmed to the server and its tools: $([math]::Round($trimSize/1MB,1)) MB"
+          Write-Host "::notice::PostgreSQL trimmed to bin+lib+share: $([math]::Round($trimSize/1MB,1)) MB"
 
-          # The trimmed copy is the one that must work, or the number above is a fiction.
+          # The trimmed copy is the one that has to work, or the number above is a fiction.
           $data = Join-Path $root 'data'
           if (Test-Path $data) { Remove-Item $data -Recurse -Force }
           $pwFile = Join-Path $root 'pw.txt'
           Set-Content -Path $pwFile -Value 'spikepass' -NoNewline
 
-          & (Join-Path $trimmed 'bin\initdb.exe') -D $data -U postgres -A scram-sha-256 --pwfile=$pwFile -E UTF8 --locale=C
-          if ($LASTEXITCODE -ne 0) { throw 'initdb failed as a normal user with the trimmed copy' }
+          $initdb = & (Join-Path $trimmed 'bin\initdb.exe') -D $data -U postgres -A scram-sha-256 --pwfile=$pwFile -E UTF8 --locale=C 2>&1
+          $initdbCode = $LASTEXITCODE
+          if ($initdbCode -ne 0) {
+            Write-Host ($initdb | Out-String)
+            Write-Host "::error::initdb failed with the trimmed copy (exit $initdbCode)"
+            $dataFull = Join-Path $root 'data-full'
+            if (Test-Path $dataFull) { Remove-Item $dataFull -Recurse -Force }
+            $fullInitdb = & (Join-Path $full 'bin\initdb.exe') -D $dataFull -U postgres -A scram-sha-256 --pwfile=$pwFile -E UTF8 --locale=C 2>&1
+            $fullCode = $LASTEXITCODE
+            Write-Host "::notice::the untouched copy initdb exit: $fullCode"
+            if ($fullCode -ne 0) { Write-Host ($fullInitdb | Out-String) }
+            throw 'the engine could not be initialised; see the error annotation'
+          }
+          Write-Host '::notice::initdb succeeded with the trimmed copy, as a normal user, with no service'
 
           $log = Join-Path $root 'pg.log'
-          & (Join-Path $trimmed 'bin\pg_ctl.exe') -D $data -o '"-p 55440 -c listen_addresses=127.0.0.1"' -l $log start
+          & (Join-Path $trimmed 'bin\pg_ctl.exe') -D $data -l $log -o '-p 55440 -c listen_addresses=127.0.0.1' start
           if ($LASTEXITCODE -ne 0) { Get-Content $log -ErrorAction SilentlyContinue | Write-Host; throw 'pg_ctl start failed' }
-
           Start-Sleep -Seconds 4
+
           $env:PGPASSWORD = 'spikepass'
-          & (Join-Path $trimmed 'bin\psql.exe') -h 127.0.0.1 -p 55440 -U postgres -d postgres -c 'select version()'
-          if ($LASTEXITCODE -ne 0) { throw 'the trimmed engine did not answer' }
+          $version = (& (Join-Path $trimmed 'bin\psql.exe') -h 127.0.0.1 -p 55440 -U postgres -d postgres -tAc 'select version()') -join ' '
+          Write-Host "::notice::the engine answered: $version"
 
           & (Join-Path $trimmed 'bin\createdb.exe') -h 127.0.0.1 -p 55440 -U postgres spike
           if ($LASTEXITCODE -ne 0) { throw 'createdb failed' }
-
           & (Join-Path $trimmed 'bin\pg_dump.exe') -h 127.0.0.1 -p 55440 -U postgres -Fc -f (Join-Path $root 'spike.dump') spike
           if ($LASTEXITCODE -ne 0) { throw 'pg_dump failed' }
+          $dumpSize = (Get-Item (Join-Path $root 'spike.dump')).Length
+          Write-Host "::notice::pg_dump wrote $dumpSize bytes; createdb and pg_dump work from the trimmed copy"
 
           & (Join-Path $trimmed 'bin\pg_ctl.exe') -D $data stop -m fast
           Start-Sleep -Seconds 2
           $left = @(Get-Process postgres -ErrorAction SilentlyContinue)
           if ($left.Count -gt 0) { throw "postgres stayed behind after the stop: $($left.Count) process(es)" }
-          Write-Host 'the engine started, answered, dumped and stopped with nothing left behind'
+          Write-Host '::notice::the engine started, answered, dumped and stopped with nothing left behind'
 
-      - name: Would a second launch collide with the first
+      - name: A second launch, and a second engine on the same data directory
         shell: pwsh
         run: |
           $root = Join-Path $env:LOCALAPPDATA 'PharmacySpike'
           $trimmed = Join-Path $root 'pgsql-trimmed'
           $data = Join-Path $root 'data'
-          $log = Join-Path $root 'pg2.log'
-          & (Join-Path $trimmed 'bin\pg_ctl.exe') -D $data -o '"-p 55440 -c listen_addresses=127.0.0.1"' -l $log start
+          & (Join-Path $trimmed 'bin\pg_ctl.exe') -D $data -l (Join-Path $root 'pg2.log') -o '-p 55440 -c listen_addresses=127.0.0.1' start
           Start-Sleep -Seconds 3
           $env:PGPASSWORD = 'spikepass'
-          & (Join-Path $trimmed 'bin\pg_isready.exe') -h 127.0.0.1 -p 55440
-          Write-Host "pg_isready exit: $LASTEXITCODE (0 means a second launch can see the running engine instead of starting one)"
-          # Starting a second engine on the same data directory must be refused by PostgreSQL itself.
-          & (Join-Path $trimmed 'bin\pg_ctl.exe') -D $data -o '"-p 55441"' -l (Join-Path $root 'pg3.log') start
-          $secondExit = $LASTEXITCODE
-          Write-Host "second start on the same data directory exit: $secondExit (non-zero is PostgreSQL refusing, which is the behaviour the program must turn into a message)"
+          & (Join-Path $trimmed 'bin\pg_isready.exe') -h 127.0.0.1 -p 55440 | Write-Host
+          Write-Host "::notice::pg_isready exit $LASTEXITCODE - 0 means a second launch can find the running engine instead of starting one"
+
+          $second = & (Join-Path $trimmed 'bin\pg_ctl.exe') -D $data -l (Join-Path $root 'pg3.log') -o '-p 55441' start 2>&1
+          $secondCode = $LASTEXITCODE
+          Write-Host ($second | Out-String)
+          Write-Host "::notice::a second engine on the same data directory exited $secondCode - PostgreSQL refusing is the behaviour the program turns into a message"
+
           & (Join-Path $trimmed 'bin\pg_ctl.exe') -D $data stop -m fast
-          Get-Content $log -Tail 5 -ErrorAction SilentlyContinue | Write-Host
+          Get-Content (Join-Path $root 'pg2.log') -Tail 3 -ErrorAction SilentlyContinue | Write-Host
