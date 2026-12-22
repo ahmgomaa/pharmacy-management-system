@@ -44,17 +44,9 @@ public sealed class ItemSalesViewRow : ObservableObject
 
     public IReadOnlyList<ItemSalesViewRow> Children { get; }
 
-    public string Chevron => IsGroup ? (IsExpanded ? "\u25be" : "\u25b8") : string.Empty;
-
     public bool IsExpanded
     {
         get => _isExpanded;
-        set
-        {
-            if (SetProperty(ref _isExpanded, value))
-            {
-                OnPropertyChanged(nameof(Chevron));
-            }
-        }
+        set => SetProperty(ref _isExpanded, value);
     }
 }

@@ -7,37 +7,22 @@
     <UserControl.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
         <conv:MoneyConverter x:Key="Money" />
-        <Style x:Key="ChevronButton" TargetType="Button">
-            <Setter Property="Background" Value="Transparent" />
-            <Setter Property="BorderThickness" Value="0" />
-            <Setter Property="Foreground" Value="{StaticResource OnSurfaceVariantBrush}" />
-            <Setter Property="FontSize" Value="11" />
-            <Setter Property="Padding" Value="0" />
-            <Setter Property="Width" Value="18" />
-            <Setter Property="Height" Value="18" />
-            <Setter Property="HorizontalAlignment" Value="Center" />
-            <Setter Property="VerticalAlignment" Value="Center" />
-            <Setter Property="Cursor" Value="Hand" />
-            <Setter Property="Focusable" Value="False" />
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border Background="{TemplateBinding Background}" CornerRadius="{StaticResource ShapeExtraSmall}">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
-                        </Border>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-            <Style.Triggers>
-                <Trigger Property="IsMouseOver" Value="True">
-                    <Setter Property="Background" Value="{StaticResource HoverRowBrush}" />
-                </Trigger>
-            </Style.Triggers>
-        </Style>
         <Style x:Key="GroupRow" TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
             <Style.Triggers>
                 <DataTrigger Binding="{Binding IsGroup}" Value="True">
                     <Setter Property="FontWeight" Value="Medium" />
+                    <Setter Property="Background" Value="{StaticResource GridHeaderBrush}" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="ChevronMark" TargetType="Path">
+            <Setter Property="Fill" Value="{StaticResource OnSurfaceVariantBrush}" />
+            <Setter Property="Data" Value="M 0 0 L 5 4 L 0 8 Z" />
+            <Setter Property="HorizontalAlignment" Value="Center" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsExpanded}" Value="True">
+                    <Setter Property="Data" Value="M 0 0 L 8 0 L 4 5 Z" />
                 </DataTrigger>
             </Style.Triggers>
         </Style>
@@ -311,14 +296,14 @@
 
                         <DataGrid Grid.Row="1" AutoGenerateColumns="False" IsReadOnly="True"
                                   ItemsSource="{Binding ItemRows}" SelectedItem="{Binding SelectedItem}"
-                                  RowStyle="{StaticResource GroupRow}" MouseLeftButtonUp="OnItemRowClick">
+                                  RowStyle="{StaticResource GroupRow}" PreviewMouseLeftButtonDown="OnItemRowClick">
                             <DataGrid.Columns>
-                                <DataGridTemplateColumn Width="22" MinWidth="22" CanUserSort="False">
+                                <DataGridTemplateColumn Width="22" MinWidth="22" CanUserSort="False" IsReadOnly="True">
                                     <DataGridTemplateColumn.CellTemplate>
                                         <DataTemplate>
-                                            <Button Style="{StaticResource ChevronButton}" Content="{Binding Chevron}"
-                                                    Command="{Binding DataContext.ToggleGroupCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}"
-                                                    CommandParameter="{Binding}" />
+                                            <Grid Width="14" Height="14" Background="Transparent">
+                                                <Path Style="{StaticResource ChevronMark}" Visibility="{Binding IsGroup, Converter={StaticResource BoolToVisibility}}" />
+                                            </Grid>
                                         </DataTemplate>
                                     </DataGridTemplateColumn.CellTemplate>
                                 </DataGridTemplateColumn>

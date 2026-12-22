@@ -147,7 +147,7 @@ public sealed class ReportsViewModelTests
         var groups = viewModel.ItemRows.ToList();
         Assert.NotEmpty(groups);
         Assert.All(groups, group => Assert.True(group.IsGroup));
-        Assert.All(groups, group => Assert.Equal("\u25b8", group.Chevron));
+        Assert.All(groups, group => Assert.False(group.IsExpanded));
 
         var group = groups[0];
         var collapsedCount = viewModel.ItemRows.Count;
@@ -156,7 +156,6 @@ public sealed class ReportsViewModelTests
         viewModel.ToggleGroupCommand.Execute(group);
 
         Assert.True(group.IsExpanded);
-        Assert.Equal("\u25be", group.Chevron);
         Assert.Equal(collapsedCount + group.Children.Count, viewModel.ItemRows.Count);
         Assert.Equal(group.Children.Sum(child => child.Quantity), group.Quantity);
         // The summary above the grid counts each item once, open or closed.
@@ -165,7 +164,6 @@ public sealed class ReportsViewModelTests
         viewModel.ToggleGroupCommand.Execute(group);
 
         Assert.False(group.IsExpanded);
-        Assert.Equal("\u25b8", group.Chevron);
         Assert.Equal(collapsedCount, viewModel.ItemRows.Count);
     }
 

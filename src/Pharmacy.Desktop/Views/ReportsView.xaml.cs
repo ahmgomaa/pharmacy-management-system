@@ -36,6 +36,7 @@ public partial class ReportsView : UserControl
         }
     }
 
+    /// <summary>A click on a group row opens or closes it; it never picks the row, so open and selected cannot be confused.</summary>
     private void OnItemRowClick(object sender, MouseButtonEventArgs e)
     {
         if (ViewModel is not { } viewModel || e.OriginalSource is not DependencyObject source)
@@ -45,6 +46,7 @@ public partial class ReportsView : UserControl
 
         if (FindRow(source)?.Item is ItemSalesViewRow { IsGroup: true } group)
         {
+            e.Handled = true;
             viewModel.ToggleGroupCommand.Execute(group);
         }
     }
