@@ -92,7 +92,14 @@ public sealed class ShiftsController(PmsDbContext db, ICurrentRequestContext req
             WHERE cash_session_id = {id} AND payment_method = 'CASH'
             """).SingleAsync(cancellationToken);
 
-        var expected = shift.OpeningAmount + cashSales;
+        // Expected cash includes the signed cash movements of the shift: pay-ins add, pay-outs and expenses subtract.
+        var cashMovements = await db.Database.SqlQuery<decimal>($"""
+            SELECT coalesce(sum(amount), 0)::numeric AS "Value"
+            FROM cash_movements
+            WHERE cash_session_id = {id}
+            """).SingleAsync(cancellationToken);
+
+        var expected = shift.OpeningAmount + cashSales + cashMovements;
         var variance = request.ActualClosingAmount - expected;
 
         await db.Database.ExecuteSqlInterpolatedAsync($"""
