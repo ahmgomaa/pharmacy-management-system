@@ -22,14 +22,10 @@ The fifteen screens of section 11 of the design document, and where each one sta
 | 16 | Patient card | Built | Opened from a prescription or by name, mobile or code (F2): the patient's details, the prescriptions with their dates and doctors, the medicines dispensed with quantities, the controlled register entries against them, and the note the pharmacy keeps, which is the only field the card writes. Read-only otherwise. F5 refreshes; F9 prints the selected prescription on the local printer. |
 | 17 | Controlled register report | Built | `GET /controlled-register` over a date range: every entry with its sequence, date and time, medicine, class, quantity, batch, patient, prescriber, pharmacist, prescription and invoice, with the entry count and the total quantity. F5 runs it again; F9 prints it on the local printer. Reached from the Reports menu. |
 
-<<<<<<< HEAD
-Screenshots come from the desktop workflow run on Windows. The run writes twenty: login, the shell in English and Arabic, the menu bar, the sale screen, the return, the shift, goods receiving, the customers list and its dialog, products and batches, the stock count, the dashboard, orders and suppliers, prescriptions and the controlled register, the reports, the patient card and the controlled register report.
-=======
 Every screen is captured at the size the harness asks for, 1280x760 for the full screens, 520x640 for the login window and
 640x430 for the customer dialog, so a screen with many fixed columns is checked at the same width as the rest.
 
-Screenshots come from the desktop workflow run on Windows. The run writes seventeen: login, the shell in English and Arabic, the menu bar, the sale screen, the return, the shift, goods receiving, the customers list and its dialog, products and batches, the stock count, the dashboard, orders and suppliers, prescriptions and the controlled register, and the reports.
->>>>>>> origin/main
+Screenshots come from the desktop workflow run on Windows. The run writes twenty: login, the shell in English and Arabic, the menu bar, the sale screen, the return, the shift, goods receiving, the customers list and its dialog, products and batches, the stock count, the dashboard, orders and suppliers, prescriptions and the controlled register, the reports, the patient card and the controlled register report.
 
 ## Shell
 
