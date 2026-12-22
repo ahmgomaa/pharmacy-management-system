@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using System.Net.Http;
 using System.Windows;
 using System.Windows.Media;
@@ -469,7 +469,13 @@ public static class ScreenshotHarness
         var companyEditor = new CompanyEditViewModel(new DemoBasicDataGateway(), loc,
             new CompanyDto(Guid.NewGuid(), "Nile Pharma", "النيل فارما", "EG", true, 3, 6));
         var masterDialog = new MasterDialog { DataContext = companyEditor };
+        var arabicField = companyEditor.Field("nameAr");
+        Console.WriteLine($"dialog probe: nameAr rtl={arabicField.IsRightToLeft} kind={arabicField.Kind} value={arabicField.Value}");
         Render(masterDialog, 460, 420, Path.Combine(directory, "24-basic-data-dialog-en.png"));
+        var dialogContent = (FrameworkElement)masterDialog.Content;
+        masterDialog.Content = null;
+        var dialogHost = new Window { Background = Brushes.White, Content = dialogContent };
+        Render(dialogHost, 460, 420, Path.Combine(directory, "24b-basic-data-dialog-hosted.png"));
 
         var rtlProbe = new Window { Background = Brushes.White };
         var probePanel = new System.Windows.Controls.StackPanel { Margin = new Thickness(12) };
