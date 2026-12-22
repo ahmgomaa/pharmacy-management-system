@@ -10,9 +10,15 @@ on:
       - 'src/Pharmacy.Desktop/Themes/**'
       - 'src/Pharmacy.Desktop/Controls/**'
       - 'src/Pharmacy.Desktop/Assets/**'
+      - 'src/Pharmacy.Desktop/Harness/**'
+      - 'src/Pharmacy.Desktop.Core/Modules/**'
       - 'src/Pharmacy.Desktop/App.xaml'
       - 'src/Pharmacy.Desktop/App.xaml.cs'
       - 'src/Pharmacy.Desktop/Harness/**'
+      # A locale or view-model change moves text on a screen without touching a view file, and the
+      # captures then show the old words. Those paths belong here for the same reason the views do.
+      - 'src/Pharmacy.Desktop.Core/Localization/**'
+      - 'src/Pharmacy.Desktop.Core/Modules/**'
       - '.github/workflows/desktop-screenshots.yml'
 
 # One run per branch: a newer push to the same branch supersedes the older run.
@@ -25,9 +31,9 @@ concurrency:
 jobs:
   capture:
     runs-on: windows-latest
-    # Job ceiling sits above the per-step caps (build 5 + test 3 + capture 6) so the
+    # Job ceiling sits above the per-step caps (build 5 + test 3 + capture 8) so the
     # step caps do the capping and a slow runner does not kill a healthy run.
-    timeout-minutes: 20
+    timeout-minutes: 22
 
     steps:
       - uses: actions/checkout@v4
@@ -49,22 +55,37 @@ jobs:
         run: dotnet test tests/Pharmacy.UnitTests/Pharmacy.UnitTests.csproj -c Release --no-build
 
       - name: Capture screenshots
-        timeout-minutes: 6
+        timeout-minutes: 8
         shell: pwsh
         run: |
           $output = Join-Path $PWD "screenshots"
           New-Item -ItemType Directory -Force -Path $output | Out-Null
           $exe = Join-Path $PWD "src\Pharmacy.Desktop\bin\Release\net10.0-windows\Pharmacy.Desktop.exe"
           $proc = Start-Process -FilePath $exe -ArgumentList "--screenshots", $output -PassThru
-          if (-not $proc.WaitForExit(240000)) {
-            Write-Host "::error::screenshot capture did not finish in 4 minutes; killing it"
+          if (-not $proc.WaitForExit(330000)) {
+            Write-Host "::error::screenshot capture did not finish in 5.5 minutes; killing it"
             try { $proc.Kill($true) } catch { }
             Get-ChildItem $output | Select-Object Name, Length
             exit 1
           }
           Get-ChildItem $output | Select-Object Name, Length
+          if (Test-Path "$output\timings.log") {
+            Write-Host "Per-screen capture time:"
+            Get-Content "$output\timings.log"
+          }
+          if ($proc.ExitCode -ne 0) { Write-Host "::error::capture exited with $($proc.ExitCode)"; exit 1 }
           if (Test-Path "$output\timeout.txt") { Get-Content "$output\timeout.txt"; exit 1 }
           if (Test-Path "$output\error.txt") { Get-Content "$output\error.txt"; exit 1 }
+          # A screen that throws writes a sidecar next to its picture and draws a blank frame.
+          # That is a failed capture, not a picture: a green job with an empty till went unnoticed once.
+          $sidecars = @(Get-ChildItem $output -Filter *.txt -File -ErrorAction SilentlyContinue)
+          if ($sidecars.Count -gt 0) {
+            foreach ($sidecar in $sidecars) {
+              Write-Host "::error::screen failed to render: $($sidecar.Name)"
+              Get-Content $sidecar.FullName
+            }
+            exit 1
+          }
 
       - uses: actions/upload-artifact@v4
         if: always()
@@ -73,3 +94,4 @@ jobs:
           path: |
             screenshots/*.png
             screenshots/*.txt
+            screenshots/*.log

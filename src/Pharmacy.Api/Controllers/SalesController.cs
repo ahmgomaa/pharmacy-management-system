@@ -101,29 +101,47 @@ public sealed class SalesController(PmsDbContext db, ICurrentRequestContext requ
                         : "This product needs a prescription before it can be sold.");
             }
 
+            // The line is sold in the unit the cashier picked: a box, a strip or a piece. Stock and the
+            // movement stay in base units, and the sale keeps the display unit and its quantity.
+            var saleUnit = line.UnitId is null
+                ? await db.Database.SqlQuery<SaleUnit>($"""
+                    SELECT id AS "Id", unit_name_en AS "Name", conversion_to_base AS "Conversion", is_base_unit AS "IsBase"
+                    FROM medicine_units WHERE medicine_id = {product.Id} AND is_base_unit LIMIT 1
+                    """).FirstOrDefaultAsync(cancellationToken)
+                : await db.Database.SqlQuery<SaleUnit>($"""
+                    SELECT id AS "Id", unit_name_en AS "Name", conversion_to_base AS "Conversion", is_base_unit AS "IsBase"
+                    FROM medicine_units WHERE medicine_id = {product.Id} AND id = {line.UnitId.Value} LIMIT 1
+                    """).FirstOrDefaultAsync(cancellationToken);
+
+            if (saleUnit is null)
+            {
+                return this.ProblemWithCode(StatusCodes.Status404NotFound, "NOT_FOUND",
+                    "A line asks for a unit this product does not have.");
+            }
+
+            var baseQuantity = Math.Round(line.Units * saleUnit.Conversion, 3, MidpointRounding.AwayFromZero);
+
             var onHand = await db.Database.SqlQuery<decimal>($"""
                 SELECT coalesce(sum(on_hand), 0)::numeric AS "Value"
                 FROM stock_balances
                 WHERE batch_id = {batch.Id} AND branch_id = {branchId}
                 """).SingleAsync(cancellationToken);
 
-            if (onHand < line.Units)
+            if (onHand < baseQuantity)
             {
                 return this.ProblemWithCode(StatusCodes.Status409Conflict, "OUT_OF_STOCK",
-                    $"The batch holds {onHand:0.###} units and {line.Units:0.###} were requested.");
+                    $"The batch holds {onHand:0.###} base units and the line needs {baseQuantity:0.###}.");
             }
 
-            var unitId = await db.Database.SqlQuery<Guid>($"""
-                SELECT id AS "Value" FROM medicine_units WHERE medicine_id = {product.Id} AND is_base_unit LIMIT 1
-                """).FirstOrDefaultAsync(cancellationToken);
-
             var packSize = product.UnitsPerPack is > 0 ? product.UnitsPerPack.Value : 1;
-            var unitPrice = Math.Round(product.SellingPrice / packSize, 2, MidpointRounding.AwayFromZero);
+            var baseUnitPrice = Math.Round(product.SellingPrice / packSize, 2, MidpointRounding.AwayFromZero);
+            var unitPrice = Math.Round(baseUnitPrice * saleUnit.Conversion, 2, MidpointRounding.AwayFromZero);
             var lineTotal = Math.Round(unitPrice * line.Units, 2, MidpointRounding.AwayFromZero);
             var taxAmount = Math.Round(lineTotal - (lineTotal / (1 + product.TaxRate)), 2, MidpointRounding.AwayFromZero);
 
-            lines.Add(new PricedLine(batch.Id, product.Id, unitId, line.Units, unitPrice, product.TaxRateId, product.TaxRate,
-                lineTotal - taxAmount, taxAmount, lineTotal, batch.UnitCost));
+            lines.Add(new PricedLine(batch.Id, product.Id, saleUnit.Id, baseQuantity, unitPrice, product.TaxRateId,
+                product.TaxRate, lineTotal - taxAmount, taxAmount, lineTotal, batch.UnitCost,
+                saleUnit.IsBase ? null : saleUnit.Id, line.Units, saleUnit.Name));
         }
 
         var subtotal = lines.Sum(x => x.NetAmount);
@@ -144,6 +162,24 @@ public sealed class SalesController(PmsDbContext db, ICurrentRequestContext requ
         }
 
         var total = subtotal - discountAmount + taxTotal;
+
+        // The till accepts four tenders: cash, InstaPay and wallet are label-only and post like cash,
+        // credit goes on the customer's account. Anything else is refused rather than stored.
+        var allowedTenders = new[] { "CASH", "INSTAPAY", "WALLET", "CREDIT" };
+        foreach (var payment in request.Payments)
+        {
+            var method = payment.Method?.Trim().ToUpperInvariant() ?? string.Empty;
+            if (!allowedTenders.Contains(method))
+            {
+                return this.ProblemWithCode(StatusCodes.Status400BadRequest, "INVALID_TENDER",
+                    $"{payment.Method} is not a tender this till accepts. Use cash, InstaPay, wallet or credit.");
+            }
+
+            if (payment.Amount < 0)
+            {
+                return this.ProblemWithCode(StatusCodes.Status400BadRequest, "INVALID_REQUEST", "A payment cannot be negative.");
+            }
+        }
 
         var creditAmount = request.Payments
             .Where(x => string.Equals(x.Method, "CREDIT", StringComparison.OrdinalIgnoreCase))
@@ -226,21 +262,21 @@ public sealed class SalesController(PmsDbContext db, ICurrentRequestContext requ
         {
             var itemId = Guid.NewGuid();
             await db.Database.ExecuteSqlInterpolatedAsync($"""
-                INSERT INTO sale_items (id, sale_id, medicine_id, unit_id, quantity, unit_price, tax_rate_id, tax_rate,
-                                        tax_amount, line_total)
-                VALUES ({itemId}, {saleId}, {line.ProductId}, {line.UnitId}, {line.Units}, {line.UnitPrice},
-                        {line.TaxRateId}, {line.TaxRate}, {line.TaxAmount}, {line.LineTotal})
+                INSERT INTO sale_items (id, sale_id, medicine_id, unit_id, display_unit_id, display_quantity, quantity,
+                                        unit_price, tax_rate_id, tax_rate, tax_amount, line_total)
+                VALUES ({itemId}, {saleId}, {line.ProductId}, {line.UnitId}, {line.DisplayUnitId}, {line.DisplayQuantity},
+                        {line.Quantity}, {line.UnitPrice}, {line.TaxRateId}, {line.TaxRate}, {line.TaxAmount}, {line.LineTotal})
                 """, cancellationToken);
 
             await db.Database.ExecuteSqlInterpolatedAsync($"""
                 INSERT INTO sale_item_batches (sale_item_id, batch_id, quantity, unit_cost)
-                VALUES ({itemId}, {line.BatchId}, {line.Units}, {line.UnitCost})
+                VALUES ({itemId}, {line.BatchId}, {line.Quantity}, {line.UnitCost})
                 """, cancellationToken);
 
             var affected = await db.Database.ExecuteSqlInterpolatedAsync($"""
                 UPDATE stock_balances
-                SET on_hand = on_hand - {line.Units}, row_version = row_version + 1
-                WHERE batch_id = {line.BatchId} AND branch_id = {branchId} AND on_hand >= {line.Units}
+                SET on_hand = on_hand - {line.Quantity}, row_version = row_version + 1
+                WHERE batch_id = {line.BatchId} AND branch_id = {branchId} AND on_hand >= {line.Quantity}
                 """, cancellationToken);
 
             if (affected == 0)
@@ -252,7 +288,7 @@ public sealed class SalesController(PmsDbContext db, ICurrentRequestContext requ
             await db.Database.ExecuteSqlInterpolatedAsync($"""
                 INSERT INTO stock_movements (branch_id, batch_id, movement_type, quantity_change, unit_cost,
                                              reference_type, reference_id, created_by)
-                VALUES ({branchId}, {line.BatchId}, 'SALE', {-line.Units}, {line.UnitCost}, 'SALE', {saleId},
+                VALUES ({branchId}, {line.BatchId}, 'SALE', {-line.Quantity}, {line.UnitCost}, 'SALE', {saleId},
                         {requestContext.UserId.Value})
                 """, cancellationToken);
         }
@@ -364,8 +400,9 @@ public sealed class SalesController(PmsDbContext db, ICurrentRequestContext requ
             sale.DiscountAmount, sale.TotalAmount, sale.PaymentStatus, sale.Status, sale.ShiftId, sale.RegisterId, lines);
     }
 
-    private sealed record PricedLine(Guid BatchId, Guid ProductId, Guid UnitId, decimal Units, decimal UnitPrice,
-        Guid TaxRateId, decimal TaxRate, decimal NetAmount, decimal TaxAmount, decimal LineTotal, decimal UnitCost);
+    private sealed record PricedLine(Guid BatchId, Guid ProductId, Guid UnitId, decimal Quantity, decimal UnitPrice,
+        Guid TaxRateId, decimal TaxRate, decimal NetAmount, decimal TaxAmount, decimal LineTotal, decimal UnitCost,
+        Guid? DisplayUnitId = null, decimal DisplayQuantity = 0m, string DisplayUnitName = "");
 }
 
 public sealed record SaleRequest(
@@ -377,7 +414,8 @@ public sealed record SaleRequest(
     decimal? DiscountPercent = null,
     Guid? CustomerId = null);
 
-public sealed record SaleLineRequest(Guid BatchId, decimal Units, string? Gtin = null, string? Serial = null);
+public sealed record SaleLineRequest(Guid BatchId, decimal Units, string? Gtin = null, string? Serial = null,
+    Guid? UnitId = null);
 
 public sealed record SalePaymentRequest(string Method, decimal Amount);
 
@@ -391,6 +429,8 @@ public sealed record SaleLineRow(Guid Id, Guid ProductId, string NameAr, string 
 public sealed record SaleDetail(Guid Id, string InvoiceNumber, DateTimeOffset SaleDate, decimal Subtotal,
     decimal DiscountPercent, decimal DiscountAmount, decimal TotalAmount,
     string PaymentStatus, string Status, Guid ShiftId, Guid RegisterId, IReadOnlyList<SaleLineRow> Lines);
+
+internal sealed record SaleUnit(Guid Id, string Name, decimal Conversion, bool IsBase);
 
 internal sealed record CustomerCreditState(Guid Id, decimal CreditLimit, bool IsBlacklisted);
 

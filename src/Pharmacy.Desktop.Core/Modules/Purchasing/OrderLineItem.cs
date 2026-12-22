@@ -52,6 +52,8 @@ public sealed class ReceiveLineItem(PurchaseOrderLineDto line) : ObservableObjec
     private string _batchNumber = "B" + DateTime.Now.ToString("yyMM");
     private DateTime _expiryDate = DateTime.Today.AddYears(2);
     private decimal _quantity = Math.Max(0m, line.Quantity - line.ReceivedQuantity);
+    private decimal _bonusQuantity;
+    private string _shelfLocation = string.Empty;
 
     public Guid LineId => line.LineId;
 
@@ -96,11 +98,28 @@ public sealed class ReceiveLineItem(PurchaseOrderLineDto line) : ObservableObjec
 
     public DateOnly Expiry => DateOnly.FromDateTime(ExpiryDate);
 
-    /// <summary>The receipt does not carry bonus quantity yet; the column stays visible and empty until it does.</summary>
-    public string Bonus => "—";
+    /// <summary>Free units the distributor sent on top of the paid ones; they are stock but not ordered quantity.</summary>
+    public decimal BonusQuantity
+    {
+        get => _bonusQuantity;
+        set
+        {
+            var clamped = value < 0 ? 0 : value;
+            if (SetProperty(ref _bonusQuantity, clamped))
+            {
+                OnPropertyChanged(nameof(TotalUnits));
+            }
+        }
+    }
 
-    /// <summary>No shelf location on a receipt yet either, so the column is honest about it.</summary>
-    public string ShelfLocation => "—";
+    /// <summary>The shelf the delivery goes on, which the server turns into a storage location for the branch.</summary>
+    public string ShelfLocation
+    {
+        get => _shelfLocation;
+        set => SetProperty(ref _shelfLocation, value);
+    }
+
+    public decimal TotalUnits => Quantity + BonusQuantity;
 }
 
 /// <summary>One line of a supplier return: the batch it comes out of, how many go back and the credit it earns.</summary>
@@ -116,6 +135,16 @@ public sealed class ReturnLineItem : ObservableObject
         ProductName = product.NameEn;
         Batches = new ObservableCollection<BatchDto>(batches);
         _selectedBatch = Batches.FirstOrDefault();
+    }
+
+    public ReturnLineItem(string sku, string productName, BatchDto batch, decimal quantity)
+    {
+        ProductId = batch.ProductId;
+        Sku = sku;
+        ProductName = productName;
+        Batches = new ObservableCollection<BatchDto> { batch };
+        _selectedBatch = batch;
+        _quantity = quantity < 0 ? 0 : quantity;
     }
 
     public Guid ProductId { get; }

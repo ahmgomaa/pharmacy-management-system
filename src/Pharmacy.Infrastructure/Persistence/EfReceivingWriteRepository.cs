@@ -1,0 +1,300 @@
+using Microsoft.EntityFrameworkCore;
+using Pharmacy.Application.Abstractions;
+
+namespace Pharmacy.Infrastructure.Persistence;
+
+/// <summary>
+/// The delivery write, moved off the API controller. Same statements, same order, same transaction: the
+/// receipt row, then each line's batch, its stock balance and its movement, then the supplier invoice when
+/// one was typed, then the order's status. Nothing about the rules changed in the move; only who runs them.
+/// </summary>
+public sealed class EfReceivingWriteRepository(PmsDbContext db) : IReceivingWriteRepository
+{
+    public async Task<GoodsReceiptWriteResult> PostAsync(GoodsReceiptWriteRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        if (request.Lines.Count == 0)
+        {
+            return GoodsReceiptWriteResult.Fail("INVALID_REQUEST", "A receipt needs at least one line.", 400);
+        }
+
+        var branchId = request.BranchId;
+        var supplierId = await ResolveSupplierAsync(request.SupplierId, cancellationToken);
+        if (supplierId is null)
+        {
+            return GoodsReceiptWriteResult.Fail("INVALID_REQUEST",
+                "A supplier is required and none exists for this branch.", 400);
+        }
+
+        var prepared = new List<PreparedLine>();
+        foreach (var line in request.Lines)
+        {
+            if (line.Quantity <= 0)
+            {
+                return GoodsReceiptWriteResult.Fail("INVALID_REQUEST", "Every line needs a positive quantity.", 400);
+            }
+
+            if (line.UnitCost < 0)
+            {
+                return GoodsReceiptWriteResult.Fail("INVALID_REQUEST", "The unit cost cannot be negative.", 400);
+            }
+
+            if (string.IsNullOrWhiteSpace(line.BatchNumber))
+            {
+                return GoodsReceiptWriteResult.Fail("INVALID_REQUEST",
+                    "Every line needs the batch number printed on the pack.", 400);
+            }
+
+            if (line.BonusQuantity < 0)
+            {
+                return GoodsReceiptWriteResult.Fail("INVALID_REQUEST", "The bonus quantity cannot be negative.", 400);
+            }
+
+            var unit = await db.Database.SqlQuery<UnitRow>($"""
+                SELECT u.id AS "Id", m.name_en AS "NameEn"
+                FROM medicine_units u
+                JOIN medicines m ON m.id = u.medicine_id
+                WHERE u.medicine_id = {line.ProductId} AND u.is_base_unit
+                LIMIT 1
+                """).FirstOrDefaultAsync(cancellationToken);
+
+            if (unit is null)
+            {
+                return GoodsReceiptWriteResult.Fail("NOT_FOUND",
+                    "The product does not exist or has no base unit.", 404);
+            }
+
+            var locationId = await ResolveLocationAsync(line.LocationCode, branchId, cancellationToken);
+            prepared.Add(new PreparedLine(line, unit.Id, locationId, unit.NameEn));
+        }
+
+        Guid? purchaseOrderId = null;
+        if (!string.IsNullOrWhiteSpace(request.PurchaseOrderNumber))
+        {
+            var orderNumber = request.PurchaseOrderNumber.Trim();
+            var found = await db.Database.SqlQuery<Guid>($"""
+                SELECT id AS "Value" FROM purchase_orders
+                WHERE branch_id = {branchId} AND order_number = {orderNumber}
+                """).FirstOrDefaultAsync(cancellationToken);
+
+            if (found == Guid.Empty)
+            {
+                return GoodsReceiptWriteResult.Fail("NOT_FOUND", "No purchase order carries that number.", 404);
+            }
+
+            purchaseOrderId = found;
+
+            var openLines = await db.Database.SqlQuery<OpenOrderLine>($"""
+                SELECT poi.medicine_id AS "ProductId",
+                       sum(poi.quantity - coalesce(rec.received, 0))::numeric AS "Remaining"
+                FROM purchase_order_items poi
+                LEFT JOIN (
+                    SELECT gri.purchase_order_item_id, sum(gri.quantity_received) AS received
+                    FROM goods_receipt_items gri
+                    JOIN goods_receipts gr ON gr.id = gri.goods_receipt_id AND gr.status = 'POSTED'
+                    GROUP BY gri.purchase_order_item_id
+                ) rec ON rec.purchase_order_item_id = poi.id
+                WHERE poi.purchase_order_id = {purchaseOrderId.Value}
+                GROUP BY poi.medicine_id
+                """).ToListAsync(cancellationToken);
+
+            foreach (var line in request.Lines)
+            {
+                var remaining = openLines.FirstOrDefault(x => x.ProductId == line.ProductId)?.Remaining ?? 0m;
+                if (line.Quantity > remaining)
+                {
+                    return GoodsReceiptWriteResult.Fail("OVER_RECEIPT",
+                        $"Product {line.ProductId} has {remaining:0.###} units outstanding and {line.Quantity:0.###} were received.",
+                        409);
+                }
+            }
+        }
+
+        var orderLines = new Dictionary<Guid, Guid>();
+        if (purchaseOrderId is not null)
+        {
+            var lines = await db.Database.SqlQuery<OrderLineRef>($"""
+                SELECT id AS "LineId", medicine_id AS "ProductId"
+                FROM purchase_order_items WHERE purchase_order_id = {purchaseOrderId.Value}
+                ORDER BY id
+                """).ToListAsync(cancellationToken);
+
+            foreach (var line in lines)
+            {
+                orderLines.TryAdd(line.ProductId, line.LineId);
+            }
+        }
+
+        var receiptId = Guid.NewGuid();
+        var receiptNumber = $"GRN-{DateTime.UtcNow:yyyyMMdd}-{Guid.NewGuid().ToString("N")[..6].ToUpperInvariant()}";
+
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO goods_receipts (id, receipt_number, purchase_order_id, supplier_id, branch_id, status, posted_at, received_by)
+            VALUES ({receiptId}, {receiptNumber}, {purchaseOrderId}, {supplierId.Value}, {branchId}, 'POSTED', NOW(), {request.UserId})
+            """, cancellationToken);
+
+        foreach (var (line, unitId, locationId, _) in prepared)
+        {
+            Guid? orderLineId = orderLines.TryGetValue(line.ProductId, out var orderLine) ? orderLine : null;
+            // A distributor's 3 + 1 is priced on the units paid for, so the free units are stock too and the
+            // cost of the whole delivery is spread over everything that arrived.
+            var received = line.Quantity + line.BonusQuantity;
+            var effectiveCost = received <= 0
+                ? line.UnitCost
+                : Math.Round(line.Quantity * line.UnitCost / received, 4, MidpointRounding.AwayFromZero);
+            var batchNumber = line.BatchNumber.Trim();
+
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO batches (id, medicine_id, supplier_id, batch_number, expiration_date, expiry_precision,
+                                     effective_unit_cost, status)
+                VALUES ({Guid.NewGuid()}, {line.ProductId}, {supplierId.Value}, {batchNumber}, {line.ExpiryDate},
+                        {line.ExpiryPrecision ?? "MONTH"}, {effectiveCost}, 'ACTIVE')
+                ON CONFLICT (medicine_id, batch_number, expiration_date)
+                DO UPDATE SET effective_unit_cost = EXCLUDED.effective_unit_cost, updated_at = NOW()
+                """, cancellationToken);
+
+            var batchId = await db.Database.SqlQuery<Guid>($"""
+                SELECT id AS "Value" FROM batches
+                WHERE medicine_id = {line.ProductId} AND batch_number = {batchNumber} AND expiration_date = {line.ExpiryDate}
+                """).SingleAsync(cancellationToken);
+
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO goods_receipt_items (goods_receipt_id, purchase_order_item_id, medicine_id, batch_id, batch_number,
+                                                 expiration_date, expiry_precision, unit_id, quantity_received, bonus_quantity, unit_cost)
+                VALUES ({receiptId}, {orderLineId}, {line.ProductId}, {batchId}, {batchNumber}, {line.ExpiryDate},
+                        {line.ExpiryPrecision ?? "MONTH"}, {unitId}, {line.Quantity}, {line.BonusQuantity}, {line.UnitCost})
+                """, cancellationToken);
+
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO stock_balances (branch_id, batch_id, location_id, on_hand, reserved)
+                VALUES ({branchId}, {batchId}, {locationId}, {received}, 0)
+                ON CONFLICT (branch_id, batch_id)
+                DO UPDATE SET on_hand = stock_balances.on_hand + EXCLUDED.on_hand,
+                              location_id = COALESCE(EXCLUDED.location_id, stock_balances.location_id),
+                              updated_at = NOW(), updated_by = {request.UserId}
+                """, cancellationToken);
+
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO stock_movements (branch_id, batch_id, movement_type, quantity_change, unit_cost,
+                                             reference_type, reference_id, created_by)
+                VALUES ({branchId}, {batchId}, 'PURCHASE_RECEIPT', {received}, {effectiveCost}, 'GOODS_RECEIPT',
+                        {receiptId}, {request.UserId})
+                """, cancellationToken);
+        }
+
+        if (!string.IsNullOrWhiteSpace(request.SupplierInvoiceNumber))
+        {
+            var invoiceNumber = request.SupplierInvoiceNumber.Trim();
+            var already = await db.Database
+                .SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM supplier_invoices WHERE supplier_id = {supplierId.Value} AND invoice_number = {invoiceNumber}")
+                .SingleAsync(cancellationToken);
+
+            if (already > 0)
+            {
+                await transaction.RollbackAsync(cancellationToken);
+                return GoodsReceiptWriteResult.Fail("DUPLICATE_INVOICE",
+                    "A supplier invoice with this number is already recorded for this supplier.", 409);
+            }
+
+            var subtotal = Math.Round(prepared.Sum(item => item.Line.Quantity * item.Line.UnitCost), 2,
+                MidpointRounding.AwayFromZero);
+            var invoiceId = Guid.NewGuid();
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO supplier_invoices (id, supplier_id, goods_receipt_id, branch_id, invoice_number, invoice_date,
+                                               subtotal, discount_amount, tax_amount, total_amount, status)
+                VALUES ({invoiceId}, {supplierId.Value}, {receiptId}, {branchId}, {invoiceNumber},
+                        {request.SupplierInvoiceDate ?? DateOnly.FromDateTime(DateTime.UtcNow)},
+                        {subtotal}, 0, 0, {subtotal}, 'UNPAID')
+                """, cancellationToken);
+
+            foreach (var (line, _, _, name) in prepared)
+            {
+                var lineTotal = Math.Round((line.Quantity + line.BonusQuantity) * line.UnitCost, 2,
+                    MidpointRounding.AwayFromZero);
+                await db.Database.ExecuteSqlInterpolatedAsync($"""
+                    INSERT INTO supplier_invoice_items (supplier_invoice_id, description, quantity, unit_cost,
+                                                       discount_amount, tax_amount, line_total)
+                    VALUES ({invoiceId}, {name}, {line.Quantity + line.BonusQuantity}, {line.UnitCost}, 0, 0, {lineTotal})
+                    """, cancellationToken);
+            }
+        }
+
+        string? purchaseOrderStatus = null;
+        if (purchaseOrderId is not null)
+        {
+            var outstanding = await db.Database.SqlQuery<decimal>($"""
+                SELECT coalesce(sum(poi.quantity - coalesce(rec.received, 0)), 0)::numeric AS "Value"
+                FROM purchase_order_items poi
+                LEFT JOIN (
+                    SELECT gri.purchase_order_item_id, sum(gri.quantity_received) AS received
+                    FROM goods_receipt_items gri
+                    JOIN goods_receipts gr ON gr.id = gri.goods_receipt_id AND gr.status = 'POSTED'
+                    GROUP BY gri.purchase_order_item_id
+                ) rec ON rec.purchase_order_item_id = poi.id
+                WHERE poi.purchase_order_id = {purchaseOrderId.Value}
+                """).SingleAsync(cancellationToken);
+
+            purchaseOrderStatus = outstanding <= 0 ? "RECEIVED" : "PARTIALLY_RECEIVED";
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                UPDATE purchase_orders SET status = {purchaseOrderStatus}, row_version = row_version + 1, updated_at = NOW()
+                WHERE id = {purchaseOrderId.Value}
+                """, cancellationToken);
+        }
+
+        await transaction.CommitAsync(cancellationToken);
+
+        return new GoodsReceiptWriteResult(true, receiptId, receiptNumber, "POSTED", prepared.Count,
+            purchaseOrderId, purchaseOrderStatus);
+    }
+
+    private async Task<Guid?> ResolveSupplierAsync(Guid? supplierId, CancellationToken cancellationToken)
+    {
+        if (supplierId is not null)
+        {
+            var exists = await db.Database
+                .SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM suppliers WHERE id = {supplierId.Value} AND is_active")
+                .SingleAsync(cancellationToken);
+            return exists > 0 ? supplierId : null;
+        }
+
+        var fallback = await db.Database
+            .SqlQuery<Guid>($"SELECT id AS \"Value\" FROM suppliers WHERE is_active ORDER BY name LIMIT 1")
+            .FirstOrDefaultAsync(cancellationToken);
+
+        return fallback == Guid.Empty ? null : fallback;
+    }
+
+    /// <summary>
+    /// The shelf a delivery is put on. A code the branch has not used yet is created, because a stock keeper
+    /// who cannot say where a batch went has lost it.
+    /// </summary>
+    private async Task<Guid?> ResolveLocationAsync(string? locationCode, Guid branchId,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(locationCode))
+        {
+            return null;
+        }
+
+        var code = locationCode.Trim().ToUpperInvariant();
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO storage_locations (id, branch_id, location_code, is_active)
+            VALUES ({Guid.NewGuid()}, {branchId}, {code}, TRUE)
+            ON CONFLICT (branch_id, location_code) DO UPDATE SET is_active = TRUE
+            """, cancellationToken);
+
+        return await db.Database.SqlQuery<Guid>($"""
+            SELECT id AS "Value" FROM storage_locations WHERE branch_id = {branchId} AND location_code = {code}
+            """).SingleAsync(cancellationToken);
+    }
+
+    private sealed record PreparedLine(GoodsReceiptWriteLine Line, Guid UnitId, Guid? LocationId, string NameEn);
+
+    private sealed record OpenOrderLine(Guid ProductId, decimal Remaining);
+
+    private sealed record OrderLineRef(Guid LineId, Guid ProductId);
+
+    private sealed record UnitRow(Guid Id, string NameEn);
+}

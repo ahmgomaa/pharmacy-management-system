@@ -112,7 +112,7 @@
                 </Grid>
             </Border>
 
-            <Border Grid.Row="1" Grid.Column="0" Style="{StaticResource SunkenFrame}" Margin="0,0,4,0" Padding="6">
+            <Border Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="2" Style="{StaticResource SunkenFrame}" Padding="6">
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
@@ -125,26 +125,6 @@
                             <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.day]}" Binding="{Binding Day, StringFormat={}{0:yyyy-MM-dd}}" Width="100" MinWidth="100" />
                             <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.receipts]}" Binding="{Binding Receipts}" Width="80" MinWidth="80" ElementStyle="{StaticResource NumCell}" />
                             <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.total]}" Binding="{Binding Total, StringFormat={}{0:0.00}}" Width="*" ElementStyle="{StaticResource NumCell}" />
-                        </DataGrid.Columns>
-                    </DataGrid>
-                </Grid>
-            </Border>
-
-            <Border Grid.Row="1" Grid.Column="1" Style="{StaticResource SunkenFrame}" Padding="6">
-                <Grid>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="*" />
-                    </Grid.RowDefinitions>
-                    <TextBlock Grid.Row="0" Style="{StaticResource PanelTitle}"
-                               Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[dashboard.failed]}" />
-                    <DataGrid Grid.Row="1" AutoGenerateColumns="False" IsReadOnly="True" ItemsSource="{Binding FailedMessages}">
-                        <DataGrid.Columns>
-                            <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.target]}" Binding="{Binding TargetSystem}" Width="84" MinWidth="84" />
-                            <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.event]}" Binding="{Binding EventType}" Width="*" MinWidth="120" />
-                            <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.status]}" Binding="{Binding Status}" Width="96" MinWidth="96" />
-                            <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.retries]}" Binding="{Binding RetryCount}" Width="66" MinWidth="66" ElementStyle="{StaticResource NumCell}" />
-                            <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.error]}" Binding="{Binding LastError}" Width="200" MinWidth="200" />
                         </DataGrid.Columns>
                     </DataGrid>
                 </Grid>
@@ -176,12 +156,6 @@
                     <StackPanel Orientation="Horizontal">
                         <TextBlock Style="{StaticResource StripLabel}" Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[dashboard.todayTotal]}" />
                         <TextBlock Style="{StaticResource NetValue}" Margin="8,0,0,0" Text="{Binding TodayTotalLabel}" />
-                    </StackPanel>
-                </Border>
-                <Border Style="{StaticResource StripCell}">
-                    <StackPanel Orientation="Horizontal">
-                        <TextBlock Style="{StaticResource StripLabel}" Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[dashboard.failedCount]}" />
-                        <TextBlock Style="{StaticResource StripValue}" Margin="8,0,0,0" Text="{Binding FailedCountLabel}" />
                     </StackPanel>
                 </Border>
             </StackPanel>

@@ -109,35 +109,38 @@ public sealed class PurchasingReadTests(ApiFactory factory) : IClassFixture<ApiF
     }
 
     [Fact]
-    public async Task Receiving_an_order_creates_stock_and_refuses_over_receipt()
+    public async Task Receiving_an_order_through_goods_receipts_moves_its_status_and_refuses_over_receipt()
     {
         using var client = await SignedInClientAsync();
-        var (productId, orderId, lineId, _) = await RaisedOrderAsync(client, 6m, 30m);
+        var (productId, orderId, _, number) = await RaisedOrderAsync(client, 6m, 30m);
         var batchNumber = "PO-B-" + Guid.NewGuid().ToString("N")[..6];
 
-        var partial = await client.PostAsJsonAsync($"/purchase-orders/{orderId}/receive", new
+        var partial = await client.PostAsJsonAsync("/goods-receipts", new
         {
-            lines = new[] { new { lineId, batchNumber, expiry = "2027-06-01", quantity = 4m, unitCost = 30m } }
+            purchaseOrderNumber = number,
+            lines = new[] { new { productId, batchNumber, expiryDate = "2027-06-01", quantity = 4m, unitCost = 30m } }
         });
-        partial.EnsureSuccessStatusCode();
-        using var partialPayload = JsonDocument.Parse(await partial.Content.ReadAsStringAsync());
-        var partialRoot = partialPayload.RootElement;
-        Assert.Equal("POSTED", partialRoot.GetProperty("status").GetString());
-        Assert.Equal("PARTIALLY_RECEIVED", partialRoot.GetProperty("purchaseOrderStatus").GetString());
-        Assert.Equal(2m, partialRoot.GetProperty("outstandingQuantity").GetDecimal());
+        var partialBody = await partial.Content.ReadAsStringAsync();
+        Assert.True(partial.IsSuccessStatusCode, partialBody);
+        using var partialPayload = JsonDocument.Parse(partialBody);
+        Assert.Equal("PARTIALLY_RECEIVED", partialPayload.RootElement.GetProperty("purchaseOrderStatus").GetString());
 
-        var over = await client.PostAsJsonAsync($"/purchase-orders/{orderId}/receive", new
+        var over = await client.PostAsJsonAsync("/goods-receipts", new
         {
-            lines = new[] { new { lineId, batchNumber = "PO-B-OVER-" + Guid.NewGuid().ToString("N")[..6], expiry = "2027-06-01", quantity = 3m, unitCost = 30m } }
+            purchaseOrderNumber = number,
+            lines = new[] { new { productId, batchNumber = batchNumber + "-2", expiryDate = "2027-06-01", quantity = 3m, unitCost = 30m } }
         });
         Assert.Equal(HttpStatusCode.Conflict, over.StatusCode);
+        Assert.Contains("OVER_RECEIPT", await over.Content.ReadAsStringAsync());
 
-        var rest = await client.PostAsJsonAsync($"/purchase-orders/{orderId}/receive", new
+        var rest = await client.PostAsJsonAsync("/goods-receipts", new
         {
-            lines = new[] { new { lineId, batchNumber, expiry = "2027-06-01", quantity = 2m, unitCost = 30m } }
+            purchaseOrderNumber = number,
+            lines = new[] { new { productId, batchNumber = batchNumber + "-3", expiryDate = "2027-06-01", quantity = 2m, unitCost = 30m } }
         });
-        rest.EnsureSuccessStatusCode();
-        using var restPayload = JsonDocument.Parse(await rest.Content.ReadAsStringAsync());
+        var restBody = await rest.Content.ReadAsStringAsync();
+        Assert.True(rest.IsSuccessStatusCode, restBody);
+        using var restPayload = JsonDocument.Parse(restBody);
         Assert.Equal("RECEIVED", restPayload.RootElement.GetProperty("purchaseOrderStatus").GetString());
 
         var detail = await client.GetAsync($"/purchase-orders/{orderId}");
@@ -147,13 +150,12 @@ public sealed class PurchasingReadTests(ApiFactory factory) : IClassFixture<ApiF
         Assert.Equal(6m, line.GetProperty("receivedQuantity").GetDecimal());
         Assert.Equal(0m, line.GetProperty("remainingQuantity").GetDecimal());
 
-        var list = await client.GetAsync($"/purchase-orders?status=RECEIVED&pageSize=200");
+        var list = await client.GetAsync("/purchase-orders?status=RECEIVED&pageSize=200");
         list.EnsureSuccessStatusCode();
         using var listPayload = JsonDocument.Parse(await list.Content.ReadAsStringAsync());
         var row = listPayload.RootElement.GetProperty("items").EnumerateArray()
             .Single(item => item.GetProperty("id").GetGuid() == orderId);
         Assert.Equal(180m, row.GetProperty("receivedTotal").GetDecimal());
-        Assert.NotEqual(Guid.Empty, productId);
     }
 
     [Fact]

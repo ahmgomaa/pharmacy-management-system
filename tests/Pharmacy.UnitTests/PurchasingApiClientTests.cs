@@ -111,53 +111,54 @@ public sealed class PurchasingApiClientTests
     }
 
     [Fact]
-    public async Task Receiving_posts_each_line_and_reads_the_receipt()
+    public async Task A_goods_receipt_posts_the_batch_bonus_shelf_and_invoice()
     {
-        var body = $$"""
-        {"id":"4c3d5e6f-4444-4d5e-8d6f-3a4b5c6d7e8f","receiptNumber":"GRN-20261222-A1B2C3",
-         "purchaseOrderId":"{{OrderId}}","status":"POSTED","purchaseOrderStatus":"PARTIALLY_RECEIVED",
-         "outstandingQuantity":4.000,
-         "lines":[{"lineId":"{{LineId}}","productId":"11111111-1111-1111-1111-111111111118",
-                   "quantity":8.000,"unitCost":121.00}]}
+        const string body = """
+        {"id":"4c3d5e6f-4444-4d5e-8d6f-3a4b5c6d7e8f","receiptNumber":"GRN-20261222-A1B2C3","status":"POSTED",
+         "batches":[{"id":"6e5f7081-6666-4f70-9e81-5c6d7e8f9012","productId":"11111111-1111-1111-1111-111111111118",
+                     "batchNumber":"B2612","expiryDate":"2027-12-01","onHand":10.000,"unitCost":96.80}]}
         """;
 
         var (client, handler) = Create(HttpStatusCode.OK, body);
-        var result = await client.ReceiveOrderAsync(OrderId,
-            [new ReceiveLineInput(LineId, "B2612", new DateOnly(2027, 12, 1), 8m, 121m)], CancellationToken.None);
+        var result = await client.PostGoodsReceiptAsync(new PurchaseReceiptInput(SupplierId, "PO-20261218-4F2A91",
+            "INV-8891", new DateOnly(2026, 12, 21),
+            [new PurchaseReceiptLineInput(Guid.Parse("11111111-1111-1111-1111-111111111118"), "B2612",
+                new DateOnly(2027, 12, 1), 8m, 121m, 2m, "A-03")]), CancellationToken.None);
 
         Assert.True(result.IsSuccess);
-        var receipt = result.Value!;
-        Assert.Equal("GRN-20261222-A1B2C3", receipt.ReceiptNumber);
-        Assert.Equal("PARTIALLY_RECEIVED", receipt.PurchaseOrderStatus);
-        Assert.Equal(4m, receipt.OutstandingQuantity);
-        Assert.Equal(8m, Assert.Single(receipt.Lines).Quantity);
+        Assert.Equal("GRN-20261222-A1B2C3", result.Value!.ReceiptNumber);
+        Assert.Equal(1, result.Value.LineCount);
 
         Assert.Equal(HttpMethod.Post, handler.Requests[0].Method);
-        Assert.Equal($"/purchase-orders/{OrderId}/receive", handler.Requests[0].RequestUri!.AbsolutePath);
+        Assert.Equal("/goods-receipts", handler.Requests[0].RequestUri!.AbsolutePath);
         using var sent = JsonDocument.Parse(handler.LastRequestBody!);
+        Assert.Equal("PO-20261218-4F2A91", sent.RootElement.GetProperty("purchaseOrderNumber").GetString());
+        Assert.Equal("INV-8891", sent.RootElement.GetProperty("supplierInvoiceNumber").GetString());
+        Assert.Equal("2026-12-21", sent.RootElement.GetProperty("supplierInvoiceDate").GetString());
         var line = sent.RootElement.GetProperty("lines")[0];
-        Assert.Equal(LineId, line.GetProperty("lineId").GetGuid());
         Assert.Equal("B2612", line.GetProperty("batchNumber").GetString());
-        Assert.Equal("2027-12-01", line.GetProperty("expiry").GetString());
-        Assert.Equal(8m, line.GetProperty("quantity").GetDecimal());
-        Assert.Equal("MONTH", line.GetProperty("expiryPrecision").GetString());
+        Assert.Equal("2027-12-01", line.GetProperty("expiryDate").GetString());
+        Assert.Equal(2m, line.GetProperty("bonusQuantity").GetDecimal());
+        Assert.Equal("A-03", line.GetProperty("locationCode").GetString());
     }
 
     [Fact]
-    public async Task An_over_receipt_keeps_the_server_code_and_detail()
+    public async Task A_duplicate_supplier_invoice_keeps_the_server_code_and_detail()
     {
         const string body = """
-        {"type":"about:blank","title":"Conflict","status":409,"code":"OVER_RECEIPT",
-         "detail":"Line 3b2c4d5e has 4 units outstanding and 9 were sent."}
+        {"type":"about:blank","title":"Conflict","status":409,"code":"DUPLICATE_INVOICE",
+         "detail":"A supplier invoice with this number is already recorded for this supplier."}
         """;
 
         var (client, _) = Create(HttpStatusCode.Conflict, body);
-        var result = await client.ReceiveOrderAsync(OrderId,
-            [new ReceiveLineInput(LineId, "B2612", new DateOnly(2027, 12, 1), 9m, 121m)], CancellationToken.None);
+        var result = await client.PostGoodsReceiptAsync(new PurchaseReceiptInput(SupplierId, "PO-20261218-4F2A91",
+            "INV-8891", new DateOnly(2026, 12, 21),
+            [new PurchaseReceiptLineInput(Guid.Parse("11111111-1111-1111-1111-111111111118"), "B2612",
+                new DateOnly(2027, 12, 1), 8m, 121m)]), CancellationToken.None);
 
         Assert.False(result.IsSuccess);
-        Assert.Equal("OVER_RECEIPT", result.Error!.Code);
-        Assert.Contains("4 units outstanding", result.Error.Message);
+        Assert.Equal("DUPLICATE_INVOICE", result.Error!.Code);
+        Assert.Contains("already recorded", result.Error.Message);
         Assert.Equal(409, result.StatusCode);
     }
 
@@ -181,6 +182,78 @@ public sealed class PurchasingApiClientTests
         Assert.Equal("Expiry", supplierReturn.TypeLabel);
         Assert.Equal(594.20m, supplierReturn.TotalCredit);
         Assert.Equal(new DateOnly(2026, 12, 17), supplierReturn.ReturnDate);
+    }
+
+    [Fact]
+    public async Task A_return_draft_reads_the_header_and_lines_envelope()
+    {
+        var body = $$"""
+        {"header":{"id":"5d4e6f70-5555-4e6f-9e70-4b5c6d7e8f90","number":"PRET-20261221-5C4D10",
+                   "returnType":"STANDARD","supplierId":"{{SupplierId}}","supplierName":"MultiCare",
+                   "returnDate":"2026-12-21","status":"DRAFT","reason":"Short dated","totalCredit":89.00},
+         "lines":[{"id":"6e5f7081-6666-4f70-8f81-5c6d7e8f9012","batchId":"{{LineId}}",
+                   "batchNumber":"B2604","productId":"11111111-1111-1111-1111-111111111113",
+                   "productName":"Ventolin Inhaler","sku":"MED-0004","quantity":2,"credit":89.00}]}
+        """;
+
+        var (client, _) = Create(HttpStatusCode.OK, body);
+        var result = await client.GetReturnAsync(Guid.Parse("5d4e6f70-5555-4e6f-9e70-4b5c6d7e8f90"), CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        Assert.True(result.Value!.IsDraft);
+        Assert.Equal("Draft", result.Value.StatusLabel);
+        Assert.Equal("Short dated", result.Value.Reason);
+        Assert.Equal("MultiCare", result.Value.SupplierName);
+        var line = Assert.Single(result.Value.Lines);
+        Assert.Equal("Ventolin Inhaler", line.ProductName);
+        Assert.Equal("MED-0004", line.Sku);
+        Assert.Equal(2m, line.Quantity);
+    }
+
+    [Fact]
+    public async Task Updating_a_draft_puts_the_reason_and_lines()
+    {
+        var body = $$"""
+        {"header":{"id":"5d4e6f70-5555-4e6f-9e70-4b5c6d7e8f90","number":"PRET-20261221-5C4D10",
+                   "returnType":"STANDARD","supplierId":"{{SupplierId}}","supplierName":"MultiCare",
+                   "returnDate":"2026-12-21","status":"DRAFT","reason":"Damaged carton","totalCredit":44.50},
+         "lines":[]}
+        """;
+
+        var (client, handler) = Create(HttpStatusCode.OK, body);
+        var result = await client.UpdateReturnAsync(Guid.Parse("5d4e6f70-5555-4e6f-9e70-4b5c6d7e8f90"),
+            "Damaged carton", [new SupplierReturnLineInput(LineId, 1m)], CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal("Damaged carton", result.Value!.Reason);
+
+        using var sent = JsonDocument.Parse(handler.LastRequestBody!);
+        Assert.Equal("Damaged carton", sent.RootElement.GetProperty("reason").GetString());
+        Assert.Equal(LineId, sent.RootElement.GetProperty("lines")[0].GetProperty("batchId").GetGuid());
+        Assert.Equal(1m, sent.RootElement.GetProperty("lines")[0].GetProperty("quantity").GetDecimal());
+    }
+
+    [Fact]
+    public async Task Saving_a_draft_sends_the_draft_flag()
+    {
+        var body = $$"""
+        {"id":"5d4e6f70-5555-4e6f-9e70-4b5c6d7e8f90","number":"PRET-20261221-5C4D10","returnType":"STANDARD",
+         "supplierId":"{{SupplierId}}","supplierName":"MultiCare","returnDate":"2026-12-21","status":"DRAFT",
+         "totalCredit":44.50,"lines":[]}
+        """;
+
+        var (client, handler) = Create(HttpStatusCode.OK, body);
+        var result = await client.CreateReturnAsync(
+            new SupplierReturnInput(SupplierId, "Damaged carton", "STANDARD",
+                [new SupplierReturnLineInput(LineId, 1m)], true),
+            CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        Assert.True(result.Value!.IsDraft);
+
+        using var sent = JsonDocument.Parse(handler.LastRequestBody!);
+        Assert.True(sent.RootElement.GetProperty("draft").GetBoolean());
+        Assert.Equal("Damaged carton", sent.RootElement.GetProperty("reason").GetString());
     }
 
     [Fact]

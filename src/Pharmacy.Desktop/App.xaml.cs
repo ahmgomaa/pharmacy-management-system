@@ -4,11 +4,12 @@ using Pharmacy.Desktop.Harness;
 
 namespace Pharmacy.Desktop;
 
-public partial class App : Application
+public partial class App : System.Windows.Application
 {
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        DispatcherUnhandledException += OnDispatcherUnhandledException;
         AppHost.Initialize();
 
         if (e.Args.Contains("--screenshots", StringComparer.OrdinalIgnoreCase))
@@ -20,6 +21,13 @@ public partial class App : Application
 
         ShowLogin();
     }
+
+    /// <summary>
+    /// Reports a crash that reached the dispatcher, then lets it end the program as it would have.
+    /// The screen is whatever was open; the payload carries the exception type and stack only.
+    /// </summary>
+    private static void OnDispatcherUnhandledException(object sender, System.Windows.Threading.DispatcherUnhandledExceptionEventArgs e) =>
+        _ = Core.Modules.Admin.TelemetryReporter.UnhandledException(AppHost.Navigation.CurrentId ?? "shell", e.Exception);
 
     /// <summary>
     /// Runs the screenshot harness and closes the application afterwards. The harness awaits on this
@@ -56,6 +64,15 @@ public partial class App : Application
         }
 
         watchdog.Stop();
+
+        // A screen that threw wrote a sidecar and drew a blank frame. That is a red run, not a picture.
+        if (ScreenshotHarness.Failures > 0)
+        {
+            Environment.ExitCode = 1;
+            Shutdown(1);
+            return;
+        }
+
         Shutdown();
     }
 

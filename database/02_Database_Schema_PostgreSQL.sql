@@ -279,6 +279,7 @@ CREATE TABLE manufacturers (
     name VARCHAR(150) UNIQUE NOT NULL,
     name_ar VARCHAR(150),
     country VARCHAR(80),
+    is_active BOOLEAN NOT NULL DEFAULT TRUE,
     row_version INTEGER NOT NULL DEFAULT 1,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
@@ -396,14 +397,20 @@ CREATE TABLE medicine_barcodes (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     medicine_id UUID NOT NULL REFERENCES medicines(id),
     unit_id UUID,
-    barcode VARCHAR(100) UNIQUE NOT NULL,
+    -- One code can sit on two items: a distributor prints its own number on both pack sizes, and the
+    -- till's shared-barcode rule depends on both rows keeping it. Unique per item, not globally.
+    barcode VARCHAR(100) NOT NULL,
     barcode_type VARCHAR(30) NOT NULL DEFAULT 'EAN13',
     source VARCHAR(40) NOT NULL DEFAULT 'MANUAL',
     is_primary BOOLEAN NOT NULL DEFAULT FALSE,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     FOREIGN KEY (unit_id, medicine_id) REFERENCES medicine_units(id, medicine_id),
-    CHECK (barcode_type IN ('EAN13','EAN8','UPC_A','CODE128','GS1_DATAMATRIX','INTERNAL','OTHER'))
+    CHECK (barcode_type IN ('EAN13','EAN8','UPC_A','CODE128','GS1_DATAMATRIX','INTERNAL','OTHER')),
+    UNIQUE (medicine_id, barcode)
 );
+
+-- A scan looks a code up across every item, so the code itself is indexed without being unique.
+CREATE INDEX IF NOT EXISTS ix_medicine_barcodes_barcode ON medicine_barcodes (barcode);
 
 CREATE TABLE medicine_price_history (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -610,6 +617,7 @@ CREATE TABLE stock_count_items (
     batch_id UUID NOT NULL REFERENCES batches(id),
     snapshot_quantity NUMERIC(18,3) NOT NULL,
     counted_quantity NUMERIC(18,3),
+    reason TEXT, -- why the line moved, typed by the counter; optional so a count is never blocked on it
     difference NUMERIC(18,3) GENERATED ALWAYS AS (
         CASE WHEN counted_quantity IS NULL THEN NULL
              ELSE counted_quantity - snapshot_quantity
@@ -953,7 +961,7 @@ CREATE TABLE sale_payments (
     payment_date TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     received_by UUID NOT NULL REFERENCES users(id),
     CHECK (amount > 0),
-    CHECK (payment_method IN ('CASH','CARD','WALLET','CREDIT','INSURANCE')),
+    CHECK (payment_method IN ('CASH','INSTAPAY','WALLET','CREDIT')),
     CHECK (tendered_amount IS NULL OR tendered_amount >= amount),
     CHECK (change_amount IS NULL OR change_amount >= 0)
 );
@@ -962,11 +970,25 @@ CREATE TABLE sale_payments (
 -- 8. CLINICAL: PRESCRIPTIONS, CONTROLLED REGISTER & INTERACTIONS
 -- ============================================================================
 
+CREATE TABLE doctors (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    branch_id UUID NOT NULL REFERENCES branches(id),
+    full_name VARCHAR(150) NOT NULL,
+    clinic VARCHAR(150),
+    phone VARCHAR(30),
+    license VARCHAR(80),
+    is_active BOOLEAN NOT NULL DEFAULT TRUE,
+    row_version INTEGER NOT NULL DEFAULT 1,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
 CREATE TABLE prescriptions (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     prescription_number VARCHAR(60) UNIQUE NOT NULL,
     branch_id UUID NOT NULL REFERENCES branches(id),
     customer_id UUID REFERENCES customers(id),
+    doctor_id UUID REFERENCES doctors(id),
     patient_name VARCHAR(150) NOT NULL,
     patient_national_id_encrypted BYTEA,
     prescriber_name VARCHAR(150) NOT NULL,
@@ -1000,6 +1022,9 @@ CREATE TABLE prescription_items (
     prescribed_quantity NUMERIC(18,3),
     dispensed_quantity NUMERIC(18,3) NOT NULL DEFAULT 0,
     instructions VARCHAR(250),
+    dose VARCHAR(60),
+    frequency VARCHAR(60),
+    duration VARCHAR(60),
     CHECK (prescribed_quantity IS NULL OR prescribed_quantity > 0),
     CHECK (dispensed_quantity >= 0),
     CHECK (dispensed_quantity <= COALESCE(prescribed_quantity, dispensed_quantity))
@@ -1025,6 +1050,16 @@ CREATE TABLE controlled_register_entries (
     dispensed_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     UNIQUE (branch_id, register_seq),
     CHECK (quantity_dispensed > 0)
+);
+
+-- What the pharmacy keeps about a patient by hand: allergies, a warning, a preference.
+CREATE TABLE patient_notes (
+    patient_key VARCHAR(200) PRIMARY KEY,
+    patient_name VARCHAR(150) NOT NULL,
+    note TEXT,
+    row_version INTEGER NOT NULL DEFAULT 1,
+    updated_by UUID REFERENCES users(id),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
 CREATE TABLE interaction_dataset_versions (
@@ -1110,7 +1145,7 @@ CREATE TABLE sales_return_payments (
     amount NUMERIC(18,2) NOT NULL,
     reference_number VARCHAR(100),
     CHECK (amount > 0),
-    CHECK (payment_method IN ('CASH','CARD','WALLET','CREDIT'))
+    CHECK (payment_method IN ('CASH','INSTAPAY','WALLET','CREDIT'))
 );
 
 CREATE TABLE sales_return_items (
@@ -1150,7 +1185,7 @@ CREATE TABLE purchase_returns (
     CHECK (return_type IN ('STANDARD','EXPIRY')),
     CHECK (deduction_percent >= 0 AND deduction_percent <= 100),
     CHECK (total_credit_amount >= 0),
-    CHECK (status IN ('PENDING','APPROVED','POSTED','CANCELLED'))
+    CHECK (status IN ('DRAFT','PENDING','APPROVED','POSTED','CANCELLED'))
 );
 
 CREATE TABLE purchase_return_items (
@@ -1191,6 +1226,21 @@ CREATE TABLE accounts (
 ALTER TABLE expense_categories
     ADD CONSTRAINT fk_expense_cat_account FOREIGN KEY (account_id) REFERENCES accounts(id);
 
+CREATE TABLE payment_accounts (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    branch_id UUID NOT NULL REFERENCES branches(id),
+    name VARCHAR(150) NOT NULL,
+    kind VARCHAR(10) NOT NULL,
+    account_number VARCHAR(60),
+    holder_name VARCHAR(150),
+    is_active BOOLEAN NOT NULL DEFAULT TRUE,
+    row_version INTEGER NOT NULL DEFAULT 1,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CHECK (kind IN ('BANK','WALLET')),
+    UNIQUE (branch_id, name)
+);
+
 CREATE TABLE expenses (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     branch_id UUID NOT NULL REFERENCES branches(id),
@@ -1210,7 +1260,7 @@ CREATE TABLE expenses (
     row_version INTEGER NOT NULL DEFAULT 1,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     CHECK (amount > 0),
-    CHECK (payment_method IN ('CASH','CARD','WALLET','BANK_TRANSFER')),
+    CHECK (payment_method IN ('CASH','INSTAPAY','WALLET')),
     CHECK (status IN ('PENDING','APPROVED','POSTED','CANCELLED'))
 );
 
@@ -1233,7 +1283,7 @@ CREATE TABLE payments (
     row_version INTEGER NOT NULL DEFAULT 1,
     CHECK (amount > 0),
     CHECK (payment_direction IN ('CUSTOMER_IN','SUPPLIER_OUT')),
-    CHECK (payment_method IN ('CASH','CARD','WALLET','BANK_TRANSFER','CHEQUE')),
+    CHECK (payment_method IN ('CASH','INSTAPAY','WALLET')),
     CHECK (
         (payment_direction = 'CUSTOMER_IN' AND customer_id IS NOT NULL AND supplier_id IS NULL) OR
         (payment_direction = 'SUPPLIER_OUT' AND supplier_id IS NOT NULL AND customer_id IS NULL)
@@ -1449,7 +1499,8 @@ CREATE TABLE couriers (
     branch_id UUID NOT NULL REFERENCES branches(id),
     full_name VARCHAR(120) NOT NULL,
     phone VARCHAR(30) NOT NULL,
-    is_active BOOLEAN NOT NULL DEFAULT TRUE
+    is_active BOOLEAN NOT NULL DEFAULT TRUE,
+    row_version INTEGER NOT NULL DEFAULT 1
 );
 
 CREATE TABLE delivery_orders (
@@ -1480,29 +1531,8 @@ CREATE TABLE loyalty_point_transactions (
 );
 
 -- ============================================================================
--- 13. RELEASE 3 EXTENSIONS: UNIFIED OUTBOX, ETA & EDA DTTS
+-- 13. RELEASE 3 EXTENSIONS: ETA & EDA DTTS (local reference data only, nothing is sent)
 -- ============================================================================
-
--- Collapsed single typed outbox (replaces SRS duplicate outbox/external_documents overlap)
-CREATE TABLE integration_outbox (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    target_system VARCHAR(30) NOT NULL, -- 'ETA', 'EDA_DTTS', 'E_RX', 'WEBHOOK'
-    event_type VARCHAR(80) NOT NULL,
-    internal_reference_type VARCHAR(40) NOT NULL,
-    internal_reference_id UUID NOT NULL,
-    external_reference VARCHAR(150),
-    request_payload JSONB NOT NULL,
-    response_payload JSONB,
-    status VARCHAR(20) NOT NULL DEFAULT 'PENDING',
-    retry_count INTEGER NOT NULL DEFAULT 0,
-    next_attempt_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    last_error TEXT,
-    submitted_at TIMESTAMPTZ,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    CHECK (target_system IN ('ETA','EDA_DTTS','E_RX','WEBHOOK')),
-    CHECK (status IN ('PENDING','IN_FLIGHT','SUCCEEDED','REJECTED','DEAD_LETTER')),
-    CHECK (retry_count >= 0)
-);
 
 CREATE TABLE tax_document_submissions (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -1583,7 +1613,6 @@ CREATE INDEX idx_controlled_reg_date ON controlled_register_entries (branch_id, 
 CREATE INDEX idx_audit_entity ON audit_logs (entity_name, entity_id);
 CREATE INDEX idx_audit_created ON audit_logs (created_at DESC);
 CREATE INDEX idx_notifications_unread ON notifications (user_id, created_at DESC) WHERE is_read = FALSE;
-CREATE INDEX idx_outbox_pending ON integration_outbox (status, next_attempt_at) WHERE status IN ('PENDING','IN_FLIGHT');
 CREATE INDEX idx_lost_sales_open ON lost_sales (branch_id, created_at DESC) WHERE status = 'OPEN';
 
 -- Updated-at triggers on mutable master tables
@@ -1665,3 +1694,25 @@ INSERT INTO accounts (account_code, name_en, name_ar, account_type, is_system) V
 ON CONFLICT (account_code) DO NOTHING;
 
 COMMIT;
+
+-- ============================================================================
+-- 19. SUPPLIER ITEM CATALOGUE
+-- ============================================================================
+
+CREATE TABLE supplier_items (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    supplier_id UUID NOT NULL REFERENCES suppliers(id),
+    medicine_id UUID NOT NULL REFERENCES medicines(id),
+    supplier_code VARCHAR(80),
+    last_price NUMERIC(18,2) NOT NULL DEFAULT 0,
+    last_order_date DATE,
+    is_active BOOLEAN NOT NULL DEFAULT TRUE,
+    row_version INTEGER NOT NULL DEFAULT 1,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_by UUID REFERENCES users(id),
+    UNIQUE (supplier_id, medicine_id),
+    CHECK (last_price >= 0)
+);
+
+CREATE INDEX idx_supplier_items_medicine ON supplier_items (medicine_id);

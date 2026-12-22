@@ -16,10 +16,21 @@ public interface IPurchasingGateway
 
     Task<ApiResult<PurchaseOrderDto>> CreateOrderAsync(PurchaseOrderInput input, CancellationToken cancellationToken);
 
-    Task<ApiResult<ReceiveReceiptDto>> ReceiveOrderAsync(Guid id, IReadOnlyList<ReceiveLineInput> lines,
+    Task<ApiResult<PurchaseReceiptResultDto>> PostGoodsReceiptAsync(PurchaseReceiptInput input,
         CancellationToken cancellationToken);
 
     Task<ApiResult<IReadOnlyList<SupplierReturnDto>>> GetReturnsAsync(OrderFilter filter, CancellationToken cancellationToken);
 
     Task<ApiResult<SupplierReturnDto>> CreateReturnAsync(SupplierReturnInput input, CancellationToken cancellationToken);
+
+    Task<ApiResult<SupplierReturnDto>> GetReturnAsync(Guid id, CancellationToken cancellationToken);
+
+    Task<ApiResult<SupplierReturnDto>> UpdateReturnAsync(Guid id, string reason,
+        IReadOnlyList<SupplierReturnLineInput> lines, CancellationToken cancellationToken);
+
+    Task<ApiResult<SupplierReturnDto>> PostReturnDraftAsync(Guid id, CancellationToken cancellationToken);
+
+    Task<ApiResult<bool>> DeleteReturnAsync(Guid id, CancellationToken cancellationToken);
+
+    Task<ApiResult<IReadOnlyList<ReorderItemDto>>> GetReorderSuggestionsAsync(string? query, CancellationToken cancellationToken);
 }

@@ -16,7 +16,7 @@ public sealed record PrescriptionDto(Guid Id, string PrescriptionNumber, Guid? C
 
 public sealed record PrescriptionItemDto(Guid Id, Guid MedicineId, string Sku, string NameAr, string NameEn,
     string ControlledClass, bool RequiresPrescription, decimal? PrescribedQuantity, decimal DispensedQuantity,
-    string? Instructions, decimal OnHand)
+    string? Instructions, string? Dose, string? Frequency, string? Duration, decimal OnHand)
 {
     public string MedicineName => string.IsNullOrWhiteSpace(NameEn) ? NameAr : NameEn;
 
@@ -29,7 +29,8 @@ public sealed record PrescriptionItemDto(Guid Id, Guid MedicineId, string Sku, s
 
 public sealed record PrescriptionDetailDto(PrescriptionDto Header, IReadOnlyList<PrescriptionItemDto> Items);
 
-public sealed record PrescriptionItemWrite(Guid MedicineId, decimal PrescribedQuantity, string? Instructions);
+public sealed record PrescriptionItemWrite(Guid MedicineId, decimal PrescribedQuantity, string? Instructions,
+    string? Dose, string? Frequency, string? Duration);
 
 public sealed record PrescriptionWrite(Guid? CustomerId, string PatientName, string PrescriberName,
     string? PrescriberLicense, DateOnly IssueDate, DateOnly ValidUntil, int RefillsAllowed,
