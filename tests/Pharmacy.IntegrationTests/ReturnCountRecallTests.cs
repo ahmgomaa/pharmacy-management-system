@@ -6,6 +6,7 @@ using Pharmacy.Contracts.V1.Auth;
 
 namespace Pharmacy.IntegrationTests;
 
+[Collection(ShiftCollection.Name)]
 public sealed class ReturnCountRecallTests(ApiFactory factory) : IClassFixture<ApiFactory>
 {
     private async Task<HttpClient> SignedInClientAsync()
