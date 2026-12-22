@@ -150,6 +150,29 @@ public static class ScreenshotHarness
         }
     }
 
+    /// <summary>
+    /// Signs in as a member of staff other than the administrator, so a capture can show a second person doing
+    /// the thing the rules reserve for a second person. Null when the mode has no database behind it.
+    /// </summary>
+    private static async Task<UserSession?> SignInAsStaffAsync(string username, string passwordVariable, string fallback)
+    {
+        var password = Environment.GetEnvironmentVariable(passwordVariable);
+        if (string.IsNullOrWhiteSpace(password))
+        {
+            password = fallback;
+        }
+
+        var login = AppHost.CreateLoginViewModel();
+        login.Username = username;
+        login.Password = password;
+        if (!await login.SignInAsync())
+        {
+            return null;
+        }
+
+        return AppHost.Sessions.Current;
+    }
+
     private static async Task CaptureAsync(string directory)
     {
         var loc = Loc.Instance;
@@ -971,6 +994,14 @@ public static class ScreenshotHarness
 
         await RenderAsync(journeyWindow, 1280, 760, Path.Combine(directory, "43-journey-4-count-approved-en.png"), async () =>
         {
+            // The second pair of eyes is a second person, signed in as themselves: the schema refuses a count
+            // approved by the person who counted it, so the capture changes user the way a pharmacy does.
+            var approver = await SignInAsStaffAsync("pharmacist", "PMS_PHARMACIST_PASSWORD", "Pharmacist#2026");
+            if (approver is not null)
+            {
+                AppHost.Sessions.Set(approver);
+            }
+
             if (journeyNavigation.CurrentContent is StockCountView { DataContext: StockCountViewModel stock })
             {
                 await stock.ApproveAsync();

@@ -358,6 +358,49 @@ if (!await db.BranchUsers.AnyAsync(x => x.UserId == user.Id && x.BranchId == bra
 
 await db.SaveChangesAsync();
 
+// 10. The staff a pharmacy actually has. A stock count with a difference waits for a second person by the
+// schema's own rule, so an install with one account can count and never approve - the four-eyes rule becomes
+// a screen that cannot finish its job. The installer sets these passwords, or the defaults here are used and
+// every one of them is marked to be changed at first sign-in.
+var staff = new (string Username, string PasswordEnv, string DefaultPassword, string Role, string FullName)[]
+{
+    ("pharmacist", "PMS_PHARMACIST_PASSWORD", "Pharmacist#2026", "Pharmacist", "Pharmacist"),
+    ("cashier", "PMS_CASHIER_PASSWORD", "Cashier#2026", "Cashier", "Cashier")
+};
+
+foreach (var person in staff)
+{
+    var staffUser = await db.Users.SingleOrDefaultAsync(x => x.Username == person.Username);
+    if (staffUser is null)
+    {
+        var password = Environment.GetEnvironmentVariable(person.PasswordEnv);
+        staffUser = new User
+        {
+            Username = person.Username,
+            PasswordHash = new Argon2idPasswordHasher().Hash(
+                string.IsNullOrWhiteSpace(password) ? person.DefaultPassword : password),
+            FullName = person.FullName,
+            IsActive = true,
+            MustChangePassword = true
+        };
+        db.Users.Add(staffUser);
+        await db.SaveChangesAsync();
+    }
+
+    if (existingRoles.TryGetValue(person.Role, out var staffRole)
+        && !await db.UserRoles.AnyAsync(x => x.UserId == staffUser.Id && x.RoleId == staffRole.Id))
+    {
+        db.UserRoles.Add(new UserRole { UserId = staffUser.Id, RoleId = staffRole.Id });
+    }
+
+    if (!await db.BranchUsers.AnyAsync(x => x.UserId == staffUser.Id && x.BranchId == branch.Id))
+    {
+        db.BranchUsers.Add(new BranchUser { UserId = staffUser.Id, BranchId = branch.Id, IsDefault = true });
+    }
+}
+
+await db.SaveChangesAsync();
+
 Console.WriteLine($"permissions added: {addedPermissions}");
 Console.WriteLine($"role grants added: {addedRoleGrants}");
 Console.WriteLine($"branch: {branch.Code} ({branch.Id})");
