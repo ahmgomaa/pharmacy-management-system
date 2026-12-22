@@ -782,7 +782,6 @@ CREATE TABLE supplier_invoices (
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     UNIQUE (supplier_id, invoice_number),
     CHECK (subtotal >= 0 AND discount_amount >= 0 AND tax_amount >= 0 AND total_amount >= 0),
-    CHECK (discount_percent >= 0 AND discount_percent <= 100),
     CHECK (due_date IS NULL OR due_date >= invoice_date),
     CHECK (total_amount = subtotal - discount_amount + tax_amount),
     CHECK (status IN ('UNPAID','PARTIALLY_PAID','PAID','CANCELLED'))
@@ -891,6 +890,7 @@ CREATE TABLE sales (
     FOREIGN KEY (register_id, branch_id) REFERENCES registers(id, branch_id),
     FOREIGN KEY (cash_session_id, branch_id) REFERENCES cash_sessions(id, branch_id),
     CHECK (subtotal >= 0 AND discount_amount >= 0 AND tax_amount >= 0 AND total_amount >= 0),
+    CHECK (discount_percent >= 0 AND discount_percent <= 100),
     CHECK (amount_due >= 0 AND amount_due <= total_amount),
     CHECK (cash_rounded_total IS NULL OR cash_rounded_total >= 0),
     CHECK (total_amount = subtotal - discount_amount + tax_amount + rounding_amount),
