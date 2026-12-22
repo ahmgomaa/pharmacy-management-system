@@ -61,6 +61,7 @@ public sealed class LabelPrintViewModel : ObservableObject
         Spec = spec;
         Fields = fields is { Count: > 0 } ? fields : LabelLayoutSettings.Defaults;
         LayoutCheck = LabelLayoutSettings.Validate(Fields);
+        BarcodeProblem = FirstBarcodeProblem(labels, spec, Fields);
         Items = new ObservableCollection<LabelItem>(labels.Select(label => new LabelItem(label)));
         foreach (var item in Items)
         {
@@ -81,12 +82,27 @@ public sealed class LabelPrintViewModel : ObservableObject
 
     public LabelLayoutCheck LayoutCheck { get; }
 
-    /// <summary>False when the stored layout overlaps or leaves the label: nothing prints until it is fixed.</summary>
-    public bool CanPrint => HasItems && LayoutCheck.IsValid;
+    /// <summary>
+    /// The first item whose code cannot be drawn as bars, in the words the operator needs. A label with
+    /// no bars cannot be scanned at the till, so it is refused rather than printed.
+    /// </summary>
+    public string BarcodeProblem { get; }
 
-    public string LayoutMessage => LayoutCheck.IsValid
-        ? string.Empty
-        : _loc["label.layoutInvalid"] + " " + LayoutCheck.Message;
+    /// <summary>False when the stored layout overlaps or leaves the label: nothing prints until it is fixed.</summary>
+    public bool CanPrint => HasItems && LayoutCheck.IsValid && BarcodeProblem.Length == 0;
+
+    public string LayoutMessage
+    {
+        get
+        {
+            if (!LayoutCheck.IsValid)
+            {
+                return _loc["label.layoutInvalid"] + " " + LayoutCheck.Message;
+            }
+
+            return BarcodeProblem.Length == 0 ? string.Empty : _loc["label.layoutInvalid"] + " " + BarcodeProblem;
+        }
+    }
     public RelayCommand<LabelItem> RemoveCommand { get; }
     public RelayCommand ClearCommand { get; }
     public RelayCommand SetOneEachCommand { get; }
@@ -139,6 +155,21 @@ public sealed class LabelPrintViewModel : ObservableObject
         {
             item.Quantity = quantity;
         }
+    }
+
+    private static string FirstBarcodeProblem(IEnumerable<BarcodeLabel> labels, LabelSpec spec,
+        IReadOnlyList<LabelFieldBox> fields)
+    {
+        foreach (var label in labels)
+        {
+            var layout = BarcodeLabelLayout.Build(label, spec, fields);
+            if (!layout.IsScannable)
+            {
+                return layout.Problem;
+            }
+        }
+
+        return string.Empty;
     }
 
     private void Remove(LabelItem? item)

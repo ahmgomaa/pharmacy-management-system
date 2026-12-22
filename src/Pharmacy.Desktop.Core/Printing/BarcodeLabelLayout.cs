@@ -1,5 +1,12 @@
 namespace Pharmacy.Desktop.Core.Printing;
 
+public enum Symbology
+{
+    None,
+    Ean13,
+    Code128
+}
+
 public enum LabelAlign
 {
     Left,
@@ -36,15 +43,33 @@ public sealed record BarcodeLabelLayout(
     IReadOnlyList<LabelBar> Bars,
     double BarTopMm,
     double BarHeightMm,
-    double ModuleWidthMm)
+    double ModuleWidthMm,
+    bool IsScannable = true,
+    string Problem = "")
 {
     public const double DesignWidth = 3800;
     public const double DesignHeight = 1040;
     public const double QuietZoneUnits = 40;
 
-    private const double CompanyNameFontRatio = 0.80;
+    private const double CompanyNameFontRatio = 0.62;
     private const double FieldFontRatio = 0.56;
+
+    /// <summary>The narrowest bar a scanner reads reliably, in millimetres. Below this the label is refused.</summary>
+    public const double MinimumModuleWidthMm = 0.25;
     private const double ItemCodeFontRatio = 0.72;
+    private const double ItemNameFontRatio = 0.92;
+
+    /// <summary>The smallest a name may be set before it is cut with an ellipsis instead.</summary>
+    public const double MinimumTextMm = 1.5;
+
+    /// <summary>The pharmacy name never goes below this, however long the item name is.</summary>
+    public const double MinimumCompanyNameMm = 1.8;
+
+    /// <summary>How much larger the item name stays than the pharmacy name, whatever the name's length.</summary>
+    private const double ItemNameDominance = 1.18;
+
+    /// <summary>The item name takes two lines at most, so a long name stays readable.</summary>
+    public const int ItemNameLines = 2;
     private const double AverageGlyphWidth = 0.62;
     private const double BoldGlyphWidth = 0.72;
     private const double FitSafety = 0.94;
@@ -55,10 +80,12 @@ public sealed record BarcodeLabelLayout(
         new(LabelField.CompanyName, 60, 10, 2600, 260),
         new(LabelField.Phone, 2700, 40, 1040, 200),
         new(LabelField.Barcode, 60, 290, 3680, 300),
-        new(LabelField.ItemCode, 60, 620, 1300, 260),
-        new(LabelField.ExpireDate, 1420, 620, 900, 260),
-        new(LabelField.Price, 2400, 620, 1340, 260),
-        new(LabelField.ItemName, 60, 900, 3680, 140)
+        // The item name takes the bottom band at Y 850 with H 190. The row above ends there, so it
+        // starts at 610 instead of 620: the same fields, ten units higher, clear of the name's band.
+        new(LabelField.ItemCode, 60, 610, 1300, 240),
+        new(LabelField.ExpireDate, 1420, 610, 900, 240),
+        new(LabelField.Price, 2400, 610, 1340, 240),
+        new(LabelField.ItemName, 60, 850, 3680, 190)
     ];
 
     public static BarcodeLabelLayout Build(BarcodeLabel label, LabelSpec spec) => Build(label, spec, ReferenceBoxes);
@@ -75,6 +102,8 @@ public sealed record BarcodeLabelLayout(
 
         var texts = new List<LabelText>();
         var bars = new List<LabelBar>();
+        var scannable = true;
+        var problem = string.Empty;
         var barTop = 0.0;
         var barHeight = 0.0;
         var moduleWidth = 0.0;
@@ -85,13 +114,49 @@ public sealed record BarcodeLabelLayout(
             {
                 case LabelField.Barcode:
                 {
-                    // Bars only: the code is never written under them, so the whole box is the symbol.
+                    // Bars only for EAN-13: the whole box is the symbol, with no digits under it.
                     barTop = box.Y;
                     barHeight = box.Height;
-                    if (BarcodeSymbol.TryEncodeEan13(label.Barcode, out var modules))
+                    // The label carries the item's own code, always: an international barcode stays on the
+                    // record and is never printed. Code 128 carries it, and the Item Code line below is the
+                    // same characters, so no digits are drawn under the bars.
+                    var printedCode = label.PrintedCode;
+                    var symbology = BarcodeSymbol.TryEncodeCode128(printedCode, out var modules)
+                        ? Symbology.Code128
+                        : Symbology.None;
+
+                    if (symbology == Symbology.None)
+                    {
+                        scannable = false;
+                        problem = (label.Name.Length > 0 ? label.Name : label.Sku) +
+                                  " has a code that cannot be printed as a barcode: " +
+                                  (printedCode.Length == 0 ? "it has no code." : "\"" + printedCode + "\".");
+                        break;
+                    }
+
+                    barTop = box.Y;
+                    barHeight = box.Height;
+
                     {
                         var quiet = QuietZoneUnits * scaleX;
-                        moduleWidth = (box.Width - (quiet * 2)) / BarcodeSymbol.ModuleCount;
+                        moduleWidth = (box.Width - (quiet * 2)) / modules.Length;
+                        if (moduleWidth < MinimumModuleWidthMm)
+                        {
+                            // Fitting the bars inside the box is not enough: below the scan floor the
+                            // label would print and then refuse to read, which is worse than no label.
+                            scannable = false;
+                            problem = (label.Name.Length > 0 ? label.Name : label.Sku) +
+                                      " has a code too long for a " + spec.SizeLabel + " label: " +
+                                      printedCode.Length + " characters need bars " +
+                                      (moduleWidth * 1000).ToString("0", System.Globalization.CultureInfo.InvariantCulture) +
+                                      " µm wide, and a scanner needs " +
+                                      (MinimumModuleWidthMm * 1000).ToString("0", System.Globalization.CultureInfo.InvariantCulture) +
+                                      " µm.";
+                            bars.Clear();
+                            moduleWidth = 0;
+                            break;
+                        }
+
                         var runStart = -1;
                         for (var index = 0; index <= modules.Length; index++)
                         {
@@ -122,7 +187,8 @@ public sealed record BarcodeLabelLayout(
                     break;
 
                 case LabelField.ItemCode:
-                    texts.Add(Fit(box.Field, label.Sku, box, box.Y, box.Height,
+                    // The code the bars carry, written out: the item's own code, not the supplier's.
+                    texts.Add(Fit(box.Field, label.PrintedCode, box, box.Y, box.Height,
                         box.Height * ItemCodeFontRatio, true, LabelAlign.Left));
                     break;
 
@@ -137,13 +203,34 @@ public sealed record BarcodeLabelLayout(
                     break;
 
                 case LabelField.ItemName:
-                    texts.Add(Fit(box.Field, label.Name, box, box.Y, box.Height,
-                        box.Height * FieldFontRatio, false, LabelAlign.Center));
+                {
+                    // One line, sized to the band and shrunk until it fits the width; below the smallest
+                    // readable size it ends in an ellipsis rather than wrapping onto a second line.
+                    texts.Add(FitName(label.Name, box, box.Height * ItemNameFontRatio));
                     break;
+                }
             }
         }
 
-        return new BarcodeLabelLayout(boxes, texts, bars, barTop, barHeight, moduleWidth);
+        // The item name is the line the eye should land on after the barcode. A long name shrinks to fit
+        // its box, so the pharmacy name is held below it rather than allowed to overtake it.
+        var itemNameText = texts.FirstOrDefault(text => text.Text.Length > 0 && IsItemName(text, boxes));
+        if (itemNameText is not null)
+        {
+            var ceiling = Math.Max(itemNameText.FontSizeMm / ItemNameDominance, MinimumCompanyNameMm);
+            for (var index = 0; index < texts.Count; index++)
+            {
+                var text = texts[index];
+                if (!IsCompanyName(text, boxes) || text.FontSizeMm <= ceiling)
+                {
+                    continue;
+                }
+
+                texts[index] = text with { FontSizeMm = ceiling };
+            }
+        }
+
+        return new BarcodeLabelLayout(boxes, texts, bars, barTop, barHeight, moduleWidth, scannable, problem);
     }
 
     /// <summary>
@@ -168,6 +255,67 @@ public sealed record BarcodeLabelLayout(
 
         return new LabelText(value, box.X, yMm, box.Width, heightMm, font, bold, align);
     }
+
+    /// <summary>
+    /// The item name on one line: the band's height sets the starting size, the width decides the rest.
+    /// A name that will not fit at the smallest readable size is cut and ends in an ellipsis, so it can
+    /// never spill into the field beside it or wrap onto a second line.
+    /// </summary>
+    private static LabelText FitName(string? name, LabelFieldBox box, double startFontMm)
+    {
+        var value = name ?? string.Empty;
+        var widestFont = value.Length == 0
+            ? startFontMm
+            : box.Width * FitSafety / (value.Length * BoldGlyphWidth);
+        var font = Math.Max(MinimumTextMm, Math.Min(startFontMm, widestFont));
+
+        if (value.Length > 0 && EstimatedWidth(value, font) > box.Width)
+        {
+            var keep = Math.Max(1, (int)Math.Floor(box.Width * FitSafety / (font * BoldGlyphWidth)) - 1);
+            value = value[..Math.Min(value.Length, keep)].TrimEnd() + "…";
+        }
+
+        return new LabelText(value, box.X, box.Y, box.Width, box.Height, font, true, LabelAlign.Center);
+    }
+
+    /// <summary>
+    /// Greedy word wrap for one field: words are added while the line still fits the box at the given
+    /// font, and a word is never split. The last allowed line takes whatever is left, so no word is lost
+    /// or repeated.
+    /// </summary>
+    public static IReadOnlyList<string> WrapByWord(string? text, double widthMm, double fontMm, int maxLines)
+    {
+        var words = (text ?? string.Empty).Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var lines = new List<string>();
+        var index = 0;
+
+        while (index < words.Length && lines.Count < maxLines)
+        {
+            var current = words[index++];
+            while (index < words.Length && EstimatedWidth(current + " " + words[index], fontMm) <= widthMm)
+            {
+                current = current + " " + words[index++];
+            }
+
+            if (lines.Count == maxLines - 1 && index < words.Length)
+            {
+                current = current + " " + string.Join(" ", words[index..]);
+                index = words.Length;
+            }
+
+            lines.Add(current);
+        }
+
+        return lines;
+    }
+
+    private static bool IsCompanyName(LabelText text, IReadOnlyList<LabelFieldBox> boxes) =>
+        boxes.Any(box => box.Field == LabelField.CompanyName && Math.Abs(box.X - text.XMm) < 0.0001 &&
+                         Math.Abs(box.Y - text.YMm) < 0.0001);
+
+    private static bool IsItemName(LabelText text, IReadOnlyList<LabelFieldBox> boxes) =>
+        boxes.Any(box => box.Field == LabelField.ItemName && Math.Abs(box.X - text.XMm) < 0.0001 &&
+                         Math.Abs(box.Y - text.YMm) < 0.0001);
 
     /// <summary>
     /// The expiry as the label carries it: month and year, MM/yyyy. A date typed as yyyy-MM-dd is

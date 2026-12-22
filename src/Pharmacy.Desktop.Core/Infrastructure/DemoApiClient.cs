@@ -89,7 +89,7 @@ public class DemoApiClient : IApiClient
             }
 
             items.Add(new LabelProductDto(product.Id, product.Sku, product.NameEn, product.NameAr,
-                product.SellingPrice, DemoBarcode(product.Id), "INTERNAL", false));
+                product.SellingPrice, DemoBarcode(product.Id), "INTERNAL", false, DemoInternalCode(product.Id)));
         }
 
         return items.Count == 0
@@ -99,6 +99,10 @@ public class DemoApiClient : IApiClient
 
     /// <summary>A stable EAN-13 for a demo item, derived from its id so it never changes between runs.</summary>
     public static string DemoBarcode(Guid productId) => InternalBarcode.Create(productId);
+
+    /// <summary>The demo's own internal code: a small integer, the way the real catalogue numbers its items.</summary>
+    public static string DemoInternalCode(Guid productId) =>
+        ((int)(Math.Abs(productId.GetHashCode()) % 38728) + 1).ToString(System.Globalization.CultureInfo.InvariantCulture);
 
     public virtual Task<ApiResult<IReadOnlyList<BatchDto>>> GetBatchesAsync(Guid productId, CancellationToken cancellationToken)
     {

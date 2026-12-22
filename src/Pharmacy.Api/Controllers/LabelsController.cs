@@ -66,8 +66,9 @@ public sealed class LabelsController(PmsDbContext db) : ControllerBase
             }
 
             var (barcode, barcodeType, isNew) = await EnsureBarcodeAsync(id, cancellationToken);
+            var (internalCode, _, _) = await EnsureInternalBarcodeAsync(id, cancellationToken);
             items.Add(new LabelProductItem(product.ProductId, product.Sku, product.NameEn, product.NameAr,
-                product.SellingPrice, barcode, barcodeType, isNew));
+                product.SellingPrice, barcode, barcodeType, isNew, internalCode));
         }
 
         return Ok(new { items });
@@ -99,6 +100,14 @@ public sealed class LabelsController(PmsDbContext db) : ControllerBase
             {
                 return (code, InternalBarcode.BarcodeType, true);
             }
+
+            // The insert lost a race, so the row is already there: read it back and use it. Generating a
+            // second code here would give the same item two barcodes depending on who asked first.
+            var raced = await ReadBarcodeAsync(productId, cancellationToken);
+            if (raced is not null)
+            {
+                return (raced.Barcode, raced.BarcodeType, false);
+            }
         }
 
         // Every attempt collided: another item already holds these codes, so print whichever one landed.
@@ -106,6 +115,57 @@ public sealed class LabelsController(PmsDbContext db) : ControllerBase
         return stored is null
             ? (string.Empty, string.Empty, false)
             : (stored.Barcode, stored.BarcodeType, false);
+    }
+
+    /// <summary>
+    /// The item's own code, the one the label carries. An international barcode stays on the record and is
+    /// never printed, so this looks for an INTERNAL row and makes one when the item has none.
+    /// </summary>
+    private async Task<(string Barcode, string BarcodeType, bool IsNew)> EnsureInternalBarcodeAsync(Guid productId,
+        CancellationToken cancellationToken)
+    {
+        var existing = await db.Database.SqlQuery<ExistingBarcodeRow>($"""
+            SELECT barcode AS "Barcode", barcode_type AS "BarcodeType"
+            FROM medicine_barcodes
+            WHERE medicine_id = {productId} AND barcode_type = {InternalBarcode.BarcodeType}
+            ORDER BY created_at
+            LIMIT 1
+            """).FirstOrDefaultAsync(cancellationToken);
+
+        if (existing is not null)
+        {
+            return (existing.Barcode, existing.BarcodeType, false);
+        }
+
+        for (var attempt = 0; attempt < GenerationAttempts; attempt++)
+        {
+            var code = InternalBarcode.Create(productId, attempt);
+            var inserted = await db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO medicine_barcodes (id, medicine_id, barcode, barcode_type, source, is_primary)
+                VALUES ({Guid.NewGuid()}, {productId}, {code}, {InternalBarcode.BarcodeType}, {InternalBarcode.Source}, FALSE)
+                ON CONFLICT (barcode) DO NOTHING
+                """, cancellationToken);
+
+            if (inserted > 0)
+            {
+                return (code, InternalBarcode.BarcodeType, true);
+            }
+
+            var raced = await db.Database.SqlQuery<ExistingBarcodeRow>($"""
+                SELECT barcode AS "Barcode", barcode_type AS "BarcodeType"
+                FROM medicine_barcodes
+                WHERE medicine_id = {productId} AND barcode_type = {InternalBarcode.BarcodeType}
+                ORDER BY created_at
+                LIMIT 1
+                """).FirstOrDefaultAsync(cancellationToken);
+
+            if (raced is not null)
+            {
+                return (raced.Barcode, raced.BarcodeType, false);
+            }
+        }
+
+        return (string.Empty, string.Empty, false);
     }
 
     private Task<ExistingBarcodeRow?> ReadBarcodeAsync(Guid productId, CancellationToken cancellationToken) =>
@@ -124,6 +184,6 @@ public sealed record LabelProductQueryRow(Guid ProductId, string Sku, string Nam
     decimal SellingPrice);
 
 public sealed record LabelProductItem(Guid ProductId, string Sku, string NameEn, string NameAr,
-    decimal SellingPrice, string Barcode, string BarcodeType, bool IsNew);
+    decimal SellingPrice, string Barcode, string BarcodeType, bool IsNew, string InternalCode);
 
 public sealed record ExistingBarcodeRow(string Barcode, string BarcodeType);
