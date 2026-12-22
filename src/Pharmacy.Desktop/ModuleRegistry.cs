@@ -2,8 +2,10 @@ using Pharmacy.Desktop.Core.Infrastructure;
 using Pharmacy.Desktop.Core.Localization;
 using Pharmacy.Desktop.Core.Modules.Catalog;
 using Pharmacy.Desktop.Core.Modules.Customers;
+using Pharmacy.Desktop.Core.Modules.Dashboard;
 using Pharmacy.Desktop.Core.Modules.Products;
 using Pharmacy.Desktop.Core.Modules.Receiving;
+using Pharmacy.Desktop.Core.Modules.Reports;
 using Pharmacy.Desktop.Core.Modules.Returns;
 using Pharmacy.Desktop.Core.Modules.Sales;
 using Pharmacy.Desktop.Core.Modules.Shifts;
@@ -36,7 +38,10 @@ public static class ModuleRegistry
             () => new CustomersView { DataContext = new CustomersViewModel(apiClient, loc) }));
         navigation.Register(new ScreenDefinition("suppliers.master", "menu.suppliers", () => new PlaceholderView()));
         navigation.Register(new ScreenDefinition("finance.cash", "menu.finance", () => new PlaceholderView()));
-        navigation.Register(new ScreenDefinition("reports.center", "menu.reports", () => new PlaceholderView()));
+        navigation.Register(new ScreenDefinition("dashboard.home", "menu.dashboard",
+            () => new DashboardView { DataContext = new DashboardViewModel(apiClient, loc) }));
+        navigation.Register(new ScreenDefinition("reports.center", "menu.reports",
+            () => new ReportsView { DataContext = new ReportsViewModel(apiClient, loc) }));
         navigation.Register(new ScreenDefinition("settings.general", "menu.settings", () => new PlaceholderView()));
         navigation.Register(new ScreenDefinition("inventory.count", "menu.stockcount", () => new PlaceholderView()));
         navigation.Register(new ScreenDefinition("help.about", "menu.about", () => new PlaceholderView()));

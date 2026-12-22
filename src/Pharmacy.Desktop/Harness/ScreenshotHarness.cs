@@ -8,8 +8,10 @@ using Pharmacy.Desktop.Core.Localization;
 using Pharmacy.Desktop.Core.Modules.Catalog;
 using Pharmacy.Desktop.Core.Modules.Login;
 using Pharmacy.Desktop.Core.Modules.Customers;
+using Pharmacy.Desktop.Core.Modules.Dashboard;
 using Pharmacy.Desktop.Core.Modules.Products;
 using Pharmacy.Desktop.Core.Modules.Receiving;
+using Pharmacy.Desktop.Core.Modules.Reports;
 using Pharmacy.Desktop.Core.Modules.Returns;
 using Pharmacy.Desktop.Core.Modules.Sales;
 using Pharmacy.Desktop.Core.Modules.Shifts;
@@ -231,6 +233,40 @@ public static class ScreenshotHarness
             }
         });
         productShellViewModel.Dispose();
+
+        var dashboardNavigation = new NavigationService();
+        ModuleRegistry.Register(dashboardNavigation, apiClient, loc);
+        var dashboardShellViewModel = new ShellViewModel(AppConfig.FromEnvironment(), session, dashboardNavigation, loc, new DemoApiClient());
+        var dashboardWindow = new ShellWindow { DataContext = dashboardShellViewModel };
+
+        await RenderAsync(dashboardWindow, 1280, 760, Path.Combine(directory, "12-dashboard-en.png"), async () =>
+        {
+            dashboardNavigation.Select("dashboard.home");
+            if (dashboardNavigation.CurrentContent is DashboardView { DataContext: DashboardViewModel dashboard })
+            {
+                await dashboard.LoadAsync();
+            }
+
+            await Task.Delay(150);
+        });
+        dashboardShellViewModel.Dispose();
+
+        var reportsNavigation = new NavigationService();
+        ModuleRegistry.Register(reportsNavigation, apiClient, loc);
+        var reportsShellViewModel = new ShellViewModel(AppConfig.FromEnvironment(), session, reportsNavigation, loc, new DemoApiClient());
+        var reportsWindow = new ShellWindow { DataContext = reportsShellViewModel };
+
+        await RenderAsync(reportsWindow, 1280, 760, Path.Combine(directory, "13-reports-en.png"), async () =>
+        {
+            reportsNavigation.Select("reports.center");
+            if (reportsNavigation.CurrentContent is ReportsView { DataContext: ReportsViewModel reports })
+            {
+                await reports.LoadAsync();
+            }
+
+            await Task.Delay(150);
+        });
+        reportsShellViewModel.Dispose();
 
         var englishNavigation = new NavigationService();
         ModuleRegistry.Register(englishNavigation, apiClient, loc);
