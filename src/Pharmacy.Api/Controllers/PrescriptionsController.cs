@@ -62,7 +62,20 @@ public sealed class PrescriptionsController(PmsDbContext db, ICurrentRequestCont
             LIMIT {pageSize} OFFSET {offset}
             """).ToListAsync(cancellationToken);
 
-        return Ok(new { items, page, pageSize, totalCount = items.Count });
+        var total = await db.Database.SqlQuery<int>($"""
+            SELECT count(*)::int AS "Value"
+            FROM prescriptions p
+            LEFT JOIN customers c ON c.id = p.customer_id
+            WHERE p.branch_id = {branchId}
+              AND (CAST({term} AS text) IS NULL
+                   OR p.prescription_number ILIKE '%' || CAST({term} AS text) || '%'
+                   OR p.patient_name ILIKE '%' || CAST({term} AS text) || '%'
+                   OR p.prescriber_name ILIKE '%' || CAST({term} AS text) || '%'
+                   OR c.full_name ILIKE '%' || CAST({term} AS text) || '%')
+              AND (CAST({wantedStatus} AS text) IS NULL OR p.status = CAST({wantedStatus} AS text))
+            """).SingleAsync(cancellationToken);
+
+        return Ok(new { items, page, pageSize, totalCount = total });
     }
 
     [HttpGet("/prescriptions/{id:guid}")]
@@ -280,13 +293,24 @@ public sealed class PrescriptionsController(PmsDbContext db, ICurrentRequestCont
                 """, cancellationToken);
         }
 
-        var nextSequence = await db.Database.SqlQuery<long>($"""
-            SELECT coalesce(max(register_seq), 0) + 1 AS "Value"
-            FROM controlled_register_entries
-            WHERE branch_id = {branchId}
-            """).SingleAsync(cancellationToken);
+        // The register sequence is per branch and UNIQUE, so a whole block of line numbers is taken in one
+        // atomic upsert. max() + 1 could hand the same number to two pharmacists dispensing at once.
+        var controlledLines = saleLines.Where(line => line.ControlledClass != "NONE").ToList();
+        var nextSequence = 0L;
+        if (controlledLines.Count > 0)
+        {
+            var blockEnd = await db.Database.SqlQuery<long>($"""
+                INSERT INTO number_sequences (document_type, branch_id, period_key, prefix, last_value)
+                VALUES ('CONTROLLED_REGISTER', {branchId}, 'ALL', 'MED-014-', {controlledLines.Count})
+                ON CONFLICT (document_type, branch_id, period_key)
+                DO UPDATE SET last_value = number_sequences.last_value + {controlledLines.Count}
+                RETURNING last_value AS "Value"
+                """).SingleAsync(cancellationToken);
 
-        foreach (var line in saleLines.Where(line => line.ControlledClass != "NONE"))
+            nextSequence = blockEnd - controlledLines.Count + 1;
+        }
+
+        foreach (var line in controlledLines)
         {
             if (line.BatchId is null)
             {
@@ -465,7 +489,25 @@ public sealed class PrescriptionsController(PmsDbContext db, ICurrentRequestCont
             LIMIT {pageSize} OFFSET {offset}
             """).ToListAsync(cancellationToken);
 
-        return Ok(new { items, page, pageSize, totalCount = items.Count });
+        var total = await db.Database.SqlQuery<int>($"""
+            SELECT count(*)::int AS "Value"
+            FROM controlled_register_entries e
+            JOIN medicines m ON m.id = e.medicine_id
+            JOIN prescriptions p ON p.id = e.prescription_id
+            JOIN sales s ON s.id = e.sale_id
+            WHERE e.branch_id = {branchId}
+              AND (CAST({from} AS date) IS NULL OR e.dispensed_at::date >= CAST({from} AS date))
+              AND (CAST({to} AS date) IS NULL OR e.dispensed_at::date <= CAST({to} AS date))
+              AND (CAST({term} AS text) IS NULL
+                   OR m.name_en ILIKE '%' || CAST({term} AS text) || '%'
+                   OR m.name_ar ILIKE '%' || CAST({term} AS text) || '%'
+                   OR m.sku ILIKE '%' || CAST({term} AS text) || '%'
+                   OR e.patient_name ILIKE '%' || CAST({term} AS text) || '%'
+                   OR p.prescription_number ILIKE '%' || CAST({term} AS text) || '%'
+                   OR s.invoice_number ILIKE '%' || CAST({term} AS text) || '%')
+            """).SingleAsync(cancellationToken);
+
+        return Ok(new { items, page, pageSize, totalCount = total });
     }
 
     private static (string Code, string Detail)? CheckState(PrescriptionState prescription)
