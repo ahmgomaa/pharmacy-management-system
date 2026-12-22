@@ -34,9 +34,9 @@ public sealed class StockCountsController(PmsDbContext db, ICurrentRequestContex
 
         await db.Database.ExecuteSqlInterpolatedAsync($"""
             INSERT INTO stock_counts (id, branch_id, count_number, scope_description, status, blind, snapshot_at,
-                                      created_by)
+                                      counted_by, created_by)
             VALUES ({countId}, {branchId}, {countNumber}, {request.Scope}, 'COUNTING', TRUE, NOW(),
-                    {requestContext.UserId.Value})
+                    {requestContext.UserId.Value}, {requestContext.UserId.Value})
             """, cancellationToken);
 
         foreach (var line in request.Lines)
@@ -64,7 +64,8 @@ public sealed class StockCountsController(PmsDbContext db, ICurrentRequestContex
 
     [HttpPost("/stock-counts/{id:guid}/post")]
     [RequirePermission("inventory.adjust")]
-    public async Task<IActionResult> Post(Guid id, CancellationToken cancellationToken)
+    public async Task<IActionResult> Post(Guid id, [FromBody] StockCountPostRequest? request,
+        CancellationToken cancellationToken)
     {
         if (requestContext.UserId is null || requestContext.BranchId is null)
         {
@@ -82,6 +83,38 @@ public sealed class StockCountsController(PmsDbContext db, ICurrentRequestContex
             return this.ProblemWithCode(StatusCodes.Status409Conflict, "COUNT_ALREADY_POSTED", "This count has already been posted.");
         }
 
+        // Four eyes: the schema has CHECK (approved_by <> counted_by) but nothing ever wrote counted_by, so a
+        // pharmacist could count and approve in the same minute and the database had no opinion. The approver
+        // is named by the caller now and has to be someone other than the counter.
+        var countedBy = await db.Database.SqlQuery<Guid?>($"""
+            SELECT counted_by AS "Value" FROM stock_counts WHERE id = {id}
+            """).SingleAsync(cancellationToken);
+
+        var approverId = request?.ApproverId;
+        if (approverId is { } named)
+        {
+            if (countedBy is { } counter && named == counter)
+            {
+                return this.ProblemWithCode(StatusCodes.Status409Conflict, "SELF_APPROVAL",
+                    "A count has to be approved by someone other than the person who counted it.");
+            }
+
+            var approverExists = await db.Database
+                .SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM users WHERE id = {named} AND is_active")
+                .SingleAsync(cancellationToken);
+
+            if (approverExists == 0)
+            {
+                return this.ProblemWithCode(StatusCodes.Status404NotFound, "NOT_FOUND", "No active user exists with that identifier.");
+            }
+        }
+        else if (countedBy is { } counterOnly && counterOnly == requestContext.UserId.Value)
+        {
+            return this.ProblemWithCode(StatusCodes.Status409Conflict, "APPROVER_REQUIRED",
+                "Name the approver: a count has to be approved by someone other than the person who counted it.");
+        }
+
+        var approvedBy = approverId ?? requestContext.UserId.Value;
         var branchId = requestContext.BranchId.Value;
 
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
@@ -108,7 +141,7 @@ public sealed class StockCountsController(PmsDbContext db, ICurrentRequestContex
         }
 
         await db.Database.ExecuteSqlInterpolatedAsync($"""
-            UPDATE stock_counts SET status = 'APPROVED', approved_by = {requestContext.UserId.Value},
+            UPDATE stock_counts SET status = 'APPROVED', approved_by = {approvedBy},
                                     approved_at = NOW(), updated_at = NOW(), row_version = row_version + 1
             WHERE id = {id}
             """, cancellationToken);
@@ -159,6 +192,8 @@ public sealed record StockCountLine(Guid BatchId, decimal CountedQuantity);
 internal sealed record StockCountHeader(Guid Id, string CountNumber, string Status, string? Scope, DateTimeOffset CreatedAt);
 
 public sealed record StockCountLineRow(Guid BatchId, decimal SnapshotQuantity, decimal? CountedQuantity, decimal? Difference);
+
+public sealed record StockCountPostRequest(Guid? ApproverId = null);
 
 public sealed record StockCountDetail(Guid Id, string CountNumber, string Status, string? Scope,
     DateTimeOffset CreatedAt, IReadOnlyList<StockCountLineRow> Lines);

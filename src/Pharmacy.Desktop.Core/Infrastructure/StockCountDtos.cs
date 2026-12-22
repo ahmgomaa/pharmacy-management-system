@@ -6,3 +6,9 @@ public sealed record StockCountLineDto(Guid BatchId, decimal SystemQuantity, dec
 
 public sealed record StockCountDetailDto(Guid Id, string CountNumber, string Status, string? Scope,
     DateTimeOffset CreatedAt, IReadOnlyList<StockCountLineDto> Lines);
+
+/// <summary>One active user the count can be approved by.</summary>
+public sealed record ApproverDto(Guid Id, string Username, string FullName)
+{
+    public string Label => string.IsNullOrWhiteSpace(FullName) ? Username : FullName + " (" + Username + ")";
+}

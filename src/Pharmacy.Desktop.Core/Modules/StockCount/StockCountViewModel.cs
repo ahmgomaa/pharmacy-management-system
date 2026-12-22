@@ -49,6 +49,31 @@ public sealed class StockCountViewModel : ObservableObject
 
     public ObservableCollection<MedicineDto> Results { get; }
 
+    public ObservableCollection<ApproverDto> Approvers { get; } = new();
+
+    private ApproverDto? _selectedApprover;
+
+    /// <summary>
+    /// Who signs the count off. The server refuses a count posted by the person who counted it, so the screen
+    /// asks for the approver instead of quietly sending the signed-in user.
+    /// </summary>
+    public ApproverDto? SelectedApprover
+    {
+        get => _selectedApprover;
+        set
+        {
+            if (SetProperty(ref _selectedApprover, value))
+            {
+                OnPropertyChanged(nameof(HasApprover));
+                PostCommand.RaiseCanExecuteChanged();
+            }
+        }
+    }
+
+    public bool HasApprover => SelectedApprover is not null;
+
+    public string ApproverLabel => SelectedApprover?.Label ?? _loc["stockcount.approverNone"];
+
     public AsyncRelayCommand SearchCommand { get; }
     public AsyncRelayCommand AddResultCommand { get; }
     public RelayCommand<StockCountLine> RemoveLineCommand { get; }
@@ -412,6 +437,22 @@ public sealed class StockCountViewModel : ObservableObject
         }
     }
 
+    /// <summary>Fills the approver picker with the active users of this branch.</summary>
+    public async Task LoadApproversAsync()
+    {
+        var approvers = await _apiClient.GetApproversAsync(CancellationToken.None);
+        if (!approvers.IsSuccess || approvers.Value is null)
+        {
+            return;
+        }
+
+        Approvers.Clear();
+        foreach (var approver in approvers.Value)
+        {
+            Approvers.Add(approver);
+        }
+    }
+
     public async Task<bool> PostAsync()
     {
         if (CountId is not { } countId)
@@ -426,10 +467,16 @@ public sealed class StockCountViewModel : ObservableObject
             return false;
         }
 
+        if (SelectedApprover is null)
+        {
+            StatusMessage = _loc["stockcount.approverRequired"];
+            return false;
+        }
+
         IsBusy = true;
         try
         {
-            var result = await _apiClient.PostStockCountAsync(countId, CancellationToken.None);
+            var result = await _apiClient.PostStockCountAsync(countId, SelectedApprover.Id, CancellationToken.None);
             if (!result.IsSuccess || result.Value is null)
             {
                 StatusMessage = DescribeError(result.Error, _loc["stockcount.postFailed"]);

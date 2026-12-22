@@ -7,7 +7,17 @@ namespace Pharmacy.Desktop.Views;
 
 public partial class StockCountView : UserControl
 {
-    public StockCountView() => InitializeComponent();
+    public StockCountView()
+    {
+        InitializeComponent();
+        Loaded += async (_, _) =>
+        {
+            if (DataContext is StockCountViewModel viewModel && viewModel.Approvers.Count == 0)
+            {
+                await viewModel.LoadApproversAsync();
+            }
+        };
+    }
 
     private StockCountViewModel? ViewModel => DataContext as StockCountViewModel;
 
