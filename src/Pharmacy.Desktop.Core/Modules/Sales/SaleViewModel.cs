@@ -13,6 +13,7 @@ public sealed class SaleViewModel : ObservableObject
     private readonly Loc _loc;
     private string _searchText = string.Empty;
     private string _customerName = string.Empty;
+    private decimal? _creditAvailable;
     private string? _statusMessage;
     private bool _isBusy;
     private decimal _discount;
@@ -33,6 +34,9 @@ public sealed class SaleViewModel : ObservableObject
         UserLabel = ReceiverLabel;
 
         Results = new ObservableCollection<MedicineDto>();
+        // The results panel is shown from a bool, because a count bound straight to Visibility never
+        // shows it: the converter reads a number, fails, and collapses the panel that carries the list.
+        Results.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasResults));
         Alternatives = new ObservableCollection<MedicineDto>();
         Cart = new ObservableCollection<SaleLineItem>();
 
@@ -60,6 +64,9 @@ public sealed class SaleViewModel : ObservableObject
     public const int VisibleRows = 14;
 
     public ObservableCollection<MedicineDto> Results { get; }
+
+    /// <summary>Whether there are results to list, which is what shows the results panel.</summary>
+    public bool HasResults => Results.Count > 0;
     public ObservableCollection<MedicineDto> Alternatives { get; }
     public ObservableCollection<SaleLineItem> Cart { get; }
 
@@ -106,6 +113,44 @@ public sealed class SaleViewModel : ObservableObject
     }
 
     public string CustomerLabel => string.IsNullOrWhiteSpace(CustomerName) ? _loc["sale.walkIn"] : CustomerName;
+
+    /// <summary>The customer a credit sale is on; null until one is picked.</summary>
+    public Guid? CustomerId { get; private set; }
+
+    /// <summary>The credit the picked customer has left: limit less what is outstanding.</summary>
+    public decimal? CreditAvailable
+    {
+        get => _creditAvailable;
+        private set
+        {
+            if (SetProperty(ref _creditAvailable, value))
+            {
+                OnPropertyChanged(nameof(CreditLabel));
+            }
+        }
+    }
+
+    public string CreditLabel => CreditAvailable is { } left
+        ? _loc["sale.creditAvailable"] + ": " + _loc.FormatMoney(left)
+        : string.Empty;
+
+    public void ApplyCustomer(CustomerDto customer)
+    {
+        CustomerName = customer.FullName;
+        CustomerId = customer.Id;
+        CreditAvailable = customer.CreditLimit;
+        _ = RefreshCreditAsync(customer);
+    }
+
+    private async Task RefreshCreditAsync(CustomerDto customer)
+    {
+        var to = DateOnly.FromDateTime(DateTime.Today);
+        var statement = await _apiClient.GetCustomerStatementAsync(customer.Id, to.AddDays(-365), to, CancellationToken.None);
+        if (statement.IsSuccess && statement.Value is { } value && CustomerId == customer.Id)
+        {
+            CreditAvailable = customer.CreditLimit - value.ClosingBalance;
+        }
+    }
 
     public decimal Discount
     {
@@ -267,7 +312,17 @@ public sealed class SaleViewModel : ObservableObject
         }
     }
 
-    public bool IsCredit => _invoiceType == "credit";
+    public bool IsCredit
+    {
+        get => _invoiceType == "credit";
+        set
+        {
+            if (value)
+            {
+                InvoiceType = "credit";
+            }
+        }
+    }
 
     public int TotalUnits => (int)Math.Round(Cart.Sum(line => line.Units), MidpointRounding.AwayFromZero);
 
@@ -424,13 +479,13 @@ public sealed class SaleViewModel : ObservableObject
             var line = new SaleLineItem(product.Id, product.NameAr, product.NameEn, batch.Id, batch.BatchNumber,
                 batch.ExpiryDate, unitPrice, 1, packSize) { OnHand = onHandTotal, Sku = product.Sku };
 
-            var units = await _apiClient.GetUnitsAsync(product.Id, CancellationToken.None);
+            var units = await _gateway.GetUnitsAsync(product.Id, CancellationToken.None);
             if (units.IsSuccess && units.Value is { Count: > 0 })
             {
                 line.SetUnits(units.Value
                     .Select(unit => new SaleUnitOption(unit.Id, unit.NameEn, unit.Conversion, unit.IsBaseUnit))
                     .OrderBy(unit => unit.Conversion)
-                    .ToList());
+                    .ToList(), preferPack: true);
             }
 
             Cart.Add(line);
@@ -548,13 +603,36 @@ public sealed class SaleViewModel : ObservableObject
             return false;
         }
 
+        // Read the tender and the money before anything can touch the UI: setting IsBusy re-runs layout,
+        // the segmented control re-asserts Cash, and a credit or wallet sale would post as cash.
+        var tender = PaymentMethod;
+        var tendered = Tendered;
+        var total = Total;
+
+        // A credit sale needs a customer to owe it, and it cannot pass the credit they have left.
+        if (tender == "CREDIT")
+        {
+            if (CustomerId is null)
+            {
+                StatusMessage = _loc["sale.creditNeedsCustomer"];
+                return false;
+            }
+
+            if (CreditAvailable is { } left && total > left)
+            {
+                StatusMessage = _loc["sale.creditLimit"] + " " + _loc["sale.creditAvailable"] + ": "
+                    + _loc.FormatMoney(left);
+                return false;
+            }
+        }
+
         IsBusy = true;
         try
         {
             var snapshot = Cart.ToList();
             var lines = snapshot.Select(line => new SaleLineInput(line.BatchId, line.Units,
                 line.SelectedUnit.Id == Guid.Empty ? null : line.SelectedUnit.Id)).ToList();
-            var payments = new List<SalePaymentInput> { new(PaymentMethod, Math.Max(Tendered, Total)) };
+            var payments = new List<SalePaymentInput> { new(tender, Math.Max(tendered, total)) };
 
             // The pre-check runs before the money is taken, so a cart that does not fit the prescription is
             // refused here instead of after the receipt exists.
@@ -572,7 +650,8 @@ public sealed class SaleViewModel : ObservableObject
                 }
             }
 
-            var result = await _apiClient.CreateSaleAsync(_shift.Id, lines, payments, PrescriptionId, CancellationToken.None);
+            var result = await _gateway.CreateSaleAsync(_shift.Id, lines, payments, PrescriptionId, CustomerId,
+                CancellationToken.None);
             if (!result.IsSuccess || result.Value is null)
             {
                 StatusMessage = result.Error?.Code == "PRESCRIPTION_REQUIRED"
@@ -707,10 +786,25 @@ public sealed class SaleViewModel : ObservableObject
         // A scanner types the code and then Enter, which is exactly what a cashier does, so a scanned
         // label takes this same path. The code is looked up as a barcode first, because that is what the
         // label carries, and only then as a catalogue search.
-        var scanned = await _gateway.GetByBarcodeAsync(code, CancellationToken.None);
-        if (scanned.IsSuccess && scanned.Value is not null)
+        var matches = await _gateway.GetByBarcodeMatchesAsync(code, CancellationToken.None);
+        if (matches.Count > 1)
         {
-            var addedFromBarcode = await AddProductAsync(scanned.Value);
+            // Two products can carry the same supplier barcode. Nothing is added: the till lists them
+            // and the operator says which one was handed over.
+            Results.Clear();
+            foreach (var match in matches)
+            {
+                Results.Add(match);
+            }
+
+            StatusMessage = _loc["sale.barcodeShared"];
+            row.Error = StatusMessage;
+            return false;
+        }
+
+        if (matches.Count == 1)
+        {
+            var addedFromBarcode = await AddProductAsync(matches[0]);
             if (!addedFromBarcode)
             {
                 row.Error = StatusMessage ?? _loc["sale.noStock"];

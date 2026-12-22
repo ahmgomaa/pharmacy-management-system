@@ -822,7 +822,9 @@ public sealed class StockCountViewModel : ObservableObject
             Apply(result.Value);
             IsHistoryOpen = false;
             StatusMessage = null;
-            Note = _loc["stockcount.historyOpened"] + " " + result.Value.CountNumber;
+            // The count number is already in the header; repeating it here is what pushed the sentence
+            // past the band and left it ending in an ellipsis.
+            Note = _loc["stockcount.historyOpened"];
             return true;
         }
         finally

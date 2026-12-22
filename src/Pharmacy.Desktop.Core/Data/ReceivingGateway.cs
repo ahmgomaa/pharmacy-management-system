@@ -11,7 +11,8 @@ public sealed class ReceivingGateway(
     IApiClient apiClient,
     Func<ISaleRepository>? saleRepositoryFactory,
     Func<IReceivingRepository>? receivingRepositoryFactory,
-    SessionContext session)
+    SessionContext session,
+    Func<IReceivingWriteRepository>? writeRepositoryFactory = null)
 {
     public string? UnavailableReason { get; private set; }
 
@@ -57,6 +58,45 @@ public sealed class ReceivingGateway(
         {
             UnavailableReason = exception.Message;
             return await apiClient.GetPageAsync(term, page, pageSize, cancellationToken);
+        }
+    }
+
+    /// <summary>
+    /// Books a delivery in. The database takes it in process when it answers; while a screen has not moved
+    /// yet the server still does, and a database that fails mid-write reports its own refusal rather than
+    /// quietly retrying over HTTP, so a duplicate receipt cannot be created behind the operator's back.
+    /// </summary>
+    public async Task<ApiResult<GoodsReceiptResultDto>> PostAsync(Guid? supplierId,
+        IReadOnlyList<GoodsReceiptLineInput> lines, string? invoiceNumber, CancellationToken cancellationToken)
+    {
+        if (writeRepositoryFactory is null || session.BranchId is not { } branchId || session.UserId is not { } userId)
+        {
+            return await apiClient.CreateGoodsReceiptAsync(supplierId, lines, null, invoiceNumber, cancellationToken);
+        }
+
+        try
+        {
+            var repository = writeRepositoryFactory();
+            var request = new GoodsReceiptWriteRequest(branchId, userId, supplierId,
+                lines.Select(line => new GoodsReceiptWriteLine(line.ProductId, line.BatchNumber, line.ExpiryDate,
+                    line.Quantity, line.UnitCost, "MONTH", line.BonusQuantity, line.LocationCode)).ToList(),
+                SupplierInvoiceNumber: invoiceNumber);
+
+            var result = await repository.PostAsync(request, cancellationToken);
+            if (!result.Success)
+            {
+                return ApiResult<GoodsReceiptResultDto>.Fail(
+                    new ApiErrorBody(result.ErrorCode, result.ErrorMessage, null), result.StatusCode);
+            }
+
+            UnavailableReason = null;
+            return ApiResult<GoodsReceiptResultDto>.Ok(
+                new GoodsReceiptResultDto(result.ReceiptId, result.ReceiptNumber, result.Status, result.LineCount), 200);
+        }
+        catch (Exception exception)
+        {
+            UnavailableReason = exception.Message;
+            return await apiClient.CreateGoodsReceiptAsync(supplierId, lines, null, invoiceNumber, cancellationToken);
         }
     }
 

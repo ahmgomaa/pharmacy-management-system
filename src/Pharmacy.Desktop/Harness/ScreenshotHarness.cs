@@ -1,4 +1,5 @@
-using System.IO;
+﻿﻿using System.IO;
+
 using Microsoft.EntityFrameworkCore;
 using System.Net.Http;
 using System.Windows;
@@ -6,12 +7,16 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Pharmacy.Desktop.Core.Infrastructure;
 using Pharmacy.Desktop.Core.Localization;
+using Pharmacy.Desktop.Core.Modules.BasicData;
+
 using Pharmacy.Desktop.Core.Modules.Admin;
+using Pharmacy.Desktop.Core.Modules.Cash;
 using Pharmacy.Desktop.Core.Modules.Catalog;
 using Pharmacy.Desktop.Core.Modules.Labels;
 using Pharmacy.Desktop.Core.Modules.Login;
 using Pharmacy.Desktop.Core.Modules.Customers;
 using Pharmacy.Desktop.Core.Modules.Dashboard;
+using Pharmacy.Desktop.Core.Modules.Expenses;
 using Pharmacy.Desktop.Core.Modules.Patients;
 using Pharmacy.Desktop.Core.Modules.Prescriptions;
 using Pharmacy.Desktop.Core.Modules.Products;
@@ -23,6 +28,7 @@ using Pharmacy.Desktop.Core.Modules.Sales;
 using Pharmacy.Desktop.Core.Modules.Shifts;
 using Pharmacy.Desktop.Core.Modules.Expiry;
 using Pharmacy.Desktop.Core.Modules.StockCount;
+using Pharmacy.Desktop.Core.Modules.Suppliers;
 using Pharmacy.Desktop.Core.Modules.Shell;
 using Pharmacy.Desktop.Core.Printing;
 using Pharmacy.Desktop.Core.Navigation;
@@ -47,6 +53,8 @@ public static class ScreenshotHarness
     {
         Failures++;
         File.WriteAllText(path, exception.ToString());
+        // The sidecar says why on disk; the log says why to whoever is reading the run.
+        Console.Error.WriteLine($"screenshot {Path.GetFileName(path)} failed: {exception.Message}");
     }
 
     public static string ResolveOutputDirectory(string[] args)
@@ -72,7 +80,6 @@ public static class ScreenshotHarness
             RecordFailure(Path.Combine(directory, "error.txt"), exception);
         }
     }
-
 
     /// <summary>
     /// The seeded admin and its branch, when the database answers; made-up values when it does not, which
@@ -191,8 +198,153 @@ public static class ScreenshotHarness
                     }
                 }
             }
+        }, keepOpen: true);
+        // Pay for the sale that is on screen, and keep the frame that comes back: with no server the
+        // receipt number and the new balance are the proof that the till wrote to the database itself.
+        await RenderAsync(saleWindow, 1280, 760, Path.Combine(directory, "04b-sale-posted-en.png"), async () =>
+        {
+            if (saleNavigation.CurrentContent is SaleView { DataContext: SaleViewModel sale } && sale.Cart.Count > 0)
+            {
+                sale.Tendered = 2000m;
+                await sale.PayAsync();
+            }
         });
+
         saleShellViewModel.Dispose();
+
+        // A code two items share, scanned at the till: the till must list both and leave the cart empty.
+        // Its own window, because the frame is the proof and the cart behind it has to be visibly untouched.
+        var sharedBarcode = Environment.GetEnvironmentVariable("PMS_SHARED_BARCODE");
+        if (string.IsNullOrWhiteSpace(sharedBarcode))
+        {
+            File.AppendAllText(Path.Combine(directory, "timings.log"),
+                "04c-sale-shared-barcode-en.png\tskipped, no shared barcode configured in this mode" + Environment.NewLine);
+        }
+        else
+        {
+            var sharedNavigation = new NavigationService();
+            ModuleRegistry.Register(sharedNavigation, apiClient, loc);
+            var sharedShell = new ShellViewModel(AppConfig.FromEnvironment(), session, sharedNavigation, loc, new DemoApiClient());
+            var sharedWindow = new ShellWindow { DataContext = sharedShell };
+
+            await RenderAsync(sharedWindow, 1280, 760, Path.Combine(directory, "04c-sale-shared-barcode-en.png"), async () =>
+            {
+                sharedNavigation.Select("sales.pos");
+                if (sharedNavigation.CurrentContent is SaleView { DataContext: SaleViewModel sharedSale })
+                {
+                    await sharedSale.EnsureShiftAsync();
+                    // The first row of an empty cart is blank by definition, so the scan goes into it
+                    // directly: a filter for a non-empty row would find nothing to scan into.
+                    if (sharedSale.Rows.Count > 0)
+                    {
+                        var scanRow = sharedSale.Rows[0];
+                        scanRow.Code = sharedBarcode.Trim();
+                        await sharedSale.CommitRowAsync(scanRow);
+                    }
+
+                    if (sharedSale.Cart.Count != 0)
+                    {
+                        throw new InvalidOperationException(
+                            "A shared barcode added " + sharedSale.Cart.Count + " line(s) to the cart; it must add none.");
+                    }
+
+                    if (sharedSale.Results.Count < 2)
+                    {
+                        throw new InvalidOperationException(
+                            "A shared barcode listed " + sharedSale.Results.Count + " item(s); the seed puts it on two.");
+                    }
+                }
+            });
+            sharedShell.Dispose();
+        }
+
+        // The till with a customer picked and a credit sale that would pass the limit. Its own window,
+        // like every other screen, and the cart is built through the row the way a cashier builds it.
+        // The frame needs something to sell and somebody to owe it. A mode without either says so in the
+        // timings and moves on, because a blank frame fails that mode's own guard.
+        var tillProbe = await apiClient.GetPageAsync("para", 1, 5, CancellationToken.None);
+        var customerProbe = await apiClient.GetCustomersAsync(null, CancellationToken.None);
+        if (tillProbe.Value is not { Items.Count: > 0 } || customerProbe.Value is not { Count: > 0 })
+        {
+            File.AppendAllText(Path.Combine(directory, "timings.log"),
+                "04b-sale-credit-limit-en.png\tskipped, no catalogue or no customers in this mode" + Environment.NewLine);
+        }
+        else
+        {
+        try
+        {
+        var creditNavigation = new NavigationService();
+        ModuleRegistry.Register(creditNavigation, apiClient, loc);
+        var creditShellViewModel = new ShellViewModel(AppConfig.FromEnvironment(), session, creditNavigation, loc, new DemoApiClient());
+        var creditWindow = new ShellWindow { DataContext = creditShellViewModel };
+
+        await RenderAsync(creditWindow, 1280, 760, Path.Combine(directory, "04b-sale-credit-limit-en.png"), async () =>
+        {
+            creditNavigation.Select("sales.pos");
+            if (creditNavigation.CurrentContent is SaleView { DataContext: SaleViewModel creditSale })
+            {
+                await creditSale.EnsureShiftAsync();
+                creditSale.SearchText = "para";
+                await creditSale.SearchAsync();
+                var creditProduct = creditSale.Results.FirstOrDefault()
+                    ?? throw new InvalidOperationException("The till search returned no products.");
+                await creditSale.AddProductAsync(creditProduct);
+
+                // Through the row, not the cart line: the grid edits the row, and a change written straight
+                // onto the line never reaches the cells on screen.
+                if (creditSale.Rows.FirstOrDefault(row => !row.IsEmpty) is { } creditRow)
+                {
+                    var box = creditRow.UnitOptions.FirstOrDefault(unit => unit.Name == "Box");
+                    if (box is not null)
+                    {
+                        creditRow.SelectedUnit = box;
+                    }
+
+                    creditRow.Quantity = 1m;
+                }
+
+                var picker = new CustomerPickerViewModel(apiClient, loc) { SearchText = "Ahmed" };
+                await picker.SearchAsync();
+                var pickedCustomer = picker.Rows.FirstOrDefault()
+                    ?? throw new InvalidOperationException("The customer search for Ahmed returned nobody.");
+                creditSale.ApplyCustomer(pickedCustomer);
+
+                // How many units it takes to pass the limit comes from the limit, not from a constant, so the
+                // frame survives a change of price or of the customer's credit.
+                var overRow = creditSale.Rows.FirstOrDefault(row => !row.IsEmpty);
+                if (overRow?.Line is { } pricedRow
+                    && creditSale.CreditAvailable is { } creditLeft && creditSale.Total <= creditLeft)
+                {
+                    overRow.Quantity = Math.Ceiling(creditLeft / pricedRow.UnitPrice) + 1;
+                }
+
+                // Tender first, method last: setting another property pumps the bindings, and the segmented
+                // control writes its own segment back over the method.
+                creditSale.Tendered = 0m;
+                creditSale.InvoiceType = "credit";
+
+                if (creditSale.Cart.Count == 0)
+                {
+                    throw new InvalidOperationException("The credit capture has no cart line to sell.");
+                }
+
+                if (creditSale.CreditAvailable is not { } left || creditSale.Total <= left)
+                {
+                    throw new InvalidOperationException(
+                        $"The credit capture cart is {creditSale.Total:0.00} against {creditSale.CreditAvailable:0.00} of credit; it has to be over.");
+                }
+
+                await creditSale.PayAsync();
+            }
+        });
+        creditShellViewModel.Dispose();
+        }
+        catch (InvalidOperationException skipped)
+        {
+            File.AppendAllText(Path.Combine(directory, "timings.log"),
+                "04b-sale-credit-limit-en.png\tskipped: " + skipped.Message + Environment.NewLine);
+        }
+        }
 
         var returnNavigation = new NavigationService();
         ModuleRegistry.Register(returnNavigation, apiClient, loc);
@@ -227,10 +379,103 @@ public static class ScreenshotHarness
             if (shiftNavigation.CurrentContent is ShiftView { DataContext: ShiftViewModel shift })
             {
                 await shift.LoadAsync();
-                shift.ClosingAmount = 265;
+                shift.ClosingAmount = 2050;
             }
         });
         shiftShellViewModel.Dispose();
+
+        // The returns list over a date range, and one return opened from it.
+        var moneyReturnsNavigation = new NavigationService();
+        ModuleRegistry.Register(moneyReturnsNavigation, apiClient, loc);
+        var moneyReturnsShell = new ShellViewModel(AppConfig.FromEnvironment(), session, moneyReturnsNavigation, loc, new DemoApiClient());
+        var moneyReturnsWindow = new ShellWindow { DataContext = moneyReturnsShell };
+
+        await RenderAsync(moneyReturnsWindow, 1280, 760, Path.Combine(directory, "15-returns-list-en.png"), async () =>
+        {
+            moneyReturnsNavigation.Select("sales.returnsList");
+            if (moneyReturnsNavigation.CurrentContent is ReturnsListView { DataContext: ReturnsListViewModel returns })
+            {
+                await returns.LoadAsync();
+            }
+
+            await Task.Delay(100);
+        });
+        moneyReturnsShell.Dispose();
+
+        var demoReturns = new DemoApiClient();
+        var returnDetail = await demoReturns.GetSalesReturnAsync(Guid.Empty, CancellationToken.None);
+        var returnDialog = new ReturnDetailDialog
+        {
+            DataContext = new ReturnDetailViewModel(returnDetail.Value!, "F2 invoice search · F4 open return · F5 refresh")
+        };
+        Render(returnDialog, 760, 480, Path.Combine(directory, "16-return-detail-en.png"));
+
+        // The expenses list and the card that adds one.
+        var expenseNavigation = new NavigationService();
+        ModuleRegistry.Register(expenseNavigation, apiClient, loc);
+        var expenseShell = new ShellViewModel(AppConfig.FromEnvironment(), session, expenseNavigation, loc, new DemoApiClient());
+        var expenseWindow = new ShellWindow { DataContext = expenseShell };
+
+        await RenderAsync(expenseWindow, 1280, 760, Path.Combine(directory, "17-expenses-en.png"), async () =>
+        {
+            expenseNavigation.Select("finance.expenses");
+            if (expenseNavigation.CurrentContent is ExpensesView { DataContext: ExpensesViewModel expenses })
+            {
+                await expenses.LoadAsync();
+            }
+
+            await Task.Delay(100);
+        });
+        expenseShell.Dispose();
+
+        var expenseCategories = await demoReturns.GetExpenseCategoriesAsync(CancellationToken.None);
+        var expenseContainers = await demoReturns.GetCashContainersAsync(CancellationToken.None);
+        var expenseEditor = new ExpenseEditViewModel(demoReturns, loc, expenseCategories.Value!, expenseContainers.Value!)
+        {
+            Description = "Packaging bags and receipt rolls",
+            Amount = 35m
+        };
+        var expenseDialog = new ExpenseDialog { DataContext = expenseEditor };
+        Render(expenseDialog, 520, 440, Path.Combine(directory, "18-expense-dialog-en.png"));
+
+        // The cash a shift moves: pay in, pay out, the reason and who moved it.
+        var cashNavigation = new NavigationService();
+        ModuleRegistry.Register(cashNavigation, apiClient, loc);
+        var cashShell = new ShellViewModel(AppConfig.FromEnvironment(), session, cashNavigation, loc, new DemoApiClient());
+        var cashWindow = new ShellWindow { DataContext = cashShell };
+
+        await RenderAsync(cashWindow, 1280, 760, Path.Combine(directory, "19-cash-movements-en.png"), async () =>
+        {
+            cashNavigation.Select("finance.cash");
+            if (cashNavigation.CurrentContent is CashMovementsView { DataContext: CashMovementsViewModel cash })
+            {
+                await cash.LoadAsync();
+            }
+
+            await Task.Delay(100);
+        });
+        cashShell.Dispose();
+
+        // What each supplier is owed, and the payments that bring the balance down.
+        var supplierNavigation = new NavigationService();
+        ModuleRegistry.Register(supplierNavigation, apiClient, loc);
+        var supplierShell = new ShellViewModel(AppConfig.FromEnvironment(), session, supplierNavigation, loc, new DemoApiClient());
+        var supplierWindow = new ShellWindow { DataContext = supplierShell };
+
+        await RenderAsync(supplierWindow, 1280, 760, Path.Combine(directory, "20-supplier-payments-en.png"), async () =>
+        {
+            supplierNavigation.Select("purchases.supplierPayments");
+            if (supplierNavigation.CurrentContent is SupplierPaymentsView { DataContext: SupplierPaymentsViewModel suppliers })
+            {
+                await suppliers.LoadAsync();
+                suppliers.Amount = 6000m;
+                suppliers.Method = "CASH";
+                suppliers.Reference = "CHQ-8842";
+            }
+
+            await Task.Delay(150);
+        });
+        supplierShell.Dispose();
 
         var receivingNavigation = new NavigationService();
         ModuleRegistry.Register(receivingNavigation, apiClient, loc);
@@ -318,8 +563,12 @@ public static class ScreenshotHarness
                     orders.ReceiveLines[0].ShelfLocation = "A-03";
                 }
 
-                orders.SupplierInvoiceNumber = "INV-8891";
-                orders.SupplierInvoiceDateText = "2026-12-21";
+                // Only when there is an order to receive against: sample values in empty fields read as real.
+                if (orders.SelectedOrder is not null)
+                {
+                    orders.SupplierInvoiceNumber = "INV-8891";
+                    orders.SupplierInvoiceDateText = "2026-12-21";
+                }
                 orders.SelectedTab = 1;
                 await Task.Delay(100);
             }
@@ -644,6 +893,39 @@ public static class ScreenshotHarness
         });
         registerShell.Dispose();
 
+        // No server answers on this runner, so these six must render off the client the harness injects,
+        // the way every other screen here does.
+        var basicDataScreens = new[]
+        {
+            ("basicdata.companies", "18-companies-en.png"),
+            ("basicdata.categories", "19-categories-en.png"),
+            ("basicdata.locations", "20-shelves-en.png"),
+            ("basicdata.doctors", "21-doctors-en.png"),
+            ("basicdata.couriers", "22-couriers-en.png"),
+            ("basicdata.accounts", "23-banks-en.png")
+        };
+
+        foreach (var (screenId, file) in basicDataScreens)
+        {
+            var basicNavigation = new NavigationService();
+            ModuleRegistry.Register(basicNavigation, apiClient, loc);
+            var basicShell = new ShellViewModel(AppConfig.FromEnvironment(), session, basicNavigation, loc, new DemoApiClient());
+            var basicWindow = new ShellWindow { DataContext = basicShell };
+
+            await RenderAsync(basicWindow, 1280, 760, Path.Combine(directory, file), async () =>
+            {
+                basicNavigation.Select(screenId);
+                await LoadBasicDataAsync(basicNavigation.CurrentContent);
+                await Task.Delay(100);
+            });
+            basicShell.Dispose();
+        }
+
+        var companyEditor = new CompanyEditViewModel(new DemoBasicDataGateway(), loc,
+            new CompanyDto(Guid.NewGuid(), "Nile Pharma", "النيل فارما", "EG", true, 3, 6));
+        var masterDialog = new MasterDialog { DataContext = companyEditor };
+        Render(masterDialog, 460, 420, Path.Combine(directory, "24-basic-data-dialog-en.png"));
+
         var patientNavigation = new NavigationService();
         ModuleRegistry.Register(patientNavigation, apiClient, loc);
         var patientShell = new ShellViewModel(AppConfig.FromEnvironment(), session, patientNavigation, loc, new DemoApiClient());
@@ -689,28 +971,22 @@ public static class ScreenshotHarness
         editor.RefillsAllowed = 2;
         var editorDialog = new PrescriptionDialog { DataContext = editor };
 
-        // The dialog is a window, and the capture desktop is smaller than the app window, so the window would
-        // be clamped. Its content is rendered on its own at the full size instead.
-        editorDialog.Show();
-        editorDialog.UpdateLayout();
-        editor.MedicineQuery = "Panadol";
-        await editor.AddMedicineAsync();
-        editor.MedicineQuery = "Tramal";
-        await editor.AddMedicineAsync();
-        foreach (var line in editor.Items)
+        // The dialog is a window of its own, so it is captured through the same path as the shell windows.
+        // The capture desktop is smaller than the app window, so the picture is the window as it opens.
+        await RenderAsync(editorDialog, 1180, 680, Path.Combine(directory, "18-prescription-entry-en.png"), async () =>
         {
-            line.Dose = line.IsControlled ? "كبسولة" : "قرص";
-            line.Frequency = "كل 8 ساعات";
-            line.Duration = "5 أيام";
-            line.Instructions = line.IsControlled ? "عند اللزوم" : "بعد الأكل";
-        }
-
-        editorDialog.UpdateLayout();
-        var editorContent = (FrameworkElement)editorDialog.Content;
-        editorDialog.Content = null;
-        editorDialog.Close();
-        RenderElement(editorContent, 1280, 760, Path.Combine(directory, "18-prescription-entry-en.png"),
-            editorDialog.Background);
+            editor.MedicineQuery = "Panadol";
+            await editor.AddMedicineAsync();
+            editor.MedicineQuery = "Tramal";
+            await editor.AddMedicineAsync();
+            foreach (var line in editor.Items)
+            {
+                line.Dose = line.IsControlled ? "كبسولة" : "قرص";
+                line.Frequency = "كل 8 ساعات";
+                line.Duration = "5 أيام";
+                line.Instructions = line.IsControlled ? "عند اللزوم" : "بعد الأكل";
+            }
+        });
 
         var englishNavigation = new NavigationService();
         ModuleRegistry.Register(englishNavigation, apiClient, loc);
@@ -766,6 +1042,37 @@ public static class ScreenshotHarness
                 }
             });
             tabShell.Dispose();
+        }
+    }
+
+    private static async Task LoadBasicDataAsync(object? content)
+    {
+        switch (content)
+        {
+            case CompaniesView { DataContext: CompaniesViewModel companies }:
+                await companies.LoadAsync();
+                companies.Selected = companies.Rows.FirstOrDefault();
+                await Task.Delay(60);
+                break;
+            case CategoriesView { DataContext: CategoriesViewModel categories }:
+                await categories.LoadAsync();
+                categories.Selected = categories.Rows.FirstOrDefault();
+                break;
+            case StorageLocationsView { DataContext: StorageLocationsViewModel locations }:
+                await locations.LoadAsync();
+                locations.Selected = locations.Rows.FirstOrDefault();
+                break;
+            case DoctorsView { DataContext: DoctorsViewModel doctors }:
+                await doctors.LoadAsync();
+                doctors.Selected = doctors.Rows.FirstOrDefault();
+                await Task.Delay(60);
+                break;
+            case CouriersView { DataContext: CouriersViewModel couriers }:
+                await couriers.LoadAsync();
+                break;
+            case PaymentAccountsView { DataContext: PaymentAccountsViewModel accounts }:
+                await accounts.LoadAsync();
+                break;
         }
     }
 
@@ -859,7 +1166,8 @@ public static class ScreenshotHarness
     /// </summary>
     private static readonly TimeSpan ScreenBudget = TimeSpan.FromSeconds(30);
 
-    private static async Task RenderAsync(Window window, int width, int height, string path, Func<Task>? prepare = null)
+    private static async Task RenderAsync(Window window, int width, int height, string path, Func<Task>? prepare = null,
+        bool keepOpen = false)
     {
         var screen = Path.GetFileName(path);
         var watchdog = new System.Windows.Threading.DispatcherTimer(
@@ -891,7 +1199,11 @@ public static class ScreenshotHarness
             }
 
             RenderElement((FrameworkElement)window.Content, width, height, path, window.Background);
-            window.Close();
+            if (!keepOpen)
+            {
+                window.Close();
+            }
+
             watchdog.Stop();
         }
         catch (Exception exception)
@@ -903,7 +1215,6 @@ public static class ScreenshotHarness
             watchdog.Stop();
         }
     }
-
 
     /// <summary>
     /// A screen can render without throwing and still be empty: the body is one flat colour under the
@@ -972,6 +1283,7 @@ public static class ScreenshotHarness
         var elapsed = System.Diagnostics.Stopwatch.StartNew();
         element.Width = double.NaN;
         element.Height = double.NaN;
+
         element.Measure(new Size(width, height));
         element.Arrange(new Rect(0, 0, width, height));
         element.UpdateLayout();

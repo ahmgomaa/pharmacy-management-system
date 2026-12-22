@@ -176,4 +176,22 @@ public sealed class ExpiryViewModelTests
         Assert.False(horizon.ReleaseCommand.CanExecute(null));
         Assert.True(horizon.ReturnCommand.CanExecute(null));
     }
+
+
+    [Fact]
+    public async Task The_horizon_reports_the_same_permission_flags_the_buttons_hang_their_visibility_on()
+    {
+        var loc = new Loc();
+        loc.SetLanguage(false);
+        var allowed = new ExpiryViewModel(new DemoApiClient(), loc, null, ["inventory.adjust", "purchases.create"]);
+        var refused = new ExpiryViewModel(new DemoApiClient(), loc, null, []);
+        await allowed.LoadAsync();
+        await refused.LoadAsync();
+
+        Assert.True(allowed.Horizons[0].CanAdjust);
+        Assert.True(allowed.Horizons[0].CanReturn);
+        Assert.False(refused.Horizons[0].CanAdjust);
+        Assert.False(refused.Horizons[0].CanReturn);
+        Assert.All(refused.Horizons, horizon => Assert.False(horizon.CanReturn));
+    }
 }

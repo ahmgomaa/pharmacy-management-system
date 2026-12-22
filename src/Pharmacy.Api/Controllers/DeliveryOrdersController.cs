@@ -12,25 +12,6 @@ namespace Pharmacy.Api.Controllers;
 [Authorize]
 public sealed class DeliveryOrdersController(PmsDbContext db, ICurrentRequestContext requestContext) : ControllerBase
 {
-    [HttpGet("/couriers")]
-    [RequirePermission("sales.view")]
-    public async Task<IActionResult> Couriers(CancellationToken cancellationToken)
-    {
-        if (requestContext.BranchId is null)
-        {
-            return this.ProblemWithCode(StatusCodes.Status401Unauthorized, "NOT_ALLOWED", "A branch is required.");
-        }
-
-        var items = await db.Database.SqlQuery<CourierRow>($"""
-            SELECT c.id AS "Id", c.full_name AS "FullName", c.phone AS "Phone", c.is_active AS "IsActive"
-            FROM couriers c
-            WHERE c.branch_id = {requestContext.BranchId.Value}
-            ORDER BY c.full_name
-            """).ToListAsync(cancellationToken);
-
-        return Ok(new { items });
-    }
-
     [HttpGet("/delivery-orders")]
     [RequirePermission("sales.view")]
     public async Task<IActionResult> List([FromQuery] string? status = null, [FromQuery] int pageSize = 100,
@@ -228,8 +209,6 @@ public sealed class DeliveryOrdersController(PmsDbContext db, ICurrentRequestCon
 
     private sealed record DeliveryCounts(int Pending, int OutForDelivery, int Delivered);
 }
-
-public sealed record CourierRow(Guid Id, string FullName, string Phone, bool IsActive);
 
 public sealed record DeliveryOrderRow(Guid Id, Guid SaleId, string InvoiceNumber, decimal SaleTotal,
     string DeliveryAddress, decimal DeliveryFee, decimal CodAmount, string Status, Guid? CourierId,

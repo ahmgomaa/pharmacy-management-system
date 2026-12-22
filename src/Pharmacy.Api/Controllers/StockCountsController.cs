@@ -168,7 +168,10 @@ public sealed class StockCountsController(PmsDbContext db, ICurrentRequestContex
 
         var hasVariance = count.Lines.Any(line => line.Difference is not null and not 0);
 
-        if (hasVariance && approverId is null && countedBy == requestContext.UserId.Value)
+        // The approver is always named, whoever posts. Parking an unnamed variance on the counter is a dead
+        // end: the counter cannot approve it (SELF_APPROVAL) and nobody else can (NOT_THE_APPROVER), so the
+        // count could never be applied and the stock could never be corrected.
+        if (hasVariance && approverId is null)
         {
             return this.ProblemWithCode(StatusCodes.Status409Conflict, "APPROVER_REQUIRED",
                 "Name the approver: a count that found a difference has to be approved by someone other than the person who counted it.");
@@ -178,7 +181,7 @@ public sealed class StockCountsController(PmsDbContext db, ICurrentRequestContex
         // for the named approver, and only approving it applies the differences.
         if (hasVariance)
         {
-            var parkedApprover = approverId ?? countedBy;
+            var parkedApprover = approverId!.Value;
             await db.Database.ExecuteSqlInterpolatedAsync($"""
                 UPDATE stock_counts SET status = 'PENDING_APPROVAL', approved_by = CAST({parkedApprover} AS uuid),
                                         approved_at = NULL, updated_at = NOW(), row_version = row_version + 1

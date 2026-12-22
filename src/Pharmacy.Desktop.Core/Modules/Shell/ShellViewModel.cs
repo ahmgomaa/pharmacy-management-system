@@ -11,16 +11,18 @@ public sealed class ShellViewModel : ObservableObject, IDisposable
 {
     private static readonly (string HeaderKey, (string TitleKey, string ScreenId)[] Items)[] MenuDefinition =
     [
-        ("menu.sales", [("menu.sale", "sales.pos"), ("menu.returns", "sales.returns"), ("menu.shift", "sales.shift")]),
-        ("menu.purchases", [("menu.receiving", "purchases.receiving"), ("menu.orders", "purchases.orders")]),
+        ("menu.sales", [("menu.sale", "sales.pos"), ("menu.returns", "sales.returns"), ("menu.returnsList", "sales.returnsList"), ("menu.shift", "sales.shift")]),
+        ("menu.purchases", [("menu.receiving", "purchases.receiving"), ("menu.orders", "purchases.orders"), ("menu.supplierPayments", "purchases.supplierPayments")]),
         ("menu.inventory", [("menu.products", "catalog.medicines"), ("menu.stockcount", "inventory.count"), ("menu.expiry", "inventory.expiry")]),
         ("menu.clinical", [("prescription.title", "clinical.prescriptions")]),
         ("menu.shortages", [("menu.shortagesList", "inventory.shortages")]),
         ("menu.customers", [("menu.customersList", "customers.master"), ("menu.receivables", "customers.receivables"), ("menu.delivery", "delivery.orders")]),
         ("menu.suppliers", [("menu.suppliersList", "suppliers.master")]),
-        ("menu.finance", [("menu.cash", "finance.cash")]),
+        ("menu.finance", [("menu.cash", "finance.cash"), ("menu.expenses", "finance.expenses")]),
         ("menu.reports", [("menu.dashboard", "dashboard.home"), ("menu.reportsList", "reports.center")]),
-        ("menu.basicdata", [("menu.products", "catalog.medicines"), ("menu.customersList", "customers.master"), ("menu.suppliersList", "suppliers.master")]),
+        ("menu.basicdata", [("menu.basicdata.companies", "basicdata.companies"), ("menu.basicdata.categories", "basicdata.categories"),
+            ("menu.basicdata.locations", "basicdata.locations"), ("menu.basicdata.doctors", "basicdata.doctors"),
+            ("menu.basicdata.couriers", "basicdata.couriers"), ("menu.basicdata.accounts", "basicdata.accounts")]),
         ("menu.system", [("menu.settings", "settings.general")]),
         ("menu.help", [("menu.about", "help.about")])
     ];

@@ -97,6 +97,62 @@ jobs:
           Jwt__Key: ci-only-signing-key-0123456789abcdef0123456789
         run: dotnet run --project tools/Pharmacy.Seeder -c Release --no-build
 
+      # A catalogue of our own, not the demo seed: that file runs in a transaction, aborts on one
+      # foreign key and reports success while inserting nothing, which is how an empty database
+      # reaches a capture looking healthy. ON_ERROR_STOP is on everywhere here.
+      - name: Load a starter catalogue
+        timeout-minutes: 3
+        shell: pwsh
+        env:
+          PGPASSWORD: postgres
+        run: |
+          $sql = @'
+          INSERT INTO tax_rates (tax_code, name_en, name_ar, rate, effective_from)
+          VALUES ('STD14', 'Standard 14%', 'ضريبة 14%', 0.14, DATE '2020-01-01')
+          ON CONFLICT (tax_code, effective_from) DO NOTHING;
+
+          INSERT INTO medicines (sku, name_en, name_ar, units_per_pack, selling_price, tax_rate_id)
+          SELECT 'SEED-' || g, 'Paracetamol ' || g, 'باراسيتامول ' || g, 20, 50 + g, t.id
+          FROM generate_series(1, 12) AS g
+          CROSS JOIN LATERAL (
+              SELECT id FROM tax_rates WHERE tax_code = 'STD14' ORDER BY effective_from DESC LIMIT 1
+          ) t
+          ON CONFLICT (sku) DO NOTHING;
+
+          INSERT INTO medicine_units (medicine_id, unit_name_en, unit_name_ar, conversion_to_base, is_base_unit, is_default_sale_unit)
+          SELECT m.id, 'Piece', 'قطعة', 1, TRUE, TRUE
+          FROM medicines m WHERE m.sku LIKE 'SEED-%'
+          ON CONFLICT DO NOTHING;
+
+          -- A real pack of 20. Without it every frame shows the unusual case - a pharmacy that
+          -- sells only loose pieces - and hides the one a cashier actually meets at the counter.
+          INSERT INTO medicine_units (medicine_id, unit_name_en, unit_name_ar, conversion_to_base, is_base_unit, is_default_sale_unit)
+          SELECT m.id, 'Box', 'علبة', 20, FALSE, FALSE
+          FROM medicines m WHERE m.sku LIKE 'SEED-%'
+          ON CONFLICT DO NOTHING;
+
+          -- One distributor code printed on two different items: the till has to list both and add neither.
+          INSERT INTO medicine_barcodes (id, medicine_id, barcode, barcode_type, source, is_primary)
+          SELECT gen_random_uuid(), m.id, '2000000000017', 'EAN13', 'TEST', FALSE
+          FROM medicines m WHERE m.sku IN ('SEED-1', 'SEED-2')
+          ON CONFLICT DO NOTHING;
+
+          INSERT INTO batches (medicine_id, batch_number, expiration_date, expiry_precision, effective_unit_cost, status)
+          SELECT m.id, 'SEED-1', DATE '2028-01-01', 'DAY', 10, 'ACTIVE'
+          FROM medicines m WHERE m.sku LIKE 'SEED-%'
+          ON CONFLICT DO NOTHING;
+
+          INSERT INTO stock_balances (branch_id, batch_id, on_hand, reserved)
+          SELECT (SELECT id FROM branches WHERE is_active ORDER BY name_en LIMIT 1), b.id, 100, 0
+          FROM batches b WHERE b.batch_number = 'SEED-1'
+          ON CONFLICT (branch_id, batch_id) DO NOTHING;
+          '@
+          $sql | psql -h 127.0.0.1 -p 55432 -U postgres -d pms -v ON_ERROR_STOP=1
+          if ($LASTEXITCODE -ne 0) { throw "catalogue failed" }
+          psql -h 127.0.0.1 -p 55432 -U postgres -d pms -v ON_ERROR_STOP=1 -c "SELECT count(*) AS medicines FROM medicines"
+          psql -h 127.0.0.1 -p 55432 -U postgres -d pms -v ON_ERROR_STOP=1 -c "SELECT count(*) AS balances FROM stock_balances"
+          psql -h 127.0.0.1 -p 55432 -U postgres -d pms -v ON_ERROR_STOP=1 -c "SELECT count(*) AS units FROM medicine_units"
+
       # The till cannot open a shift without a register and a drawer, and the seeder creates neither.
       # This is the same state a pharmacy sets up once when the terminal arrives.
       - name: Give the branch a register and a drawer
@@ -132,6 +188,8 @@ jobs:
           # Point the API address at a closed port on purpose: if a screen still needs the
           # server, it renders empty and the guard turns this run red instead of shipping it.
           PMS_API_URL: http://127.0.0.1:1/
+          # The code the seed puts on two items, so the capture can scan it and show the list.
+          PMS_SHARED_BARCODE: 2000000000017
         run: |
           $output = Join-Path $PWD "screenshots"
           New-Item -ItemType Directory -Force -Path $output | Out-Null
@@ -153,6 +211,22 @@ jobs:
             }
             exit 1
           }
+
+      # What the capture wrote, read back from the database: a sale posted with no server has to leave
+      # a sale row, a payment and less stock, not just a receipt number on a screen.
+      - name: Show what the capture wrote
+        if: always()
+        timeout-minutes: 2
+        shell: pwsh
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h 127.0.0.1 -p 55432 -U postgres -d pms -c "SELECT count(*) AS sales FROM sales"
+          psql -h 127.0.0.1 -p 55432 -U postgres -d pms -c "SELECT invoice_number, total_amount, payment_status FROM sales ORDER BY sale_date DESC LIMIT 3"
+          psql -h 127.0.0.1 -p 55432 -U postgres -d pms -c "SELECT payment_method, amount FROM sale_payments ORDER BY 1 LIMIT 5"
+          psql -h 127.0.0.1 -p 55432 -U postgres -d pms -c "SELECT m.sku, sb.on_hand FROM stock_balances sb JOIN batches b ON b.id = sb.batch_id JOIN medicines m ON m.id = b.medicine_id WHERE sb.on_hand <> 100 ORDER BY m.sku"
+          psql -h 127.0.0.1 -p 55432 -U postgres -d pms -c "SELECT m.sku, sm.movement_type, sm.quantity_change FROM stock_movements sm JOIN batches b ON b.id = sm.batch_id JOIN medicines m ON m.id = b.medicine_id ORDER BY m.sku"
+          psql -h 127.0.0.1 -p 55432 -U postgres -d pms -c "SELECT count(*) AS movements FROM stock_movements"
 
       - uses: actions/upload-artifact@v4
         if: always()

@@ -279,6 +279,7 @@ CREATE TABLE manufacturers (
     name VARCHAR(150) UNIQUE NOT NULL,
     name_ar VARCHAR(150),
     country VARCHAR(80),
+    is_active BOOLEAN NOT NULL DEFAULT TRUE,
     row_version INTEGER NOT NULL DEFAULT 1,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
@@ -396,14 +397,20 @@ CREATE TABLE medicine_barcodes (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     medicine_id UUID NOT NULL REFERENCES medicines(id),
     unit_id UUID,
-    barcode VARCHAR(100) UNIQUE NOT NULL,
+    -- One code can sit on two items: a distributor prints its own number on both pack sizes, and the
+    -- till's shared-barcode rule depends on both rows keeping it. Unique per item, not globally.
+    barcode VARCHAR(100) NOT NULL,
     barcode_type VARCHAR(30) NOT NULL DEFAULT 'EAN13',
     source VARCHAR(40) NOT NULL DEFAULT 'MANUAL',
     is_primary BOOLEAN NOT NULL DEFAULT FALSE,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     FOREIGN KEY (unit_id, medicine_id) REFERENCES medicine_units(id, medicine_id),
-    CHECK (barcode_type IN ('EAN13','EAN8','UPC_A','CODE128','GS1_DATAMATRIX','INTERNAL','OTHER'))
+    CHECK (barcode_type IN ('EAN13','EAN8','UPC_A','CODE128','GS1_DATAMATRIX','INTERNAL','OTHER')),
+    UNIQUE (medicine_id, barcode)
 );
+
+-- A scan looks a code up across every item, so the code itself is indexed without being unique.
+CREATE INDEX IF NOT EXISTS ix_medicine_barcodes_barcode ON medicine_barcodes (barcode);
 
 CREATE TABLE medicine_price_history (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -963,11 +970,25 @@ CREATE TABLE sale_payments (
 -- 8. CLINICAL: PRESCRIPTIONS, CONTROLLED REGISTER & INTERACTIONS
 -- ============================================================================
 
+CREATE TABLE doctors (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    branch_id UUID NOT NULL REFERENCES branches(id),
+    full_name VARCHAR(150) NOT NULL,
+    clinic VARCHAR(150),
+    phone VARCHAR(30),
+    license VARCHAR(80),
+    is_active BOOLEAN NOT NULL DEFAULT TRUE,
+    row_version INTEGER NOT NULL DEFAULT 1,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
 CREATE TABLE prescriptions (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     prescription_number VARCHAR(60) UNIQUE NOT NULL,
     branch_id UUID NOT NULL REFERENCES branches(id),
     customer_id UUID REFERENCES customers(id),
+    doctor_id UUID REFERENCES doctors(id),
     patient_name VARCHAR(150) NOT NULL,
     patient_national_id_encrypted BYTEA,
     prescriber_name VARCHAR(150) NOT NULL,
@@ -1204,6 +1225,21 @@ CREATE TABLE accounts (
 
 ALTER TABLE expense_categories
     ADD CONSTRAINT fk_expense_cat_account FOREIGN KEY (account_id) REFERENCES accounts(id);
+
+CREATE TABLE payment_accounts (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    branch_id UUID NOT NULL REFERENCES branches(id),
+    name VARCHAR(150) NOT NULL,
+    kind VARCHAR(10) NOT NULL,
+    account_number VARCHAR(60),
+    holder_name VARCHAR(150),
+    is_active BOOLEAN NOT NULL DEFAULT TRUE,
+    row_version INTEGER NOT NULL DEFAULT 1,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CHECK (kind IN ('BANK','WALLET')),
+    UNIQUE (branch_id, name)
+);
 
 CREATE TABLE expenses (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -1463,7 +1499,8 @@ CREATE TABLE couriers (
     branch_id UUID NOT NULL REFERENCES branches(id),
     full_name VARCHAR(120) NOT NULL,
     phone VARCHAR(30) NOT NULL,
-    is_active BOOLEAN NOT NULL DEFAULT TRUE
+    is_active BOOLEAN NOT NULL DEFAULT TRUE,
+    row_version INTEGER NOT NULL DEFAULT 1
 );
 
 CREATE TABLE delivery_orders (
@@ -1657,3 +1694,25 @@ INSERT INTO accounts (account_code, name_en, name_ar, account_type, is_system) V
 ON CONFLICT (account_code) DO NOTHING;
 
 COMMIT;
+
+-- ============================================================================
+-- 19. SUPPLIER ITEM CATALOGUE
+-- ============================================================================
+
+CREATE TABLE supplier_items (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    supplier_id UUID NOT NULL REFERENCES suppliers(id),
+    medicine_id UUID NOT NULL REFERENCES medicines(id),
+    supplier_code VARCHAR(80),
+    last_price NUMERIC(18,2) NOT NULL DEFAULT 0,
+    last_order_date DATE,
+    is_active BOOLEAN NOT NULL DEFAULT TRUE,
+    row_version INTEGER NOT NULL DEFAULT 1,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_by UUID REFERENCES users(id),
+    UNIQUE (supplier_id, medicine_id),
+    CHECK (last_price >= 0)
+);
+
+CREATE INDEX idx_supplier_items_medicine ON supplier_items (medicine_id);

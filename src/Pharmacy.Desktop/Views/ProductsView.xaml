@@ -257,9 +257,14 @@
                                            Foreground="{StaticResource OnSurfaceVariantBrush}"
                                            Text="{Binding SelectedPriceChange}" />
                                 <StackPanel Grid.Column="1" Orientation="Horizontal">
+                                    <TextBlock VerticalAlignment="Center" Margin="0,0,4,0" FontSize="{StaticResource LabelSmall}"
+                                               Foreground="{StaticResource OnSurfaceVariantBrush}"
+                                               Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[products.quarantineReason]}"
+                                               Visibility="{Binding ShowQuarantineReason, Converter={StaticResource BoolToVisibility}}" />
                                     <TextBox Width="200" VerticalAlignment="Center"
                                              ToolTip="{Binding Source={x:Static loc:Loc.Instance}, Path=[products.quarantineReason]}"
-                                             Text="{Binding QuarantineReason, UpdateSourceTrigger=PropertyChanged}" />
+                                             Text="{Binding QuarantineReason, UpdateSourceTrigger=PropertyChanged}"
+                                             Visibility="{Binding ShowQuarantineReason, Converter={StaticResource BoolToVisibility}}" />
                                     <Button Margin="4,0,0,0" Command="{Binding QuarantineCommand}"
                                             ToolTip="{Binding QuarantineHint}"
                                             Content="{Binding QuarantineLabel}" />

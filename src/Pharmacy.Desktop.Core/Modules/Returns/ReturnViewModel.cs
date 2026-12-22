@@ -14,6 +14,7 @@ public sealed class ReturnViewModel : ObservableObject
     private bool _isBusy;
     private SaleDetailDto? _sale;
     private decimal _postedRefund;
+    private string _refundMethod = "CASH";
 
     public ReturnViewModel(IApiClient apiClient, Loc loc)
     {
@@ -53,6 +54,18 @@ public sealed class ReturnViewModel : ObservableObject
         get => _reason;
         set => SetProperty(ref _reason, value);
     }
+
+    /// <summary>
+    /// How the money goes back: cash, InstaPay, wallet, or onto the customer's account for a credit
+    /// sale. The till has no card or Visa refund, and the server refuses one.
+    /// </summary>
+    public string RefundMethod
+    {
+        get => _refundMethod;
+        set => SetProperty(ref _refundMethod, value);
+    }
+
+    public string RefundMethodLabel => TenderLabels.Label(_loc, RefundMethod);
 
     public string? StatusMessage
     {
@@ -125,6 +138,10 @@ public sealed class ReturnViewModel : ObservableObject
             return;
         }
 
+        // Pin the receipt the lookup was asked for: if the box changes while the two calls run, the
+        // answer belongs to the old number and must not fill the lines under the new one.
+        var receiptNo = ReceiptNo.Trim();
+
         IsBusy = true;
         try
         {
@@ -132,7 +149,7 @@ public sealed class ReturnViewModel : ObservableObject
             Sale = null;
             PostedRefund = 0;
 
-            var found = await _apiClient.FindSalesAsync(ReceiptNo, CancellationToken.None);
+            var found = await _apiClient.FindSalesAsync(receiptNo, CancellationToken.None);
             if (!found.IsSuccess || found.Value is null || found.Value.Count == 0)
             {
                 StatusMessage = DescribeError(found.Error, "return.notFound");
@@ -144,6 +161,11 @@ public sealed class ReturnViewModel : ObservableObject
             if (!detail.IsSuccess || detail.Value is null)
             {
                 StatusMessage = DescribeError(detail.Error, "return.notFound");
+                return;
+            }
+
+            if (!string.Equals(ReceiptNo.Trim(), receiptNo, StringComparison.OrdinalIgnoreCase))
+            {
                 return;
             }
 
@@ -193,6 +215,12 @@ public sealed class ReturnViewModel : ObservableObject
             return false;
         }
 
+        // Pin the receipt, the reason and the tender before the post: a refund has to land on the sale
+        // and the method the operator was looking at, whatever the boxes hold when the answer comes back.
+        var saleId = _sale.Id;
+        var reason = string.IsNullOrWhiteSpace(Reason) ? null : Reason;
+        var refundMethod = RefundMethod;
+
         IsBusy = true;
         try
         {
@@ -206,8 +234,7 @@ public sealed class ReturnViewModel : ObservableObject
                 return false;
             }
 
-            var result = await _apiClient.CreateSalesReturnAsync(_sale.Id, string.IsNullOrWhiteSpace(Reason) ? null : Reason,
-                lines, CancellationToken.None);
+            var result = await _apiClient.CreateSalesReturnAsync(saleId, reason, refundMethod, lines, CancellationToken.None);
 
             if (!result.IsSuccess || result.Value is null)
             {
@@ -216,7 +243,8 @@ public sealed class ReturnViewModel : ObservableObject
             }
 
             PostedRefund = result.Value.TotalRefund;
-            StatusMessage = _loc["return.posted"] + " " + result.Value.TotalRefund.ToString("0.00") + " EGP";
+            StatusMessage = _loc["return.posted"] + " " + result.Value.TotalRefund.ToString("0.00") + " EGP — "
+                            + TenderLabels.Label(_loc, result.Value.RefundMethod ?? refundMethod);
             return true;
         }
         finally

@@ -1,4 +1,4 @@
-using Pharmacy.Desktop.Core.Modules.Admin;
+﻿using Pharmacy.Desktop.Core.Modules.Admin;
 using Pharmacy.Desktop.Core.Modules.Customers;
 using Pharmacy.Desktop.Core.Modules.Receivables;
 
@@ -6,13 +6,16 @@ using Pharmacy.Desktop.Core.Modules.Delivery;
 
 namespace Pharmacy.Desktop.Core.Infrastructure;
 
-public interface IApiClient : IMedicinesGateway
+public interface IApiClient : IMedicinesGateway, Pharmacy.Desktop.Core.Modules.BasicData.IBasicDataGateway
 {
     Task<ApiResult<LoginResponseDto>> LoginAsync(string username, string password, CancellationToken cancellationToken);
     Task<bool> IsHealthyAsync(CancellationToken cancellationToken);
 
-    /// <summary>Resolves a typed or scanned barcode to its item.</summary>
-    Task<ApiResult<MedicineDto>> GetByBarcodeAsync(string code, CancellationToken cancellationToken);
+    /// <summary>
+    /// Every item a typed or scanned barcode belongs to. Two products can carry the same supplier barcode,
+    /// so this answers with a list and never with a single item.
+    /// </summary>
+    Task<ApiResult<IReadOnlyList<MedicineDto>>> GetByBarcodeMatchesAsync(string code, CancellationToken cancellationToken);
 
     /// <summary>What to print on each item's label, with an internal barcode generated for an item that has none.</summary>
     Task<ApiResult<IReadOnlyList<LabelProductDto>>> GetLabelProductsAsync(IReadOnlyList<Guid> productIds,
@@ -29,7 +32,7 @@ public interface IApiClient : IMedicinesGateway
     Task<ApiResult<ShiftDto>> OpenShiftAsync(decimal openingAmount, CancellationToken cancellationToken);
 
     Task<ApiResult<SaleResultDto>> CreateSaleAsync(Guid shiftId, IReadOnlyList<SaleLineInput> lines,
-        IReadOnlyList<SalePaymentInput> payments, Guid? prescriptionId, CancellationToken cancellationToken);
+        IReadOnlyList<SalePaymentInput> payments, Guid? prescriptionId, Guid? customerId, CancellationToken cancellationToken);
 
     Task<ApiResult<IReadOnlyList<SaleSummaryDto>>> FindSalesAsync(string receiptNo, CancellationToken cancellationToken);
 
@@ -37,6 +40,14 @@ public interface IApiClient : IMedicinesGateway
 
     Task<ApiResult<ReturnResultDto>> CreateSalesReturnAsync(Guid saleId, string? reason,
         IReadOnlyList<ReturnLineInput> lines, CancellationToken cancellationToken);
+
+    Task<ApiResult<ReturnResultDto>> CreateSalesReturnAsync(Guid saleId, string? reason, string refundMethod,
+        IReadOnlyList<ReturnLineInput> lines, CancellationToken cancellationToken);
+
+    Task<ApiResult<IReadOnlyList<SalesReturnRowDto>>> GetSalesReturnsAsync(DateOnly from, DateOnly to,
+        string? invoiceNumber, CancellationToken cancellationToken);
+
+    Task<ApiResult<SalesReturnDetailDto>> GetSalesReturnAsync(Guid returnId, CancellationToken cancellationToken);
 
     Task<ApiResult<ShiftDetailDto>> GetCurrentShiftDetailAsync(CancellationToken cancellationToken);
 
@@ -47,7 +58,25 @@ public interface IApiClient : IMedicinesGateway
     Task<ApiResult<CashMovementDto>> AddCashMovementAsync(string kind, decimal amount, string? reason, Guid? shiftId,
         CancellationToken cancellationToken);
 
-    Task<ApiResult<IReadOnlyList<CashMovementDto>>> GetCashMovementsAsync(CancellationToken cancellationToken);
+    Task<ApiResult<IReadOnlyList<CashMovementDto>>> GetCashMovementsAsync(Guid? shiftId, CancellationToken cancellationToken);
+
+    Task<ApiResult<IReadOnlyList<ExpenseCategoryDto>>> GetExpenseCategoriesAsync(CancellationToken cancellationToken);
+
+    Task<ApiResult<IReadOnlyList<ExpenseRowDto>>> GetExpensesAsync(DateOnly from, DateOnly to, Guid? categoryId,
+        CancellationToken cancellationToken);
+
+    Task<ApiResult<ExpenseRowDto>> SaveExpenseAsync(Guid? expenseId, ExpenseWriteInput write,
+        CancellationToken cancellationToken);
+
+    Task<ApiResult<IReadOnlyList<CashContainerDto>>> GetCashContainersAsync(CancellationToken cancellationToken);
+
+
+    Task<ApiResult<IReadOnlyList<SupplierBalanceDto>>> GetSupplierBalancesAsync(string? query, CancellationToken cancellationToken);
+
+    Task<ApiResult<IReadOnlyList<SupplierPaymentDto>>> GetSupplierPaymentsAsync(Guid? supplierId, DateOnly from, DateOnly to,
+        CancellationToken cancellationToken);
+
+    Task<ApiResult<SupplierPaymentDto>> CreateSupplierPaymentAsync(SupplierPaymentInput input, CancellationToken cancellationToken);
 
     Task<ApiResult<GoodsReceiptResultDto>> CreateGoodsReceiptAsync(Guid? supplierId,
         IReadOnlyList<GoodsReceiptLineInput> lines, string? purchaseOrderNumber, string? supplierInvoiceNumber,

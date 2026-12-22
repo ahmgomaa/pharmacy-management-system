@@ -12,8 +12,8 @@ Conventions:
 | `POST /auth/login` | POST | `/auth/login` | `-` | Sign in and receive the token | `LoginRequest` | 200 with token, user, permissions, default branch | `INVALID_REQUEST`, `NOT_ALLOWED` |
 | `GET /health` | GET | `/health` | `-` | Liveness for monitoring | - | 200 when the API and database answer | - |
 | `GET /batches` | GET | `/batches` | `inventory.view` | Batches with on-hand quantity and expiry for one product | - | 200 with the rows, or `{ items: [...] }` for lists | `INVALID_REQUEST` |
-| `POST /cash-movements` | POST | `/cash-movements` | `finance.manage_payments` | Pay-in, pay-out or expense against the open shift | `CashMovementRequest` | 201 with the created record, or 200 for actions | `INVALID_REQUEST`, `NOT_ALLOWED`, `NO_OPEN_SHIFT` |
-| `GET /cash-movements` | GET | `/cash-movements` | `finance.view` | Cash movements, newest first | - | 200 with the rows, or `{ items: [...] }` for lists | `NOT_ALLOWED` |
+| `POST /cash-movements` | POST | `/cash-movements` | `finance.manage_payments` | Pay-in, pay-out or expense against the open shift, with a reason and the person who moved it | `CashMovementRequest` | 200 with the created record | `INVALID_REQUEST`, `NOT_ALLOWED`, `NO_OPEN_SHIFT` |
+| `GET /cash-movements` | GET | `/cash-movements?shiftId=` | `finance.view` | Cash movements, newest first, each with its kind, the drawer it moved and the person who moved it | - | 200 with the rows, or `{ items: [...] }` for lists | `NOT_ALLOWED` |
 | `POST /goods-receipts` | POST | `/goods-receipts` | `purchases.receive` | Receive stock from a supplier invoice, creating batches | `GoodsReceiptRequest` | 201 with the created record, or 200 for actions | `INVALID_REQUEST`, `NOT_ALLOWED`, `NOT_FOUND` |
 | `GET /products` | GET | `/products` | `medicines.view` | Search the catalogue by name, code or generic | - | 200 with the rows, or `{ items: [...] }` for lists | `INVALID_REQUEST` |
 | `GET /products/{id:guid}` | GET | `/products/{id:guid}` | `medicines.view` | One product with its pricing and flags | - | 200 with the rows, or `{ items: [...] }` for lists | `NOT_FOUND` |
@@ -30,16 +30,26 @@ Conventions:
 | `POST /supplier-returns/{id:guid}/post` | POST | `/supplier-returns/{id:guid}/post` | `purchases.create` | Post a draft supplier return: the stock leaves the shelf and the supplier credit is recorded. A posted return cannot be posted twice | - | 200 with the return | `INVALID_REQUEST`, `NOT_A_DRAFT`, `NOT_ALLOWED`, `NOT_FOUND`, `OUT_OF_STOCK` |
 | `PUT /supplier-returns/{id:guid}` | PUT | `/supplier-returns/{id:guid}` | `purchases.create` | Replace a draft's reason and lines. Only a draft can be edited | `SupplierReturnDraftUpdate` | 200 with the return | `INVALID_REQUEST`, `NOT_A_DRAFT`, `NOT_ALLOWED`, `NOT_FOUND` |
 | `DELETE /supplier-returns/{id:guid}` | DELETE | `/supplier-returns/{id:guid}` | `purchases.create` | Delete a draft supplier return. Only a draft can be deleted, and nothing moves | - | 200 `{ id, deleted }` | `NOT_A_DRAFT`, `NOT_ALLOWED`, `NOT_FOUND` |
-| `POST /batches/{id:guid}/recall` | POST | `/batches/{id:guid}/recall` | `inventory.adjust` | Recall a batch and block it from sale | `RecallRequest` | 201 with the created record, or 200 for actions | `ALREADY_RECALLED`, `NOT_ALLOWED`, `NOT_FOUND` |
+| `GET /supplier-balances` | GET | `/supplier-balances?q=&page=&pageSize=` | `purchases.create` | Every supplier with what was bought on posted receipts, what has been paid and what is still owed | - | 200 `{ items, page, pageSize, totalCount }` | `NOT_ALLOWED` |
+| `GET /supplier-payments` | GET | `/supplier-payments?supplierId=&from=&to=&pageSize=` | `purchases.create` | Payments made to suppliers, newest first, with the reference, the drawer and who recorded them | - | 200 `{ items, from, to }` | `NOT_ALLOWED` |
+| `POST /supplier-payments` | POST | `/supplier-payments` | `finance.manage_payments` | Pay a supplier from the drawer or a safe, InstaPay or a wallet. Cash needs an open shift, posts a `SUPPLIER_PAYMENT` cash movement and a credit on the supplier ledger | `SupplierPaymentWrite` | 200 `{ payment, balance }` | `INVALID_REQUEST`, `INVALID_TENDER`, `NO_OPEN_SHIFT`, `NOT_ALLOWED`, `NOT_FOUND` |
+| `POST /supplier-returns` | POST | `/supplier-returns` | `purchases.create` | Return stock to a supplier | `SupplierReturnRequest` | 201 with the created record, or 200 for actions | `INVALID_REQUEST`, `NOT_ALLOWED`, `OUT_OF_STOCK` || `POST /batches/{id:guid}/recall` | POST | `/batches/{id:guid}/recall` | `inventory.adjust` | Recall a batch and block it from sale | `RecallRequest` | 201 with the created record, or 200 for actions | `ALREADY_RECALLED`, `NOT_ALLOWED`, `NOT_FOUND` |
 | `GET /products/{id:guid}/alternatives` | GET | `/products/{id:guid}/alternatives` | `medicines.view` | Same-ingredient alternatives with stock | - | 200 with the rows, or `{ items: [...] }` for lists | `NOT_ALLOWED`, `NOT_FOUND` |
 | `GET /reports/{name}` | GET | `/reports/{name}` | `sales.view` | Named report: `sales-summary`, `stock-on-hand`, `expiry` (with `days`, default 90, one row per batch carrying `batchId`, `unitCost`, `status` and `daysLeft` so a row can be acted on) and `profit`, both dated reports taking `from` and `to` | - | 200 with `{ report, rows }` | `NOT_ALLOWED`, `NOT_FOUND` |
 | `POST /sales` | POST | `/sales` | `sales.create` | Create a sale and take payment | `SaleRequest` | 201 with the created record, or 200 for actions | `BATCH_EXPIRED`, `INVALID_REQUEST`, `NOT_ALLOWED`, `NOT_FOUND`, `OUT_OF_STOCK`, `PRESCRIPTION_REQUIRED`, `SHIFT_CLOSED` |
 | `GET /sales` | GET | `/sales` | `sales.view` | Find sales by register or receipt number | - | 200 with the rows, or `{ items: [...] }` for lists | `NOT_ALLOWED` |
 | `GET /sales/{id:guid}` | GET | `/sales/{id:guid}` | `sales.view` | One sale with its lines and payments | - | 200 with the rows, or `{ items: [...] }` for lists | `NOT_FOUND` |
-| `POST /sales/{id:guid}/returns` | POST | `/sales/{id:guid}/returns` | `sales.refund` | Return items against a receipt | `SalesReturnRequest` | 201 with the created record, or 200 for actions | `INVALID_REQUEST`, `NOT_ALLOWED`, `NOT_FOUND`, `RETURN_EXCEEDS_SOLD` |
+| `POST /sales/{id:guid}/returns` | POST | `/sales/{id:guid}/returns` | `sales.refund` | Return items against a receipt and record the refund method (`refundMethod`: cash, InstaPay, wallet or credit; default cash) | `SalesReturnRequest` | 200 with the return, its total and its refund method | `INVALID_REQUEST`, `INVALID_TENDER`, `NOT_ALLOWED`, `NOT_FOUND`, `RETURN_EXCEEDS_SOLD` |
+| `GET /sales-returns` | GET | `/sales-returns?from=&to=&invoiceNumber=&page=&pageSize=` | `sales.view` | Sales returns in a date range, newest first, with the original invoice, the item count, the reason, the refund method and the total | - | 200 `{ items, page, pageSize, totalCount, from, to }` | `NOT_ALLOWED` |
+| `GET /sales-returns/{id:guid}` | GET | `/sales-returns/{id:guid}` | `sales.view` | One return with the items that went back, their quantities, refunds and restock flags | - | 200 with the return and `lines` | `NOT_ALLOWED`, `NOT_FOUND` |
+| `GET /expense-categories` | GET | `/expense-categories` | `finance.view` | The active expense categories | - | 200 with the rows, or `{ items: [...] }` for lists | `NOT_ALLOWED` |
+| `GET /expenses` | GET | `/expenses?from=&to=&categoryId=&page=&pageSize=` | `finance.view` | Expenses in a date range, by category, with the drawer or safe each one left | - | 200 `{ items, page, pageSize, totalCount, from, to }` | `NOT_ALLOWED` |
+| `POST /expenses` | POST | `/expenses` | `finance.manage_expenses` | Record an expense paid in cash, InstaPay or wallet; a cash expense posts an `EXPENSE` movement against the open shift's drawer | `ExpenseWrite` | 200 with the stored expense | `INVALID_REQUEST`, `INVALID_TENDER`, `NOT_ALLOWED`, `NOT_FOUND` |
+| `PUT /expenses/{id:guid}` | PUT | `/expenses/{id:guid}` | `finance.manage_expenses` | Correct an expense; the drawer is corrected by a new movement for the difference, never by editing the ledger | `ExpenseWrite` (with `rowVersion`) | 200 with the stored expense | `INVALID_REQUEST`, `INVALID_TENDER`, `NOT_ALLOWED`, `NOT_FOUND`, `STALE_ROW` |
+| `GET /cash-containers` | GET | `/cash-containers` | `finance.view` | The branch's drawers and safes, drawers first | - | 200 with the rows, or `{ items: [...] }` for lists | `NOT_ALLOWED` |
 | `POST /shifts/open` | POST | `/shifts/open` | `sales.create` | Open a shift on a register | `OpenShiftRequest` | 201 with the created record, or 200 for actions | `INVALID_REQUEST`, `NOT_ALLOWED`, `NO_CASH_CONTAINER`, `NO_REGISTER`, `SHIFT_ALREADY_OPEN` |
 | `POST /shifts/{id:guid}/close` | POST | `/shifts/{id:guid}/close` | `sales.create` | Close a shift and record the counted cash | `CloseShiftRequest` | 201 with the created record, or 200 for actions | `INVALID_REQUEST`, `NOT_ALLOWED`, `NOT_FOUND`, `SHIFT_ALREADY_CLOSED` |
-| `GET /shifts/current` | GET | `/shifts/current` | `sales.view` | The signed-in user's open shift | - | 200 with the rows, or `{ items: [...] }` for lists | `NOT_ALLOWED`, `NO_OPEN_SHIFT` |
+| `GET /shifts/current` | GET | `/shifts/current` | `sales.view` | The signed-in user's open shift with its takings by tender, its expenses, its cash movements, the live expected cash and who opened it | - | 200 with the shift | `NOT_ALLOWED`, `NO_OPEN_SHIFT` |
 | `POST /stock-adjustments` | POST | `/stock-adjustments` | `inventory.adjust` | Adjust or destroy stock with a reason | `StockAdjustmentRequest` | 201 with the created record, or 200 for actions | `INVALID_REQUEST`, `NOT_ALLOWED` |
 | `GET /stock-counts` | GET | `/stock-counts?from=&to=&status=&scope=&page=&pageSize=` | `inventory.view` | Past counts, newest first, narrowed by a date range, a status, or a word matched against the scope and the count number. Each row carries lines, variances, net difference, who counted it, who approved it and the count it recounts | - | 200 `PagedResult<StockCountRow>` | `INVALID_REQUEST`, `NOT_ALLOWED` |
 | `POST /stock-counts` | POST | `/stock-counts` | `inventory.adjust` | Start a stock count with counted quantities, or a recount of another count's variances with `parentCountId`. A line may carry an optional `reason` of up to 300 characters saying why it moved; a missing reason never blocks the count | `StockCountRequest` | 201 with the created record, or 200 for actions | `ALREADY_RECOUNTED`, `INVALID_REQUEST`, `NOT_ALLOWED`, `NOT_FOUND`, `PARENT_NOT_OPEN` |
@@ -97,8 +107,9 @@ applies to a line's `locationCode`. The desktop receiving screen prefills each l
 still override the shelf per line, so one delivery can be put away on several shelves.
 A stock count records the person who counted it (`counted_by`) when it is created, and posting names the
 approver in `{ "approverId": "..." }`. The approver has to be an active user other than the counter; the
-schema's `CHECK (approved_by <> counted_by)` is what that enforces. A count posted without an approver by the
-person who counted it answers 409 `APPROVER_REQUIRED`, and naming the counter answers 409 `SELF_APPROVAL`.
+schema's `CHECK (approved_by <> counted_by)` is what that enforces. A count with any difference posted without an
+approver answers 409 `APPROVER_REQUIRED` whoever posts it, and naming the counter answers 409 `SELF_APPROVAL`. A
+count with no difference needs no approver: it moves no stock and applies at once.
 
 `GET /reorder-suggestions` suggests an item when its available stock is under its minimum stock. Available counts
 active, unexpired batches less what is reserved; the sales rate is units sold minus units returned over the window
@@ -129,6 +140,7 @@ These are the places where the implementation knowingly differs from the documen
 | Line discounts | The reference layout has Dis % and Dis Value per line | The columns are shown and read as zero, and the invoice-level discount is display only until the API accepts it | POST /sales has no discount field yet; the next slice adds it so the discount changes the total the server stores, not just the screen. |
 | Prescriptions | A sale can reference a prescription | `prescriptionId` is accepted and required for prescription-only products and for every controlled medicine; the prescription screen exists and dispenses a receipt against a prescription | The register is written by the dispense call, not by the sale, so a controlled sale without a prescription is refused at the sale and the register entry is never missing. |
 | Patient national ID in the register | The register records the patient's national ID | The column exists (`patient_national_id_encrypted`) and stays empty until a screen collects it with PDPL consent | Collecting an encrypted national ID needs the consent flow, which is not built. |
+| Seeded System Administrator permissions | The administrator was seeded with `medicines.view` only | `medicines.create`, `medicines.edit` and `medicines.change_price` are added | A single-owner pharmacy has one person who is both owner and administrator, and that person maintains the catalogue. The price rule is unchanged: a price change still needs a reason (`PRICE_REASON_REQUIRED`) and is still written to `medicine_price_history`. Nothing else was widened. |
 | The 46 tables the spec does not model | The spec models a subset of the schema | The extra tables stay in place as extensions | Deleting them is a destructive change and is waiting on the owner's decision. |
 
 ### Purchasing response fields
@@ -153,3 +165,31 @@ and it refuses an over-receipt with 409 `OVER_RECEIPT`.
 `POST /goods-receipts` accepts `purchaseOrderNumber`; the receipt is linked to that order and the order's
 status is recomputed from received quantities inside the same transaction, so the response carries
 `purchaseOrderId` and `purchaseOrderStatus` (`PARTIALLY_RECEIVED` or `RECEIVED`).
+
+## Basic data
+
+Six master resources, each with a list, a get, a create and an update. Reads need `basicdata.view`, writes
+need `basicdata.manage`. A record is deactivated by sending `isActive: false` to its update route, never
+deleted. Updates accept the `rowVersion` they were loaded with and answer `409 ROW_VERSION_CONFLICT` when
+the record moved; a name or code that is already used answers `409 DUPLICATE_NAME` or `409 DUPLICATE_CODE`.
+
+| Route | Notes |
+| --- | --- |
+| `GET /companies?q=&page=&pageSize=` | `name`, `nameAr`, `country`, `isActive`, `rowVersion`, `productCount` (the active products of the company). |
+| `GET /companies/{id}` | One company, same shape. |
+| `GET /companies/{id}/products` | The products that belong to the company: `sku`, `nameEn`, `nameAr`, `isActive`, `sellingPrice`. |
+| `POST /companies`, `PUT /companies/{id}` | `name` (required, unique), `nameAr`, `country`, `isActive`. |
+| `GET /categories?q=` | `nameEn`, `nameAr`, `parentId`, `parentName`, `isActive`, `rowVersion`, `productCount`. |
+| `POST /categories`, `PUT /categories/{id}` | `nameEn` (required, unique under its parent), `nameAr`, `parentId` (must exist and cannot be the category itself). |
+| `GET /storage-locations?q=` | Branch scoped: `locationCode`, `zone`, `cabinet`, `shelf`, `bin`, `description`, `isActive`, `rowVersion`, `productCount`. |
+| `POST /storage-locations`, `PUT /storage-locations/{id}` | `locationCode` (required, unique in the branch) plus the shelf fields. |
+| `GET /doctors?q=` | Branch scoped: `fullName`, `clinic`, `phone`, `license`, `isActive`, `rowVersion`, `prescriptionCount`. This is the list a prescription's doctor picker reads, so it carries the licence and the active flag. |
+| `GET /doctors/{id}/prescriptions` | The prescriptions written by the doctor: number, patient, issue date, status. Matched on `doctor_id`, or on the prescriber name for prescriptions recorded before the link existed. |
+| `POST /doctors`, `PUT /doctors/{id}` | `fullName` (required), `clinic`, `phone`, `license`, `isActive`, `rowVersion`. |
+| `GET /couriers?q=` | Branch scoped: `fullName`, `phone`, `isActive`, `rowVersion`, `deliveryCount`. |
+| `POST /couriers`, `PUT /couriers/{id}` | `fullName` and `phone` required, `isActive`, `rowVersion`. |
+| `GET /payment-accounts?q=&kind=` | Branch scoped: `name`, `kind` (`BANK` or `WALLET`), `accountNumber`, `holderName`, `isActive`, `rowVersion`. |
+| `POST /payment-accounts`, `PUT /payment-accounts/{id}` | `name` (required, unique in the branch), `kind` (must be `BANK` or `WALLET`), `accountNumber`, `holderName`, `isActive`. |
+
+The courier list used to live in `DeliveryOrdersController`; it now belongs to `CouriersController`, which
+also owns the create and update routes.

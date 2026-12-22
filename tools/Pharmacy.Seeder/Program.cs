@@ -53,6 +53,9 @@ var catalog = new (string Code, string Module, string Description)[]
     ("prescriptions.validate", "Clinical", "Validate prescriptions for dispensing"),
     ("clinical.override_interaction", "Clinical", "Override blocked drug interactions with audit reason"),
     ("clinical.view_controlled", "Clinical", "View MED-014 controlled-substance register"),
+    // Basic data
+    ("basicdata.view", "Basic data", "View companies, categories, shelves, doctors, couriers and payment accounts"),
+    ("basicdata.manage", "Basic data", "Create, update and deactivate companies, categories, shelves, doctors, couriers and payment accounts"),
     // Finance & Approvals
     ("finance.view", "Finance", "View cash containers, statements, and journal entries"),
     ("finance.manage_payments", "Finance", "Record payments, allocations, and cash transfers"),
@@ -73,12 +76,14 @@ var roleGrants = new Dictionary<string, string[]>
 {
     [AdminRoleName] =
     [
-        "users.manage", "settings.manage", "backup.create", "backup.restore", "audit.view", "medicines.view"
+        "users.manage", "settings.manage", "backup.create", "backup.restore", "audit.view",
+        "medicines.view", "medicines.create", "medicines.edit", "medicines.change_price"
     ],
     ["Pharmacist"] =
     [
         "sales.view", "sales.create", "sales.discount", "sales.refund", "sales.cancel",
         "medicines.view", "medicines.create", "medicines.edit", "medicines.change_price",
+        "basicdata.view",
         "inventory.view", "inventory.approve_adjustment",
         "customers.view", "customers.manage",
         "prescriptions.view", "prescriptions.manage", "prescriptions.validate",

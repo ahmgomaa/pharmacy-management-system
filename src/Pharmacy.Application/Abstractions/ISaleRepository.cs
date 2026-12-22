@@ -24,9 +24,15 @@ public interface ISaleRepository
     Task<IReadOnlyList<SaleCatalogueItem>> SearchAsync(string? term, Guid branchId, int limit = 20,
         CancellationToken cancellationToken = default);
 
-    /// <summary>The item a scanned label belongs to, or null when no active item carries the code.</summary>
-    Task<SaleCatalogueItem?> GetByBarcodeAsync(string code, Guid branchId,
+    /// <summary>
+    /// Every active item carrying this barcode. More than one is normal - a supplier's own code can sit on
+    /// two products - and the till must list them rather than pick one.
+    /// </summary>
+    Task<IReadOnlyList<SaleCatalogueItem>> GetByBarcodeMatchesAsync(string code, Guid branchId,
         CancellationToken cancellationToken = default);
+
+    /// <summary>The units an item can be sold in, base unit included.</summary>
+    Task<IReadOnlyList<SaleUnit>> GetUnitsAsync(Guid productId, CancellationToken cancellationToken = default);
 
     /// <summary>The batches an item can be sold from at this branch, earliest expiry first.</summary>
     Task<IReadOnlyList<SaleBatch>> GetBatchesAsync(Guid productId, Guid branchId,
@@ -37,7 +43,9 @@ public sealed record SaleShift(Guid Id, Guid RegisterId, Guid BranchId, decimal 
     DateTimeOffset OpenedAt);
 
 public sealed record SaleCatalogueItem(Guid ProductId, string Sku, string NameEn, string NameAr,
-    decimal SellingPrice, decimal OnHand, bool RequiresPrescription);
+    decimal SellingPrice, decimal OnHand, bool RequiresPrescription, int UnitsPerPack = 1);
+
+public sealed record SaleUnit(Guid Id, string NameEn, string? NameAr, decimal Conversion, bool IsBaseUnit);
 
 public sealed record SaleBatch(Guid Id, Guid ProductId, string BatchNumber, DateOnly ExpiryDate, decimal OnHand,
     decimal UnitCost, string Status);

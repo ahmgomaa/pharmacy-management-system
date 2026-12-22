@@ -1,0 +1,155 @@
+using Pharmacy.Application.Abstractions;
+using Pharmacy.Desktop.Core.Infrastructure;
+using Pharmacy.Infrastructure.Persistence;
+
+namespace Pharmacy.Desktop.Core.Modules.Purchasing;
+
+/// <summary>
+/// The orders screen's adapter. Its reads come from the database in process; the writes - creating an
+/// order, posting a receipt or a supplier return - still go to the gateway this one wraps, because they
+/// move stock and money and have not been converted yet.
+/// </summary>
+public sealed class PurchasingDbGateway(Func<PmsDbContext> contextFactory, Guid? branchId,
+    IPurchasingGateway fallback) : IPurchasingGateway
+{
+    public string? UnavailableReason { get; private set; }
+
+    public async Task<ApiResult<IReadOnlyList<SupplierDto>>> GetSuppliersAsync(string? query,
+        CancellationToken cancellationToken)
+    {
+        if (await RepositoryAsync(cancellationToken) is not { } repository)
+        {
+            return await fallback.GetSuppliersAsync(query, cancellationToken);
+        }
+
+        var rows = await repository.ListSuppliersAsync(query, cancellationToken);
+        IReadOnlyList<SupplierDto> suppliers = rows
+            .Select(row => new SupplierDto(row.Id, row.SupplierCode, row.Name, row.Phone, row.TaxRegNo,
+                row.Balance, row.Balance))
+            .ToList();
+        return ApiResult<IReadOnlyList<SupplierDto>>.Ok(suppliers, 200);
+    }
+
+    public async Task<ApiResult<IReadOnlyList<PurchaseOrderDto>>> GetOrdersAsync(OrderFilter filter,
+        CancellationToken cancellationToken)
+    {
+        if (await RepositoryAsync(cancellationToken) is not { } repository)
+        {
+            return await fallback.GetOrdersAsync(filter, cancellationToken);
+        }
+
+        var rows = await repository.ListOrdersAsync(branchId!.Value, filter.Status, filter.SupplierId, filter.From,
+            filter.To, filter.Page, filter.PageSize, cancellationToken);
+        IReadOnlyList<PurchaseOrderDto> orders = rows
+            .Select(row => new PurchaseOrderDto(row.Id, row.Number, row.SupplierId, row.SupplierName, row.OrderDate,
+                null, row.Status, null, row.Total, row.ReceivedTotal, []))
+            .ToList();
+        return ApiResult<IReadOnlyList<PurchaseOrderDto>>.Ok(orders, 200);
+    }
+
+    public async Task<ApiResult<PurchaseOrderDto>> GetOrderAsync(Guid id, CancellationToken cancellationToken)
+    {
+        if (await RepositoryAsync(cancellationToken) is not { } repository)
+        {
+            return await fallback.GetOrderAsync(id, cancellationToken);
+        }
+
+        var detail = await repository.GetOrderAsync(branchId!.Value, id, cancellationToken);
+        if (detail is null)
+        {
+            return ApiResult<PurchaseOrderDto>.Fail(
+                new ApiErrorBody("NOT_FOUND", "The purchase order does not exist.", null), 404);
+        }
+
+        var order = new PurchaseOrderDto(detail.Header.Id, detail.Header.Number, detail.Header.SupplierId,
+            detail.Header.SupplierName, detail.Header.OrderDate, null, detail.Header.Status, null,
+            detail.Header.Total, detail.Header.ReceivedTotal,
+            detail.Lines.Select(line => new PurchaseOrderLineDto(line.LineId, line.ProductId, line.ProductName,
+                line.UnitId, line.Quantity, line.UnitCost, line.ReceivedQuantity, line.RemainingQuantity)).ToList());
+
+        return ApiResult<PurchaseOrderDto>.Ok(order, 200);
+    }
+
+    public Task<ApiResult<PurchaseOrderDto>> CreateOrderAsync(PurchaseOrderInput input, CancellationToken cancellationToken) =>
+        fallback.CreateOrderAsync(input, cancellationToken);
+
+    public Task<ApiResult<PurchaseReceiptResultDto>> PostGoodsReceiptAsync(PurchaseReceiptInput input,
+        CancellationToken cancellationToken) => fallback.PostGoodsReceiptAsync(input, cancellationToken);
+
+    public async Task<ApiResult<IReadOnlyList<SupplierReturnDto>>> GetReturnsAsync(OrderFilter filter,
+        CancellationToken cancellationToken)
+    {
+        if (await RepositoryAsync(cancellationToken) is not { } repository)
+        {
+            return await fallback.GetReturnsAsync(filter, cancellationToken);
+        }
+
+        var rows = await repository.ListReturnsAsync(branchId!.Value, filter.SupplierId, filter.From, filter.To,
+            filter.Page, filter.PageSize, cancellationToken);
+        IReadOnlyList<SupplierReturnDto> returns = rows
+            .Select(row => new SupplierReturnDto(row.Id, row.Number, row.ReturnType, row.SupplierId, row.SupplierName,
+                row.ReturnDate, row.Status, row.TotalCredit, []))
+            .ToList();
+        return ApiResult<IReadOnlyList<SupplierReturnDto>>.Ok(returns, 200);
+    }
+
+    public Task<ApiResult<SupplierReturnDto>> CreateReturnAsync(SupplierReturnInput input,
+        CancellationToken cancellationToken) => fallback.CreateReturnAsync(input, cancellationToken);
+
+    public Task<ApiResult<SupplierReturnDto>> GetReturnAsync(Guid id, CancellationToken cancellationToken) =>
+        fallback.GetReturnAsync(id, cancellationToken);
+
+    public Task<ApiResult<SupplierReturnDto>> UpdateReturnAsync(Guid id, string reason,
+        IReadOnlyList<SupplierReturnLineInput> lines, CancellationToken cancellationToken) =>
+        fallback.UpdateReturnAsync(id, reason, lines, cancellationToken);
+
+    public Task<ApiResult<SupplierReturnDto>> PostReturnDraftAsync(Guid id, CancellationToken cancellationToken) =>
+        fallback.PostReturnDraftAsync(id, cancellationToken);
+
+    public Task<ApiResult<bool>> DeleteReturnAsync(Guid id, CancellationToken cancellationToken) =>
+        fallback.DeleteReturnAsync(id, cancellationToken);
+
+    public async Task<ApiResult<IReadOnlyList<ReorderItemDto>>> GetReorderSuggestionsAsync(string? query,
+        CancellationToken cancellationToken)
+    {
+        if (await RepositoryAsync(cancellationToken) is not { } repository)
+        {
+            return await fallback.GetReorderSuggestionsAsync(query, cancellationToken);
+        }
+
+        var rows = await repository.ListReorderSuggestionsAsync(branchId!.Value, query, 100, cancellationToken);
+        IReadOnlyList<ReorderItemDto> items = rows
+            .Select(row => new ReorderItemDto(row.ProductId, row.Sku, row.NameAr, row.NameEn, row.MinimumStock,
+                row.Available, row.Units30, row.Units90, row.PerDay30, row.PerDay90, row.PackSize, row.LastCost,
+                row.LastSupplierId, row.LastSupplierName))
+            .ToList();
+        return ApiResult<IReadOnlyList<ReorderItemDto>>.Ok(items, 200);
+    }
+
+    private async Task<IPurchaseOrderReadRepository?> RepositoryAsync(CancellationToken cancellationToken)
+    {
+        if (branchId is null)
+        {
+            UnavailableReason = "the session has no branch yet";
+            return null;
+        }
+
+        try
+        {
+            var repository = new EfPurchaseOrderReadRepository(contextFactory());
+            if (await repository.CanReadAsync(cancellationToken))
+            {
+                UnavailableReason = null;
+                return repository;
+            }
+
+            UnavailableReason = "the database did not answer";
+            return null;
+        }
+        catch (Exception exception)
+        {
+            UnavailableReason = exception.Message;
+            return null;
+        }
+    }
+}

@@ -94,4 +94,10 @@ jobs:
           PGPASSWORD: postgres
         run: |
           drift=$(psql -h localhost -U postgres -d pms -v ON_ERROR_STOP=1 -tAf database/verify/reconciliation.sql)
-          test -z "$drift"
+          # Print what drifted before failing: a check that fails silently costs a run every time it trips.
+          if [ -n "$drift" ]; then
+            echo "::error::reconciliation found drift"
+            echo "$drift" | head -50
+            exit 1
+          fi
+          echo "reconciliation: no drift"

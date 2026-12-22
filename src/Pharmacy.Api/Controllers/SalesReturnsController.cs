@@ -31,6 +31,15 @@ public sealed class SalesReturnsController(PmsDbContext db, ICurrentRequestConte
             return this.ProblemWithCode(StatusCodes.Status400BadRequest, "INVALID_REQUEST", "A return needs a reason.");
         }
 
+        // The refund goes back the way the till pays out: cash, InstaPay, wallet, or back onto the
+        // customer's account for a credit sale. A card or Visa refund is refused rather than stored.
+        var refundMethod = (request.RefundMethod ?? "CASH").Trim().ToUpperInvariant();
+        if (refundMethod is not ("CASH" or "INSTAPAY" or "WALLET" or "CREDIT"))
+        {
+            return this.ProblemWithCode(StatusCodes.Status400BadRequest, "INVALID_TENDER",
+                $"{request.RefundMethod} is not a refund method this till accepts. Use cash, InstaPay, wallet or credit.");
+        }
+
         var branchId = requestContext.BranchId.Value;
         var sale = await db.Database.SqlQuery<SaleHeader>($"""
             SELECT s.id AS "Id", s.invoice_number AS "InvoiceNumber", s.cash_session_id AS "ShiftId", s.total_amount AS "Total"
@@ -88,6 +97,11 @@ public sealed class SalesReturnsController(PmsDbContext db, ICurrentRequestConte
                                        total_refund, status, created_by, posted_at)
             VALUES ({returnId}, {returnNumber}, {id}, {branchId}, {sale.ShiftId}, {request.Reason}, {totalRefund},
                     'POSTED', {requestContext.UserId.Value}, NOW())
+            """, cancellationToken);
+
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO sales_return_payments (sales_return_id, payment_method, amount)
+            VALUES ({returnId}, {refundMethod}, {totalRefund})
             """, cancellationToken);
 
         foreach (var line in prepared)
@@ -169,15 +183,108 @@ public sealed class SalesReturnsController(PmsDbContext db, ICurrentRequestConte
             saleId = id,
             invoiceNumber = sale.InvoiceNumber,
             totalRefund,
+            refundMethod,
             status = "POSTED",
             lines = prepared.Select(x => new { saleLineId = x.SaleItemId, quantity = x.Quantity, refund = x.Refund, restockable = x.Restockable })
         });
     }
 
+    [HttpGet("/sales-returns")]
+    [RequirePermission("sales.view")]
+    public async Task<IActionResult> List(
+        [FromQuery] DateOnly? from = null,
+        [FromQuery] DateOnly? to = null,
+        [FromQuery] string? invoiceNumber = null,
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 25,
+        CancellationToken cancellationToken = default)
+    {
+        if (requestContext.BranchId is null)
+        {
+            return this.ProblemWithCode(StatusCodes.Status401Unauthorized, "NOT_ALLOWED", "A branch is required.");
+        }
+
+        var branchId = requestContext.BranchId.Value;
+        pageSize = Math.Clamp(pageSize, 1, 200);
+        var offset = (Math.Max(page, 1) - 1) * pageSize;
+        var windowFrom = from ?? DateOnly.FromDateTime(DateTime.UtcNow.AddDays(-30));
+        var windowTo = to ?? DateOnly.FromDateTime(DateTime.UtcNow);
+        var invoice = invoiceNumber?.Trim() ?? string.Empty;
+
+        var items = await db.Database.SqlQuery<SalesReturnRow>($"""
+            SELECT r.id AS "Id", r.return_number AS "ReturnNumber", s.invoice_number AS "InvoiceNumber",
+                   coalesce(r.posted_at, r.created_at) AS "ReturnedAt", r.reason AS "Reason",
+                   r.total_refund AS "TotalRefund", r.status AS "Status",
+                   coalesce((SELECT string_agg(DISTINCT p.payment_method, ', ')
+                             FROM sales_return_payments p WHERE p.sales_return_id = r.id), 'CASH') AS "RefundMethod",
+                   (SELECT count(*)::int FROM sales_return_items i WHERE i.sales_return_id = r.id) AS "ItemCount",
+                   u.full_name AS "CreatedByName"
+            FROM sales_returns r
+            JOIN sales s ON s.id = r.original_sale_id
+            JOIN users u ON u.id = r.created_by
+            WHERE r.branch_id = {branchId}
+              AND coalesce(r.posted_at, r.created_at)::date BETWEEN {windowFrom} AND {windowTo}
+              AND ({invoice} = '' OR s.invoice_number = {invoice})
+            ORDER BY coalesce(r.posted_at, r.created_at) DESC
+            LIMIT {pageSize} OFFSET {offset}
+            """).ToListAsync(cancellationToken);
+
+        return Ok(new { items, page, pageSize, totalCount = items.Count, from = windowFrom, to = windowTo });
+    }
+
+    [HttpGet("/sales-returns/{id:guid}")]
+    [RequirePermission("sales.view")]
+    public async Task<IActionResult> Get(Guid id, CancellationToken cancellationToken)
+    {
+        if (requestContext.BranchId is null)
+        {
+            return this.ProblemWithCode(StatusCodes.Status401Unauthorized, "NOT_ALLOWED", "A branch is required.");
+        }
+
+        var branchId = requestContext.BranchId.Value;
+        var header = await db.Database.SqlQuery<SalesReturnRow>($"""
+            SELECT r.id AS "Id", r.return_number AS "ReturnNumber", s.invoice_number AS "InvoiceNumber",
+                   coalesce(r.posted_at, r.created_at) AS "ReturnedAt", r.reason AS "Reason",
+                   r.total_refund AS "TotalRefund", r.status AS "Status",
+                   coalesce((SELECT string_agg(DISTINCT p.payment_method, ', ')
+                             FROM sales_return_payments p WHERE p.sales_return_id = r.id), 'CASH') AS "RefundMethod",
+                   (SELECT count(*)::int FROM sales_return_items i WHERE i.sales_return_id = r.id) AS "ItemCount",
+                   u.full_name AS "CreatedByName"
+            FROM sales_returns r
+            JOIN sales s ON s.id = r.original_sale_id
+            JOIN users u ON u.id = r.created_by
+            WHERE r.id = {id} AND r.branch_id = {branchId}
+            """).FirstOrDefaultAsync(cancellationToken);
+
+        if (header is null)
+        {
+            return this.ProblemWithCode(StatusCodes.Status404NotFound, "NOT_FOUND", "No return exists with this identifier.");
+        }
+
+        var lines = await db.Database.SqlQuery<SalesReturnItemRow>($"""
+            SELECT i.id AS "Id", m.name_en AS "NameEn", m.name_ar AS "NameAr", m.sku AS "Sku",
+                   i.quantity AS "Quantity", i.refund_amount AS "RefundAmount", i.restockable AS "Restockable"
+            FROM sales_return_items i
+            JOIN sale_items si ON si.id = i.sale_item_id
+            JOIN medicines m ON m.id = si.medicine_id
+            WHERE i.sales_return_id = {id}
+            ORDER BY m.name_en
+            """).ToListAsync(cancellationToken);
+
+        return Ok(new { header.Id, header.ReturnNumber, header.InvoiceNumber, header.ReturnedAt, header.Reason,
+            header.TotalRefund, header.Status, header.RefundMethod, header.ItemCount, header.CreatedByName, lines });
+    }
+
     private sealed record PreparedReturn(Guid SaleItemId, Guid BatchId, decimal Quantity, decimal Refund, decimal Tax, bool Restockable);
 }
 
-public sealed record SalesReturnRequest(string? Reason, IReadOnlyList<SalesReturnLine> Lines);
+public sealed record SalesReturnRow(Guid Id, string ReturnNumber, string InvoiceNumber, DateTimeOffset ReturnedAt,
+    string Reason, decimal TotalRefund, string Status, string RefundMethod, int ItemCount, string? CreatedByName);
+
+public sealed record SalesReturnItemRow(Guid Id, string NameEn, string NameAr, string Sku, decimal Quantity,
+    decimal RefundAmount, bool Restockable);
+
+public sealed record SalesReturnRequest(string? Reason, IReadOnlyList<SalesReturnLine> Lines, string? RefundMethod = null);
 
 public sealed record SalesReturnLine(Guid SaleLineId, decimal Quantity, bool Restockable = true);
 

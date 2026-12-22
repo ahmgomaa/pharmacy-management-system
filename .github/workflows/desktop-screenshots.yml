@@ -15,6 +15,10 @@ on:
       - 'src/Pharmacy.Desktop/App.xaml'
       - 'src/Pharmacy.Desktop/App.xaml.cs'
       - 'src/Pharmacy.Desktop/Harness/**'
+      # A locale or view-model change moves text on a screen without touching a view file, and the
+      # captures then show the old words. Those paths belong here for the same reason the views do.
+      - 'src/Pharmacy.Desktop.Core/Localization/**'
+      - 'src/Pharmacy.Desktop.Core/Modules/**'
       - '.github/workflows/desktop-screenshots.yml'
 
 # One run per branch: a newer push to the same branch supersedes the older run.
