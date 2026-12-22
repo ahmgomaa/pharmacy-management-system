@@ -164,5 +164,8 @@ public sealed class SaleEntryRow : ObservableObject
         OnPropertyChanged(nameof(SelectedUnitName));
         OnPropertyChanged(nameof(TotalLabel));
         OnPropertyChanged(nameof(Quantity));
+        // The cell read QuantityText while the row was still empty; without this it keeps the empty string
+        // and the counter sees a line with no quantity.
+        OnPropertyChanged(nameof(QuantityText));
     }
 }

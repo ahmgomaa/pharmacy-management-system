@@ -1,4 +1,7 @@
 ﻿using System.IO;
+
+using System.IO;
+using Microsoft.EntityFrameworkCore;
 using System.Net.Http;
 using System.Windows;
 using System.Windows.Media;
@@ -6,10 +9,14 @@ using System.Windows.Media.Imaging;
 using Pharmacy.Desktop.Core.Infrastructure;
 using Pharmacy.Desktop.Core.Localization;
 using Pharmacy.Desktop.Core.Modules.BasicData;
+
+using Pharmacy.Desktop.Core.Modules.Admin;
 using Pharmacy.Desktop.Core.Modules.Catalog;
+using Pharmacy.Desktop.Core.Modules.Labels;
 using Pharmacy.Desktop.Core.Modules.Login;
 using Pharmacy.Desktop.Core.Modules.Customers;
 using Pharmacy.Desktop.Core.Modules.Dashboard;
+using Pharmacy.Desktop.Core.Modules.Patients;
 using Pharmacy.Desktop.Core.Modules.Prescriptions;
 using Pharmacy.Desktop.Core.Modules.Products;
 using Pharmacy.Desktop.Core.Modules.Purchasing;
@@ -21,14 +28,30 @@ using Pharmacy.Desktop.Core.Modules.Shifts;
 using Pharmacy.Desktop.Core.Modules.Expiry;
 using Pharmacy.Desktop.Core.Modules.StockCount;
 using Pharmacy.Desktop.Core.Modules.Shell;
+using Pharmacy.Desktop.Core.Printing;
 using Pharmacy.Desktop.Core.Navigation;
+using Pharmacy.Desktop.Printing;
 using Pharmacy.Desktop.Views;
+
+using Pharmacy.Desktop.Core.Modules.Delivery;
 
 namespace Pharmacy.Desktop.Harness;
 
 public static class ScreenshotHarness
 {
     public const string DefaultDirectory = "screenshots";
+
+    /// <summary>
+    /// Screens that failed to render. A sidecar is written beside the picture when a screen throws, and
+    /// the run must not pass on it: a blank frame with a green job is how the till went unnoticed.
+    /// </summary>
+    public static int Failures { get; private set; }
+
+    private static void RecordFailure(string path, Exception exception)
+    {
+        Failures++;
+        File.WriteAllText(path, exception.ToString());
+    }
 
     public static string ResolveOutputDirectory(string[] args)
     {
@@ -50,7 +73,39 @@ public static class ScreenshotHarness
         }
         catch (Exception exception)
         {
-            File.WriteAllText(Path.Combine(directory, "error.txt"), exception.ToString());
+            RecordFailure(Path.Combine(directory, "error.txt"), exception);
+        }
+    }
+
+
+    /// <summary>
+    /// The seeded admin and its branch, when the database answers; made-up values when it does not, which
+    /// is the case for the screenshots run that has no PostgreSQL behind it.
+    /// </summary>
+    private static async Task<(Guid UserId, Guid BranchId)> ResolveSessionIdentityAsync()
+    {
+        try
+        {
+            await using var db = AppHost.Database.CreateContext();
+            if (!await db.Database.CanConnectAsync())
+            {
+                return (Guid.NewGuid(), Guid.NewGuid());
+            }
+
+            var userId = await db.Database
+                .SqlQuery<Guid>($"SELECT id AS \"Value\" FROM users WHERE username = 'admin' LIMIT 1")
+                .FirstOrDefaultAsync();
+            var branchId = await db.Database
+                .SqlQuery<Guid>($"SELECT id AS \"Value\" FROM branches WHERE is_active ORDER BY name_en LIMIT 1")
+                .FirstOrDefaultAsync();
+
+            return userId == Guid.Empty || branchId == Guid.Empty
+                ? (Guid.NewGuid(), Guid.NewGuid())
+                : (userId, branchId);
+        }
+        catch (Exception)
+        {
+            return (Guid.NewGuid(), Guid.NewGuid());
         }
     }
 
@@ -68,14 +123,17 @@ public static class ScreenshotHarness
         var liveClient = await TryCreateLiveClientAsync();
         var apiClient = liveClient ?? (IApiClient)new DemoApiClient();
 
+        // The session names a real user and branch when the database answers: the till's own reads go
+        // to the database now, and a made-up branch would ask it about a branch that does not exist.
+        var (userId, branchId) = await ResolveSessionIdentityAsync();
         var session = new UserSession
         {
             Token = "demo-token",
-            UserId = Guid.NewGuid(),
+            UserId = userId,
             Username = "admin",
             FullName = "System Administrator",
             Permissions = ["users.manage", "medicines.view", "inventory.adjust", "purchases.create"],
-            DefaultBranchId = Guid.NewGuid(),
+            DefaultBranchId = branchId,
             ExpiresAt = DateTimeOffset.Now.AddHours(8)
         };
 
@@ -101,7 +159,6 @@ public static class ScreenshotHarness
         ModuleRegistry.Register(saleNavigation, apiClient, loc);
         var saleShellViewModel = new ShellViewModel(AppConfig.FromEnvironment(), session, saleNavigation, loc, new DemoApiClient());
         var saleWindow = new ShellWindow { DataContext = saleShellViewModel };
-        SaleView.PrintingEnabled = false;
 
         await RenderAsync(saleWindow, 1280, 760, Path.Combine(directory, "04-sale-en.png"), async () =>
         {
@@ -138,7 +195,18 @@ public static class ScreenshotHarness
                     }
                 }
             }
+        }, keepOpen: true);
+        // Pay for the sale that is on screen, and keep the frame that comes back: with no server the
+        // receipt number and the new balance are the proof that the till wrote to the database itself.
+        await RenderAsync(saleWindow, 1280, 760, Path.Combine(directory, "04b-sale-posted-en.png"), async () =>
+        {
+            if (saleNavigation.CurrentContent is SaleView { DataContext: SaleViewModel sale } && sale.Cart.Count > 0)
+            {
+                sale.Tendered = 2000m;
+                await sale.PayAsync();
+            }
         });
+
         saleShellViewModel.Dispose();
 
         var returnNavigation = new NavigationService();
@@ -259,8 +327,12 @@ public static class ScreenshotHarness
                     orders.ReceiveLines[0].ShelfLocation = "A-03";
                 }
 
-                orders.SupplierInvoiceNumber = "INV-8891";
-                orders.SupplierInvoiceDateText = "2026-12-21";
+                // Only when there is an order to receive against: sample values in empty fields read as real.
+                if (orders.SelectedOrder is not null)
+                {
+                    orders.SupplierInvoiceNumber = "INV-8891";
+                    orders.SupplierInvoiceDateText = "2026-12-21";
+                }
                 orders.SelectedTab = 1;
                 await Task.Delay(100);
             }
@@ -275,6 +347,63 @@ public static class ScreenshotHarness
             var statementDialog = new CustomerDialog { DataContext = statementEditor };
             Render(statementDialog, 640, 430, Path.Combine(directory, "10b-customer-statement-en.png"));
         }
+
+        var deliveryNavigation = new NavigationService();
+        ModuleRegistry.Register(deliveryNavigation, apiClient, loc);
+        var deliveryShellViewModel = new ShellViewModel(AppConfig.FromEnvironment(), session, deliveryNavigation, loc, new DemoApiClient());
+        var deliveryWindow = new ShellWindow { DataContext = deliveryShellViewModel };
+
+        await RenderAsync(deliveryWindow, 1280, 760, Path.Combine(directory, "20-delivery-orders-en.png"), async () =>
+        {
+            deliveryNavigation.Select("delivery.orders");
+            if (deliveryNavigation.CurrentContent is DeliveryOrdersView { DataContext: DeliveryOrdersViewModel deliveryOrders })
+            {
+                await deliveryOrders.LoadAsync();
+                deliveryOrders.Selected = deliveryOrders.Orders.FirstOrDefault();
+                await Task.Delay(50);
+            }
+        });
+        deliveryShellViewModel.Dispose();
+
+        var reorderNavigation = new NavigationService();
+        ModuleRegistry.Register(reorderNavigation, apiClient, loc);
+        var reorderShellViewModel = new ShellViewModel(AppConfig.FromEnvironment(), session, reorderNavigation, loc, new DemoApiClient());
+        var reorderWindow = new ShellWindow { DataContext = reorderShellViewModel };
+
+        await RenderAsync(reorderWindow, 1280, 760, Path.Combine(directory, "12-orders-reorder-en.png"), async () =>
+        {
+            reorderNavigation.Select("purchases.orders");
+            if (reorderNavigation.CurrentContent is OrdersView { DataContext: OrdersViewModel orders })
+            {
+                await orders.LoadReorderAsync();
+                orders.SelectedTab = 4;
+                await Task.Delay(100);
+            }
+        });
+        reorderShellViewModel.Dispose();
+
+        var returnsNavigation = new NavigationService();
+        ModuleRegistry.Register(returnsNavigation, apiClient, loc);
+        var returnsShellViewModel = new ShellViewModel(AppConfig.FromEnvironment(), session, returnsNavigation, loc, new DemoApiClient());
+        var returnsWindow = new ShellWindow { DataContext = returnsShellViewModel };
+
+        await RenderAsync(returnsWindow, 1280, 760, Path.Combine(directory, "12-orders-returns-en.png"), async () =>
+        {
+            returnsNavigation.Select("purchases.orders");
+            if (returnsNavigation.CurrentContent is OrdersView { DataContext: OrdersViewModel orders })
+            {
+                await orders.LoadAsync();
+                orders.SelectedTab = 2;
+                orders.SelectedReturn = orders.Returns.FirstOrDefault(item => item.IsDraft) ?? orders.Returns.FirstOrDefault();
+                if (orders.SelectedReturn is { IsDraft: true })
+                {
+                    await orders.LoadReturnEditorAsync(orders.SelectedReturn);
+                }
+
+                await Task.Delay(120);
+            }
+        });
+        returnsShellViewModel.Dispose();
 
         var productNavigation = new NavigationService();
         ModuleRegistry.Register(productNavigation, apiClient, loc);
@@ -294,6 +423,25 @@ public static class ScreenshotHarness
             }
         });
         productShellViewModel.Dispose();
+
+        // The label window, with three items from the catalogue and one of them on three copies.
+        // The preview draws the same layout the printer gets, on the terminal's stored field boxes.
+        BarcodeLabelWindow.PrintingEnabled = false;
+        var labelCatalogue = await new DemoApiClient().GetPageAsync(null, 1, 3, CancellationToken.None);
+        var labelDtos = (labelCatalogue.Value?.Items ?? [])
+            .Take(3)
+            .Select(product => new LabelProductDto(product.Id, product.Sku, product.NameEn, product.NameAr,
+                product.SellingPrice, DemoApiClient.DemoBarcode(product.Id), "INTERNAL", true))
+            .ToList();
+        var labelViewModel = new LabelPrintViewModel(
+            labelDtos.Select(dto => BarcodeLabelFactory.From(dto, loc, "2027-08-31", "010 1234 5678")),
+            new LabelSpec(), loc);
+        if (labelViewModel.Items.Count > 0)
+        {
+            labelViewModel.Items[0].Quantity = 3;
+        }
+
+        Render(new BarcodeLabelWindow(labelViewModel), 820, 560, Path.Combine(directory, "15-labels-en.png"));
 
         var stockNavigation = new NavigationService();
         ModuleRegistry.Register(stockNavigation, apiClient, loc);
@@ -315,6 +463,11 @@ public static class ScreenshotHarness
                 if (stock.Lines.Count > 0)
                 {
                     stock.Lines[0].CountedQuantity = stock.Lines[0].SystemQuantity - 3;
+                }
+
+                if (stock.Lines.Count > 0)
+                {
+                    stock.Lines[0].Reason = "Damaged box";
                 }
 
                 if (stock.Lines.Count > 1)
@@ -365,6 +518,69 @@ public static class ScreenshotHarness
             }
         });
         expiryShellViewModel.Dispose();
+
+        // The count history: the panel over the sheet, listing the counts this session posted.
+        var historyNavigation = new NavigationService();
+        ModuleRegistry.Register(historyNavigation, apiClient, loc);
+        var historyShellViewModel = new ShellViewModel(AppConfig.FromEnvironment(), session, historyNavigation, loc, apiClient);
+        var historyWindow = new ShellWindow { DataContext = historyShellViewModel };
+
+        await RenderAsync(historyWindow, 1280, 760, Path.Combine(directory, "16-stockcount-history-en.png"), async () =>
+        {
+            historyNavigation.Select("inventory.count");
+            if (historyNavigation.CurrentContent is StockCountView { DataContext: StockCountViewModel stock })
+            {
+                stock.Scope = "Front shelf, antibiotics";
+                stock.SearchText = "Panadol";
+                await stock.SearchAsync();
+                if (stock.Lines.Count > 0)
+                {
+                    stock.Lines[0].CountedQuantity = stock.Lines[0].SystemQuantity - 3;
+                    stock.Lines[0].Reason = "Damaged box";
+                }
+
+                await stock.StartAsync();
+                await stock.LoadApproversAsync();
+                stock.SelectedApprover = stock.Approvers.FirstOrDefault(approver => approver.Username != "admin")
+                                        ?? stock.Approvers.FirstOrDefault();
+                await stock.PostAsync();
+                await stock.OpenHistoryPanelAsync();
+                stock.SelectedHistoryRow = stock.History.FirstOrDefault();
+            }
+        });
+        historyShellViewModel.Dispose();
+
+        // A past count opened from the history: read-only, with the reason beside each difference.
+        var openNavigation = new NavigationService();
+        ModuleRegistry.Register(openNavigation, apiClient, loc);
+        var openShellViewModel = new ShellViewModel(AppConfig.FromEnvironment(), session, openNavigation, loc, apiClient);
+        var openWindow = new ShellWindow { DataContext = openShellViewModel };
+
+        await RenderAsync(openWindow, 1280, 760, Path.Combine(directory, "17-stockcount-history-open-en.png"), async () =>
+        {
+            openNavigation.Select("inventory.count");
+            if (openNavigation.CurrentContent is StockCountView { DataContext: StockCountViewModel stock })
+            {
+                stock.Scope = "Front shelf, antibiotics";
+                stock.SearchText = "Panadol";
+                await stock.SearchAsync();
+                if (stock.Lines.Count > 0)
+                {
+                    stock.Lines[0].CountedQuantity = stock.Lines[0].SystemQuantity - 3;
+                    stock.Lines[0].Reason = "Damaged box";
+                }
+
+                await stock.StartAsync();
+                await stock.LoadApproversAsync();
+                stock.SelectedApprover = stock.Approvers.FirstOrDefault(approver => approver.Username != "admin")
+                                        ?? stock.Approvers.FirstOrDefault();
+                await stock.PostAsync();
+                await stock.OpenHistoryPanelAsync();
+                stock.SelectedHistoryRow = stock.History.FirstOrDefault();
+                await stock.OpenHistoryAsync();
+            }
+        });
+        openShellViewModel.Dispose();
         var dashboardNavigation = new NavigationService();
         ModuleRegistry.Register(dashboardNavigation, apiClient, loc);
         var dashboardShellViewModel = new ShellViewModel(AppConfig.FromEnvironment(), session, dashboardNavigation, loc, new DemoApiClient());
@@ -397,7 +613,8 @@ public static class ScreenshotHarness
 
             await Task.Delay(150);
         });
-        reportsShellViewModel.Dispose();        var prescriptionNavigation = new NavigationService();
+        reportsShellViewModel.Dispose();
+        var prescriptionNavigation = new NavigationService();
         ModuleRegistry.Register(prescriptionNavigation, apiClient, loc);
         var prescriptionShell = new ShellViewModel(AppConfig.FromEnvironment(), session, prescriptionNavigation, loc, new DemoApiClient());
         var prescriptionWindow = new ShellWindow { DataContext = prescriptionShell };
@@ -471,6 +688,68 @@ public static class ScreenshotHarness
         var masterDialog = new MasterDialog { DataContext = companyEditor };
         Render(masterDialog, 460, 420, Path.Combine(directory, "24-basic-data-dialog-en.png"));
 
+        var patientNavigation = new NavigationService();
+        ModuleRegistry.Register(patientNavigation, apiClient, loc);
+        var patientShell = new ShellViewModel(AppConfig.FromEnvironment(), session, patientNavigation, loc, new DemoApiClient());
+        var patientWindow = new ShellWindow { DataContext = patientShell };
+
+        await RenderAsync(patientWindow, 1280, 760, Path.Combine(directory, "16-patient-card-en.png"), async () =>
+        {
+            patientNavigation.Select("patients.card");
+            if (patientNavigation.CurrentContent is PatientCardView { DataContext: PatientCardViewModel patient })
+            {
+                await patient.SearchAsync();
+                if (patient.Patients.Count > 1)
+                {
+                    patient.SelectedPatient = patient.Patients[0];
+                }
+
+                await patient.OpenAsync();
+            }
+        });
+        patientShell.Dispose();
+
+        var reportNavigation = new NavigationService();
+        ModuleRegistry.Register(reportNavigation, apiClient, loc);
+        var reportShell = new ShellViewModel(AppConfig.FromEnvironment(), session, reportNavigation, loc, new DemoApiClient());
+        var reportWindow = new ShellWindow { DataContext = reportShell };
+
+        await RenderAsync(reportWindow, 1280, 760, Path.Combine(directory, "17-controlled-register-report-en.png"), async () =>
+        {
+            reportNavigation.Select("reports.controlled");
+            if (reportNavigation.CurrentContent is ControlledReportView { DataContext: ControlledReportViewModel report })
+            {
+                report.FromText = "2026-12-01";
+                report.ToText = "2026-12-31";
+                await report.LoadAsync();
+            }
+        });
+        reportShell.Dispose();
+
+        var editor = new PrescriptionEditViewModel(new DemoApiClient(), loc);
+        editor.FixPatient("Ahmed Gamal", Guid.Parse("88888888-8888-8888-8888-888888888881"));
+        editor.PrescriberName = "Dr. Hany Farouk";
+        editor.PrescriberLicense = "EG-PH-4471";
+        editor.RefillsAllowed = 2;
+        var editorDialog = new PrescriptionDialog { DataContext = editor };
+
+        // The dialog is a window of its own, so it is captured through the same path as the shell windows.
+        // The capture desktop is smaller than the app window, so the picture is the window as it opens.
+        await RenderAsync(editorDialog, 1180, 680, Path.Combine(directory, "18-prescription-entry-en.png"), async () =>
+        {
+            editor.MedicineQuery = "Panadol";
+            await editor.AddMedicineAsync();
+            editor.MedicineQuery = "Tramal";
+            await editor.AddMedicineAsync();
+            foreach (var line in editor.Items)
+            {
+                line.Dose = line.IsControlled ? "كبسولة" : "قرص";
+                line.Frequency = "كل 8 ساعات";
+                line.Duration = "5 أيام";
+                line.Instructions = line.IsControlled ? "عند اللزوم" : "بعد الأكل";
+            }
+        });
+
         var englishNavigation = new NavigationService();
         ModuleRegistry.Register(englishNavigation, apiClient, loc);
         var englishViewModel = new ShellViewModel(AppConfig.FromEnvironment(), session, englishNavigation, loc, new DemoApiClient());
@@ -484,6 +763,48 @@ public static class ScreenshotHarness
 
         Render(englishWindow, 1280, 760, Path.Combine(directory, "03-shell-catalogue-en.png"));
         englishViewModel.Dispose();
+
+        var adminNavigation = new NavigationService();
+        ModuleRegistry.Register(adminNavigation, apiClient, loc);
+        var adminShell = new ShellViewModel(AppConfig.FromEnvironment(), session, adminNavigation, loc, new DemoApiClient());
+        var adminWindow = new ShellWindow { DataContext = adminShell };
+
+        await RenderAsync(adminWindow, 1280, 760, Path.Combine(directory, "17-admin-en.png"), async () =>
+        {
+            adminNavigation.Select("settings.general");
+            if (adminNavigation.CurrentContent is AdminView { DataContext: AdminViewModel admin })
+            {
+                await admin.LoadAsync();
+            }
+        });
+        adminShell.Dispose();
+
+        foreach (var (index, name) in new[] { (4, "18-admin-printers-en.png"), (5, "19-admin-updates-en.png") })
+        {
+            var tabNavigation = new NavigationService();
+            ModuleRegistry.Register(tabNavigation, apiClient, loc);
+            var tabShell = new ShellViewModel(AppConfig.FromEnvironment(), session, tabNavigation, loc, new DemoApiClient());
+            var tabWindow = new ShellWindow { DataContext = tabShell };
+
+            await RenderAsync(tabWindow, 1280, 760, Path.Combine(directory, name), async () =>
+            {
+                tabNavigation.Select("settings.general");
+                if (tabNavigation.CurrentContent is AdminView tabView && tabView.DataContext is AdminViewModel adminView)
+                {
+                    await adminView.LoadAsync();
+                    if (index == 4)
+                    {
+                        // A capture machine has no printers, so the tab is shown with the demo queue names
+                        // the rest of the harness uses, exactly as the demo API stands in for the server.
+                        adminView.SetPrinters(["Zebra ZD220", "Zebra ZD421", "HP LaserJet M404"]);
+                        adminView.LabelPrinterName = "Zebra ZD220";
+                    }
+
+                    tabView.ShowTab(index);
+                }
+            });
+            tabShell.Dispose();
+        }
     }
 
 
@@ -547,7 +868,7 @@ public static class ScreenshotHarness
         }
         catch (Exception exception)
         {
-            File.WriteAllText(Path.Combine(directory, "menu-error.txt"), exception.ToString());
+            RecordFailure(Path.Combine(directory, "menu-error.txt"), exception);
             try
             {
                 window.Close();
@@ -601,8 +922,32 @@ public static class ScreenshotHarness
     private static void Render(Window window, int width, int height, string path) =>
         RenderAsync(window, width, height, path).GetAwaiter().GetResult();
 
-    private static async Task RenderAsync(Window window, int width, int height, string path, Func<Task>? prepare = null)
+    /// <summary>
+    /// How long one screen may take before it is called a failure by name. A capture that opens a modal
+    /// dialog and waits for a person never returns, and the run then dies at the step ceiling with no
+    /// idea which screen did it; thirty seconds is generous for a render.
+    /// </summary>
+    private static readonly TimeSpan ScreenBudget = TimeSpan.FromSeconds(30);
+
+    private static async Task RenderAsync(Window window, int width, int height, string path, Func<Task>? prepare = null,
+        bool keepOpen = false)
     {
+        var screen = Path.GetFileName(path);
+        var watchdog = new System.Windows.Threading.DispatcherTimer(
+            ScreenBudget,
+            System.Windows.Threading.DispatcherPriority.Send,
+            (_, _) =>
+            {
+                RecordFailure(Path.ChangeExtension(path, ".txt"),
+                    new TimeoutException(
+                        $"The screen {screen} did not finish rendering within {ScreenBudget.TotalSeconds:0} seconds. " +
+                        "A capture path that opens a modal dialog waits for a person who is not there."));
+                Console.Error.WriteLine($"screenshot {screen} timed out after {ScreenBudget.TotalSeconds:0}s");
+                System.Windows.Application.Current?.Shutdown(1);
+            },
+            System.Windows.Threading.Dispatcher.CurrentDispatcher);
+        watchdog.Start();
+
         try
         {
             window.Width = width;
@@ -617,27 +962,103 @@ public static class ScreenshotHarness
             }
 
             RenderElement((FrameworkElement)window.Content, width, height, path, window.Background);
-            window.Close();
+            if (!keepOpen)
+            {
+                window.Close();
+            }
+
+            watchdog.Stop();
         }
         catch (Exception exception)
         {
-            File.WriteAllText(Path.ChangeExtension(path, ".txt"), exception.ToString());
+            RecordFailure(Path.ChangeExtension(path, ".txt"), exception);
             var content = (FrameworkElement)window.Content;
             window.Content = null;
             RenderElement(content, width, height, path, window.Background);
+            watchdog.Stop();
+        }
+    }
+
+
+    /// <summary>
+    /// A screen can render without throwing and still be empty: the body is one flat colour under the
+    /// header and footer. Count the colours the picture actually uses and fail the run when it is blank.
+    /// </summary>
+    private static void EnsureNotBlank(string path)
+    {
+        try
+        {
+            using var stream = File.OpenRead(path);
+            var decoder = new PngBitmapDecoder(stream, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
+            var frame = decoder.Frames[0];
+            var stride = frame.PixelWidth * 4;
+            var pixels = new byte[stride * frame.PixelHeight];
+            frame.CopyPixels(pixels, stride, 0);
+
+            // Skip the shell header and footer bands; the body is what has to carry content.
+            var top = frame.PixelHeight / 6;
+            var bottom = frame.PixelHeight - frame.PixelHeight / 12;
+            var colours = new HashSet<int>();
+            for (var y = top; y < bottom; y++)
+            {
+                for (var x = 0; x < frame.PixelWidth; x += 4)
+                {
+                    var index = (y * stride) + (x * 4);
+                    colours.Add((pixels[index] << 16) | (pixels[index + 1] << 8) | pixels[index + 2]);
+                    if (colours.Count > 8)
+                    {
+                        return;
+                    }
+                }
+            }
+
+            RecordFailure(Path.ChangeExtension(path, ".blank.txt"),
+                new InvalidOperationException(
+                    $"The screen rendered blank: {colours.Count} distinct colours in the body of {Path.GetFileName(path)}."));
+        }
+        catch (Exception exception)
+        {
+            RecordFailure(Path.ChangeExtension(path, ".blank.txt"), exception);
+        }
+    }
+
+    /// <summary>One line per screen, so a run that approaches the step ceiling shows which screen took the time.</summary>
+    private static void RecordTiming(string path, TimeSpan elapsed)
+    {
+        try
+        {
+            var directory = Path.GetDirectoryName(path);
+            if (string.IsNullOrEmpty(directory))
+            {
+                return;
+            }
+
+            File.AppendAllText(Path.Combine(directory, "timings.log"),
+                $"{Path.GetFileName(path)}\t{elapsed.TotalMilliseconds:0} ms{Environment.NewLine}");
+        }
+        catch (IOException)
+        {
+            // A missing timing line must never fail a capture.
         }
     }
 
     private static void RenderElement(FrameworkElement element, int width, int height, string path, Brush? background = null)
     {
+        var elapsed = System.Diagnostics.Stopwatch.StartNew();
         element.Width = double.NaN;
         element.Height = double.NaN;
+
         element.Measure(new Size(width, height));
         element.Arrange(new Rect(0, 0, width, height));
         element.UpdateLayout();
 
-        var pixelWidth = (int)Math.Ceiling(element.ActualWidth > 0 ? element.ActualWidth : width);
-        var pixelHeight = (int)Math.Ceiling(element.ActualHeight > 0 ? element.ActualHeight : height);
+        // Capture at the size the screen is meant to be checked at. Measuring the content
+        // instead makes a grid whose fixed columns add up to less than the window render on a
+        // narrower canvas than every other screen, which is what collapses its captions.
+        // Callers pass the intended size: 1280x760 for the full screens, 520x640 for the login
+        // window, 640x430 for the customer dialog.
+        var pixelWidth = width;
+        var pixelHeight = height;
 
         var bitmap = new RenderTargetBitmap(pixelWidth, pixelHeight, 96, 96, PixelFormats.Pbgra32);
         var visual = new DrawingVisual();
@@ -651,7 +1072,12 @@ public static class ScreenshotHarness
 
         var encoder = new PngBitmapEncoder();
         encoder.Frames.Add(BitmapFrame.Create(bitmap));
-        using var stream = File.Create(path);
-        encoder.Save(stream);
+        using (var stream = File.Create(path))
+        {
+            encoder.Save(stream);
+        }
+
+        EnsureNotBlank(path);
+        RecordTiming(path, elapsed.Elapsed);
     }
 }

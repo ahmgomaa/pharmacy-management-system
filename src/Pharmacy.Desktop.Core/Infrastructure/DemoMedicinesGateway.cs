@@ -4,9 +4,9 @@ public sealed class DemoMedicinesGateway : IMedicinesGateway
 {
     private static readonly MedicineDto[] Catalogue =
     [
-        new(Guid.Parse("11111111-1111-1111-1111-111111111111"), "MED-0001", "كاتافلام 50 مجم 20 قرص", "Cataflam 50mg 20 tabs", "Diclofenac potassium", "Tablets", "ORAL", 20, 86.00m, false, "NONE", true),
-        new(Guid.Parse("11111111-1111-1111-1111-111111111112"), "MED-0002", "أوغمنتين 1 جم 14 قرص", "Augmentin 1g 14 tabs", "Amoxicillin + Clavulanic acid", "Tablets", "ORAL", 14, 60.00m, true, "NONE", true),
-        new(Guid.Parse("11111111-1111-1111-1111-111111111113"), "MED-0003", "بنادول إكسترا 24 قرص", "Panadol Extra 24 tabs", "Paracetamol + Caffeine", "Tablets", "ORAL", 24, 42.50m, false, "NONE", true),
+        new(Guid.Parse("11111111-1111-1111-1111-111111111111"), "MED-0001", "كاتافلام 50 مجم 20 قرص", "Cataflam 50mg 20 tabs", "Diclofenac potassium", "Tablets", "ORAL", 20, 86.00m, false, "NONE", true, "Z1-C01"),
+        new(Guid.Parse("11111111-1111-1111-1111-111111111112"), "MED-0002", "أوغمنتين 1 جم 14 قرص", "Augmentin 1g 14 tabs", "Amoxicillin + Clavulanic acid", "Tablets", "ORAL", 14, 60.00m, true, "NONE", true, "Z1-C02"),
+        new(Guid.Parse("11111111-1111-1111-1111-111111111113"), "MED-0003", "بنادول إكسترا 24 قرص", "Panadol Extra 24 tabs", "Paracetamol + Caffeine", "Tablets", "ORAL", 24, 42.50m, false, "NONE", true, "Z1-C01"),
         new(Guid.Parse("11111111-1111-1111-1111-111111111114"), "MED-0004", "كونجستال 20 قرص", "Congestal 20 tabs", "Paracetamol + Pseudoephedrine", "Tablets", "ORAL", 20, 36.00m, false, "NONE", true),
         new(Guid.Parse("11111111-1111-1111-1111-111111111115"), "MED-0005", "فولتارين 50 مجم 20 قرص", "Voltaren 50mg 20 tabs", "Diclofenac sodium", "Tablets", "ORAL", 20, 74.00m, false, "NONE", true),
         new(Guid.Parse("11111111-1111-1111-1111-111111111116"), "MED-0006", "أموكسيل 500 مجم 12 كبسولة", "Amoxil 500mg 12 caps", "Amoxicillin", "Capsules", "ORAL", 12, 55.00m, true, "NONE", true),

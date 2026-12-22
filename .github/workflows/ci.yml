@@ -6,51 +6,16 @@ on:
   pull_request:
 
 jobs:
-  build-and-test:
+  conflict-markers:
     runs-on: ubuntu-latest
-
-    services:
-      postgres:
-        image: postgres:16
-        env:
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: pms
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U postgres"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
-
-    env:
-      ConnectionStrings__Pms: Host=localhost;Port=5432;Database=pms;Username=postgres;Password=postgres
-      Jwt__Key: ci-only-signing-key-0123456789abcdef0123456789
-
+    timeout-minutes: 3
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: '10.0.x'
-          cache: true
-          cache-dependency-path: |
-            **/*.csproj
-            **/Directory.Packages.props
-
-      - name: Apply database schema
-        env:
-          PGPASSWORD: postgres
-        run: psql -h localhost -U postgres -d pms -v ON_ERROR_STOP=1 -f database/02_Database_Schema_PostgreSQL.sql
-
-      - name: Verify schema table count
-        env:
-          PGPASSWORD: postgres
+      - name: Fail on a committed conflict marker
         run: |
-          count=$(psql -h localhost -U postgres -d pms -tAc "select count(*) from information_schema.tables where table_schema = 'public' and table_type = 'BASE TABLE'")
-          echo "public tables: $count"
-          test "$count" = "91"
+          # A workflow file or a source file carrying           echo "schema file declares $expected tables; the database has $count"
+          test "$count" = "$expected"
 
       - name: Apply append-only pms_app grants
         env:
@@ -74,4 +39,10 @@ jobs:
           PGPASSWORD: postgres
         run: |
           drift=$(psql -h localhost -U postgres -d pms -v ON_ERROR_STOP=1 -tAf database/verify/reconciliation.sql)
-          test -z "$drift"
+          # Print what drifted before failing: a check that fails silently costs a run every time it trips.
+          if [ -n "$drift" ]; then
+            echo "::error::reconciliation found drift"
+            echo "$drift" | head -50
+            exit 1
+          fi
+          echo "reconciliation: no drift"

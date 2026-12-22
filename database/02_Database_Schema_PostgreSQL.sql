@@ -611,6 +611,7 @@ CREATE TABLE stock_count_items (
     batch_id UUID NOT NULL REFERENCES batches(id),
     snapshot_quantity NUMERIC(18,3) NOT NULL,
     counted_quantity NUMERIC(18,3),
+    reason TEXT, -- why the line moved, typed by the counter; optional so a count is never blocked on it
     difference NUMERIC(18,3) GENERATED ALWAYS AS (
         CASE WHEN counted_quantity IS NULL THEN NULL
              ELSE counted_quantity - snapshot_quantity
@@ -1015,6 +1016,9 @@ CREATE TABLE prescription_items (
     prescribed_quantity NUMERIC(18,3),
     dispensed_quantity NUMERIC(18,3) NOT NULL DEFAULT 0,
     instructions VARCHAR(250),
+    dose VARCHAR(60),
+    frequency VARCHAR(60),
+    duration VARCHAR(60),
     CHECK (prescribed_quantity IS NULL OR prescribed_quantity > 0),
     CHECK (dispensed_quantity >= 0),
     CHECK (dispensed_quantity <= COALESCE(prescribed_quantity, dispensed_quantity))
@@ -1040,6 +1044,16 @@ CREATE TABLE controlled_register_entries (
     dispensed_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     UNIQUE (branch_id, register_seq),
     CHECK (quantity_dispensed > 0)
+);
+
+-- What the pharmacy keeps about a patient by hand: allergies, a warning, a preference.
+CREATE TABLE patient_notes (
+    patient_key VARCHAR(200) PRIMARY KEY,
+    patient_name VARCHAR(150) NOT NULL,
+    note TEXT,
+    row_version INTEGER NOT NULL DEFAULT 1,
+    updated_by UUID REFERENCES users(id),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
 CREATE TABLE interaction_dataset_versions (
@@ -1674,3 +1688,25 @@ INSERT INTO accounts (account_code, name_en, name_ar, account_type, is_system) V
 ON CONFLICT (account_code) DO NOTHING;
 
 COMMIT;
+
+-- ============================================================================
+-- 19. SUPPLIER ITEM CATALOGUE
+-- ============================================================================
+
+CREATE TABLE supplier_items (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    supplier_id UUID NOT NULL REFERENCES suppliers(id),
+    medicine_id UUID NOT NULL REFERENCES medicines(id),
+    supplier_code VARCHAR(80),
+    last_price NUMERIC(18,2) NOT NULL DEFAULT 0,
+    last_order_date DATE,
+    is_active BOOLEAN NOT NULL DEFAULT TRUE,
+    row_version INTEGER NOT NULL DEFAULT 1,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_by UUID REFERENCES users(id),
+    UNIQUE (supplier_id, medicine_id),
+    CHECK (last_price >= 0)
+);
+
+CREATE INDEX idx_supplier_items_medicine ON supplier_items (medicine_id);

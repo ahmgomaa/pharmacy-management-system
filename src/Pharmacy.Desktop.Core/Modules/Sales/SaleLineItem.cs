@@ -45,14 +45,20 @@ public sealed class SaleLineItem(Guid productId, string nameAr, string nameEn, G
 
     public IReadOnlyList<SaleUnitOption> UnitOptions { get; private set; } = [new(Guid.Empty, "Piece", 1m, true)];
 
-    public void SetUnits(IReadOnlyList<SaleUnitOption> options)
+    /// <summary>
+    /// A new line starts on the pack, not the piece: the customer asks for a box and the price printed on it
+    /// is the pack price. The operator can switch to a piece in the Unit cell and the shown price follows.
+    /// </summary>
+    public void SetUnits(IReadOnlyList<SaleUnitOption> options, bool preferPack = false)
     {
         if (options.Count == 0)
         {
             return;
         }
 
-        var keep = options.FirstOrDefault(option => option.Conversion == _selectedUnit.Conversion) ?? options[0];
+        var keep = preferPack
+            ? options.OrderByDescending(option => option.Conversion).First()
+            : options.FirstOrDefault(option => option.Conversion == _selectedUnit.Conversion) ?? options[0];
         UnitOptions = options;
         _selectedUnit = keep;
         OnPropertyChanged(nameof(UnitOptions));

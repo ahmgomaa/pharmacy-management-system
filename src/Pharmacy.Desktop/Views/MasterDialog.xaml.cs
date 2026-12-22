@@ -42,8 +42,8 @@ public partial class MasterDialog : Window
     private static TextBlock Label(MasterField field) => new()
     {
         Text = Loc.Instance[field.LabelKey],
-        FontSize = (double)Application.Current.Resources["LabelSmall"],
-        Foreground = (System.Windows.Media.Brush)Application.Current.Resources["OnSurfaceVariantBrush"],
+        FontSize = (double)System.Windows.Application.Current.Resources["LabelSmall"],
+        Foreground = (System.Windows.Media.Brush)System.Windows.Application.Current.Resources["OnSurfaceVariantBrush"],
         Margin = new Thickness(0, 6, 0, 2)
     };
 
@@ -99,8 +99,8 @@ public partial class MasterDialog : Window
     {
         var text = new TextBlock
         {
-            FontSize = (double)Application.Current.Resources["LabelSmall"],
-            Foreground = (System.Windows.Media.Brush)Application.Current.Resources["ErrorBrush"],
+            FontSize = (double)System.Windows.Application.Current.Resources["LabelSmall"],
+            Foreground = (System.Windows.Media.Brush)System.Windows.Application.Current.Resources["ErrorBrush"],
             Margin = new Thickness(0, 2, 0, 0)
         };
         text.SetBinding(TextBlock.TextProperty, new Binding(nameof(MasterField.Error)) { Source = field });

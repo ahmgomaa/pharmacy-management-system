@@ -20,7 +20,36 @@ public sealed class SaleViewModelTests
         viewModel.SearchText = "Cataflam";
         await viewModel.SearchAsync();
         await viewModel.AddProductAsync(viewModel.Results[0]);
+
+        // A new line starts on the pack; these tests are about piece arithmetic, so switch it to a piece.
+        var line = viewModel.Cart[0];
+        var piece = line.UnitOptions.FirstOrDefault(option => option.Conversion == 1m);
+        if (piece is not null)
+        {
+            // Switching keeps the physical amount, so set the count back to one piece after the switch.
+            line.SelectedUnitName = piece.Name;
+            line.Units = 1m;
+        }
+
         return viewModel;
+    }
+
+    [Fact]
+    public async Task A_new_line_starts_on_the_pack_and_shows_the_pack_price()
+    {
+        var (viewModel, _) = Create();
+        viewModel.SearchText = "Cataflam";
+        await viewModel.SearchAsync();
+        await viewModel.AddProductAsync(viewModel.Results[0]);
+
+        var line = Assert.Single(viewModel.Cart);
+        var pack = line.UnitOptions.OrderByDescending(option => option.Conversion).First();
+        Assert.Equal(pack.Name, line.SelectedUnitName);
+        Assert.Equal(pack.Conversion, line.SelectedUnit.Conversion);
+
+        // What the line shows and what the totals strip adds up are the same number the sale will charge.
+        Assert.Equal(Math.Round(line.BaseUnitPrice * pack.Conversion, 2, MidpointRounding.AwayFromZero), line.UnitPrice);
+        Assert.Equal(line.LineTotal, viewModel.Total);
     }
 
     [Fact]

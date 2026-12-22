@@ -1,0 +1,391 @@
+using System.Globalization;
+using Pharmacy.Desktop.Core.Infrastructure;
+using Pharmacy.Desktop.Core.Localization;
+
+namespace Pharmacy.Desktop.Core.Modules.Products;
+
+/// <summary>
+/// The product dialog. It edits the fields the API accepts on PUT /products/{id} and sends the
+/// row version it was opened with, so a product changed by someone else is refused instead of
+/// silently overwritten.
+/// </summary>
+public sealed class ProductEditViewModel : ObservableObject
+{
+    private readonly IApiClient _apiClient;
+    private readonly Loc _loc;
+    private readonly Guid _id;
+    private readonly int _rowVersion;
+    private readonly decimal _originalPrice;
+    private string _priceChangeReason = string.Empty;
+    private string _sku = string.Empty;
+    private string _nameEn = string.Empty;
+    private string _nameAr = string.Empty;
+    private string _genericName = string.Empty;
+    private string _dosageForm = string.Empty;
+    private string _unitsPerPack = string.Empty;
+    private string _sellingPrice = string.Empty;
+    private bool _requiresRx;
+    private string _controlSchedule = "NONE";
+    private string _defaultLocationCode = string.Empty;
+    private bool _isActive = true;
+    private string? _statusMessage;
+    private string? _skuError;
+    private string? _nameError;
+    private string? _nameArError;
+    private string? _priceError;
+    private string? _unitsError;
+    private bool _isBusy;
+
+    public ProductEditViewModel(IApiClient apiClient, Loc loc, ProductEditDto product)
+    {
+        _apiClient = apiClient;
+        _loc = loc;
+        _id = product.Id;
+        _rowVersion = product.RowVersion;
+        _originalPrice = product.SellingPrice;
+
+        _sku = product.Sku;
+        _nameEn = product.NameEn;
+        _nameAr = product.NameAr;
+        _genericName = product.GenericName ?? string.Empty;
+        _dosageForm = product.DosageForm ?? string.Empty;
+        _unitsPerPack = product.UnitsPerPack?.ToString(CultureInfo.InvariantCulture) ?? string.Empty;
+        _sellingPrice = product.SellingPrice.ToString("0.00", CultureInfo.InvariantCulture);
+        _requiresRx = product.RequiresRx;
+        _controlSchedule = string.IsNullOrWhiteSpace(product.ControlSchedule) ? "NONE" : product.ControlSchedule!;
+        _isActive = product.IsActive;
+        _defaultLocationCode = product.DefaultLocationCode ?? string.Empty;
+
+        SaveCommand = new AsyncRelayCommand(async () => await SaveAsync(), () => !IsBusy);
+        CancelCommand = new RelayCommand(() => Cancelled?.Invoke());
+    }
+
+    public event Action<ProductEditDto>? Saved;
+
+    public event Action? Cancelled;
+
+    public AsyncRelayCommand SaveCommand { get; }
+
+    public RelayCommand CancelCommand { get; }
+
+    public string Title => _loc["product.edit"];
+
+    public Guid Id => _id;
+
+    public int RowVersion => _rowVersion;
+
+    /// <summary>The shelf this item lives on by default; the receiving grid prefills it from here.</summary>
+    public string DefaultLocationCode
+    {
+        get => _defaultLocationCode;
+        set => SetProperty(ref _defaultLocationCode, value);
+    }
+
+    public string Sku
+    {
+        get => _sku;
+        set => SetProperty(ref _sku, value);
+    }
+
+    public string NameEn
+    {
+        get => _nameEn;
+        set => SetProperty(ref _nameEn, value);
+    }
+
+    public string NameAr
+    {
+        get => _nameAr;
+        set => SetProperty(ref _nameAr, value);
+    }
+
+    public string GenericName
+    {
+        get => _genericName;
+        set => SetProperty(ref _genericName, value);
+    }
+
+    public string DosageForm
+    {
+        get => _dosageForm;
+        set => SetProperty(ref _dosageForm, value);
+    }
+
+    public string UnitsPerPack
+    {
+        get => _unitsPerPack;
+        set => SetProperty(ref _unitsPerPack, value);
+    }
+
+    public string SellingPrice
+    {
+        get => _sellingPrice;
+        set
+        {
+            if (SetProperty(ref _sellingPrice, value))
+            {
+                OnPropertyChanged(nameof(RequiresPriceReason));
+                PriceReasonError = null;
+            }
+        }
+    }
+
+    /// <summary>Why the price is changing. Only asked for, and only required, when the price actually moves.</summary>
+    public string PriceChangeReason
+    {
+        get => _priceChangeReason;
+        set
+        {
+            if (SetProperty(ref _priceChangeReason, value))
+            {
+                PriceReasonError = null;
+                OnPropertyChanged(nameof(HasPriceReasonError));
+            }
+        }
+    }
+
+    public bool RequiresPriceReason => decimal.TryParse(SellingPrice, NumberStyles.Any, CultureInfo.InvariantCulture, out var price)
+                                       && price != _originalPrice;
+
+    private string? _priceReasonError;
+
+    public string? PriceReasonError
+    {
+        get => _priceReasonError;
+        private set
+        {
+            if (SetProperty(ref _priceReasonError, value))
+            {
+                OnPropertyChanged(nameof(HasPriceReasonError));
+            }
+        }
+    }
+
+    public bool HasPriceReasonError => !string.IsNullOrWhiteSpace(PriceReasonError);
+
+    public bool RequiresRx
+    {
+        get => _requiresRx;
+        set => SetProperty(ref _requiresRx, value);
+    }
+
+    public string ControlSchedule
+    {
+        get => _controlSchedule;
+        set => SetProperty(ref _controlSchedule, value);
+    }
+
+    public bool IsActive
+    {
+        get => _isActive;
+        set => SetProperty(ref _isActive, value);
+    }
+
+    public string? StatusMessage
+    {
+        get => _statusMessage;
+        private set
+        {
+            if (SetProperty(ref _statusMessage, value))
+            {
+                OnPropertyChanged(nameof(HasStatus));
+            }
+        }
+    }
+
+    public bool HasStatus => !string.IsNullOrWhiteSpace(StatusMessage);
+
+    public string? SkuError
+    {
+        get => _skuError;
+        private set
+        {
+            if (SetProperty(ref _skuError, value))
+            {
+                OnPropertyChanged(nameof(HasSkuError));
+            }
+        }
+    }
+
+    public bool HasSkuError => !string.IsNullOrWhiteSpace(SkuError);
+
+    public string? NameError
+    {
+        get => _nameError;
+        private set
+        {
+            if (SetProperty(ref _nameError, value))
+            {
+                OnPropertyChanged(nameof(HasNameError));
+            }
+        }
+    }
+
+    public bool HasNameError => !string.IsNullOrWhiteSpace(NameError);
+
+    public string? NameArError
+    {
+        get => _nameArError;
+        private set
+        {
+            if (SetProperty(ref _nameArError, value))
+            {
+                OnPropertyChanged(nameof(HasNameArError));
+            }
+        }
+    }
+
+    public bool HasNameArError => !string.IsNullOrWhiteSpace(NameArError);
+
+    public string? PriceError
+    {
+        get => _priceError;
+        private set
+        {
+            if (SetProperty(ref _priceError, value))
+            {
+                OnPropertyChanged(nameof(HasPriceError));
+            }
+        }
+    }
+
+    public bool HasPriceError => !string.IsNullOrWhiteSpace(PriceError);
+
+    public string? UnitsError
+    {
+        get => _unitsError;
+        private set
+        {
+            if (SetProperty(ref _unitsError, value))
+            {
+                OnPropertyChanged(nameof(HasUnitsError));
+            }
+        }
+    }
+
+    public bool HasUnitsError => !string.IsNullOrWhiteSpace(UnitsError);
+
+    public bool IsBusy
+    {
+        get => _isBusy;
+        private set
+        {
+            if (SetProperty(ref _isBusy, value))
+            {
+                SaveCommand.RaiseCanExecuteChanged();
+            }
+        }
+    }
+
+    /// <summary>Validates the form and, when it is sound, writes the product. True means the dialog can close.</summary>
+    public async Task<bool> SaveAsync()
+    {
+        ClearErrors();
+        if (!Validate(out var units, out var price))
+        {
+            return false;
+        }
+
+        if (RequiresPriceReason && string.IsNullOrWhiteSpace(PriceChangeReason))
+        {
+            PriceReasonError = _loc["product.error.priceReason"];
+            return false;
+        }
+
+        IsBusy = true;
+        try
+        {
+            var write = new ProductWrite(
+                _id,
+                Sku.Trim(),
+                NameEn.Trim(),
+                NameAr.Trim(),
+                Blank(GenericName),
+                Blank(DosageForm),
+                units,
+                price,
+                RequiresRx,
+                string.IsNullOrWhiteSpace(ControlSchedule) ? "NONE" : ControlSchedule.Trim(),
+                IsActive,
+                _rowVersion,
+                RequiresPriceReason ? PriceChangeReason.Trim() : null,
+                Blank(DefaultLocationCode));
+
+            var result = await _apiClient.SaveProductAsync(write, CancellationToken.None);
+            if (!result.IsSuccess || result.Value is null)
+            {
+                StatusMessage = string.Equals(result.Error?.Code, "ROW_VERSION_CONFLICT", StringComparison.OrdinalIgnoreCase)
+                    ? _loc["product.error.conflict"]
+                    : result.Error?.Message ?? _loc["product.error.save"];
+                return false;
+            }
+
+            StatusMessage = null;
+            Saved?.Invoke(result.Value);
+            return true;
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    private bool Validate(out int? units, out decimal price)
+    {
+        units = null;
+        price = 0m;
+        var valid = true;
+
+        if (string.IsNullOrWhiteSpace(Sku))
+        {
+            SkuError = _loc["product.error.sku"];
+            valid = false;
+        }
+
+        if (string.IsNullOrWhiteSpace(NameEn))
+        {
+            NameError = _loc["product.error.name"];
+            valid = false;
+        }
+
+        if (string.IsNullOrWhiteSpace(NameAr))
+        {
+            NameArError = _loc["product.error.nameAr"];
+            valid = false;
+        }
+
+        if (!decimal.TryParse(SellingPrice, NumberStyles.Number, CultureInfo.InvariantCulture, out price) || price < 0)
+        {
+            PriceError = _loc["product.error.price"];
+            valid = false;
+        }
+
+        if (!string.IsNullOrWhiteSpace(UnitsPerPack))
+        {
+            if (!int.TryParse(UnitsPerPack, NumberStyles.Integer, CultureInfo.InvariantCulture, out var pack) || pack <= 0)
+            {
+                UnitsError = _loc["product.error.pack"];
+                valid = false;
+            }
+            else
+            {
+                units = pack;
+            }
+        }
+
+        return valid;
+    }
+
+    private void ClearErrors()
+    {
+        StatusMessage = null;
+        SkuError = null;
+        NameError = null;
+        NameArError = null;
+        PriceError = null;
+        UnitsError = null;
+        PriceReasonError = null;
+    }
+
+    private static string? Blank(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+}
