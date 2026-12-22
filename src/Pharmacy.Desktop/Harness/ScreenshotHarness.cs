@@ -9,6 +9,7 @@ using Pharmacy.Desktop.Core.Modules.Catalog;
 using Pharmacy.Desktop.Core.Modules.Login;
 using Pharmacy.Desktop.Core.Modules.Customers;
 using Pharmacy.Desktop.Core.Modules.Dashboard;
+using Pharmacy.Desktop.Core.Modules.Prescriptions;
 using Pharmacy.Desktop.Core.Modules.Products;
 using Pharmacy.Desktop.Core.Modules.Purchasing;
 using Pharmacy.Desktop.Core.Modules.Receiving;
@@ -316,6 +317,48 @@ public static class ScreenshotHarness
             }
         });
         ordersShellViewModel.Dispose();
+        var prescriptionNavigation = new NavigationService();
+        ModuleRegistry.Register(prescriptionNavigation, apiClient, loc);
+        var prescriptionShell = new ShellViewModel(AppConfig.FromEnvironment(), session, prescriptionNavigation, loc, new DemoApiClient());
+        var prescriptionWindow = new ShellWindow { DataContext = prescriptionShell };
+
+        await RenderAsync(prescriptionWindow, 1280, 760, Path.Combine(directory, "12-prescriptions-en.png"), async () =>
+        {
+            prescriptionNavigation.Select("clinical.prescriptions");
+            if (prescriptionNavigation.CurrentContent is PrescriptionsView { DataContext: PrescriptionsViewModel prescriptions })
+            {
+                await prescriptions.LoadAsync();
+                var controlled = prescriptions.Prescriptions.FirstOrDefault(prescription => prescription.Status == "PENDING")
+                                 ?? prescriptions.Prescriptions.FirstOrDefault();
+                if (controlled is not null)
+                {
+                    prescriptions.Selected = controlled;
+                    await prescriptions.LoadItemsAsync(force: true);
+                }
+
+                prescriptions.ReceiptNo = "INV-2026-000031";
+            }
+        });
+        prescriptionShell.Dispose();
+
+        var registerNavigation = new NavigationService();
+        ModuleRegistry.Register(registerNavigation, apiClient, loc);
+        var registerShell = new ShellViewModel(AppConfig.FromEnvironment(), session, registerNavigation, loc, new DemoApiClient());
+        var registerWindow = new ShellWindow { DataContext = registerShell };
+
+        await RenderAsync(registerWindow, 1280, 760, Path.Combine(directory, "13-controlled-register-en.png"), async () =>
+        {
+            registerNavigation.Select("clinical.prescriptions");
+            if (registerNavigation.CurrentContent is PrescriptionsView view)
+            {
+                view.ShowRegisterTab();
+                if (view.DataContext is PrescriptionsViewModel prescriptions)
+                {
+                    await prescriptions.LoadRegisterAsync();
+                }
+            }
+        });
+        registerShell.Dispose();
 
         var englishNavigation = new NavigationService();
         ModuleRegistry.Register(englishNavigation, apiClient, loc);

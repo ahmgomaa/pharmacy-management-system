@@ -79,6 +79,7 @@ public sealed class SalesController(PmsDbContext db, ICurrentRequestContext requ
             var product = await db.Database.SqlQuery<ProductState>($"""
                 SELECT m.id AS "Id", m.name_ar AS "NameAr", m.selling_price AS "SellingPrice",
                        m.units_per_pack::int AS "UnitsPerPack", m.prescription_required AS "RequiresRx",
+                       m.controlled_class AS "ControlledClass",
                        t.rate AS "TaxRate", t.id AS "TaxRateId"
                 FROM medicines m
                 JOIN tax_rates t ON t.id = m.tax_rate_id
@@ -90,10 +91,14 @@ public sealed class SalesController(PmsDbContext db, ICurrentRequestContext requ
                 return this.ProblemWithCode(StatusCodes.Status404NotFound, "NOT_FOUND", "The batch points at a product that does not exist.");
             }
 
-            if (product.RequiresRx && request.PrescriptionId is null)
+            // A controlled substance never leaves the counter without a prescription on the sale: that is the
+            // condition the controlled register depends on, so it is refused here rather than at dispense time.
+            if ((product.RequiresRx || product.ControlledClass != "NONE") && request.PrescriptionId is null)
             {
                 return this.ProblemWithCode(StatusCodes.Status409Conflict, "PRESCRIPTION_REQUIRED",
-                    "This product needs a prescription before it can be sold.");
+                    product.ControlledClass != "NONE"
+                        ? "This is a controlled medicine and needs a prescription before it can be sold."
+                        : "This product needs a prescription before it can be sold.");
             }
 
             var onHand = await db.Database.SqlQuery<decimal>($"""
@@ -329,4 +334,4 @@ internal sealed record ShiftState(Guid Id, Guid RegisterId, string Status);
 internal sealed record BatchState(Guid Id, Guid ProductId, DateOnly ExpiryDate, string ExpiryPrecision, string Status, decimal UnitCost);
 
 internal sealed record ProductState(Guid Id, string NameAr, decimal SellingPrice, int? UnitsPerPack, bool RequiresRx,
-    decimal TaxRate, Guid TaxRateId);
+    string ControlledClass, decimal TaxRate, Guid TaxRateId);

@@ -64,4 +64,16 @@ public interface IApiClient : IMedicinesGateway
 
     Task<ApiResult<IReadOnlyList<IntegrationMessageDto>>> GetIntegrationMessagesAsync(string? status,
         CancellationToken cancellationToken);
+    Task<ApiResult<IReadOnlyList<PrescriptionDto>>> GetPrescriptionsAsync(string? query, string? status,
+        CancellationToken cancellationToken);
+
+    Task<ApiResult<PrescriptionDetailDto>> GetPrescriptionAsync(Guid id, CancellationToken cancellationToken);
+
+    Task<ApiResult<PrescriptionDto>> CreatePrescriptionAsync(PrescriptionWrite write, CancellationToken cancellationToken);
+
+    Task<ApiResult<PrescriptionDetailDto>> DispensePrescriptionAsync(Guid prescriptionId, Guid saleId,
+        CancellationToken cancellationToken);
+
+    Task<ApiResult<IReadOnlyList<ControlledRegisterEntryDto>>> GetControlledRegisterAsync(string? query,
+        DateOnly? from, DateOnly? to, CancellationToken cancellationToken);
 }
