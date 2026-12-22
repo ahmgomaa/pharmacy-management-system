@@ -487,6 +487,50 @@ public sealed class ApiClient(HttpClient httpClient, SessionStore sessionStore) 
         element.TryGetProperty("isActive", out var active) && active.ValueKind == JsonValueKind.True,
         (int)(ReadDecimal(element, "rowVersion") ?? 0m));
 
+    public async Task<ApiResult<IReadOnlyList<ConsumptionDto>>> GetConsumptionAsync(string? query, bool sortByConsumption,
+        CancellationToken cancellationToken)
+    {
+        var path = "/products/consumption?pageSize=200";
+        if (!string.IsNullOrWhiteSpace(query))
+        {
+            path += "&q=" + Uri.EscapeDataString(query.Trim());
+        }
+
+        var response = await SendAsync(HttpMethod.Get, path, null, cancellationToken);
+        if (!response.IsSuccessStatusCode)
+        {
+            return ApiResult<IReadOnlyList<ConsumptionDto>>.Fail(await ReadErrorAsync(response, cancellationToken), (int)response.StatusCode);
+        }
+
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
+        var items = new List<ConsumptionDto>();
+        if (TryGetProperty(document.RootElement, "items") is { ValueKind: JsonValueKind.Array } array)
+        {
+            foreach (var element in array.EnumerateArray())
+            {
+                items.Add(new ConsumptionDto(
+                    ReadGuid(element, "productId") ?? Guid.Empty,
+                    ReadString(element, "sku") ?? string.Empty,
+                    ReadString(element, "nameAr") ?? string.Empty,
+                    ReadString(element, "nameEn") ?? string.Empty,
+                    ReadDecimal(element, "units30") ?? 0m,
+                    ReadDecimal(element, "units90") ?? 0m,
+                    ReadDecimal(element, "perDay30") ?? 0m,
+                    ReadDecimal(element, "perDay90") ?? 0m,
+                    ReadDateTime(element, "lastSaleDate"),
+                    ReadDecimal(element, "onHand") ?? 0m));
+            }
+        }
+
+        // The server orders by name; the screen can also show the fast movers first.
+        if (sortByConsumption)
+        {
+            items = items.OrderByDescending(item => item.Units30).ThenBy(item => item.NameEn).ToList();
+        }
+
+        return ApiResult<IReadOnlyList<ConsumptionDto>>.Ok(items, 200);
+    }
+
     private async Task<HttpResponseMessage> SendAsync(HttpMethod method, string path, object? body, CancellationToken cancellationToken)
     {
         var request = new HttpRequestMessage(method, path);

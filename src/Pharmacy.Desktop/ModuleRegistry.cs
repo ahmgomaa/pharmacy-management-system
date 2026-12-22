@@ -2,6 +2,7 @@ using Pharmacy.Desktop.Core.Infrastructure;
 using Pharmacy.Desktop.Core.Localization;
 using Pharmacy.Desktop.Core.Modules.Catalog;
 using Pharmacy.Desktop.Core.Modules.Customers;
+using Pharmacy.Desktop.Core.Modules.Products;
 using Pharmacy.Desktop.Core.Modules.Receiving;
 using Pharmacy.Desktop.Core.Modules.Returns;
 using Pharmacy.Desktop.Core.Modules.Sales;
@@ -16,7 +17,7 @@ public static class ModuleRegistry
     public static void Register(NavigationService navigation, IApiClient apiClient, Loc loc)
     {
         navigation.Register(new ScreenDefinition("catalog.medicines", "screen.medicines",
-            () => new MedicinesView { DataContext = new MedicinesViewModel(apiClient, loc) }));
+            () => new ProductsView { DataContext = new ProductsViewModel(apiClient, loc) }));
 
         navigation.Register(new ScreenDefinition("sales.pos", "menu.sales",
             () => new SaleView { DataContext = new SaleViewModel(apiClient, loc, AppHost.Sessions.Current?.FullName ?? string.Empty) }));

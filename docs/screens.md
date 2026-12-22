@@ -11,7 +11,7 @@ The fifteen screens of section 11 of the design document, and where each one sta
 | 5 | Shift | Built | Open a shift with the counted float, record pay-in, pay-out and expense movements against it, and close it with the counted cash. After closing the screen shows the expected cash the server computed, the counted amount and the variance. Reached from the Shift menu; the Sale screen still opens a shift automatically when none is open. |
 | 6 | Goods receiving | Built | Search a product, add it as a receipt line with its batch number, expiry, quantity and unit cost, then post the receipt. The server creates the batch, the stock balance and the stock movement in one transaction and returns the receipt number. Reached from the Goods receiving menu. |
 | 7 | Orders and suppliers | Not built | Purchase orders, supplier returns and balances. The APIs are done. |
-| 8 | Products and batches | Partly built | The catalogue grid lists products with prices and flags; creating and editing products and the batch/expiry view are API-only. |
+| 8 | Products and batches | Built for reading, editing not yet | The grid lists every item with on-hand, units sold in 30 and 90 days, consumption per day and the last sale date, sortable by consumption (F3). Selecting an item shows its batches with expiry, on-hand and cost. Creating and editing products is still API-only. |
 | 9 | Stock count | Not built | Count and post differences. The APIs are done. |
 | 10 | Dashboard | Not built | Expiry, low stock and failed messages. The report endpoints exist. |
 | 11 | Prescriptions and register | Not built | Record, dispense and review prescriptions, controlled register. |

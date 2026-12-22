@@ -182,6 +182,24 @@ public class DemoApiClient : IApiClient
         return Task.FromResult(ApiResult<CustomerDto>.Ok(created, 201));
     }
 
+    public Task<ApiResult<IReadOnlyList<ConsumptionDto>>> GetConsumptionAsync(string? query, bool sortByConsumption,
+        CancellationToken cancellationToken)
+    {
+        var catalogue = new DemoMedicinesGateway().GetPageAsync(query, 1, 50, cancellationToken).Result.Value!;
+        var items = catalogue.Items.Select((product, index) => new ConsumptionDto(
+            product.Id, product.Sku, product.NameAr, product.NameEn,
+            Units30: (index % 5) * 6m, Units90: (index % 5) * 15m,
+            PerDay30: Math.Round((index % 5) * 6m / 30m, 3), PerDay90: Math.Round((index % 5) * 15m / 90m, 3),
+            LastSaleDate: DateTimeOffset.Now.AddDays(-(index % 9) - 1), OnHand: 40m - (index * 2))).ToList();
+
+        if (sortByConsumption)
+        {
+            items = items.OrderByDescending(item => item.Units30).ThenBy(item => item.NameEn).ToList();
+        }
+
+        return Task.FromResult(ApiResult<IReadOnlyList<ConsumptionDto>>.Ok(items, 200));
+    }
+
     private static Guid StableId(Guid productId, byte suffix)
     {
         var bytes = productId.ToByteArray();
