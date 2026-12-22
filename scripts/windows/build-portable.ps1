@@ -8,6 +8,8 @@
     beside it in pgsql\: bin, lib and share only - no pgAdmin, no StackBuilder, no documentation, no headers,
     no debug symbols. The program finds that folder next to itself and starts the engine from it.
 
+    The exe sits at the top of the folder with pgsql\ beside it: unzip, then double-click the exe.
+
     The database, the log and the passwords this terminal makes for itself live under the user's own
     %LOCALAPPDATA%\PharmacyManagementSystem, so nothing here needs administrator rights and nothing touches
     C:\PharmacyManagementSystem.
@@ -32,7 +34,12 @@ param(
 $ErrorActionPreference = 'Stop'
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $Output = [System.IO.Path]::GetFullPath($Output)
-$app = Join-Path $Output 'app'
+$app = $Output
+
+# The build clears the folder it writes into, so it refuses to clear anything that holds more than itself.
+if ($Output -eq $repo -or $Output -eq (Split-Path $repo -Parent) -or -not $Output.StartsWith($repo + [System.IO.Path]::DirectorySeparatorChar)) {
+    throw "refusing to build into $Output: give a folder of its own, such as portable\"
+}
 
 Write-Host "building the portable folder at $Output" -ForegroundColor Cyan
 
