@@ -1241,6 +1241,27 @@ public static class ScreenshotHarness
             basicShell.Dispose();
         }
 
+        // The shell as tabs: four different screens open at once, the last one in front, the other three still
+        // holding their own state in the strip. This is the navigation the whole program uses now.
+        var stripNavigation = new NavigationService();
+        ModuleRegistry.Register(stripNavigation, apiClient, loc);
+        var stripShell = new ShellViewModel(AppConfig.FromEnvironment(), session, stripNavigation, loc, new DemoApiClient());
+        var stripWindow = new ShellWindow { DataContext = stripShell };
+
+        await RenderAsync(stripWindow, 1280, 760, Path.Combine(directory, "25-shell-tabs-en.png"), async () =>
+        {
+            foreach (var screenId in new[] { "basicdata.categories", "basicdata.doctors", "basicdata.couriers",
+                         "basicdata.accounts" })
+            {
+                stripNavigation.Select(screenId);
+                await LoadBasicDataAsync(stripNavigation.CurrentContent);
+            }
+
+            stripNavigation.Select("basicdata.couriers");
+            await Task.Delay(150);
+        });
+        stripShell.Dispose();
+
         var companyEditor = new CompanyEditViewModel(new DemoBasicDataGateway(), loc,
             new CompanyDto(Guid.NewGuid(), "Nile Pharma", "النيل فارما", "EG", true, 3, 6));
         var masterDialog = new MasterDialog { DataContext = companyEditor };

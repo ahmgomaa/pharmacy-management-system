@@ -32,6 +32,7 @@
         <Grid.RowDefinitions>
             <RowDefinition Height="26" />
             <RowDefinition Height="24" />
+            <RowDefinition Height="26" />
             <RowDefinition Height="*" />
             <RowDefinition Height="28" />
         </Grid.RowDefinitions>
@@ -95,11 +96,47 @@
             </Grid>
         </Border>
 
-        <Border Grid.Row="2" Background="{StaticResource WorkspaceBrush}">
+        <!-- Open documents: the shell's navigation is a strip of tabs, and the menu opens them. -->
+        <Border Grid.Row="2" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource BevelLightBrush}" BorderThickness="0,0,0,1"
+                Visibility="{Binding Navigation.HasTabs, Converter={StaticResource BoolToVisibility}}">
+            <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+                <ItemsControl ItemsSource="{Binding Navigation.Tabs}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <StackPanel Orientation="Horizontal" />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border Margin="2,2,0,0" BorderBrush="{StaticResource BevelDarkBrush}" BorderThickness="1,1,1,0">
+                                <Border.Style>
+                                    <Style TargetType="Border">
+                                        <Setter Property="Background" Value="{StaticResource PanelBrush}" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsActive}" Value="True">
+                                                <Setter Property="Background" Value="{StaticResource WorkspaceBrush}" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Border.Style>
+                                <StackPanel Orientation="Horizontal">
+                                    <Button Command="{Binding ActivateCommand}" Padding="10,2" FontSize="11" Cursor="Hand"
+                                            Background="Transparent" BorderThickness="0" Content="{Binding Title}" />
+                                    <Button Command="{Binding CloseCommand}" Padding="6,2" FontSize="11" Cursor="Hand"
+                                            Background="Transparent" BorderThickness="0" Content="&#215;" ToolTip="Close" />
+                                </StackPanel>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </ScrollViewer>
+        </Border>
+
+        <Border Grid.Row="3" Background="{StaticResource WorkspaceBrush}">
             <ContentControl Content="{Binding CurrentContent}" />
         </Border>
 
-        <Border Grid.Row="3" Background="{StaticResource StatusBandBrush}" BorderBrush="{StaticResource BevelLightBrush}" BorderThickness="0,1,0,0">
+        <Border Grid.Row="4" Background="{StaticResource StatusBandBrush}" BorderBrush="{StaticResource BevelLightBrush}" BorderThickness="0,1,0,0">
             <Grid Margin="14,0">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
