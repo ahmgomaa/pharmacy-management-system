@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
+using Pharmacy.Desktop.Core.Data;
 using Pharmacy.Desktop.Core.Infrastructure;
 using Pharmacy.Desktop.Core.Localization;
 using Pharmacy.Desktop.Core.Printing;
@@ -25,10 +26,13 @@ public sealed class ProductsViewModel : ObservableObject
     private BatchDto? _selectedBatch;
     private string _quarantineReason = string.Empty;
 
-    public ProductsViewModel(IApiClient apiClient, Loc loc)
+    private readonly CatalogueGateway? _catalogue;
+
+    public ProductsViewModel(IApiClient apiClient, Loc loc, CatalogueGateway? catalogue = null)
     {
         _apiClient = apiClient;
         _loc = loc;
+        _catalogue = catalogue;
 
         Products = new ObservableCollection<ConsumptionDto>();
         SelectedProducts = new ObservableCollection<ConsumptionDto>();
@@ -42,6 +46,7 @@ public sealed class ProductsViewModel : ObservableObject
         });
         EditCommand = new AsyncRelayCommand(EditSelectedAsync, () => _selected is not null && !IsBusy);
         QuarantineCommand = new AsyncRelayCommand(QuarantineAsync, () => CanQuarantine);
+        NewCommand = new AsyncRelayCommand(NewProductAsync, () => !IsBusy);
     }
 
     /// <summary>Raised with a prepared editor; the view shows it as a modal dialog.</summary>
@@ -61,6 +66,8 @@ public sealed class ProductsViewModel : ObservableObject
     public RelayCommand SortCommand { get; }
 
     public AsyncRelayCommand EditCommand { get; }
+
+    public AsyncRelayCommand NewCommand { get; }
 
     public AsyncRelayCommand QuarantineCommand { get; }
 
@@ -228,7 +235,8 @@ public sealed class ProductsViewModel : ObservableObject
         }
     }
 
-    public string CountLabel => Products.Count.ToString(CultureInfo.InvariantCulture) + " " + _loc["medicines.items"];
+    /// <summary>The strip already carries the caption, so the value is the number alone.</summary>
+    public string CountLabel => Products.Count.ToString("N0", CultureInfo.InvariantCulture);
 
     public string TotalOnHandLabel => Quantity(Products.Sum(product => product.OnHand));
 
@@ -256,6 +264,7 @@ public sealed class ProductsViewModel : ObservableObject
             {
                 OnPropertyChanged(nameof(CanQuarantine));
                 OnPropertyChanged(nameof(SelectedBatchBlocked));
+                OnPropertyChanged(nameof(ShowQuarantineReason));
                 QuarantineCommand.RaiseCanExecuteChanged();
             }
         }
@@ -279,6 +288,9 @@ public sealed class ProductsViewModel : ObservableObject
         _selectedBatch is not null && !IsBlocked(_selectedBatch) && !string.IsNullOrWhiteSpace(QuarantineReason);
 
     public bool SelectedBatchBlocked => _selectedBatch is not null && IsBlocked(_selectedBatch);
+
+    /// <summary>The reason belongs to a batch that can still be blocked, so it is hidden the rest of the time.</summary>
+    public bool ShowQuarantineReason => _selectedBatch is not null && !IsBlocked(_selectedBatch);
 
     public string QuarantineLabel => _loc["products.quarantine"] + " (F7)";
 
@@ -383,10 +395,39 @@ public sealed class ProductsViewModel : ObservableObject
             Batches.Add(batch);
         }
 
-        SelectedBatch = Batches.FirstOrDefault(row => row.Id == SelectedBatch?.Id) ?? Batches.FirstOrDefault();
+        // Nothing is preselected: quarantine acts on a row the operator picked, so an empty selection
+        // offers neither the reason box nor the button.
+        var keep = SelectedBatch?.Id;
+        SelectedBatch = keep is null ? null : Batches.FirstOrDefault(row => row.Id == keep);
     }
 
     /// <summary>Reads the full product so the dialog starts from the server's copy, not the grid row.</summary>
+    /// <summary>Opens a blank editor with the code the API says is next.</summary>
+    public async Task NewProductAsync()
+    {
+        if (IsBusy)
+        {
+            return;
+        }
+
+        IsBusy = true;
+        try
+        {
+            var code = _catalogue is null ? null : await _catalogue.NextProductCodeAsync(CancellationToken.None);
+            if (string.IsNullOrWhiteSpace(code))
+            {
+                StatusMessage = _loc["products.newFailed"];
+                return;
+            }
+
+            EditRequested?.Invoke(ProductEditViewModel.ForNew(_apiClient, _loc, code));
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
     public async Task EditSelectedAsync()
     {
         if (_selected is null || IsBusy)
@@ -429,5 +470,5 @@ public sealed class ProductsViewModel : ObservableObject
 
     private void NotifyBatchHint() => OnPropertyChanged(nameof(ShowBatchHint));
 
-    private static string Quantity(decimal value) => value.ToString("0.###", CultureInfo.InvariantCulture);
+    private static string Quantity(decimal value) => value.ToString("#,##0.###", CultureInfo.InvariantCulture);
 }

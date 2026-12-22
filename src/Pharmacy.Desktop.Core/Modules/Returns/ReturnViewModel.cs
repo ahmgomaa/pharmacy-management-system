@@ -138,6 +138,10 @@ public sealed class ReturnViewModel : ObservableObject
             return;
         }
 
+        // Pin the receipt the lookup was asked for: if the box changes while the two calls run, the
+        // answer belongs to the old number and must not fill the lines under the new one.
+        var receiptNo = ReceiptNo.Trim();
+
         IsBusy = true;
         try
         {
@@ -145,7 +149,7 @@ public sealed class ReturnViewModel : ObservableObject
             Sale = null;
             PostedRefund = 0;
 
-            var found = await _apiClient.FindSalesAsync(ReceiptNo, CancellationToken.None);
+            var found = await _apiClient.FindSalesAsync(receiptNo, CancellationToken.None);
             if (!found.IsSuccess || found.Value is null || found.Value.Count == 0)
             {
                 StatusMessage = DescribeError(found.Error, "return.notFound");
@@ -157,6 +161,11 @@ public sealed class ReturnViewModel : ObservableObject
             if (!detail.IsSuccess || detail.Value is null)
             {
                 StatusMessage = DescribeError(detail.Error, "return.notFound");
+                return;
+            }
+
+            if (!string.Equals(ReceiptNo.Trim(), receiptNo, StringComparison.OrdinalIgnoreCase))
+            {
                 return;
             }
 
@@ -206,6 +215,12 @@ public sealed class ReturnViewModel : ObservableObject
             return false;
         }
 
+        // Pin the receipt, the reason and the tender before the post: a refund has to land on the sale
+        // and the method the operator was looking at, whatever the boxes hold when the answer comes back.
+        var saleId = _sale.Id;
+        var reason = string.IsNullOrWhiteSpace(Reason) ? null : Reason;
+        var refundMethod = RefundMethod;
+
         IsBusy = true;
         try
         {
@@ -219,8 +234,7 @@ public sealed class ReturnViewModel : ObservableObject
                 return false;
             }
 
-            var result = await _apiClient.CreateSalesReturnAsync(_sale.Id, string.IsNullOrWhiteSpace(Reason) ? null : Reason,
-                RefundMethod, lines, CancellationToken.None);
+            var result = await _apiClient.CreateSalesReturnAsync(saleId, reason, refundMethod, lines, CancellationToken.None);
 
             if (!result.IsSuccess || result.Value is null)
             {
@@ -230,7 +244,7 @@ public sealed class ReturnViewModel : ObservableObject
 
             PostedRefund = result.Value.TotalRefund;
             StatusMessage = _loc["return.posted"] + " " + result.Value.TotalRefund.ToString("0.00") + " EGP — "
-                            + TenderLabels.Label(_loc, result.Value.RefundMethod ?? RefundMethod);
+                            + TenderLabels.Label(_loc, result.Value.RefundMethod ?? refundMethod);
             return true;
         }
         finally

@@ -173,4 +173,77 @@ public sealed class ProductEditViewModelTests
         var saved = (await client.GetProductAsync(ProductId, CancellationToken.None)).Value!;
         Assert.Equal("Z1-C03-S2-B1", saved.DefaultLocationCode);
     }
+
+    [Fact]
+    public async Task A_new_product_editor_opens_with_the_next_code_and_saves_as_a_create()
+    {
+        var loc = new Loc();
+        loc.SetLanguage(false);
+        var client = new DemoApiClient();
+
+        var editor = ProductEditViewModel.ForNew(client, loc, "MED-0007");
+        Assert.True(editor.IsNew);
+        Assert.Equal("MED-0007", editor.Sku);
+        Assert.Equal("New product", editor.Title);
+
+        var saved = false;
+        editor.Saved += _ => saved = true;
+
+        editor.NameEn = "New item";
+        editor.NameAr = "\u0635\u0646\u0641 \u062c\u062f\u064a\u062f";
+        editor.SellingPrice = "12.50";
+        editor.UnitsPerPack = "20";
+
+        Assert.True(await editor.SaveAsync(), editor.StatusMessage);
+        Assert.True(saved);
+    }
+
+    [Fact]
+    public async Task A_new_product_never_asks_why_the_price_moved()
+    {
+        var loc = new Loc();
+        loc.SetLanguage(false);
+        var client = new DemoApiClient();
+        var editor = ProductEditViewModel.ForNew(client, loc, "MED-9001");
+
+        editor.SellingPrice = "40.00";
+
+        Assert.False(editor.RequiresPriceReason);
+
+        editor.NameEn = "Another item";
+        editor.NameAr = "\u0635\u0646\u0641 \u0622\u062e\u0631";
+        editor.UnitsPerPack = "10";
+
+        Assert.True(await editor.SaveAsync(), editor.StatusMessage);
+    }
+
+    [Fact]
+    public void The_control_schedule_reads_as_words_and_writes_the_constant()
+    {
+        var loc = new Loc();
+        loc.SetLanguage(false);
+        var editor = ProductEditViewModel.ForNew(new DemoApiClient(), loc, "MED-9002");
+
+        Assert.Equal("None", editor.SelectedControlSchedule!.Label);
+        Assert.Equal("NONE", editor.ControlSchedule);
+        Assert.Equal(5, editor.ControlScheduleOptions.Count);
+
+        editor.SelectedControlSchedule = editor.ControlScheduleOptions.Single(option => option.Value == "SCHEDULE_2");
+
+        Assert.Equal("Schedule 2", editor.SelectedControlSchedule.Label);
+        Assert.Equal("SCHEDULE_2", editor.ControlSchedule);
+    }
+
+    [Fact]
+    public void An_existing_control_schedule_shows_its_words_too()
+    {
+        var loc = new Loc();
+        loc.SetLanguage(false);
+        var product = Product() with { ControlSchedule = "PSYCHOTROPIC" };
+
+        var editor = new ProductEditViewModel(new DemoApiClient(), loc, product);
+
+        Assert.Equal("Psychotropic", editor.SelectedControlSchedule!.Label);
+        Assert.Equal("PSYCHOTROPIC", editor.ControlSchedule);
+    }
 }

@@ -218,11 +218,15 @@
                                 BorderBrush="{StaticResource BevelDarkBrush}" BorderThickness="1"
                                 Visibility="{Binding HasResults, Converter={StaticResource BoolToVisibility}, FallbackValue=Collapsed}">
                             <StackPanel Orientation="Horizontal">
-                                <DataGrid x:Name="ResultsGrid" Width="420" Height="120" AutoGenerateColumns="False" IsReadOnly="True"
+                                <!-- What a person needs to tell two packs apart: the name in full, the pack size
+                                     and the price. The panel takes the width the alternatives list leaves. -->
+                                <DataGrid x:Name="ResultsGrid" Width="620" Height="120" AutoGenerateColumns="False" IsReadOnly="True"
                                           ItemsSource="{Binding Results}" MouseDoubleClick="OnResultDoubleClick">
                                     <DataGrid.Columns>
-                                        <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.itemCode]}" Binding="{Binding Sku}" Width="90" />
-                                        <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.itemName]}" Binding="{Binding NameAr}" Width="300" MinWidth="180" />
+                                        <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.itemCode]}" Binding="{Binding Sku}" Width="90" MinWidth="90" />
+                                        <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.itemName]}" Binding="{Binding NameAr}" Width="300" MinWidth="220" />
+                                        <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.pack]}" Binding="{Binding UnitsPerPack}" Width="80" MinWidth="70" />
+                                        <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.price]}" Binding="{Binding SellingPrice, StringFormat={}{0:0.00}}" Width="100" MinWidth="90" />
                                     </DataGrid.Columns>
                                 </DataGrid>
                                 <StackPanel Margin="6,0,0,0">
@@ -355,7 +359,7 @@
                     </StackPanel>
 
                     <TextBlock Grid.Column="1" HorizontalAlignment="Center" Foreground="{StaticResource ErrorBrush}" FontWeight="Bold"
-                               Text="{Binding StatusMessage}"
+                               TextTrimming="CharacterEllipsis" Text="{Binding StatusMessage}"
                                Visibility="{Binding HasStatus, Converter={StaticResource BoolToVisibility}}" />
 
                     <StackPanel Grid.Column="2" Orientation="Horizontal">

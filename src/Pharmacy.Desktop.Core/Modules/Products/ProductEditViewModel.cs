@@ -44,6 +44,8 @@ public sealed class ProductEditViewModel : ObservableObject
         _rowVersion = product.RowVersion;
         _originalPrice = product.SellingPrice;
 
+        ControlScheduleOptions = BuildControlScheduleOptions(loc);
+
         _sku = product.Sku;
         _nameEn = product.NameEn;
         _nameAr = product.NameAr;
@@ -60,6 +62,28 @@ public sealed class ProductEditViewModel : ObservableObject
         CancelCommand = new RelayCommand(() => Cancelled?.Invoke());
     }
 
+    /// <summary>A blank editor for a new item. The code is the one the API says is next, and it prints on the label.</summary>
+    public static ProductEditViewModel ForNew(IApiClient apiClient, Loc loc, string suggestedSku) =>
+        new(apiClient, loc, suggestedSku);
+
+    private ProductEditViewModel(IApiClient apiClient, Loc loc, string suggestedSku)
+    {
+        _apiClient = apiClient;
+        _loc = loc;
+        _id = Guid.Empty;
+        _rowVersion = 0;
+        _originalPrice = 0m;
+        ControlScheduleOptions = BuildControlScheduleOptions(loc);
+        _sku = suggestedSku;
+        _controlSchedule = "NONE";
+
+        SaveCommand = new AsyncRelayCommand(SaveAsync);
+        CancelCommand = new RelayCommand(() => Cancelled?.Invoke());
+    }
+
+    /// <summary>True while the dialog is writing a product that does not exist yet.</summary>
+    public bool IsNew => _id == Guid.Empty;
+
     public event Action<ProductEditDto>? Saved;
 
     public event Action? Cancelled;
@@ -68,7 +92,7 @@ public sealed class ProductEditViewModel : ObservableObject
 
     public RelayCommand CancelCommand { get; }
 
-    public string Title => _loc["product.edit"];
+    public string Title => IsNew ? _loc["product.new"] : _loc["product.edit"];
 
     public Guid Id => _id;
 
@@ -144,7 +168,9 @@ public sealed class ProductEditViewModel : ObservableObject
         }
     }
 
-    public bool RequiresPriceReason => decimal.TryParse(SellingPrice, NumberStyles.Any, CultureInfo.InvariantCulture, out var price)
+    /// <summary>Only an edit asks why the price moved; a new item has no earlier price.</summary>
+    public bool RequiresPriceReason => !IsNew
+                                       && decimal.TryParse(SellingPrice, NumberStyles.Any, CultureInfo.InvariantCulture, out var price)
                                        && price != _originalPrice;
 
     private string? _priceReasonError;
@@ -169,10 +195,36 @@ public sealed class ProductEditViewModel : ObservableObject
         set => SetProperty(ref _requiresRx, value);
     }
 
+    /// <summary>
+    /// The control schedule as a value and the words a person reads. The raw constant ('SCHEDULE_2')
+    /// is what the API stores; it is never what the form shows.
+    /// </summary>
+    public IReadOnlyList<ControlScheduleOption> ControlScheduleOptions { get; }
+
     public string ControlSchedule
     {
         get => _controlSchedule;
-        set => SetProperty(ref _controlSchedule, value);
+        set
+        {
+            if (SetProperty(ref _controlSchedule, value))
+            {
+                OnPropertyChanged(nameof(SelectedControlSchedule));
+            }
+        }
+    }
+
+    /// <summary>The option the dropdown shows; setting it writes the constant the API expects.</summary>
+    public ControlScheduleOption? SelectedControlSchedule
+    {
+        get => ControlScheduleOptions.FirstOrDefault(option => option.Value == _controlSchedule)
+               ?? ControlScheduleOptions[0];
+        set
+        {
+            if (value is not null)
+            {
+                ControlSchedule = value.Value;
+            }
+        }
     }
 
     public bool IsActive
@@ -296,7 +348,7 @@ public sealed class ProductEditViewModel : ObservableObject
         try
         {
             var write = new ProductWrite(
-                _id,
+                IsNew ? null : _id,
                 Sku.Trim(),
                 NameEn.Trim(),
                 NameAr.Trim(),
@@ -314,6 +366,12 @@ public sealed class ProductEditViewModel : ObservableObject
             var result = await _apiClient.SaveProductAsync(write, CancellationToken.None);
             if (!result.IsSuccess || result.Value is null)
             {
+                if (string.Equals(result.Error?.Code, "DUPLICATE_SKU", StringComparison.OrdinalIgnoreCase))
+                {
+                    SkuError = _loc["product.error.codeTaken"];
+                    return false;
+                }
+
                 StatusMessage = string.Equals(result.Error?.Code, "ROW_VERSION_CONFLICT", StringComparison.OrdinalIgnoreCase)
                     ? _loc["product.error.conflict"]
                     : result.Error?.Message ?? _loc["product.error.save"];
@@ -329,6 +387,16 @@ public sealed class ProductEditViewModel : ObservableObject
             IsBusy = false;
         }
     }
+
+    /// <summary>The four schedules the database accepts, each with the words the form shows.</summary>
+    private static IReadOnlyList<ControlScheduleOption> BuildControlScheduleOptions(Loc loc) => new[]
+    {
+        new ControlScheduleOption("NONE", loc["product.control.none"]),
+        new ControlScheduleOption("SCHEDULE_1", loc["product.control.schedule1"]),
+        new ControlScheduleOption("SCHEDULE_2", loc["product.control.schedule2"]),
+        new ControlScheduleOption("SCHEDULE_3", loc["product.control.schedule3"]),
+        new ControlScheduleOption("PSYCHOTROPIC", loc["product.control.psychotropic"])
+    };
 
     private bool Validate(out int? units, out decimal price)
     {
@@ -388,4 +456,13 @@ public sealed class ProductEditViewModel : ObservableObject
     }
 
     private static string? Blank(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+}
+
+/// <summary>
+/// One row of the control-schedule dropdown: the stored constant and the words beside it. ToString is
+/// the words, because the dropdown's closed box renders the item itself, not just its label.
+/// </summary>
+public sealed record ControlScheduleOption(string Value, string Label)
+{
+    public override string ToString() => Label;
 }

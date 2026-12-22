@@ -10,7 +10,8 @@ public sealed class ProductsViewModelTests
     {
         var loc = new Loc();
         loc.SetLanguage(false);
-        return new ProductsViewModel(new DemoApiClient(), loc);
+        return new ProductsViewModel(new DemoApiClient(), loc,
+            new Pharmacy.Desktop.Core.Data.CatalogueGateway(() => new FixedCatalogue("MED-0042")));
     }
 
     [Fact]
@@ -158,6 +159,7 @@ public sealed class ProductsViewModelTests
         await viewModel.LoadAsync();
         viewModel.Selected = viewModel.Products[0];
         await viewModel.LoadBatchesAsync();
+        viewModel.SelectedBatch = viewModel.Batches.First();
 
         Assert.NotNull(viewModel.SelectedBatch);
         Assert.False(viewModel.CanQuarantine);
@@ -174,6 +176,7 @@ public sealed class ProductsViewModelTests
         await viewModel.LoadAsync();
         viewModel.Selected = viewModel.Products[0];
         await viewModel.LoadBatchesAsync();
+        viewModel.SelectedBatch = viewModel.Batches.First();
 
         viewModel.QuarantineReason = "Damaged cold chain";
         await viewModel.QuarantineAsync();
@@ -192,6 +195,7 @@ public sealed class ProductsViewModelTests
         await viewModel.LoadAsync();
         viewModel.Selected = viewModel.Products[0];
         await viewModel.LoadBatchesAsync();
+        viewModel.SelectedBatch = viewModel.Batches.First();
 
         viewModel.QuarantineReason = "Authority request";
         await viewModel.QuarantineAsync();
@@ -209,5 +213,67 @@ public sealed class ProductsViewModelTests
         var viewModel = Create();
 
         Assert.Contains("Release is not available yet", viewModel.QuarantineHint);
+    }
+
+    [Fact]
+    public async Task The_new_product_action_opens_an_editor_with_the_next_code()
+    {
+        var viewModel = Create();
+        ProductEditViewModel? opened = null;
+        viewModel.EditRequested += editor => opened = editor;
+
+        await viewModel.NewProductAsync();
+
+        Assert.NotNull(opened);
+        Assert.True(opened!.IsNew);
+        Assert.Equal("MED-0042", opened.Sku);
+    }
+
+    [Fact]
+    public async Task With_no_catalogue_the_new_product_action_says_so_instead_of_opening()
+    {
+        var loc = new Loc();
+        loc.SetLanguage(false);
+        var viewModel = new ProductsViewModel(new DemoApiClient(), loc);
+        ProductEditViewModel? opened = null;
+        viewModel.EditRequested += editor => opened = editor;
+
+        await viewModel.NewProductAsync();
+
+        Assert.Null(opened);
+        Assert.Equal("The new item code could not be read from the server.", viewModel.StatusMessage);
+    }
+
+    public async Task The_reason_box_appears_only_for_a_batch_that_can_still_be_blocked()
+    {
+        var viewModel = Create();
+        Assert.False(viewModel.ShowQuarantineReason);
+
+        await viewModel.LoadAsync();
+        viewModel.Selected = viewModel.Products[0];
+        await viewModel.LoadBatchesAsync();
+
+        // Loading the batches preselects nothing, so quarantine offers nothing until a row is picked.
+        Assert.Null(viewModel.SelectedBatch);
+        Assert.False(viewModel.ShowQuarantineReason);
+        Assert.False(viewModel.CanQuarantine);
+
+        viewModel.SelectedBatch = viewModel.Batches.First();
+        Assert.True(viewModel.ShowQuarantineReason);
+    }
+
+    [Fact]
+    public async Task The_items_total_is_the_number_and_the_caption_carries_the_word()
+    {
+        var viewModel = Create();
+        await viewModel.LoadAsync();
+
+        Assert.Equal(viewModel.Products.Count.ToString("N0"), viewModel.CountLabel);
+        Assert.DoesNotContain("items", viewModel.CountLabel);
+    }
+
+    private sealed class FixedCatalogue(string code) : Pharmacy.Application.Abstractions.ICatalogueRepository
+    {
+        public Task<string> NextProductCodeAsync(CancellationToken cancellationToken) => Task.FromResult(code);
     }
 }

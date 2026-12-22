@@ -158,7 +158,9 @@ public sealed class ReturnsListViewModel : ObservableObject
 
     public async Task<SalesReturnDetailDto?> LoadDetailAsync()
     {
-        if (Selected is null)
+        // Pin the row: the list can be reloaded while the fetch runs, and the dialog must open on the
+        // return the operator picked, not on whatever is selected when the answer lands.
+        if (Selected is not { } selected)
         {
             return null;
         }
@@ -166,7 +168,7 @@ public sealed class ReturnsListViewModel : ObservableObject
         IsBusy = true;
         try
         {
-            var detail = await _apiClient.GetSalesReturnAsync(Selected.Id, CancellationToken.None);
+            var detail = await _apiClient.GetSalesReturnAsync(selected.Id, CancellationToken.None);
             if (!detail.IsSuccess || detail.Value is null)
             {
                 StatusMessage = DescribeError(detail.Error, "returns.list.failed");
