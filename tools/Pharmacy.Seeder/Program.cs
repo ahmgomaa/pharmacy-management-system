@@ -73,7 +73,8 @@ var roleGrants = new Dictionary<string, string[]>
 {
     [AdminRoleName] =
     [
-        "users.manage", "settings.manage", "backup.create", "backup.restore", "audit.view", "medicines.view"
+        "users.manage", "settings.manage", "backup.create", "backup.restore", "audit.view",
+        "medicines.view", "medicines.create", "medicines.edit", "medicines.change_price"
     ],
     ["Pharmacist"] =
     [
