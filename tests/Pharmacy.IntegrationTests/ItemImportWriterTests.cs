@@ -95,9 +95,9 @@ public sealed class ItemImportWriterTests
             Assert.Equal(10, batches);
             Assert.Equal(1000, from);
             Assert.Equal(1000, await ScalarAsync(db,
-                "SELECT count(*)::int FROM medicines WHERE sku LIKE {0}", prefix + "-%"));
+                "SELECT count(*)::int AS \"Value\" FROM medicines WHERE sku LIKE {0}", prefix + "-%"));
             Assert.Equal(1000, await ScalarAsync(db, """
-                SELECT count(*)::int FROM medicine_units u JOIN medicines m ON m.id = u.medicine_id
+                SELECT count(*)::int AS "Value" FROM medicine_units u JOIN medicines m ON m.id = u.medicine_id
                 WHERE m.sku LIKE {0}
                 """, prefix + "-%"));
         }
@@ -139,18 +139,21 @@ public sealed class ItemImportWriterTests
 
             // The failed row left nothing behind: no second item on that sku, no item under its own name, and
             // the item that was already there still carries only its own unit.
-            Assert.Equal(1, await ScalarAsync(db, "SELECT count(*)::int FROM medicines WHERE sku = {0}", takenSku));
+            Assert.Equal(1, await ScalarAsync(db,
+                "SELECT count(*)::int AS \"Value\" FROM medicines WHERE sku = {0}", takenSku));
             Assert.Equal(0, await ScalarAsync(db,
-                "SELECT count(*)::int FROM medicines WHERE name_en = {0}", $"{prefix} duplicate sku row"));
+                "SELECT count(*)::int AS \"Value\" FROM medicines WHERE name_en = {0}",
+                $"{prefix} duplicate sku row"));
             Assert.Equal(1, await ScalarAsync(db, """
-                SELECT count(*)::int FROM medicine_units u JOIN medicines m ON m.id = u.medicine_id
+                SELECT count(*)::int AS "Value" FROM medicine_units u JOIN medicines m ON m.id = u.medicine_id
                 WHERE m.sku = {0}
                 """, takenSku));
 
             // The rest of the window landed, and the offset moved by the whole window rather than by the rows
             // that succeeded.
             Assert.Equal(9, await ScalarAsync(db,
-                "SELECT count(*)::int FROM medicines WHERE sku LIKE {0} AND sku <> {1}", prefix + "-%", takenSku));
+                "SELECT count(*)::int AS \"Value\" FROM medicines WHERE sku LIKE {0} AND sku <> {1}",
+                prefix + "-%", takenSku));
 
             var rest = await writer.WriteBatchAsync(rows, batch.Next, 10, ItemClassifier.BarcodeStore);
             Assert.Equal(10, rest.Added);
