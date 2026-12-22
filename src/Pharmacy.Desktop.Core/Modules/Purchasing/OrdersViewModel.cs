@@ -542,6 +542,13 @@ public sealed class OrdersViewModel : ObservableObject
             await LoadSuppliersAsync();
             await LoadOrdersAsync();
             await LoadReturnsAsync();
+            // Opened from the shortage list, the screen lands on the reorder tab with the suggestions read,
+            // so a shortage is one click from the quantities that turn it into an order.
+            if (OpenOnReorder)
+            {
+                SelectedTab = 4;
+            }
+
             if (SelectedTab == 4)
             {
                 await FetchReorderAsync();
@@ -554,6 +561,9 @@ public sealed class OrdersViewModel : ObservableObject
             IsBusy = false;
         }
     }
+
+    /// <summary>True when the screen was opened from the shortage list rather than the order list.</summary>
+    public bool OpenOnReorder { get; init; }
 
     public async Task LoadOrdersAsync()
     {
