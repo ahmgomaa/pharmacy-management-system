@@ -1,0 +1,49 @@
+name: Apply the install fix 4
+
+# Applies the patch file that was just uploaded to the repository root, rebases onto main so a commit that
+# landed meanwhile does not cost another round trip, and pushes. One-shot: deleted once the proof is green.
+on:
+  push:
+    paths:
+      - '*.patch'
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Apply the patch, rebase, push
+        run: |
+          set -euo pipefail
+          patch_file=$(ls -1 ./*.patch | head -1)
+          echo "applying $patch_file"
+          git config user.name 'github-actions'
+          git config user.email 'github-actions@users.noreply.github.com'
+          git apply --whitespace=nowarn --verbose "$patch_file"
+          rm -f ./*.patch
+          git add -A
+          git commit -m 'fix(install): the capture names its windows apart'
+          for attempt in 1 2 3; do
+            git fetch origin main
+            git rebase origin/main || { git rebase --abort; exit 1; }
+            if git push origin HEAD:main; then
+              echo "pushed on attempt $attempt"
+              exit 0
+            fi
+            sleep 5
+          done
+          exit 1
+
+      - name: Ask the capture to run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh workflow run desktop-serverless-screenshots.yml --ref main
