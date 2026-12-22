@@ -101,7 +101,7 @@ Each screen uses the same four regions: header block, main grid, totals strip, a
 Purpose: sign in. Regions: a single card, no grid. Fields: username, password, server address (read-only). Buttons: Sign in. Refuses: nothing; a failed sign-in shows the server's message inline. Quick-PIN unlock is not built.
 
 ### 2. Sale (Point of sale): built
-Purpose: sell, take payment, print. Header: Invoice No, Date, Time, Box, Notes, Receiver, Supplier (empty, no model), User, Customer, general search, and the four invoice-type radios (Cash default, Visa live, Credit and Home delivery disabled). Grid columns in order: Bar Code, Item Name, Unit, Expiry, Qty, Sale price, Balance, Total. Balance is real on-hand across the item's active batches, read-only, red at zero. Totals strip: Count, Gross, After discount, Disc %, Disc Value, Rounding, Net, Available. Action row: Save (F9), Clear all, Gridview, Suspended (F8), Package (disabled), Kobon (disabled), Exit, plus tendered and change. Rail: New, Save, Print, Add item, Remove item, Held invoices, Restore invoices, Exit. Refuses: paying an empty sale, selling a batch past expiry, selling more than the batch holds, a prescription-only item without a prescription.
+Purpose: sell, take payment, print. Header: Invoice No, Date, Time, Box, Notes, Receiver, Supplier (empty, no model), User, Customer, general search, and the invoice-type segmented group (Cash, InstaPay, Wallet, Credit; Credit is enabled once a customer is picked). Grid columns in order: Bar Code, Item Name, Unit, Expiry, Qty, Sale price, Balance, Total. Balance is real on-hand across the item's active batches, read-only, red at zero. Totals strip: Count, Gross, After discount, Disc %, Disc Value, Rounding, Net, Available. Action row: Pay (F9) as the primary control, Save as the secondary that posts the invoice without payment, Clear all, Gridview, Suspended (F8), Exit, plus tendered and change. The dead Package and Kobon buttons are removed. Rail: New, Save, Print, Add item, Remove item, Held invoices, Restore invoices, Exit. Refuses: paying an empty sale, selling a batch past expiry, selling more than the batch holds, a prescription-only item without a prescription, and a tender the till does not accept (only cash, InstaPay, wallet and credit).
 
 ### 3. Product search: built, inside Sale
 Purpose: find an item and add it. F2 focuses the search, Enter searches, double-click adds the earliest-expiring sellable batch. Gridview returns the cursor here.
@@ -158,7 +158,7 @@ The grid is dense on purpose: 22px rows, thin separators, no vertical lines, no 
 
 ### Invoice type: segmented button group
 
-The four invoice types (Cash, Credit, Visa, Delivery) render as one Material 3 segmented
+The tender group (Cash, InstaPay, Wallet, Credit) renders as one Material 3 segmented
 button group: connected segments sharing a single outline, the selected segment filled with
 the primary colour and white text, the others outlined on a transparent surface. Left and
 right arrow keys move the selection. Discount stays invoice level only.
