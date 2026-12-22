@@ -20,6 +20,7 @@ public partial class ProductsView : UserControl
         {
             if (DataContext is ProductsViewModel viewModel)
             {
+                viewModel.EditRequested += ShowEditor;
                 await viewModel.LoadAsync();
             }
         };
@@ -38,19 +39,46 @@ public partial class ProductsView : UserControl
         {
             case Key.F2:
                 e.Handled = true;
-                SearchBox.Focus();
-                SearchBox.SelectAll();
+                FocusSearch();
                 break;
             case Key.F3:
                 e.Handled = true;
                 viewModel.SortCommand.Execute(null);
                 break;
+            case Key.F4:
+                e.Handled = true;
+                await viewModel.EditSelectedAsync();
+                break;
+            case Key.F5:
+                e.Handled = true;
+                await viewModel.LoadAsync();
+                break;
             case Key.F7:
+                e.Handled = true;
+                await viewModel.QuarantineAsync();
+                break;
+            case Key.F8:
                 e.Handled = true;
                 await PrintLabelsAsync();
                 break;
+            case Key.Enter:
+                if (!SearchBox.IsKeyboardFocusWithin && ProductsGrid.IsKeyboardFocusWithin)
+                {
+                    e.Handled = true;
+                    await viewModel.EditSelectedAsync();
+                }
+
+                break;
         }
     }
+
+    private void FocusSearch()
+    {
+        SearchBox.Focus();
+        SearchBox.SelectAll();
+    }
+
+    private void OnSearchIconClick(object sender, RoutedEventArgs e) => FocusSearch();
 
     private async void OnSearchKeyDown(object sender, KeyEventArgs e)
     {
@@ -61,19 +89,21 @@ public partial class ProductsView : UserControl
         }
     }
 
-    private void OnSelectionChanged(object sender, SelectionChangedEventArgs e)
+    private void OnGridDoubleClick(object sender, MouseButtonEventArgs e)
     {
-        if (ViewModel is not { } viewModel)
-        {
-            return;
-        }
-
-        if (ProductsGrid.SelectedItem is ConsumptionDto product)
+        if (ProductsGrid.SelectedItem is ConsumptionDto product && ViewModel is { } viewModel)
         {
             viewModel.Selected = product;
+            _ = viewModel.EditSelectedAsync();
         }
+    }
 
-        viewModel.SetSelection(ProductsGrid.SelectedItems.OfType<ConsumptionDto>());
+    private void OnSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (ViewModel is { } viewModel)
+        {
+            viewModel.SetSelection(ProductsGrid.SelectedItems.OfType<ConsumptionDto>());
+        }
     }
 
     private async void OnPrintLabelClick(object sender, RoutedEventArgs e) => await PrintLabelsAsync();
@@ -111,5 +141,11 @@ public partial class ProductsView : UserControl
         };
 
         window.ShowDialog();
+    }
+
+    private void ShowEditor(ProductEditViewModel editor)
+    {
+        var dialog = new ProductDialog { DataContext = editor, Owner = Window.GetWindow(this) };
+        dialog.ShowDialog();
     }
 }

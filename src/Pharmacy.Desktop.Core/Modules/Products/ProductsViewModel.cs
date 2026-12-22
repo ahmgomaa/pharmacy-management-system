@@ -1,10 +1,16 @@
 using System.Collections.ObjectModel;
+using System.Globalization;
 using Pharmacy.Desktop.Core.Infrastructure;
 using Pharmacy.Desktop.Core.Localization;
 using Pharmacy.Desktop.Core.Printing;
 
 namespace Pharmacy.Desktop.Core.Modules.Products;
 
+/// <summary>
+/// The catalogue and the batches of the selected item. Consumption comes from
+/// GET /products/consumption, which computes the 30 and 90 day windows from sale lines net of
+/// returns every time it is read, so the screen never shows a cached counter.
+/// </summary>
 public sealed class ProductsViewModel : ObservableObject
 {
     private readonly IApiClient _apiClient;
@@ -15,6 +21,9 @@ public sealed class ProductsViewModel : ObservableObject
     private bool _isBusy;
     private ConsumptionDto? _selected;
     private string _selectedTitle = string.Empty;
+    private string _selectedPriceChange = string.Empty;
+    private BatchDto? _selectedBatch;
+    private string _quarantineReason = string.Empty;
 
     public ProductsViewModel(IApiClient apiClient, Loc loc)
     {
@@ -25,17 +34,35 @@ public sealed class ProductsViewModel : ObservableObject
         SelectedProducts = new ObservableCollection<ConsumptionDto>();
         Batches = new ObservableCollection<BatchDto>();
         SearchCommand = new AsyncRelayCommand(LoadAsync, () => !IsBusy);
-        SortCommand = new RelayCommand(() => { SortByConsumption = !SortByConsumption; _ = LoadAsync(); });
+        RefreshCommand = new AsyncRelayCommand(LoadAsync, () => !IsBusy);
+        SortCommand = new RelayCommand(() =>
+        {
+            SortByConsumption = !SortByConsumption;
+            _ = LoadAsync();
+        });
+        EditCommand = new AsyncRelayCommand(EditSelectedAsync, () => _selected is not null && !IsBusy);
+        QuarantineCommand = new AsyncRelayCommand(QuarantineAsync, () => CanQuarantine);
     }
+
+    /// <summary>Raised with a prepared editor; the view shows it as a modal dialog.</summary>
+    public event Action<ProductEditViewModel>? EditRequested;
 
     public ObservableCollection<ConsumptionDto> Products { get; }
 
     /// <summary>The rows the operator picked, so a batch of labels can be printed in one go.</summary>
     public ObservableCollection<ConsumptionDto> SelectedProducts { get; }
+
     public ObservableCollection<BatchDto> Batches { get; }
 
     public AsyncRelayCommand SearchCommand { get; }
+
+    public AsyncRelayCommand RefreshCommand { get; }
+
     public RelayCommand SortCommand { get; }
+
+    public AsyncRelayCommand EditCommand { get; }
+
+    public AsyncRelayCommand QuarantineCommand { get; }
 
     public string SearchText
     {
@@ -57,6 +84,13 @@ public sealed class ProductsViewModel : ObservableObject
 
     public string SortLabel => _sortByConsumption ? _loc["products.sorted"] : _loc["products.sort"];
 
+    // WPF drops StringFormat when the target is Content, so the key map is built here.
+    public string EditLabel => _loc["products.rail.edit"] + " (F4)";
+
+    public string SortButtonLabel => _loc["products.sort"] + " (F3)";
+
+    public string RefreshLabel => _loc["medicines.refresh"] + " (F5)";
+
     public ConsumptionDto? Selected
     {
         get => _selected;
@@ -65,17 +99,40 @@ public sealed class ProductsViewModel : ObservableObject
             if (SetProperty(ref _selected, value))
             {
                 OnPropertyChanged(nameof(HasSelection));
+                EditCommand.RaiseCanExecuteChanged();
                 _ = LoadBatchesAsync();
             }
         }
     }
 
-    public bool HasSelection => _selected is not null;
-
     public string SelectedTitle
     {
         get => _selectedTitle;
         private set => SetProperty(ref _selectedTitle, value);
+    }
+
+    /// <summary>The card line for the newest price change: new price, previous price, date and reason.</summary>
+    public string SelectedPriceChange
+    {
+        get => _selectedPriceChange;
+        private set => SetProperty(ref _selectedPriceChange, value);
+    }
+
+    private async Task LoadLastPriceChangeAsync(Guid productId)
+    {
+        SelectedPriceChange = string.Empty;
+        var result = await _apiClient.GetProductAsync(productId, CancellationToken.None);
+        if (!result.IsSuccess || result.Value is not { } product)
+        {
+            return;
+        }
+
+        SelectedPriceChange = product.LastPrice is { } last
+            ? string.Format(_loc["products.lastPrice"], last.ToString("0.00"),
+                (product.PreviousPrice ?? last).ToString("0.00"),
+                product.LastPriceChangedAt?.ToLocalTime().ToString("yyyy-MM-dd") ?? "-",
+                product.LastPriceReason ?? "-")
+            : _loc["products.lastPriceNone"];
     }
 
     public string? StatusMessage
@@ -100,6 +157,9 @@ public sealed class ProductsViewModel : ObservableObject
             if (SetProperty(ref _isBusy, value))
             {
                 SearchCommand.RaiseCanExecuteChanged();
+                RefreshCommand.RaiseCanExecuteChanged();
+                EditCommand.RaiseCanExecuteChanged();
+                QuarantineCommand.RaiseCanExecuteChanged();
             }
         }
     }
@@ -126,7 +186,7 @@ public sealed class ProductsViewModel : ObservableObject
             return null;
         }
 
-        return fallback.Value.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+        return fallback.Value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
     }
 
     public string SelectionLabel => SelectedProducts.Count == 0
@@ -168,7 +228,104 @@ public sealed class ProductsViewModel : ObservableObject
         }
     }
 
-    public string CountLabel => Products.Count + " " + _loc["medicines.items"];
+    public string CountLabel => Products.Count.ToString(CultureInfo.InvariantCulture) + " " + _loc["medicines.items"];
+
+    public string TotalOnHandLabel => Quantity(Products.Sum(product => product.OnHand));
+
+    public string TotalUnits30Label => Quantity(Products.Sum(product => product.Units30));
+
+    public string TotalUnits90Label => Quantity(Products.Sum(product => product.Units90));
+
+    public bool IsEmpty => Products.Count == 0;
+
+    public bool HasSelection => _selected is not null;
+
+    public string EmptyMessage => _loc["medicines.empty"];
+
+    public string BatchHint => _selected is null ? _loc["products.noBatch"] : string.Empty;
+
+    public bool ShowBatchHint => _selected is null;
+
+    /// <summary>The batch the operator picked; quarantine acts on this row.</summary>
+    public BatchDto? SelectedBatch
+    {
+        get => _selectedBatch;
+        set
+        {
+            if (SetProperty(ref _selectedBatch, value))
+            {
+                OnPropertyChanged(nameof(CanQuarantine));
+                OnPropertyChanged(nameof(SelectedBatchBlocked));
+                QuarantineCommand.RaiseCanExecuteChanged();
+            }
+        }
+    }
+
+    public string QuarantineReason
+    {
+        get => _quarantineReason;
+        set
+        {
+            if (SetProperty(ref _quarantineReason, value))
+            {
+                OnPropertyChanged(nameof(CanQuarantine));
+                QuarantineCommand.RaiseCanExecuteChanged();
+            }
+        }
+    }
+
+    /// <summary>A reason is required, and a batch that is already quarantined or recalled cannot be blocked twice.</summary>
+    public bool CanQuarantine =>
+        _selectedBatch is not null && !IsBlocked(_selectedBatch) && !string.IsNullOrWhiteSpace(QuarantineReason);
+
+    public bool SelectedBatchBlocked => _selectedBatch is not null && IsBlocked(_selectedBatch);
+
+    public string QuarantineLabel => _loc["products.quarantine"] + " (F7)";
+
+    public string BatchHintKey => _loc["products.batchHint"];
+
+    public string QuarantineHint => _loc["products.quarantineHint"];
+
+    /// <summary>
+    /// Blocks the selected batch through POST /traceability/batches/{id}/quarantine. The API has no
+    /// release route, so the screen never offers one.
+    /// </summary>
+    public async Task QuarantineAsync()
+    {
+        if (_selectedBatch is not { } batch || IsBusy)
+        {
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(QuarantineReason))
+        {
+            StatusMessage = _loc["products.quarantineReasonRequired"];
+            return;
+        }
+
+        IsBusy = true;
+        try
+        {
+            var result = await _apiClient.QuarantineBatchAsync(batch.Id, QuarantineReason.Trim(), CancellationToken.None);
+            if (!result.IsSuccess)
+            {
+                StatusMessage = string.Equals(result.Error?.Code, "BATCH_BLOCKED", StringComparison.OrdinalIgnoreCase)
+                    ? _loc["products.quarantineBlocked"]
+                    : result.Error?.Message ?? _loc["products.quarantineFailed"];
+                return;
+            }
+
+            StatusMessage = null;
+            QuarantineReason = string.Empty;
+            var blocked = batch;
+            await LoadBatchesAsync();
+            SelectedBatch = Batches.FirstOrDefault(row => row.Id == blocked.Id) ?? Batches.FirstOrDefault();
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
 
     public async Task LoadAsync()
     {
@@ -181,6 +338,7 @@ public sealed class ProductsViewModel : ObservableObject
             if (!result.IsSuccess || result.Value is null)
             {
                 StatusMessage = _loc["medicines.failed"];
+                NotifyTotals();
                 return;
             }
 
@@ -190,7 +348,7 @@ public sealed class ProductsViewModel : ObservableObject
             }
 
             StatusMessage = null;
-            OnPropertyChanged(nameof(CountLabel));
+            NotifyTotals();
         }
         finally
         {
@@ -204,10 +362,16 @@ public sealed class ProductsViewModel : ObservableObject
         if (_selected is null)
         {
             SelectedTitle = string.Empty;
+            SelectedPriceChange = string.Empty;
+            NotifyBatchHint();
             return;
         }
 
         SelectedTitle = _selected.NameEn + " — " + _selected.Sku;
+        NotifyBatchHint();
+
+        await LoadLastPriceChangeAsync(_selected.ProductId);
+
         var result = await _apiClient.GetBatchesAsync(_selected.ProductId, CancellationToken.None);
         if (!result.IsSuccess || result.Value is null)
         {
@@ -218,5 +382,52 @@ public sealed class ProductsViewModel : ObservableObject
         {
             Batches.Add(batch);
         }
+
+        SelectedBatch = Batches.FirstOrDefault(row => row.Id == SelectedBatch?.Id) ?? Batches.FirstOrDefault();
     }
+
+    /// <summary>Reads the full product so the dialog starts from the server's copy, not the grid row.</summary>
+    public async Task EditSelectedAsync()
+    {
+        if (_selected is null || IsBusy)
+        {
+            return;
+        }
+
+        IsBusy = true;
+        try
+        {
+            var result = await _apiClient.GetProductAsync(_selected.ProductId, CancellationToken.None);
+            if (!result.IsSuccess || result.Value is null)
+            {
+                StatusMessage = _loc["products.editFailed"];
+                return;
+            }
+
+            var editor = new ProductEditViewModel(_apiClient, _loc, result.Value);
+            editor.Saved += saved => { _ = LoadAsync(); };
+            EditRequested?.Invoke(editor);
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    private static bool IsBlocked(BatchDto batch) =>
+        string.Equals(batch.Status, "QUARANTINED", StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(batch.Status, "RECALLED", StringComparison.OrdinalIgnoreCase);
+
+    private void NotifyTotals()
+    {
+        OnPropertyChanged(nameof(CountLabel));
+        OnPropertyChanged(nameof(TotalOnHandLabel));
+        OnPropertyChanged(nameof(TotalUnits30Label));
+        OnPropertyChanged(nameof(TotalUnits90Label));
+        OnPropertyChanged(nameof(IsEmpty));
+    }
+
+    private void NotifyBatchHint() => OnPropertyChanged(nameof(ShowBatchHint));
+
+    private static string Quantity(decimal value) => value.ToString("0.###", CultureInfo.InvariantCulture);
 }

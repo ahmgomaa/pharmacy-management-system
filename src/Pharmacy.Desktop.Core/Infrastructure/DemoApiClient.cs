@@ -10,6 +10,7 @@ namespace Pharmacy.Desktop.Core.Infrastructure;
 public class DemoApiClient : IApiClient
 {
     private readonly HashSet<string> _quarantinedBatches = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<Guid> _quarantinedIds = new();
     private readonly Dictionary<Guid, string> _supplierReturnDrafts = new();
     private readonly Dictionary<Guid, string> _batchNumbersById = new()
     {
@@ -110,8 +111,17 @@ public class DemoApiClient : IApiClient
         // The demo keeps the balance it showed, so a count taken here snapshots what the sheet showed.
         foreach (var batch in batches)
         {
-            _batchOnHand[batch.Id] = batch.OnHand;
+            if (!_batchOnHand.ContainsKey(batch.Id))
+            {
+                _batchOnHand[batch.Id] = batch.OnHand;
+            }
         }
+
+        batches = batches
+            .Select(batch => _quarantinedIds.Contains(batch.Id) || _quarantinedBatches.Contains(batch.BatchNumber)
+                ? batch with { Status = "QUARANTINED", OnHand = 0m }
+                : batch with { OnHand = _batchOnHand[batch.Id] })
+            .ToList();
 
         return Task.FromResult(ApiResult<IReadOnlyList<BatchDto>>.Ok(batches, 200));
     }
@@ -419,6 +429,93 @@ public class DemoApiClient : IApiClient
         return Task.FromResult(ApiResult<CustomerDto>.Ok(created, 201));
     }
 
+    private readonly Dictionary<Guid, ProductEditDto> _products = new();
+
+    private Dictionary<Guid, ProductEditDto> ProductStore()
+    {
+        if (_products.Count == 0)
+        {
+            var catalogue = new DemoMedicinesGateway().GetPageAsync(null, 1, 50, CancellationToken.None).Result.Value!;
+            foreach (var medicine in catalogue.Items)
+            {
+                _products[medicine.Id] = new ProductEditDto(medicine.Id, medicine.Sku, medicine.NameEn, medicine.NameAr,
+                    medicine.GenericName, medicine.PharmaceuticalForm, medicine.UnitsPerPack, medicine.SellingPrice,
+                    medicine.PrescriptionRequired, medicine.ControlledClass, medicine.IsActive, 1);
+            }
+        }
+
+        return _products;
+    }
+
+    public Task<ApiResult<ProductEditDto>> GetProductAsync(Guid id, CancellationToken cancellationToken)
+    {
+        var store = ProductStore();
+        return Task.FromResult(store.TryGetValue(id, out var product)
+            ? ApiResult<ProductEditDto>.Ok(product, 200)
+            : ApiResult<ProductEditDto>.Fail(new ApiErrorBody("NOT_FOUND", "No product exists with this identifier.", null), 404));
+    }
+
+    /// <summary>The reason the last demo product save carried, so a test can see the dialog collected one.</summary>
+    public string? LastPriceChangeReason { get; private set; }
+
+    public Task<ApiResult<ProductEditDto>> SaveProductAsync(ProductWrite product, CancellationToken cancellationToken)
+    {
+        var store = ProductStore();
+        if (product.Id is not { } id)
+        {
+            var created = new ProductEditDto(Guid.NewGuid(), product.Sku, product.NameEn, product.NameAr,
+                product.GenericName, product.DosageForm, product.UnitsPerPack, product.SellingPrice,
+                product.RequiresRx, product.ControlSchedule, product.IsActive, 1);
+            store[created.Id] = created;
+            return Task.FromResult(ApiResult<ProductEditDto>.Ok(created, 201));
+        }
+
+        if (!store.TryGetValue(id, out var existing))
+        {
+            return Task.FromResult(ApiResult<ProductEditDto>.Fail(
+                new ApiErrorBody("NOT_FOUND", "No product exists with this identifier.", null), 404));
+        }
+
+        if (product.RowVersion != existing.RowVersion)
+        {
+            return Task.FromResult(ApiResult<ProductEditDto>.Fail(
+                new ApiErrorBody("ROW_VERSION_CONFLICT", "The product was changed by someone else.", null), 409));
+        }
+
+        // The demo applies the same rule as the server: a price that moves needs a reason.
+        if (product.SellingPrice != existing.SellingPrice && string.IsNullOrWhiteSpace(product.PriceChangeReason))
+        {
+            return Task.FromResult(ApiResult<ProductEditDto>.Fail(
+                new ApiErrorBody("PRICE_REASON_REQUIRED", "A price change needs a reason.", null), 400));
+        }
+
+        LastPriceChangeReason = product.PriceChangeReason;
+        var priceMoved = product.SellingPrice != existing.SellingPrice;
+
+        var updated = existing with
+        {
+            Sku = product.Sku,
+            NameEn = product.NameEn,
+            NameAr = product.NameAr,
+            GenericName = product.GenericName,
+            DosageForm = product.DosageForm,
+            UnitsPerPack = product.UnitsPerPack,
+            SellingPrice = product.SellingPrice,
+            RequiresRx = product.RequiresRx,
+            ControlSchedule = product.ControlSchedule,
+            IsActive = product.IsActive,
+            DefaultLocationCode = product.DefaultLocationCode,
+            RowVersion = existing.RowVersion + 1,
+            LastPrice = priceMoved ? product.SellingPrice : existing.LastPrice,
+            PreviousPrice = priceMoved ? existing.SellingPrice : existing.PreviousPrice,
+            LastPriceReason = priceMoved ? product.PriceChangeReason : existing.LastPriceReason,
+            LastPriceChangedAt = priceMoved ? DateTimeOffset.UtcNow : existing.LastPriceChangedAt
+        };
+
+        store[id] = updated;
+        return Task.FromResult(ApiResult<ProductEditDto>.Ok(updated, 200));
+    }
+
     public Task<ApiResult<IReadOnlyList<ConsumptionDto>>> GetConsumptionAsync(string? query, bool sortByConsumption,
         CancellationToken cancellationToken)
     {
@@ -646,6 +743,9 @@ public class DemoApiClient : IApiClient
             _quarantinedBatches.Add(number);
         }
 
+        // The products screen quarantines a batch by the identifier its own grid carries, which is not one of
+        // the numbers above, so the identifier is remembered too.
+        _quarantinedIds.Add(batchId);
         return Task.FromResult(ApiResult<string>.Ok("Quarantined", 200));
     }
 
@@ -657,6 +757,7 @@ public class DemoApiClient : IApiClient
             _quarantinedBatches.Remove(number);
         }
 
+        _quarantinedIds.Remove(batchId);
         return Task.FromResult(ApiResult<string>.Ok("Released", 200));
     }
 
