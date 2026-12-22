@@ -23,6 +23,12 @@ public sealed class EmbeddedEngine
     private const string AppRole = "pms_app";
     private const string AdministratorRoleName = "Administrator";
     private const int FirstPort = 55432;
+
+    /// <summary>No tool this program starts may hold the setup open forever.</summary>
+    private static readonly TimeSpan ToolTimeout = TimeSpan.FromMinutes(5);
+
+    /// <summary>How long to wait for a tool's output after the tool itself has gone.</summary>
+    private static readonly TimeSpan OutputGrace = TimeSpan.FromSeconds(5);
     private const int PortAttempts = 40;
 
     private readonly List<string> _transcript = new();
@@ -332,8 +338,17 @@ public sealed class EmbeddedEngine
         File.Delete(pidFile);
     }
 
-    private async Task<bool> DatabaseExistsAsync(CancellationToken cancellationToken) =>
-        await ScalarAsync($"select 1 from pg_database where datname = '{DatabaseName}'", cancellationToken) == "1";
+    /// <summary>
+    /// Asked of the maintenance database, not of the one that may not exist yet: the question a first run asks
+    /// cannot itself need the answer.
+    /// </summary>
+    private async Task<bool> DatabaseExistsAsync(CancellationToken cancellationToken)
+    {
+        var answer = await RunPsqlAsync(
+            new[] { "-d", "postgres", "-tAc", $"select 1 from pg_database where datname = '{DatabaseName}'" },
+            cancellationToken);
+        return answer.Output.Trim() == "1";
+    }
 
     private async Task<string> ScalarAsync(string sql, CancellationToken cancellationToken)
     {
@@ -363,7 +378,9 @@ public sealed class EmbeddedEngine
 
     private async Task<ProcessResult> RunPsqlAsync(IEnumerable<string> arguments, CancellationToken cancellationToken)
     {
-        var all = new List<string> { "-h", "127.0.0.1", "-p", Settings.Port.ToString(), "-U", "postgres" };
+        // -w: a tool that decides it needs a password must fail and say so, not sit waiting for one that nobody
+        // is there to type.
+        var all = new List<string> { "-w", "-h", "127.0.0.1", "-p", Settings.Port.ToString(), "-U", "postgres" };
         all.AddRange(arguments);
 
         if (!all.Contains("-d"))
@@ -381,6 +398,7 @@ public sealed class EmbeddedEngine
         var executable = Path.Combine(PgRoot, "bin", tool);
         var startInfo = new ProcessStartInfo(executable)
         {
+            RedirectStandardInput = true,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
             UseShellExecute = false,
@@ -402,11 +420,49 @@ public sealed class EmbeddedEngine
         using var process = Process.Start(startInfo)
             ?? throw new InvalidOperationException($"The program could not start {executable}.");
 
-        var output = process.StandardOutput.ReadToEndAsync(cancellationToken);
-        var error = process.StandardError.ReadToEndAsync(cancellationToken);
-        await process.WaitForExitAsync(cancellationToken);
+        // Nothing this program runs has a question to ask, and stdin is closed so a tool that tries cannot wait
+        // for an answer that will never come.
+        try
+        {
+            process.StandardInput.Close();
+        }
+        catch (IOException)
+        {
+            // A tool that already closed its own stdin is not a problem.
+        }
 
-        var text = (await output + await error).Trim();
+        var output = process.StandardOutput.ReadToEndAsync();
+        var error = process.StandardError.ReadToEndAsync();
+
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        limit.CancelAfter(ToolTimeout);
+        try
+        {
+            await process.WaitForExitAsync(limit.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            try
+            {
+                process.Kill(entireProcessTree: true);
+            }
+            catch (InvalidOperationException)
+            {
+                // It exited between the timeout and the kill.
+            }
+
+            if (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+
+            var stopped = await CollectOutputAsync(output, error, cancellationToken);
+            throw new InvalidOperationException(
+                $"{tool} was still running after {ToolTimeout.TotalMinutes:0} minutes and was stopped."
+                + Environment.NewLine + stopped + Environment.NewLine + ReadTail(Path.Combine(LogDir, "postgres.log")));
+        }
+
+        var text = await CollectOutputAsync(output, error, cancellationToken);
         var result = new ProcessResult(process.ExitCode, text);
 
         if (result.ExitCode != 0 && throwOnError)
@@ -415,6 +471,24 @@ public sealed class EmbeddedEngine
         }
 
         return result;
+    }
+
+    /// <summary>
+    /// What a tool printed, without waiting for the end of a pipe a child is still holding. pg_ctl starts the
+    /// server and leaves it running with the handles it was given, so waiting for its output to end waits
+    /// forever: that is the hang a first run showed, with the engine up and the setup window going nowhere.
+    /// </summary>
+    private static async Task<string> CollectOutputAsync(Task<string> output, Task<string> error,
+        CancellationToken cancellationToken)
+    {
+        var both = Task.WhenAll(output, error);
+        var finished = await Task.WhenAny(both, Task.Delay(OutputGrace, cancellationToken));
+        if (finished != both)
+        {
+            return "the tool left a process running, so the end of its output was not waited for";
+        }
+
+        return ((await output) + (await error)).Trim();
     }
 
     private static bool IsPortFree(int port)
