@@ -6,6 +6,11 @@ using Pharmacy.Desktop.Core.Modules.Returns;
 
 namespace Pharmacy.Desktop.Views;
 
+/// <summary>
+/// The returns over a date range. The grid carries a floor on every column and asks for a fresh
+/// layout once the rows are in, so a window measured before it has its final width cannot squeeze
+/// the columns down to two-letter stubs.
+/// </summary>
 public partial class ReturnsListView : UserControl
 {
     public ReturnsListView()
