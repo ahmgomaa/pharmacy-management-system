@@ -245,10 +245,9 @@ public static class ScreenshotHarness
             await medicines.LoadAsync(1);
         }
 
-        // Keep this window open: the frame below is the same shell showing a screen that could not open, and a
-        // Window cannot be shown again once it has been closed. Render closes the window when it is done, so the
-        // second render used to throw "Cannot set Visibility or call Show ... after a Window has closed" and
-        // photograph a blank frame instead of the failure.
+        // The shell is rendered twice, so it stays open between the two frames: Render closes a window when it
+        // is done with it, and showing a closed one throws. That is what produced the blank frame and the
+        // sidecar the run failed on.
         await RenderAsync(shellWindow, 1280, 760, Path.Combine(directory, "02-shell-medicines-en.png"),
             keepOpen: true);
 
@@ -256,7 +255,7 @@ public static class ScreenshotHarness
         // the program still there. This is the shape that used to be the process disappearing.
         navigation.ShowFailure("catalog.medicines", new InvalidOperationException(
             "No connection could be made because the target machine actively refused it. (localhost:5443)"));
-        Render(shellWindow, 1280, 760, Path.Combine(directory, "02b-screen-failure-en.png"));
+        await RenderAsync(shellWindow, 1280, 760, Path.Combine(directory, "02b-screen-failure-en.png"));
         navigation.Select("catalog.medicines");
         CaptureMenuBar(loc, session, apiClient, directory);
 

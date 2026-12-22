@@ -89,10 +89,22 @@ internal static class SaleSeed
             VALUES ({branchId}, {batchId}, 'OPENING_BALANCE', 10, 'TEST', {batchId}, 'test opening', {userId})
             """);
 
-        return new Seed(branchId, userId, shiftId, batchId, unitId);
+        // A customer with credit, for the sales that put part of the invoice on account.
+        var customerId = Guid.NewGuid();
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO customers (id, customer_code, full_name, credit_limit)
+            VALUES ({customerId}, {"SC-" + Guid.NewGuid().ToString("N")[..6]}, 'Sale seed customer', 500)
+            """);
+
+        // The permissions the money screens ask for at the write: a sale needs sales.create, a return
+        // sales.refund, and a test that leaves them out is testing a user who holds nothing.
+        await PermissionGrants.GrantAsync(db, userId, "sales.create", "sales.view", "sales.refund");
+
+        return new Seed(branchId, userId, shiftId, batchId, unitId, customerId);
     }
 
-    public sealed record Seed(Guid BranchId, Guid UserId, Guid ShiftId, Guid BatchId, Guid UnitId);
+    public sealed record Seed(Guid BranchId, Guid UserId, Guid ShiftId, Guid BatchId, Guid UnitId,
+        Guid CustomerId);
 }
 
 /// <summary>A product with no shelf yet, and a supplier, for the receiving tests.</summary>

@@ -21,8 +21,13 @@ public sealed class EmbeddedScriptsTests
             .Where(name => name.StartsWith("database/", StringComparison.Ordinal))
             .ToList();
 
-        Assert.Contains("database/02_Database_Schema_PostgreSQL.sql", names);
-        Assert.Contains(names, name => name.Contains("migrations/", StringComparison.Ordinal));
-        Assert.Contains(names, name => name.EndsWith("apply_pms_app_grants.sql", StringComparison.Ordinal));
+        // The separator in a resource name comes from the build machine's file system, so the test asks for the
+        // shape of the name rather than one platform's slash: this failed on the Windows runner and passed on
+        // Linux, which is the wrong way round for a check about what a published build carries.
+        static string Normalized(string name) => name.Replace('\\', '/');
+
+        Assert.Contains(names, name => Normalized(name) == "database/02_Database_Schema_PostgreSQL.sql");
+        Assert.Contains(names, name => Normalized(name).StartsWith("database/migrations/", StringComparison.Ordinal));
+        Assert.Contains(names, name => Normalized(name).EndsWith("apply_pms_app_grants.sql", StringComparison.Ordinal));
     }
 }

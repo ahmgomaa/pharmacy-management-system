@@ -9,6 +9,7 @@ namespace Pharmacy.Desktop.Core.Modules.Customers;
 public sealed class CustomersViewModel : ObservableObject, IDisposable
 {
     private readonly IApiClient _apiClient;
+    private readonly Pharmacy.Desktop.Core.Data.CatalogueGateway? _catalogue;
     private readonly Loc _loc;
     private string _searchText = string.Empty;
     private string? _statusMessage;
@@ -16,10 +17,11 @@ public sealed class CustomersViewModel : ObservableObject, IDisposable
     private CustomerRow? _selected;
     private readonly PropertyChangedEventHandler _languageHandler;
 
-    public CustomersViewModel(IApiClient apiClient, Loc loc)
+    public CustomersViewModel(IApiClient apiClient, Loc loc, Pharmacy.Desktop.Core.Data.CatalogueGateway? catalogue = null)
     {
         _apiClient = apiClient;
         _loc = loc;
+        _catalogue = catalogue;
 
         Customers = new ObservableCollection<CustomerRow>();
         // The labels come out of Loc, so a language switch has to re-raise them; the rows carry their own.
@@ -122,7 +124,19 @@ public sealed class CustomersViewModel : ObservableObject, IDisposable
         try
         {
             var query = SearchText;
-            var result = await _apiClient.GetCustomersAsync(query, CancellationToken.None);
+
+            // The terminal's own database first: the customers screen is how a pharmacist looks somebody up at
+            // the counter, and it must open on an install with no server.
+            IReadOnlyList<CustomerDto>? local = null;
+            if (_catalogue is { } catalogue && await catalogue.SearchCustomersAsync(query, 200, CancellationToken.None) is { } rows)
+            {
+                local = rows.Select(row => new CustomerDto(row.Id, row.CustomerCode, row.FullName, row.Phone,
+                    row.Address, row.CreditLimit, row.IsActive, row.RowVersion)).ToList();
+            }
+
+            var result = local is not null
+                ? ApiResult<IReadOnlyList<CustomerDto>>.Ok(local, 200)
+                : await _apiClient.GetCustomersAsync(query, CancellationToken.None);
 
             if (version != _loadVersion)
             {

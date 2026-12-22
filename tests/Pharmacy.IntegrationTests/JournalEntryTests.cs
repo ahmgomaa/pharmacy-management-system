@@ -1,3 +1,5 @@
+using System.Net.Http.Json;
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Pharmacy.Application.Abstractions;
 using Pharmacy.Infrastructure.Persistence;
@@ -50,6 +52,27 @@ public sealed class JournalEntryTests(ApiFactory factory) : IClassFixture<ApiFac
     }
 
     [Fact]
+    public async Task A_split_tender_is_booked_to_each_account_it_was_paid_with()
+    {
+        await using var db = NewContext();
+        var repository = new EfSaleWriteRepository(db);
+        var seed = await SaleSeed.CreateAsync(db);
+
+        // Half in the drawer, half on the customer's account. The sale is one invoice and two debts.
+        var sale = await repository.CreateAsync(new SaleWriteRequest(seed.ShiftId, seed.BranchId, seed.UserId,
+            [new SaleWriteLine(seed.BatchId, 1m, seed.UnitId)],
+            [new SaleWritePayment("CASH", 28m), new SaleWritePayment("CREDIT", 29m)],
+            CustomerId: seed.CustomerId));
+
+        Assert.True(sale.Success, sale.ErrorMessage);
+
+        var lines = await LinesAsync(db, "SALE", sale.SaleId);
+        Assert.Equal(28m, lines.Single(line => line.AccountCode == JournalWriter.Cash).Debit);
+        Assert.Equal(29m, lines.Single(line => line.AccountCode == JournalWriter.AccountsReceivable).Debit);
+        Assert.Equal(lines.Sum(line => line.Debit), lines.Sum(line => line.Credit));
+    }
+
+    [Fact]
     public async Task A_return_posts_the_mirror_of_the_sale_and_the_drawer_goes_back()
     {
         await using var db = NewContext();
@@ -91,6 +114,49 @@ public sealed class JournalEntryTests(ApiFactory factory) : IClassFixture<ApiFac
         Assert.Equal(50m, lines.Single(line => line.AccountCode == JournalWriter.Inventory).Debit);
         Assert.Equal(50m, lines.Single(line => line.AccountCode == JournalWriter.AccountsPayable).Credit);
         Assert.Equal(lines.Sum(line => line.Debit), lines.Sum(line => line.Credit));
+    }
+
+    [Fact]
+    public async Task An_expense_posts_its_cost_and_the_money_that_left_the_drawer()
+    {
+        using var client = await SignedInClientAsync();
+        var seed = await SaleSeed.CreateAsync(NewContext());
+
+        var categories = await client.GetAsync("/expense-categories");
+        categories.EnsureSuccessStatusCode();
+        using var categoriesPayload = JsonDocument.Parse(await categories.Content.ReadAsStringAsync());
+        var categoryId = categoriesPayload.RootElement.GetProperty("items")[0].GetProperty("id").GetGuid();
+
+        var response = await client.PostAsJsonAsync("/expenses", new
+        {
+            categoryId,
+            description = "Cleaning the shelves",
+            amount = 120m,
+            paymentMethod = "CASH"
+        });
+        response.EnsureSuccessStatusCode();
+        using var payload = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        var expenseId = payload.RootElement.GetProperty("id").GetGuid();
+
+        await using var db = NewContext();
+        var lines = await LinesAsync(db, "EXPENSE", expenseId);
+        Assert.NotEmpty(lines);
+        Assert.Equal(lines.Sum(line => line.Debit), lines.Sum(line => line.Credit));
+        Assert.Contains(lines, line => line.Debit == 120m);
+        Assert.Contains(lines, line => line.AccountCode == JournalWriter.Cash && line.Credit == 120m);
+        Assert.NotEqual(Guid.Empty, seed.BranchId);
+    }
+
+    private async Task<HttpClient> SignedInClientAsync()
+    {
+        var client = factory.CreateClient();
+        var response = await client.PostAsJsonAsync("/api/v1/auth/login",
+            new { username = "admin", password = "Admin#2026" });
+        response.EnsureSuccessStatusCode();
+        using var payload = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        client.DefaultRequestHeaders.Authorization =
+            new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", payload.RootElement.GetProperty("token").GetString());
+        return client;
     }
 
     private static async Task<List<LineRow>> LinesAsync(PmsDbContext db, string sourceType, Guid sourceId) =>

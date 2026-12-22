@@ -39,6 +39,12 @@ public static class ModuleRegistry
             () => new Pharmacy.Infrastructure.Persistence.EfSalesReturnWriteRepository(AppHost.Database.CreateContext()),
             AppHost.Session);
 
+        // The catalogue reads - the products list, the product editor, the customer directory - go to the
+        // terminal's own database. One factory, so every screen that reads the catalogue reads it the same way.
+        Pharmacy.Desktop.Core.Data.CatalogueGateway CatalogueGateway() => new(
+            () => new Pharmacy.Infrastructure.Persistence.EfCatalogueRepository(AppHost.Database.CreateContext()),
+            AppHost.Session);
+
         // The patient card finds the sale a prescription is dispensed against, so it reads sales the same way
         // the till writes them: in process when the database is there.
         Pharmacy.Desktop.Core.Data.SaleGateway SaleGatewayForCard() => new(apiClient,
@@ -105,7 +111,7 @@ public static class ModuleRegistry
             () => new SupplierPaymentsView { DataContext = new SupplierPaymentsViewModel(apiClient, loc) }));
         navigation.Register(new ScreenDefinition("inventory.shortages", "menu.shortages", () => new PlaceholderView()));
         navigation.Register(new ScreenDefinition("customers.master", "menu.customers",
-            () => new CustomersView { DataContext = new CustomersViewModel(apiClient, loc) }));
+            () => new CustomersView { DataContext = new CustomersViewModel(apiClient, loc, CatalogueGateway()) }));
 
         navigation.Register(new ScreenDefinition("customers.receivables", "menu.receivables",
             () => new ReceivablesView { DataContext = new ReceivablesViewModel(apiClient, loc) }));

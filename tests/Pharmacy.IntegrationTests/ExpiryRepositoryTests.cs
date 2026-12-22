@@ -67,6 +67,11 @@ public sealed class ExpiryRepositoryTests
             await db.Database.ExecuteSqlInterpolatedAsync($"""
                 INSERT INTO stock_balances (branch_id, batch_id, on_hand) VALUES ({branchId}, {batchId}, 40)
                 """);
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO stock_movements (branch_id, batch_id, movement_type, quantity_change, reference_type,
+                                             reference_id, reason, created_by)
+                VALUES ({branchId}, {batchId}, 'OPENING_BALANCE', 40, 'TEST', {batchId}, 'test opening', {userId})
+                """);
 
             var repository = new EfExpiryRepository(db);
 

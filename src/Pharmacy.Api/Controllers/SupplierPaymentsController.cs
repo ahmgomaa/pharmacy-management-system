@@ -184,6 +184,17 @@ public sealed class SupplierPaymentsController(PmsDbContext db, ICurrentRequestC
                     {balanceNow - request.Amount})
             """, cancellationToken);
 
+        // The books: the supplier is owed less and the money left the drawer or the bank for it.
+        var paidFrom = string.Equals(request.PaymentMethod, "CASH", StringComparison.OrdinalIgnoreCase)
+            ? JournalWriter.Cash
+            : "1020";
+        await new JournalWriter(db).PostAsync(branchId, requestContext.UserId.Value, "SUPPLIER_PAYMENT", paymentId,
+            "Supplier payment " + number,
+            [
+                new JournalLine(JournalWriter.AccountsPayable, request.Amount, 0m, "Paid to supplier"),
+                new JournalLine(paidFrom, 0m, request.Amount, "Paid to supplier")
+            ], cancellationToken);
+
         await transaction.CommitAsync(cancellationToken);
 
         var payment = await db.Database.SqlQuery<SupplierPaymentRow>($"""

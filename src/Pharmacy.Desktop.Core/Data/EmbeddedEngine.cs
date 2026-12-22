@@ -137,8 +137,10 @@ public sealed class EmbeddedEngine
         // The grants come after the tables: the script revokes write rights on tables by name, and it sets the
         // password the program connects with, which is why it runs every time rather than once.
         progress?.Report("applying the program's grants");
+        // The grants script writes PASSWORD :pms_app_password, and psql substitutes a variable as raw text, so the
+        // value carries its own quotes - the same way the installer passes it.
         await RunPsqlFileAsync(Path.Combine(ScriptRoot, "security", "apply_pms_app_grants.sql"), cancellationToken,
-            ("pms_app_password", Settings.AppPassword));
+            ("pms_app_password", "'" + Settings.AppPassword + "'"));
 
         Settings.Provisioned = true;
         SaveSettings();
@@ -377,7 +379,7 @@ public sealed class EmbeddedEngine
     private async Task<ProcessResult> RunPsqlAsync(IEnumerable<string> arguments, CancellationToken cancellationToken)
     {
         // -w: a tool that decides it needs a password must fail and say so, not sit waiting for one that nobody
-        // is there to type. That is how a first run hangs with the setup window open and no explanation on it.
+        // is there to type.
         var all = new List<string> { "-w", "-h", "127.0.0.1", "-p", Settings.Port.ToString(), "-U", "postgres" };
         all.AddRange(arguments);
 

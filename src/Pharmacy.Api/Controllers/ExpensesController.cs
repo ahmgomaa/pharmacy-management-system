@@ -130,6 +130,21 @@ public sealed class ExpensesController(PmsDbContext db, ICurrentRequestContext r
                 request.Description.Trim(), requestContext.UserId.Value, cancellationToken);
         }
 
+        // The books: the expense is a cost and the money left the drawer (or the bank) for it.
+        var expenseAccount = await db.Database.SqlQuery<string?>($"""
+            SELECT a.account_code AS "Value"
+            FROM expense_categories c JOIN accounts a ON a.id = c.account_id
+            WHERE c.id = {request.CategoryId}
+            """).SingleOrDefaultAsync(cancellationToken);
+
+        var paidFrom = method == "CASH" ? JournalWriter.Cash : "1020";
+        await new JournalWriter(db).PostAsync(branchId, requestContext.UserId.Value, "EXPENSE", expenseId,
+            "Expense " + number,
+            [
+                new JournalLine(expenseAccount ?? "5095", request.Amount, 0m, request.Description.Trim()),
+                new JournalLine(paidFrom, 0m, request.Amount, request.Description.Trim())
+            ], cancellationToken);
+
         await transaction.CommitAsync(cancellationToken);
 
         return Ok(await LoadAsync(expenseId, branchId, cancellationToken));

@@ -65,6 +65,47 @@ public sealed class EfCatalogueRepository(PmsDbContext db) : ICatalogueRepositor
             """).ToListAsync(cancellationToken);
     }
 
+    public async Task<IReadOnlyList<CustomerSummary>> SearchCustomersAsync(string? term, int limit,
+        CancellationToken cancellationToken)
+    {
+        var wanted = string.IsNullOrWhiteSpace(term) ? null : term.Trim();
+        return await db.Database.SqlQuery<CustomerSummary>($"""
+            SELECT id AS "Id", customer_code AS "CustomerCode", full_name AS "FullName", phone AS "Phone",
+                   address AS "Address", credit_limit AS "CreditLimit", is_active AS "IsActive",
+                   row_version AS "RowVersion"
+            FROM customers
+            WHERE deleted_at IS NULL
+              AND (CAST({wanted} AS text) IS NULL
+                   OR full_name ILIKE '%' || CAST({wanted} AS text) || '%'
+                   OR customer_code ILIKE '%' || CAST({wanted} AS text) || '%'
+                   OR coalesce(phone, '') ILIKE '%' || CAST({wanted} AS text) || '%')
+            ORDER BY full_name
+            LIMIT {Math.Clamp(limit, 1, 200)}
+            """).ToListAsync(cancellationToken);
+    }
+
+    public async Task<CatalogueProduct?> GetProductAsync(Guid productId, CancellationToken cancellationToken) =>
+        await db.Database.SqlQuery<CatalogueProduct>($"""
+            SELECT id AS "Id", sku AS "Sku", name_en AS "NameEn", name_ar AS "NameAr", generic_name AS "GenericName",
+                   pharmaceutical_form AS "DosageForm", units_per_pack AS "UnitsPerPack", selling_price AS "SellingPrice",
+                   prescription_required AS "RequiresRx", controlled_class AS "ControlSchedule", is_active AS "IsActive",
+                   row_version AS "RowVersion"
+            FROM medicines WHERE id = {productId}
+            """).FirstOrDefaultAsync(cancellationToken);
+
+    public async Task<IReadOnlyList<CatalogueBatch>> GetBatchesAsync(Guid productId, Guid branchId,
+        CancellationToken cancellationToken) =>
+        await db.Database.SqlQuery<CatalogueBatch>($"""
+            SELECT b.id AS "Id", b.medicine_id AS "ProductId", b.batch_number AS "BatchNumber",
+                   b.expiration_date AS "ExpiryDate", b.status AS "Status",
+                   coalesce(sb.on_hand, 0)::numeric AS "OnHand",
+                   coalesce(b.effective_unit_cost, 0)::numeric AS "UnitCost"
+            FROM batches b
+            LEFT JOIN stock_balances sb ON sb.batch_id = b.id AND sb.branch_id = {branchId}
+            WHERE b.medicine_id = {productId}
+            ORDER BY b.expiration_date, b.batch_number
+            """).ToListAsync(cancellationToken);
+
     /// <summary>
     /// The highest numeric suffix on the codes with this prefix, not the last row inserted: an item
     /// added out of order must not hand out a code that is already printed on a label.

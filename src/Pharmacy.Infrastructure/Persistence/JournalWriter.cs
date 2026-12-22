@@ -16,6 +16,8 @@ public sealed class JournalWriter(PmsDbContext db)
     // The chart the schema seeds. Named here rather than scattered through the writers so a wrong code is one
     // mistake in one place instead of six.
     public const string Cash = "1010";
+    public const string Bank = "1020";
+    public const string Wallet = "1030";
     public const string AccountsReceivable = "1100";
     public const string Inventory = "1200";
     public const string InputVat = "1300";
@@ -24,6 +26,8 @@ public sealed class JournalWriter(PmsDbContext db)
     public const string SalesRevenue = "4010";
     public const string SalesReturns = "4020";
     public const string CostOfGoodsSold = "5010";
+    public const string RoundingIncome = "4090";
+    public const string RoundingExpense = "5090";
 
     /// <summary>
     /// Posts one entry. The lines are checked before anything is written: an entry whose debits and credits do
