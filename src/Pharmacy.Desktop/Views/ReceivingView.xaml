@@ -198,10 +198,10 @@
                         <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.currentBalance]}" Binding="{Binding CurrentBalanceLabel}" Width="96" IsReadOnly="True" />
                         <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.salePrice]}" Binding="{Binding SellingPrice, StringFormat={}{0:0.00}}" Width="80" IsReadOnly="True" />
                         <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.cost]}" Binding="{Binding UnitCost, UpdateSourceTrigger=PropertyChanged, StringFormat={}{0:0.00}}" Width="80" />
-                        <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.taxPercent]}" Binding="{Binding TaxPercent, UpdateSourceTrigger=PropertyChanged, StringFormat={}{0:0.##}}" Width="66" />
-                        <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.discount]}" Binding="{Binding DiscountAmount, UpdateSourceTrigger=PropertyChanged, StringFormat={}{0:0.00}}" Width="70" />
-                        <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.netIncl]}" Binding="{Binding NetIncl, StringFormat={}{0:0.00}}" Width="86" IsReadOnly="True" />
-                        <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.publicIncl]}" Binding="{Binding PublicIncl, StringFormat={}{0:0.00}}" Width="90" IsReadOnly="True" />
+                        <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.taxPercent]}" Binding="{Binding TaxPercent, UpdateSourceTrigger=PropertyChanged, StringFormat={}{0:0.##}}" Width="76" MinWidth="76" />
+                        <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.discount]}" Binding="{Binding DiscountAmount, UpdateSourceTrigger=PropertyChanged, StringFormat={}{0:0.00}}" Width="84" MinWidth="84" />
+                        <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.netIncl]}" Binding="{Binding NetIncl, StringFormat={}{0:0.00}}" Width="100" MinWidth="100" IsReadOnly="True" />
+                        <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.publicIncl]}" Binding="{Binding PublicIncl, StringFormat={}{0:0.00}}" Width="110" MinWidth="110" IsReadOnly="True" />
                     </DataGrid.Columns>
                 </DataGrid>
             </Grid>
