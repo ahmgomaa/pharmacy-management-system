@@ -166,7 +166,22 @@ jobs:
           git add docs/install-proof
           git commit -m 'proof: the till as the clean install left it [skip ci]'
           if ($LASTEXITCODE -ne 0) { Write-Host 'the picture is unchanged'; exit 0 }
+
+          # The picture is a nicety; the proof is the run. If main moved while the install was running, leave
+          # the picture in the artifact instead of fighting for a commit and turning a green proof red.
+          git fetch origin main
+          $startedFrom = (git rev-parse HEAD~1)
+          $mainNow = (git rev-parse origin/main)
+          if ($startedFrom -ne $mainNow) {
+            Write-Host "main moved from $startedFrom to $mainNow while this ran; the picture stays in the artifact"
+            exit 0
+          }
+
           git push
+          if ($LASTEXITCODE -ne 0) {
+            Write-Host '::warning::the picture could not be pushed; it is still in the artifact'
+            exit 0
+          }
 
       # The picture is not the proof on its own: what the import and the sale wrote has to be in the
       # database, and it has to be the owner's file that put it there.
