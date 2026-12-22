@@ -578,7 +578,7 @@ public sealed class SaleViewModel : ObservableObject
                 }
             }
 
-            var result = await _apiClient.CreateSaleAsync(_shift.Id, lines, payments, PrescriptionId, CancellationToken.None);
+            var result = await _gateway.CreateSaleAsync(_shift.Id, lines, payments, PrescriptionId, CancellationToken.None);
             if (!result.IsSuccess || result.Value is null)
             {
                 StatusMessage = result.Error?.Code == "PRESCRIPTION_REQUIRED"

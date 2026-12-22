@@ -37,7 +37,8 @@ public static class ModuleRegistry
                 DataContext = new SaleViewModel(apiClient, loc, AppHost.Sessions.Current?.FullName ?? string.Empty,
                     new Pharmacy.Desktop.Core.Data.SaleGateway(apiClient,
                         () => new Pharmacy.Infrastructure.Persistence.EfSaleRepository(AppHost.Database.CreateContext()),
-                        AppHost.Session))
+                        AppHost.Session,
+                        () => new Pharmacy.Infrastructure.Persistence.EfSaleWriteRepository(AppHost.Database.CreateContext())))
             }));
         navigation.Register(new ScreenDefinition("sales.returns", "menu.returns",
             () => new ReturnView { DataContext = new ReturnViewModel(apiClient, loc) }));

@@ -8,7 +8,8 @@ namespace Pharmacy.Desktop.Core.Data;
 /// the HTTP client for the screens that have not moved yet, so a screen keeps working while the API is
 /// taken away underneath it.
 /// </summary>
-public sealed class SaleGateway(IApiClient apiClient, Func<ISaleRepository>? repositoryFactory, SessionContext session)
+public sealed class SaleGateway(IApiClient apiClient, Func<ISaleRepository>? repositoryFactory, SessionContext session,
+    Func<ISaleWriteRepository>? writeRepositoryFactory = null)
 {
     /// <summary>
     /// Why the database was not used, when it was not. Silent fallback hides a misconfigured connection
@@ -102,6 +103,46 @@ public sealed class SaleGateway(IApiClient apiClient, Func<ISaleRepository>? rep
         return item is null
             ? ApiResult<MedicineDto>.Fail(new ApiErrorBody("NOT_FOUND", "No item carries this barcode.", null), 404)
             : ApiResult<MedicineDto>.Ok(Map(item), 200);
+    }
+
+    /// <summary>
+    /// Posts the sale. In process when the database answers, on the server when it does not, so a terminal
+    /// without one keeps working while the conversion is finished.
+    /// </summary>
+    public async Task<ApiResult<SaleResultDto>> CreateSaleAsync(Guid shiftId, IReadOnlyList<SaleLineInput> lines,
+        IReadOnlyList<SalePaymentInput> payments, Guid? prescriptionId, CancellationToken cancellationToken)
+    {
+        if (writeRepositoryFactory is null || session.BranchId is not { } branchId || session.UserId is not { } userId)
+        {
+            return await apiClient.CreateSaleAsync(shiftId, lines, payments, prescriptionId, cancellationToken);
+        }
+
+        try
+        {
+            var repository = writeRepositoryFactory();
+            var result = await repository.CreateAsync(new SaleWriteRequest(shiftId, branchId, userId,
+                lines.Select(line => new SaleWriteLine(line.BatchId, line.Units, line.UnitId)).ToList(),
+                payments.Select(payment => new SaleWritePayment(payment.Method, payment.Amount)).ToList(),
+                PrescriptionId: prescriptionId), cancellationToken);
+
+            if (!result.Success)
+            {
+                return ApiResult<SaleResultDto>.Fail(
+                    new ApiErrorBody(result.ErrorCode ?? "INVALID_REQUEST", result.ErrorMessage ?? "The sale was refused.", null),
+                    409);
+            }
+
+            var sale = new SaleResultDto(result.SaleId, result.InvoiceNumber, DateTimeOffset.Now, result.TotalAmount,
+                "COMPLETED",
+                result.Lines.Select(line => new SaleLineResultDto(line.Id, line.ProductId, line.NameAr, line.NameEn,
+                    line.Units, line.UnitPrice, line.LineTotal)).ToList());
+            return ApiResult<SaleResultDto>.Ok(sale, 201);
+        }
+        catch (Exception exception)
+        {
+            UnavailableReason = exception.Message;
+            return await apiClient.CreateSaleAsync(shiftId, lines, payments, prescriptionId, cancellationToken);
+        }
     }
 
     /// <summary>Every item a scanned code belongs to. Two products can share a supplier's barcode.</summary>
