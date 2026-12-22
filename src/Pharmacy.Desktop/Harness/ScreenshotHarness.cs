@@ -201,7 +201,7 @@ public static class ScreenshotHarness
                 sale.Tendered = 2000m;
                 await sale.PayAsync();
             }
-        });
+        }, keepOpen: true);
 
         saleShellViewModel.Dispose();
 
@@ -862,7 +862,8 @@ public static class ScreenshotHarness
     /// </summary>
     private static readonly TimeSpan ScreenBudget = TimeSpan.FromSeconds(30);
 
-    private static async Task RenderAsync(Window window, int width, int height, string path, Func<Task>? prepare = null)
+    private static async Task RenderAsync(Window window, int width, int height, string path, Func<Task>? prepare = null,
+        bool keepOpen = false)
     {
         var screen = Path.GetFileName(path);
         var watchdog = new System.Windows.Threading.DispatcherTimer(
@@ -894,7 +895,11 @@ public static class ScreenshotHarness
             }
 
             RenderElement((FrameworkElement)window.Content, width, height, path, window.Background);
-            window.Close();
+            if (!keepOpen)
+            {
+                window.Close();
+            }
+
             watchdog.Stop();
         }
         catch (Exception exception)
