@@ -12,6 +12,9 @@
         FontFamily="{StaticResource AppFontFamily}"
         FontSize="{StaticResource BodySmall}"
         PreviewKeyDown="OnPreviewKeyDown">
+    <Window.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
+    </Window.Resources>
     <Border Padding="24" Background="{StaticResource SurfaceBrush}">
         <StackPanel>
             <TextBlock Text="{Binding Title}" FontSize="{StaticResource HeadlineSmall}" FontWeight="Medium"
