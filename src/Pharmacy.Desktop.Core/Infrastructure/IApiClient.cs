@@ -1,9 +1,22 @@
+using Pharmacy.Desktop.Core.Modules.Admin;
+using Pharmacy.Desktop.Core.Modules.Customers;
+using Pharmacy.Desktop.Core.Modules.Receivables;
+
+using Pharmacy.Desktop.Core.Modules.Delivery;
+
 namespace Pharmacy.Desktop.Core.Infrastructure;
 
 public interface IApiClient : IMedicinesGateway
 {
     Task<ApiResult<LoginResponseDto>> LoginAsync(string username, string password, CancellationToken cancellationToken);
     Task<bool> IsHealthyAsync(CancellationToken cancellationToken);
+
+    /// <summary>Resolves a typed or scanned barcode to its item.</summary>
+    Task<ApiResult<MedicineDto>> GetByBarcodeAsync(string code, CancellationToken cancellationToken);
+
+    /// <summary>What to print on each item's label, with an internal barcode generated for an item that has none.</summary>
+    Task<ApiResult<IReadOnlyList<LabelProductDto>>> GetLabelProductsAsync(IReadOnlyList<Guid> productIds,
+        CancellationToken cancellationToken);
 
     Task<ApiResult<IReadOnlyList<BatchDto>>> GetBatchesAsync(Guid productId, CancellationToken cancellationToken);
 
@@ -50,6 +63,23 @@ public interface IApiClient : IMedicinesGateway
 
     Task<ApiResult<CustomerDto>> SaveCustomerAsync(CustomerWrite customer, CancellationToken cancellationToken);
 
+    Task<ApiResult<CustomerStatementDto>> GetCustomerStatementAsync(Guid customerId, DateOnly from, DateOnly to,
+        CancellationToken cancellationToken);
+
+    Task<ApiResult<ReceivablesPageDto>> GetReceivablesAsync(CancellationToken cancellationToken);
+
+    Task<ApiResult<CustomerPaymentResultDto>> TakeCustomerPaymentAsync(Guid customerId, decimal amount, string method,
+        CancellationToken cancellationToken);
+
+    Task<ApiResult<DeliveryOrdersPageDto>> GetDeliveryOrdersAsync(string? status, CancellationToken cancellationToken);
+
+    Task<ApiResult<IReadOnlyList<CourierDto>>> GetCouriersAsync(CancellationToken cancellationToken);
+
+    Task<ApiResult<DeliveryOrderDetailDto>> DispatchDeliveryOrderAsync(Guid id, Guid? courierId,
+        CancellationToken cancellationToken);
+
+    Task<ApiResult<DeliveryOrderDetailDto>> MarkDeliveryOrderDeliveredAsync(Guid id, CancellationToken cancellationToken);
+
     Task<ApiResult<IReadOnlyList<ConsumptionDto>>> GetConsumptionAsync(string? query, bool sortByConsumption,
         CancellationToken cancellationToken);
 
@@ -70,6 +100,22 @@ public interface IApiClient : IMedicinesGateway
         CancellationToken cancellationToken);
 
     Task<ApiResult<IReadOnlyList<ExpiryAlertDto>>> GetExpiryAlertsAsync(int days, CancellationToken cancellationToken);
+
+    /// <summary>Takes a batch off the shelf: the batch, its serials and its branch stock stop being sellable.</summary>
+    Task<ApiResult<string>> QuarantineBatchAsync(Guid batchId, string reason, CancellationToken cancellationToken);
+
+    /// <summary>Puts a quarantined batch back on the shelf. The server refuses a batch that is not quarantined.</summary>
+    Task<ApiResult<string>> ReleaseBatchAsync(Guid batchId, string reason, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Writes a supplier return for one batch as a draft. Nothing leaves stock until the draft is posted,
+    /// which is a separate call from the supplier returns list.
+    /// </summary>
+    Task<ApiResult<SupplierReturnDraftDto>> CreateDraftSupplierReturnAsync(Guid batchId, decimal quantity, string reason,
+        CancellationToken cancellationToken);
+
+    /// <summary>Posts a draft supplier return: the stock leaves the shelf and the supplier credit is recorded.</summary>
+    Task<ApiResult<SupplierReturnDraftDto>> PostSupplierReturnAsync(Guid returnId, CancellationToken cancellationToken);
     Task<ApiResult<IReadOnlyList<PrescriptionDto>>> GetPrescriptionsAsync(string? query, string? status,
         CancellationToken cancellationToken);
 
@@ -91,4 +137,13 @@ public interface IApiClient : IMedicinesGateway
     Task<ApiResult<PatientCardDto>> GetPatientCardAsync(string key, CancellationToken cancellationToken);
 
     Task<ApiResult<bool>> SavePatientNoteAsync(string key, string? note, CancellationToken cancellationToken);
+
+    Task<ApiResult<AdminUserPage>> GetUsersAsync(string? query, int page, int pageSize, CancellationToken cancellationToken);
+
+    Task<ApiResult<RoleCatalogDto>> GetRolesAsync(CancellationToken cancellationToken);
+
+    Task<ApiResult<IReadOnlyList<SystemSettingDto>>> GetSettingsAsync(CancellationToken cancellationToken);
+
+    Task<ApiResult<SystemSettingDto>> UpdateSettingAsync(string key, string valueJson, int rowVersion,
+        CancellationToken cancellationToken);
 }

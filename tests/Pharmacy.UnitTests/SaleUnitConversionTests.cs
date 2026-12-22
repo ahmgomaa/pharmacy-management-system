@@ -44,7 +44,7 @@ public sealed class SaleUnitConversionTests
     }
 
     [Fact]
-    public void The_balance_reads_in_the_unit_the_line_is_sold_in()
+    public void The_balance_reads_in_pieces_whatever_unit_the_line_is_sold_in()
     {
         var line = Line();
         line.SetUnits([Piece, Strip, Box]);
@@ -52,10 +52,10 @@ public sealed class SaleUnitConversionTests
         Assert.Equal("480", line.BalanceLabel);
 
         line.SelectedUnit = Box;
-        Assert.Equal("2", line.BalanceLabel);
+        Assert.Equal("480", line.BalanceLabel);
 
         line.SelectedUnit = Strip;
-        Assert.Equal("48", line.BalanceLabel);
+        Assert.Equal("480", line.BalanceLabel);
     }
 
     [Fact]

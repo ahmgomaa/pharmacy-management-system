@@ -1163,7 +1163,7 @@ CREATE TABLE purchase_returns (
     CHECK (return_type IN ('STANDARD','EXPIRY')),
     CHECK (deduction_percent >= 0 AND deduction_percent <= 100),
     CHECK (total_credit_amount >= 0),
-    CHECK (status IN ('PENDING','APPROVED','POSTED','CANCELLED'))
+    CHECK (status IN ('DRAFT','PENDING','APPROVED','POSTED','CANCELLED'))
 );
 
 CREATE TABLE purchase_return_items (

@@ -9,6 +9,7 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        DispatcherUnhandledException += OnDispatcherUnhandledException;
         AppHost.Initialize();
 
         if (e.Args.Contains("--screenshots", StringComparer.OrdinalIgnoreCase))
@@ -20,6 +21,13 @@ public partial class App : Application
 
         ShowLogin();
     }
+
+    /// <summary>
+    /// Reports a crash that reached the dispatcher, then lets it end the program as it would have.
+    /// The screen is whatever was open; the payload carries the exception type and stack only.
+    /// </summary>
+    private static void OnDispatcherUnhandledException(object sender, System.Windows.Threading.DispatcherUnhandledExceptionEventArgs e) =>
+        _ = Core.Modules.Admin.TelemetryReporter.UnhandledException(AppHost.Navigation.CurrentId ?? "shell", e.Exception);
 
     /// <summary>
     /// Runs the screenshot harness and closes the application afterwards. The harness awaits on this
