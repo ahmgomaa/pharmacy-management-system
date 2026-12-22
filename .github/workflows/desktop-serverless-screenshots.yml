@@ -138,6 +138,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "catalogue failed" }
           psql -h 127.0.0.1 -p 55432 -U postgres -d pms -v ON_ERROR_STOP=1 -c "SELECT count(*) AS medicines FROM medicines"
           psql -h 127.0.0.1 -p 55432 -U postgres -d pms -v ON_ERROR_STOP=1 -c "SELECT count(*) AS balances FROM stock_balances"
+          psql -h 127.0.0.1 -p 55432 -U postgres -d pms -v ON_ERROR_STOP=1 -c "SELECT count(*) AS units FROM medicine_units"
 
       # The till cannot open a shift without a register and a drawer, and the seeder creates neither.
       # This is the same state a pharmacy sets up once when the terminal arrives.
