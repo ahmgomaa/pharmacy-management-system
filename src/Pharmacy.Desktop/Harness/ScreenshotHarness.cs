@@ -86,25 +86,26 @@ public static class ScreenshotHarness
         ModuleRegistry.Register(saleNavigation, apiClient, loc);
         var saleShellViewModel = new ShellViewModel(AppConfig.FromEnvironment(), session, saleNavigation, loc, new DemoApiClient());
         var saleWindow = new ShellWindow { DataContext = saleShellViewModel };
-        saleShellViewModel.Start();
         SaleView.PrintingEnabled = false;
 
-        if (saleNavigation.Select("sales.pos") && saleNavigation.CurrentContent is SaleView { DataContext: SaleViewModel sale })
+        await RenderAsync(saleWindow, 1280, 760, Path.Combine(directory, "04-sale-ar.png"), async () =>
         {
-            await sale.EnsureShiftAsync();
-            sale.SearchText = "para";
-            await sale.SearchAsync();
-            foreach (var product in sale.Results.Take(3).ToList())
+            saleNavigation.Select("sales.pos");
+            if (saleNavigation.CurrentContent is SaleView { DataContext: SaleViewModel sale })
             {
-                await sale.AddProductAsync(product);
+                await sale.EnsureShiftAsync();
+                sale.SearchText = "para";
+                await sale.SearchAsync();
+                foreach (var product in sale.Results.Take(3).ToList())
+                {
+                    await sale.AddProductAsync(product);
+                }
+
+                sale.CustomerName = "أحمد جمال";
+                sale.Discount = 5;
+                sale.Tendered = 200;
             }
-
-            sale.CustomerName = "أحمد جمال";
-            sale.Discount = 5;
-            sale.Tendered = 200;
-        }
-
-        Render(saleWindow, 1280, 760, Path.Combine(directory, "04-sale-ar.png"));
+        });
         saleShellViewModel.Dispose();
 
         loc.SetLanguage(false);
@@ -158,7 +159,10 @@ public static class ScreenshotHarness
         return page.IsSuccess ? apiClient : null;
     }
 
-    private static void Render(Window window, int width, int height, string path)
+    private static void Render(Window window, int width, int height, string path) =>
+        RenderAsync(window, width, height, path).GetAwaiter().GetResult();
+
+    private static async Task RenderAsync(Window window, int width, int height, string path, Func<Task>? prepare = null)
     {
         try
         {
@@ -166,6 +170,13 @@ public static class ScreenshotHarness
             window.Height = height;
             window.Show();
             window.UpdateLayout();
+
+            if (prepare is not null)
+            {
+                await prepare();
+                window.UpdateLayout();
+            }
+
             RenderElement((FrameworkElement)window.Content, width, height, path, window.Background);
             window.Close();
         }
