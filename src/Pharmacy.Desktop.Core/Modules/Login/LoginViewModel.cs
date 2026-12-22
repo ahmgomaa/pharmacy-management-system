@@ -144,7 +144,8 @@ public sealed class LoginViewModel : ObservableObject
                         FullName = signedIn.User.FullName,
                         Permissions = signedIn.Permissions,
                         DefaultBranchId = signedIn.DefaultBranchId,
-                        ExpiresAt = signedIn.ExpiresAt
+                        ExpiresAt = signedIn.ExpiresAt,
+                        MustChangePassword = signedIn.MustChangePassword
                     };
                 }
 
@@ -186,7 +187,8 @@ public sealed class LoginViewModel : ObservableObject
                         FullName = signedIn.User.FullName,
                         Permissions = signedIn.Permissions,
                         DefaultBranchId = signedIn.DefaultBranchId,
-                        ExpiresAt = signedIn.ExpiresAt
+                        ExpiresAt = signedIn.ExpiresAt,
+                        MustChangePassword = signedIn.MustChangePassword
                     };
                 case LoginStatus.Locked:
                     ErrorMessage = _loc["login.locked"];

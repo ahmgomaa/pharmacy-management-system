@@ -6,6 +6,8 @@ using Pharmacy.Desktop.Core.Modules.Admin;
 using Pharmacy.Desktop.Core.Modules.Login;
 using Pharmacy.Desktop.Core.Modules.Shell;
 using Pharmacy.Desktop.Core.Navigation;
+using Pharmacy.Infrastructure.Persistence;
+using Pharmacy.Infrastructure.Security;
 
 namespace Pharmacy.Desktop;
 
@@ -80,6 +82,18 @@ public static class AppHost
             localSignIn: (username, password, cancellationToken) =>
                 new LocalSignIn(() => Database.CreateContext()).SignInAsync(username, password, cancellationToken),
             serverConfigured: ServerConfigured);
+
+    /// <summary>
+    /// The first sign-in's password change: the same database the sign-in just read, so it works on the
+    /// installed machine with no server, and the server's own rules are the ones that answer.
+    /// </summary>
+    public static ChangePasswordViewModel CreateChangePasswordViewModel(UserSession session) =>
+        new(session, Loc, (userId, current, replacement, cancellationToken) =>
+        {
+            using var db = Database.CreateContext();
+            var change = new PasswordChange(db, new Argon2idPasswordHasher());
+            return change.ChangeAsync(userId, current, replacement, cancellationToken);
+        });
 
     public static ShellViewModel CreateShellViewModel(UserSession session) =>
         new(Config, session, Navigation, Loc, ApiClient);

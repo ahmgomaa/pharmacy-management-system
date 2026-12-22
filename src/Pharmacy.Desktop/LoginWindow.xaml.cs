@@ -72,6 +72,26 @@ public partial class LoginWindow : Window
 
     private void OnSignedIn(object? sender, UserSession session)
     {
+        // A password we generated does not get past this point: the shell opens only after it is replaced,
+        // and closing the window ends the sign-in rather than skipping it.
+        if (session.MustChangePassword)
+        {
+            var change = AppHost.CreateChangePasswordViewModel(session);
+            var window = new ChangePasswordWindow { DataContext = change, Owner = this };
+            var changed = false;
+            change.Changed += (_, _) =>
+            {
+                changed = true;
+                window.Close();
+            };
+            window.ShowDialog();
+
+            if (!changed)
+            {
+                return;
+            }
+        }
+
         App.ShowShell(session);
         Close();
     }
