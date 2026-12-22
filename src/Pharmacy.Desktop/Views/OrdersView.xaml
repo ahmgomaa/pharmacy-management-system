@@ -61,7 +61,7 @@
                     <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
                         <TextBlock Style="{StaticResource Caption}" Margin="0,0,4,0"
                                    Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[purchase.supplier]}" />
-                        <ComboBox Width="196" ItemsSource="{Binding SupplierFilterOptions}"
+                        <ComboBox Width="196" MinWidth="196" ItemsSource="{Binding SupplierFilterOptions}"
                                   SelectedItem="{Binding SelectedSupplierFilter}" DisplayMemberPath="Name" />
                         <TextBlock Style="{StaticResource Caption}" Margin="12,0,4,0"
                                    Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.status]}" />
@@ -78,13 +78,13 @@
                     <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
                         <TextBlock Style="{StaticResource Caption}" Margin="0,0,4,0"
                                    Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.from]}" />
-                        <TextBox Width="92" Text="{Binding FromDateText, UpdateSourceTrigger=PropertyChanged}" />
+                        <TextBox Width="92" MinWidth="92" Text="{Binding FromDateText, UpdateSourceTrigger=PropertyChanged}" />
                         <TextBlock Style="{StaticResource Caption}" Margin="8,0,4,0"
                                    Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.to]}" />
-                        <TextBox Width="92" Text="{Binding ToDateText, UpdateSourceTrigger=PropertyChanged}" />
+                        <TextBox Width="92" MinWidth="92" Text="{Binding ToDateText, UpdateSourceTrigger=PropertyChanged}" />
                         <Button MinWidth="70" Margin="6,0,0,0" Command="{Binding ApplyFiltersCommand}"
                                 Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[medicines.searchAction]}" />
-                        <TextBox x:Name="OrderSearchBox" Width="170" Margin="12,0,0,0"
+                        <TextBox x:Name="OrderSearchBox" Width="170" MinWidth="170" Margin="12,0,0,0"
                                  ToolTip="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.search]}"
                                  Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" />
                     </StackPanel>
@@ -102,11 +102,11 @@
                               ItemsSource="{Binding VisibleOrders}" SelectedItem="{Binding SelectedOrder}">
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.number]}"
-                                                Binding="{Binding Number}" Width="128" />
+                                                Binding="{Binding Number}" Width="128" MinWidth="128" />
                             <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.status]}"
-                                                Binding="{Binding StatusLabel}" Width="80" />
+                                                Binding="{Binding StatusLabel}" Width="80" MinWidth="80" />
                             <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.total]}"
-                                                Binding="{Binding Total, StringFormat={}{0:0.00}}" Width="78">
+                                                Binding="{Binding Total, StringFormat={}{0:0.00}}" Width="78" MinWidth="78">
                                 <DataGridTextColumn.ElementStyle>
                                     <Style TargetType="TextBlock">
                                         <Setter Property="FlowDirection" Value="LeftToRight" />
@@ -149,20 +149,20 @@
                                 <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,4">
                                     <TextBlock Style="{StaticResource Caption}" Margin="0,0,4,0"
                                                Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[purchase.supplier]}" />
-                                    <ComboBox Width="240" ItemsSource="{Binding Suppliers}" DisplayMemberPath="Name"
+                                    <ComboBox Width="240" MinWidth="240" ItemsSource="{Binding Suppliers}" DisplayMemberPath="Name"
                                               SelectedItem="{Binding SelectedNewSupplier}" />
                                     <TextBlock Style="{StaticResource Caption}" Margin="10,0,4,0"
                                                Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.expected]}" />
-                                    <TextBox Width="96" Text="{Binding ExpectedDateText, UpdateSourceTrigger=PropertyChanged}" />
+                                    <TextBox Width="96" MinWidth="96" Text="{Binding ExpectedDateText, UpdateSourceTrigger=PropertyChanged}" />
                                     <TextBlock Style="{StaticResource Caption}" Margin="10,0,4,0"
                                                Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[sale.notes]}" />
-                                    <TextBox Width="200" Text="{Binding Notes, UpdateSourceTrigger=PropertyChanged}" />
+                                    <TextBox Width="200" MinWidth="200" Text="{Binding Notes, UpdateSourceTrigger=PropertyChanged}" />
                                 </StackPanel>
 
                                 <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,0,0,4">
                                     <TextBlock Style="{StaticResource Caption}" Margin="0,0,4,0"
                                                Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.addItem]}" />
-                                    <TextBox x:Name="ProductSearchBox" Width="260"
+                                    <TextBox x:Name="ProductSearchBox" Width="260" MinWidth="260"
                                              ToolTip="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.productSearch]}"
                                              Text="{Binding ProductSearchText, UpdateSourceTrigger=PropertyChanged}"
                                              KeyDown="OnProductSearchKeyDown" />
@@ -177,11 +177,11 @@
                                           MouseDoubleClick="OnProductDoubleClick">
                                     <DataGrid.Columns>
                                         <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.code]}"
-                                                            Binding="{Binding Sku}" Width="90" />
+                                                            Binding="{Binding Sku}" Width="90" MinWidth="90" />
                                         <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.itemName]}"
                                                             Binding="{Binding NameEn}" Width="*" MinWidth="160" />
                                         <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.salePrice]}"
-                                                            Binding="{Binding SellingPrice, StringFormat={}{0:0.00}}" Width="90">
+                                                            Binding="{Binding SellingPrice, StringFormat={}{0:0.00}}" Width="90" MinWidth="90">
                                             <DataGridTextColumn.ElementStyle>
                                                 <Style TargetType="TextBlock">
                                                     <Setter Property="FlowDirection" Value="LeftToRight" />
@@ -195,15 +195,15 @@
                                 <DataGrid x:Name="NewLinesGrid" Grid.Row="3" AutoGenerateColumns="False" ItemsSource="{Binding NewOrderLines}">
                                     <DataGrid.Columns>
                                         <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.code]}"
-                                                            Binding="{Binding Sku}" Width="90" IsReadOnly="True" />
+                                                            Binding="{Binding Sku}" Width="90" MinWidth="90" IsReadOnly="True" />
                                         <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.itemName]}"
                                                             Binding="{Binding NameEn}" Width="*" MinWidth="180" IsReadOnly="True" />
                                         <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.quantity]}"
-                                                            Binding="{Binding Quantity, UpdateSourceTrigger=PropertyChanged, StringFormat={}{0:0.###}}" Width="70" />
+                                                            Binding="{Binding Quantity, UpdateSourceTrigger=PropertyChanged, StringFormat={}{0:0.###}}" Width="70" MinWidth="70" />
                                         <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.cost]}"
-                                                            Binding="{Binding UnitCost, UpdateSourceTrigger=PropertyChanged, StringFormat={}{0:0.00}}" Width="80" />
+                                                            Binding="{Binding UnitCost, UpdateSourceTrigger=PropertyChanged, StringFormat={}{0:0.00}}" Width="80" MinWidth="80" />
                                         <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.total]}"
-                                                            Binding="{Binding LineTotal, StringFormat={}{0:0.00}}" Width="90" IsReadOnly="True">
+                                                            Binding="{Binding LineTotal, StringFormat={}{0:0.00}}" Width="90" MinWidth="90" IsReadOnly="True">
                                             <DataGridTextColumn.ElementStyle>
                                                 <Style TargetType="TextBlock">
                                                     <Setter Property="FlowDirection" Value="LeftToRight" />
@@ -232,7 +232,7 @@
                                         <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.itemName]}"
                                                             Binding="{Binding ProductName}" Width="*" MinWidth="160" />
                                         <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.ordered]}"
-                                                            Binding="{Binding Quantity, StringFormat={}{0:0.###}}" Width="70">
+                                                            Binding="{Binding Quantity, StringFormat={}{0:0.###}}" Width="70" MinWidth="70">
                                             <DataGridTextColumn.ElementStyle>
                                                 <Style TargetType="TextBlock">
                                                     <Setter Property="FlowDirection" Value="LeftToRight" />
@@ -241,7 +241,7 @@
                                             </DataGridTextColumn.ElementStyle>
                                         </DataGridTextColumn>
                                         <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.received]}"
-                                                            Binding="{Binding ReceivedQuantity, StringFormat={}{0:0.###}}" Width="70">
+                                                            Binding="{Binding ReceivedQuantity, StringFormat={}{0:0.###}}" Width="70" MinWidth="70">
                                             <DataGridTextColumn.ElementStyle>
                                                 <Style TargetType="TextBlock">
                                                     <Setter Property="FlowDirection" Value="LeftToRight" />
@@ -250,7 +250,7 @@
                                             </DataGridTextColumn.ElementStyle>
                                         </DataGridTextColumn>
                                         <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.remaining]}"
-                                                            Binding="{Binding Remaining, StringFormat={}{0:0.###}}" Width="70">
+                                                            Binding="{Binding Remaining, StringFormat={}{0:0.###}}" Width="70" MinWidth="70">
                                             <DataGridTextColumn.ElementStyle>
                                                 <Style TargetType="TextBlock">
                                                     <Setter Property="FlowDirection" Value="LeftToRight" />
@@ -259,7 +259,7 @@
                                             </DataGridTextColumn.ElementStyle>
                                         </DataGridTextColumn>
                                         <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.cost]}"
-                                                            Binding="{Binding UnitCost, StringFormat={}{0:0.00}}" Width="76">
+                                                            Binding="{Binding UnitCost, StringFormat={}{0:0.00}}" Width="76" MinWidth="76">
                                             <DataGridTextColumn.ElementStyle>
                                                 <Style TargetType="TextBlock">
                                                     <Setter Property="FlowDirection" Value="LeftToRight" />
@@ -268,7 +268,7 @@
                                             </DataGridTextColumn.ElementStyle>
                                         </DataGridTextColumn>
                                         <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.total]}"
-                                                            Binding="{Binding LineTotal, StringFormat={}{0:0.00}}" Width="86">
+                                                            Binding="{Binding LineTotal, StringFormat={}{0:0.00}}" Width="86" MinWidth="86">
                                             <DataGridTextColumn.ElementStyle>
                                                 <Style TargetType="TextBlock">
                                                     <Setter Property="FlowDirection" Value="LeftToRight" />
@@ -285,10 +285,10 @@
                                                Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.receiveIntoBatches]}" />
                                     <TextBlock Style="{StaticResource Caption}" Margin="12,0,4,0"
                                                Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.supplierInvoice]}" />
-                                    <TextBox Width="130" Text="{Binding SupplierInvoiceNumber, UpdateSourceTrigger=PropertyChanged}" />
+                                    <TextBox Width="130" MinWidth="130" Text="{Binding SupplierInvoiceNumber, UpdateSourceTrigger=PropertyChanged}" />
                                     <TextBlock Style="{StaticResource Caption}" Margin="8,0,4,0"
                                                Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.supplierInvoiceDate]}" />
-                                    <TextBox Width="92" Text="{Binding SupplierInvoiceDateText, UpdateSourceTrigger=PropertyChanged}" />
+                                    <TextBox Width="92" MinWidth="92" Text="{Binding SupplierInvoiceDateText, UpdateSourceTrigger=PropertyChanged}" />
                                 </StackPanel>
 
                                 <DataGrid x:Name="ReceiveGrid" Grid.Row="3" Height="150" AutoGenerateColumns="False"
@@ -298,11 +298,11 @@
                                         <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.itemName]}"
                                                             Binding="{Binding ProductName}" Width="*" MinWidth="140" IsReadOnly="True" />
                                         <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.batch]}"
-                                                            Binding="{Binding BatchNumber, UpdateSourceTrigger=PropertyChanged}" Width="86" />
+                                                            Binding="{Binding BatchNumber, UpdateSourceTrigger=PropertyChanged}" Width="86" MinWidth="86" />
                                         <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.expiry]}"
-                                                            Binding="{Binding ExpiryDate, StringFormat={}{0:yyyy-MM-dd}, UpdateSourceTrigger=PropertyChanged}" Width="92" />
+                                                            Binding="{Binding ExpiryDate, StringFormat={}{0:yyyy-MM-dd}, UpdateSourceTrigger=PropertyChanged}" Width="92" MinWidth="92" />
                                         <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.qtyToReceive]}"
-                                                            Binding="{Binding Quantity, UpdateSourceTrigger=PropertyChanged, StringFormat={}{0:0.###}}" Width="74">
+                                                            Binding="{Binding Quantity, UpdateSourceTrigger=PropertyChanged, StringFormat={}{0:0.###}}" Width="74" MinWidth="74">
                                             <DataGridTextColumn.HeaderStyle>
                                                 <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}">
                                                     <Setter Property="ToolTip" Value="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.qtyHint]}" />
@@ -316,11 +316,11 @@
                                             </DataGridTextColumn.ElementStyle>
                                         </DataGridTextColumn>
                                         <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.bonus]}"
-                                                            Binding="{Binding BonusQuantity, UpdateSourceTrigger=PropertyChanged, StringFormat={}{0:0.###}}" Width="58" />
+                                                            Binding="{Binding BonusQuantity, UpdateSourceTrigger=PropertyChanged, StringFormat={}{0:0.###}}" Width="58" MinWidth="58" />
                                         <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.shelf]}"
-                                                            Binding="{Binding ShelfLocation, UpdateSourceTrigger=PropertyChanged}" Width="64" />
+                                                            Binding="{Binding ShelfLocation, UpdateSourceTrigger=PropertyChanged}" Width="64" MinWidth="64" />
                                         <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.total]}"
-                                                            Binding="{Binding LineTotal, StringFormat={}{0:0.00}}" Width="86" IsReadOnly="True">
+                                                            Binding="{Binding LineTotal, StringFormat={}{0:0.00}}" Width="86" MinWidth="86" IsReadOnly="True">
                                             <DataGridTextColumn.ElementStyle>
                                                 <Style TargetType="TextBlock">
                                                     <Setter Property="FlowDirection" Value="LeftToRight" />
@@ -343,13 +343,13 @@
                                           ItemsSource="{Binding Returns}">
                                     <DataGrid.Columns>
                                         <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.number]}"
-                                                            Binding="{Binding Number}" Width="130" />
+                                                            Binding="{Binding Number}" Width="130" MinWidth="130" />
                                         <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.type]}"
-                                                            Binding="{Binding TypeLabel}" Width="70" />
+                                                            Binding="{Binding TypeLabel}" Width="70" MinWidth="70" />
                                         <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.date]}"
-                                                            Binding="{Binding ReturnDate, StringFormat={}{0:yyyy-MM-dd}}" Width="86" />
+                                                            Binding="{Binding ReturnDate, StringFormat={}{0:yyyy-MM-dd}}" Width="86" MinWidth="86" />
                                         <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.credit]}"
-                                                            Binding="{Binding TotalCredit, StringFormat={}{0:0.00}}" Width="80">
+                                                            Binding="{Binding TotalCredit, StringFormat={}{0:0.00}}" Width="80" MinWidth="80">
                                             <DataGridTextColumn.ElementStyle>
                                                 <Style TargetType="TextBlock">
                                                     <Setter Property="FlowDirection" Value="LeftToRight" />
@@ -371,7 +371,7 @@
                                     <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,4">
                                         <TextBlock Style="{StaticResource Caption}" Margin="0,0,4,0"
                                                    Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[purchase.supplier]}" />
-                                        <ComboBox Width="190" ItemsSource="{Binding Suppliers}" DisplayMemberPath="Name"
+                                        <ComboBox Width="190" MinWidth="190" ItemsSource="{Binding Suppliers}" DisplayMemberPath="Name"
                                                   SelectedItem="{Binding SelectedReturnSupplier}" />
                                         <ToggleButton Style="{StaticResource SegmentedFirst}" Margin="10,0,0,0"
                                                       IsChecked="{Binding IsStandardReturn, Mode=TwoWay}"
@@ -383,10 +383,10 @@
                                     <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,0,0,4">
                                         <TextBlock Style="{StaticResource Caption}" Margin="0,0,4,0"
                                                    Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[return.reason]}" />
-                                        <TextBox Width="200" Text="{Binding ReturnReason, UpdateSourceTrigger=PropertyChanged}" />
+                                        <TextBox Width="200" MinWidth="200" Text="{Binding ReturnReason, UpdateSourceTrigger=PropertyChanged}" />
                                         <TextBlock Style="{StaticResource Caption}" Margin="10,0,4,0"
                                                    Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.addItem]}" />
-                                        <TextBox x:Name="ReturnSearchBox" Width="170"
+                                        <TextBox x:Name="ReturnSearchBox" Width="170" MinWidth="170"
                                                  ToolTip="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.productSearch]}"
                                                  Text="{Binding ReturnSearchText, UpdateSourceTrigger=PropertyChanged}"
                                                  KeyDown="OnReturnSearchKeyDown" />
@@ -399,7 +399,7 @@
                                               MouseDoubleClick="OnReturnProductDoubleClick">
                                         <DataGrid.Columns>
                                             <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.code]}"
-                                                                Binding="{Binding Sku}" Width="90" />
+                                                                Binding="{Binding Sku}" Width="90" MinWidth="90" />
                                             <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.itemName]}"
                                                                 Binding="{Binding NameEn}" Width="*" MinWidth="150" />
                                         </DataGrid.Columns>
@@ -410,7 +410,7 @@
                                         <DataGrid.Columns>
                                             <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.itemName]}"
                                                                 Binding="{Binding ProductName}" Width="*" MinWidth="140" IsReadOnly="True" />
-                                            <DataGridTemplateColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.batch]}" Width="130">
+                                            <DataGridTemplateColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.batch]}" Width="130" MinWidth="130">
                                                 <DataGridTemplateColumn.CellTemplate>
                                                     <DataTemplate>
                                                         <ComboBox Style="{StaticResource LineCombo}" ItemsSource="{Binding Batches}"
@@ -419,7 +419,7 @@
                                                 </DataGridTemplateColumn.CellTemplate>
                                             </DataGridTemplateColumn>
                                             <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.onHand]}"
-                                                                Binding="{Binding OnHand, StringFormat={}{0:0.###}}" Width="70" IsReadOnly="True">
+                                                                Binding="{Binding OnHand, StringFormat={}{0:0.###}}" Width="70" MinWidth="70" IsReadOnly="True">
                                                 <DataGridTextColumn.ElementStyle>
                                                     <Style TargetType="TextBlock">
                                                         <Setter Property="FlowDirection" Value="LeftToRight" />
@@ -428,9 +428,9 @@
                                                 </DataGridTextColumn.ElementStyle>
                                             </DataGridTextColumn>
                                             <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.quantity]}"
-                                                                Binding="{Binding Quantity, UpdateSourceTrigger=PropertyChanged, StringFormat={}{0:0.###}}" Width="70" />
+                                                                Binding="{Binding Quantity, UpdateSourceTrigger=PropertyChanged, StringFormat={}{0:0.###}}" Width="70" MinWidth="70" />
                                             <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.credit]}"
-                                                                Binding="{Binding Credit, StringFormat={}{0:0.00}}" Width="86" IsReadOnly="True">
+                                                                Binding="{Binding Credit, StringFormat={}{0:0.00}}" Width="86" MinWidth="86" IsReadOnly="True">
                                                 <DataGridTextColumn.ElementStyle>
                                                     <Style TargetType="TextBlock">
                                                         <Setter Property="FlowDirection" Value="LeftToRight" />
@@ -447,15 +447,15 @@
                             <DataGrid Margin="6" AutoGenerateColumns="False" IsReadOnly="True" ItemsSource="{Binding Balances}">
                                 <DataGrid.Columns>
                                     <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.code]}"
-                                                        Binding="{Binding SupplierCode}" Width="86" />
+                                                        Binding="{Binding SupplierCode}" Width="86" MinWidth="86" />
                                     <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.supplier]}"
                                                         Binding="{Binding Name}" Width="*" MinWidth="180" />
                                     <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.phone]}"
-                                                        Binding="{Binding Phone}" Width="110" />
+                                                        Binding="{Binding Phone}" Width="110" MinWidth="110" />
                                     <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.taxNo]}"
-                                                        Binding="{Binding TaxRegNo}" Width="110" />
+                                                        Binding="{Binding TaxRegNo}" Width="110" MinWidth="110" />
                                     <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.opening]}"
-                                                        Binding="{Binding OpeningBalance, StringFormat={}{0:0.00}}" Width="92">
+                                                        Binding="{Binding OpeningBalance, StringFormat={}{0:0.00}}" Width="92" MinWidth="92">
                                         <DataGridTextColumn.ElementStyle>
                                             <Style TargetType="TextBlock">
                                                 <Setter Property="FlowDirection" Value="LeftToRight" />
@@ -464,7 +464,7 @@
                                         </DataGridTextColumn.ElementStyle>
                                     </DataGridTextColumn>
                                     <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.balance]}"
-                                                        Binding="{Binding Balance, StringFormat={}{0:0.00}}" Width="100">
+                                                        Binding="{Binding Balance, StringFormat={}{0:0.00}}" Width="100" MinWidth="100">
                                         <DataGridTextColumn.ElementStyle>
                                             <Style TargetType="TextBlock">
                                                 <Setter Property="FlowDirection" Value="LeftToRight" />
@@ -541,7 +541,7 @@
             </controls:ScreenLayout.ActionContent>
         </controls:ScreenLayout>
 
-        <Border Grid.Column="1" Width="104" Background="{StaticResource RailBrush}"
+        <Border Grid.Column="1" Width="104" MinWidth="104" Background="{StaticResource RailBrush}"
                 BorderBrush="{StaticResource OutlineVariantBrush}" BorderThickness="1,0,0,0">
             <ScrollViewer VerticalScrollBarVisibility="Auto">
                 <StackPanel Margin="2">
