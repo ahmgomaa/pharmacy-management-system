@@ -89,6 +89,7 @@ public sealed class Loc : ObservableObject
         ["label.failed"] = ("تعذر تجهيز الملصقات.", "The labels could not be prepared."),
         ["label.printAction"] = ("طباعة ملصق (F7)", "Print label (F7)"),
         ["label.hint"] = ("الباركود هو العنصر الأساسي في الملصق، ومعه اسم الصنف وسعر البيع.", "The barcode is the main element, with the item name and the sale price."),
+        ["label.layoutInvalid"] = ("لا يمكن طباعة الملصق:", "The label cannot print:"),
         ["column.product"] = ("الصنف", "Item"),
         ["column.onHand"] = ("الرصيد", "On hand"),
         ["column.available"] = ("المتاح", "Available"),

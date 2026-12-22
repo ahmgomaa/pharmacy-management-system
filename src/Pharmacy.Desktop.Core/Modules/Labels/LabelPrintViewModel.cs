@@ -54,10 +54,13 @@ public sealed class LabelPrintViewModel : ObservableObject
     private readonly Loc _loc;
     private LabelItem? _selected;
 
-    public LabelPrintViewModel(IEnumerable<BarcodeLabel> labels, LabelSpec spec, Loc loc)
+    public LabelPrintViewModel(IEnumerable<BarcodeLabel> labels, LabelSpec spec, Loc loc,
+        IReadOnlyList<LabelFieldBox>? fields = null)
     {
         _loc = loc;
         Spec = spec;
+        Fields = fields is { Count: > 0 } ? fields : LabelLayoutSettings.Defaults;
+        LayoutCheck = LabelLayoutSettings.Validate(Fields);
         Items = new ObservableCollection<LabelItem>(labels.Select(label => new LabelItem(label)));
         foreach (var item in Items)
         {
@@ -72,6 +75,18 @@ public sealed class LabelPrintViewModel : ObservableObject
 
     public ObservableCollection<LabelItem> Items { get; }
     public LabelSpec Spec { get; }
+
+    /// <summary>Where each field sits, as the terminal stores it.</summary>
+    public IReadOnlyList<LabelFieldBox> Fields { get; }
+
+    public LabelLayoutCheck LayoutCheck { get; }
+
+    /// <summary>False when the stored layout overlaps or leaves the label: nothing prints until it is fixed.</summary>
+    public bool CanPrint => HasItems && LayoutCheck.IsValid;
+
+    public string LayoutMessage => LayoutCheck.IsValid
+        ? string.Empty
+        : _loc["label.layoutInvalid"] + " " + LayoutCheck.Message;
     public RelayCommand<LabelItem> RemoveCommand { get; }
     public RelayCommand ClearCommand { get; }
     public RelayCommand SetOneEachCommand { get; }
@@ -167,6 +182,7 @@ public sealed class LabelPrintViewModel : ObservableObject
         OnPropertyChanged(nameof(TotalLabels));
         OnPropertyChanged(nameof(TotalLabel));
         OnPropertyChanged(nameof(HasItems));
+        OnPropertyChanged(nameof(CanPrint));
         Changed?.Invoke();
     }
 }

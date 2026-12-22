@@ -81,12 +81,12 @@ public sealed class BarcodeLabelTests
             },
             boxes.Select(box => box.Field));
 
-        Assert.Equal(new LabelBox(LabelField.CompanyName, 60, 10, 3680, 200), boxes[0]);
-        Assert.Equal(new LabelBox(LabelField.Barcode, 60, 220, 3680, 300), boxes[1]);
-        Assert.Equal(new LabelBox(LabelField.ItemCode, 60, 540, 950, 240), boxes[2]);
-        Assert.Equal(new LabelBox(LabelField.ExpireDate, 1050, 540, 1300, 240), boxes[3]);
-        Assert.Equal(new LabelBox(LabelField.Price, 2400, 540, 1340, 240), boxes[4]);
-        Assert.Equal(new LabelBox(LabelField.ItemName, 60, 800, 3680, 240), boxes[5]);
+        Assert.Equal(new LabelFieldBox(LabelField.CompanyName, 60, 10, 3680, 200), boxes[0]);
+        Assert.Equal(new LabelFieldBox(LabelField.Barcode, 60, 220, 3680, 300), boxes[1]);
+        Assert.Equal(new LabelFieldBox(LabelField.ItemCode, 60, 540, 950, 240), boxes[2]);
+        Assert.Equal(new LabelFieldBox(LabelField.ExpireDate, 1050, 540, 1300, 240), boxes[3]);
+        Assert.Equal(new LabelFieldBox(LabelField.Price, 2400, 540, 1340, 240), boxes[4]);
+        Assert.Equal(new LabelFieldBox(LabelField.ItemName, 60, 800, 3680, 240), boxes[5]);
     }
 
     [Theory]

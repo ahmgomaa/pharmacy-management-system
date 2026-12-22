@@ -94,11 +94,15 @@
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
+            <TextBlock Grid.Column="0" VerticalAlignment="Center" Foreground="{StaticResource ErrorBrush}"
+                       Text="{Binding LayoutMessage}"
+                       Visibility="{Binding LayoutCheck.IsValid, Converter={StaticResource BoolToVisibility}, ConverterParameter=invert}" />
             <TextBlock Grid.Column="0" VerticalAlignment="Center" Foreground="{StaticResource MutedTextBrush}"
-                       Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[label.hint]}" />
+                       Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[label.hint]}"
+                       Visibility="{Binding LayoutCheck.IsValid, Converter={StaticResource BoolToVisibility}}" />
             <StackPanel Grid.Column="1" Orientation="Horizontal">
                 <Button MinWidth="110" Style="{StaticResource PrimaryButton}" Click="OnPrintClick"
-                        IsEnabled="{Binding HasItems}"
+                        IsEnabled="{Binding CanPrint}"
                         Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[label.print]}" />
                 <Button MinWidth="90" Margin="6,0,0,0" Click="OnCloseClick"
                         Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[label.close]}" />

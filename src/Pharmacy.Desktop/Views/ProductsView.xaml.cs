@@ -104,8 +104,8 @@ public partial class ProductsView : UserControl
         // The roll and the printer are the terminal's own settings, set once on the Printers tab.
         var terminal = new ClientSettingsStore().Load();
         var spec = new LabelSpec(terminal.LabelWidthMm, terminal.LabelHeightMm);
-        var window = new BarcodeLabelWindow(new LabelPrintViewModel(labels, spec, Loc.Instance),
-            terminal.LabelPrinterName)
+        var window = new BarcodeLabelWindow(
+            new LabelPrintViewModel(labels, spec, Loc.Instance, terminal.LabelFields), terminal.LabelPrinterName)
         {
             Owner = Window.GetWindow(this)
         };

@@ -18,9 +18,6 @@ public enum LabelField
     ItemName
 }
 
-/// <summary>A field's box in the design space: 3800 by 1040 units, the reference layout's own grid.</summary>
-public sealed record LabelBox(LabelField Field, double X, double Y, double Width, double Height);
-
 public sealed record LabelText(string Text, double XMm, double YMm, double WidthMm, double HeightMm, double FontSizeMm,
     bool Bold, LabelAlign Align);
 
@@ -33,7 +30,7 @@ public sealed record LabelBar(double XMm, double WidthMm);
 /// window, so the arrangement is checked by test rather than by eye.
 /// </summary>
 public sealed record BarcodeLabelLayout(
-    IReadOnlyList<LabelBox> Boxes,
+    IReadOnlyList<LabelFieldBox> Boxes,
     IReadOnlyList<LabelText> Texts,
     IReadOnlyList<LabelBar> Bars,
     double BarTopMm,
@@ -51,7 +48,7 @@ public sealed record BarcodeLabelLayout(
     private const double FitSafety = 0.94;
 
     /// <summary>The reference layout, exactly as given: nothing overlaps and nothing leaves the label.</summary>
-    public static readonly IReadOnlyList<LabelBox> ReferenceBoxes =
+    public static readonly IReadOnlyList<LabelFieldBox> ReferenceBoxes =
     [
         new(LabelField.CompanyName, 60, 10, 3680, 200),
         new(LabelField.Barcode, 60, 220, 3680, 300),
@@ -61,13 +58,16 @@ public sealed record BarcodeLabelLayout(
         new(LabelField.ItemName, 60, 800, 3680, 240)
     ];
 
-    public static BarcodeLabelLayout Build(BarcodeLabel label, LabelSpec spec)
+    public static BarcodeLabelLayout Build(BarcodeLabel label, LabelSpec spec) => Build(label, spec, ReferenceBoxes);
+
+    /// <summary>The same drawing, on the boxes the terminal stores instead of the reference's.</summary>
+    public static BarcodeLabelLayout Build(BarcodeLabel label, LabelSpec spec, IReadOnlyList<LabelFieldBox> fields)
     {
         var scaleX = spec.WidthMm / DesignWidth;
         var scaleY = spec.HeightMm / DesignHeight;
 
-        var boxes = ReferenceBoxes
-            .Select(box => new LabelBox(box.Field, box.X * scaleX, box.Y * scaleY, box.Width * scaleX, box.Height * scaleY))
+        var boxes = fields
+            .Select(box => new LabelFieldBox(box.Field, box.X * scaleX, box.Y * scaleY, box.Width * scaleX, box.Height * scaleY))
             .ToList();
 
         var texts = new List<LabelText>();
@@ -144,7 +144,7 @@ public sealed record BarcodeLabelLayout(
     /// One line in a box: the font starts from the box's height and shrinks until the text is inside the
     /// box's width, so a long company or item name cannot reach into the field beside it.
     /// </summary>
-    private static LabelText Fit(LabelField field, string? text, LabelBox box, double yMm, double heightMm,
+    private static LabelText Fit(LabelField field, string? text, LabelFieldBox box, double yMm, double heightMm,
         double startFontMm, bool bold, LabelAlign align)
     {
         var value = text ?? string.Empty;
