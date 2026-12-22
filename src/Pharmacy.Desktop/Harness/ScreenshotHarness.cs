@@ -327,26 +327,7 @@ public static class ScreenshotHarness
 
             await Task.Delay(150);
         });
-        reportsShellViewModel.Dispose();
-        var ordersNavigation = new NavigationService();
-        ModuleRegistry.Register(ordersNavigation, apiClient, loc);
-        var ordersShellViewModel = new ShellViewModel(AppConfig.FromEnvironment(), session, ordersNavigation, loc, new DemoApiClient());
-        var ordersWindow = new ShellWindow { DataContext = ordersShellViewModel };
-
-        await RenderAsync(ordersWindow, 1280, 760, Path.Combine(directory, "12-orders-en.png"), async () =>
-        {
-            ordersNavigation.Select("purchases.orders");
-            if (ordersNavigation.CurrentContent is OrdersView { DataContext: OrdersViewModel orders })
-            {
-                await orders.LoadAsync();
-                orders.SelectedOrder = orders.Orders.FirstOrDefault(order => order.Status == "PARTIALLY_RECEIVED")
-                                       ?? orders.Orders.FirstOrDefault();
-                await orders.LoadSelectedOrderAsync();
-                orders.SelectedTab = 1;
-            }
-        });
-        ordersShellViewModel.Dispose();
-        var prescriptionNavigation = new NavigationService();
+        reportsShellViewModel.Dispose();        var prescriptionNavigation = new NavigationService();
         ModuleRegistry.Register(prescriptionNavigation, apiClient, loc);
         var prescriptionShell = new ShellViewModel(AppConfig.FromEnvironment(), session, prescriptionNavigation, loc, new DemoApiClient());
         var prescriptionWindow = new ShellWindow { DataContext = prescriptionShell };
