@@ -1,5 +1,6 @@
 using Pharmacy.Desktop.Core.Infrastructure;
 using Pharmacy.Desktop.Core.Localization;
+using Pharmacy.Desktop.Core.Modules.Labels;
 using Pharmacy.Desktop.Core.Printing;
 using Pharmacy.Domain.Rules;
 
@@ -222,17 +223,59 @@ public sealed class BarcodeLabelTests
         Assert.True(itemName.FontSizeMm > code.FontSizeMm, "the item name should be larger than the code");
     }
 
+    // The reference encoding of "ABC-123" as Code 128 subset B, symbol by symbol.
+    private const string Code128Reference =
+        "1101001000010100011000100010110001000100011010011011100100111001101100111001011001011100101100001001100011101011";
+
     [Fact]
-    public void An_item_without_a_scannable_code_still_prints_its_fields()
+    public void A_code128_item_prints_bars_with_its_characters_under_them()
     {
-        var label = new BarcodeLabel(Guid.NewGuid(), "MED-0004", "Zinc 50mg", 9m, "CODE128-ABC", "EGP 9.00",
+        var label = new BarcodeLabel(Guid.NewGuid(), "MED-0007", "Betadine solution 15ml", 18m, "ABC-123",
+            "EGP 18.00", "Al Nour Pharmacy", "2028-01-31", "010 1234 5678");
+
+        Assert.True(BarcodeSymbol.TryEncodeCode128("ABC-123", out var modules));
+        Assert.Equal(Code128Reference, modules);
+
+        var layout = BarcodeLabelLayout.Build(label, new LabelSpec());
+
+        Assert.True(layout.IsScannable);
+        Assert.Equal(string.Empty, layout.Problem);
+        Assert.NotEmpty(layout.Bars);
+        Assert.Contains(layout.Texts, text => text.Text == "ABC-123");
+
+        var box = layout.Boxes.Single(candidate => candidate.Field == LabelField.Barcode);
+        Assert.All(layout.Bars, bar => Assert.True(bar.XMm >= box.X - 0.0001));
+        Assert.All(layout.Bars, bar => Assert.True(bar.XMm + bar.WidthMm <= box.X + box.Width + 0.0001));
+    }
+
+    [Fact]
+    public void An_ean13_item_prints_bars_and_no_characters_under_them()
+    {
+        var layout = BarcodeLabelLayout.Build(Sample(), new LabelSpec());
+
+        Assert.True(layout.IsScannable);
+        Assert.NotEmpty(layout.Bars);
+        Assert.DoesNotContain(layout.Texts, text => text.Text == "5901234123457");
+    }
+
+    [Fact]
+    public void A_code_that_neither_symbology_can_carry_is_refused_and_names_the_item()
+    {
+        var label = new BarcodeLabel(Guid.NewGuid(), "MED-0008", "Zinc 50mg", 9m, "ZINC\u00C4-01", "EGP 9.00",
             "Al Nour Pharmacy", "2028-01-31");
 
         var layout = BarcodeLabelLayout.Build(label, new LabelSpec());
 
+        Assert.False(layout.IsScannable);
         Assert.Empty(layout.Bars);
-        Assert.Contains(layout.Texts, text => text.Text == "MED-0004");
-        Assert.Contains(layout.Texts, text => text.Text == "Zinc 50mg");
+        Assert.StartsWith("Zinc 50mg", layout.Problem);
+        Assert.Contains("cannot be printed as a barcode", layout.Problem);
+
+        var loc = new Loc();
+        loc.SetLanguage(false);
+        var queue = new LabelPrintViewModel([label], new LabelSpec(), loc);
+        Assert.False(queue.CanPrint);
+        Assert.Contains("Zinc 50mg", queue.LayoutMessage);
     }
 
     [Fact]

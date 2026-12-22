@@ -1,5 +1,12 @@
 namespace Pharmacy.Desktop.Core.Printing;
 
+public enum Symbology
+{
+    None,
+    Ean13,
+    Code128
+}
+
 public enum LabelAlign
 {
     Left,
@@ -36,7 +43,9 @@ public sealed record BarcodeLabelLayout(
     IReadOnlyList<LabelBar> Bars,
     double BarTopMm,
     double BarHeightMm,
-    double ModuleWidthMm)
+    double ModuleWidthMm,
+    bool IsScannable = true,
+    string Problem = "")
 {
     public const double DesignWidth = 3800;
     public const double DesignHeight = 1040;
@@ -44,6 +53,7 @@ public sealed record BarcodeLabelLayout(
 
     private const double CompanyNameFontRatio = 0.62;
     private const double FieldFontRatio = 0.56;
+    private const double BarcodeDigitsRatio = 0.26;
     private const double ItemCodeFontRatio = 0.72;
     private const double ItemNameFontRatio = 0.92;
 
@@ -84,6 +94,8 @@ public sealed record BarcodeLabelLayout(
 
         var texts = new List<LabelText>();
         var bars = new List<LabelBar>();
+        var scannable = true;
+        var problem = string.Empty;
         var barTop = 0.0;
         var barHeight = 0.0;
         var moduleWidth = 0.0;
@@ -94,13 +106,37 @@ public sealed record BarcodeLabelLayout(
             {
                 case LabelField.Barcode:
                 {
-                    // Bars only: the code is never written under them, so the whole box is the symbol.
+                    // Bars only for EAN-13: the whole box is the symbol, with no digits under it.
                     barTop = box.Y;
                     barHeight = box.Height;
-                    if (BarcodeSymbol.TryEncodeEan13(label.Barcode, out var modules))
+                    var symbology = BarcodeSymbol.TryEncodeEan13(label.Barcode, out var modules)
+                        ? Symbology.Ean13
+                        : BarcodeSymbol.TryEncodeCode128(label.Barcode, out modules)
+                            ? Symbology.Code128
+                            : Symbology.None;
+
+                    if (symbology == Symbology.None)
+                    {
+                        scannable = false;
+                        problem = (label.Name.Length > 0 ? label.Name : label.Sku) +
+                                  " has a code that cannot be printed as a barcode: " +
+                                  (label.Barcode.Length == 0 ? "it has no code." : "\"" + label.Barcode + "\".");
+                        break;
+                    }
+
+                    if (symbology == Symbology.Code128)
+                    {
+                        // The characters go under the bars for this symbology only: a Code 128 reader
+                        // needs them read back, and the EAN label he marked up carries none.
+                        var characterHeight = box.Height * BarcodeDigitsRatio;
+                        barHeight = box.Height - characterHeight;
+                        texts.Add(Fit(box.Field, label.Barcode, box, box.Y + box.Height - characterHeight,
+                            characterHeight, characterHeight * 0.78, false, LabelAlign.Center));
+                    }
+
                     {
                         var quiet = QuietZoneUnits * scaleX;
-                        moduleWidth = (box.Width - (quiet * 2)) / BarcodeSymbol.ModuleCount;
+                        moduleWidth = (box.Width - (quiet * 2)) / modules.Length;
                         var runStart = -1;
                         for (var index = 0; index <= modules.Length; index++)
                         {
@@ -184,7 +220,7 @@ public sealed record BarcodeLabelLayout(
             }
         }
 
-        return new BarcodeLabelLayout(boxes, texts, bars, barTop, barHeight, moduleWidth);
+        return new BarcodeLabelLayout(boxes, texts, bars, barTop, barHeight, moduleWidth, scannable, problem);
     }
 
     /// <summary>
