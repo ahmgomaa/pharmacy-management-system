@@ -21,14 +21,22 @@ public class DemoApiClient : IApiClient
     public Task<ApiResult<MedicinePage>> GetPageAsync(string? query, int page, int pageSize, CancellationToken cancellationToken) =>
         _medicines.GetPageAsync(query, page, pageSize, cancellationToken);
 
-    public virtual Task<ApiResult<IReadOnlyList<BatchDto>>> GetBatchesAsync(Guid productId, CancellationToken cancellationToken) =>
-        Task.FromResult(ApiResult<IReadOnlyList<BatchDto>>.Ok(
-            new List<BatchDto>
-            {
-                new(StableId(productId, 1), productId, "B2408", new DateOnly(2027, 1, 1), "ACTIVE", 12m, 30m),
-                new(StableId(productId, 2), productId, "B2501", new DateOnly(2027, 8, 1), "ACTIVE", 40m, 32m)
-            },
-            200));
+    public virtual Task<ApiResult<IReadOnlyList<BatchDto>>> GetBatchesAsync(Guid productId, CancellationToken cancellationToken)
+    {
+        var batches = new List<BatchDto>
+        {
+            new(StableId(productId, 1), productId, "B2408", new DateOnly(2027, 1, 1), "ACTIVE", 12m, 30m),
+            new(StableId(productId, 2), productId, "B2501", new DateOnly(2027, 8, 1), "ACTIVE", 40m, 32m)
+        };
+
+        // The demo keeps the balance it showed, so a count taken here snapshots what the sheet showed.
+        foreach (var batch in batches)
+        {
+            _batchOnHand[batch.Id] = batch.OnHand;
+        }
+
+        return Task.FromResult(ApiResult<IReadOnlyList<BatchDto>>.Ok(batches, 200));
+    }
 
     public Task<ApiResult<IReadOnlyList<SaleSummaryDto>>> FindSalesAsync(string receiptNo, CancellationToken cancellationToken) =>
         Task.FromResult(ApiResult<IReadOnlyList<SaleSummaryDto>>.Ok(
@@ -198,6 +206,65 @@ public class DemoApiClient : IApiClient
         }
 
         return Task.FromResult(ApiResult<IReadOnlyList<ConsumptionDto>>.Ok(items, 200));
+    }
+
+    private readonly Dictionary<Guid, decimal> _batchOnHand = new();
+    private StockCountDetailDto? _stockCount;
+
+    public Task<ApiResult<StockCountDetailDto>> CreateStockCountAsync(IReadOnlyList<StockCountLineInput> lines,
+        string? scope, CancellationToken cancellationToken)
+    {
+        if (lines.Count == 0)
+        {
+            return Task.FromResult(ApiResult<StockCountDetailDto>.Fail(
+                new ApiErrorBody("INVALID_REQUEST", "A count needs at least one line.", null), 400));
+        }
+
+        var rows = lines.Select(line =>
+        {
+            var snapshot = _batchOnHand.TryGetValue(line.BatchId, out var onHand) ? onHand : line.CountedQuantity;
+            return new StockCountLineDto(line.BatchId, snapshot, line.CountedQuantity,
+                Math.Round(line.CountedQuantity - snapshot, 3, MidpointRounding.AwayFromZero));
+        }).ToList();
+
+        _stockCount = new StockCountDetailDto(
+            Guid.Parse("99999999-9999-9999-9999-999999999991"),
+            "CNT-" + DateTime.Now.ToString("yyyyMMdd") + "-DEMO01",
+            "COUNTING",
+            scope,
+            DateTimeOffset.Now,
+            rows);
+
+        return Task.FromResult(ApiResult<StockCountDetailDto>.Ok(_stockCount, 201));
+    }
+
+    public Task<ApiResult<StockCountDetailDto>> PostStockCountAsync(Guid stockCountId, CancellationToken cancellationToken)
+    {
+        if (_stockCount is null || _stockCount.Id != stockCountId)
+        {
+            return Task.FromResult(ApiResult<StockCountDetailDto>.Fail(
+                new ApiErrorBody("NOT_FOUND", "No stock count exists with this identifier.", null), 404));
+        }
+
+        if (string.Equals(_stockCount.Status, "APPROVED", StringComparison.OrdinalIgnoreCase))
+        {
+            return Task.FromResult(ApiResult<StockCountDetailDto>.Fail(
+                new ApiErrorBody("COUNT_ALREADY_POSTED", "This count has already been posted.", null), 409));
+        }
+
+        _stockCount = _stockCount with { Status = "APPROVED" };
+        return Task.FromResult(ApiResult<StockCountDetailDto>.Ok(_stockCount, 200));
+    }
+
+    public Task<ApiResult<StockCountDetailDto>> GetStockCountAsync(Guid stockCountId, CancellationToken cancellationToken)
+    {
+        if (_stockCount is null || _stockCount.Id != stockCountId)
+        {
+            return Task.FromResult(ApiResult<StockCountDetailDto>.Fail(
+                new ApiErrorBody("NOT_FOUND", "No stock count exists with this identifier.", null), 404));
+        }
+
+        return Task.FromResult(ApiResult<StockCountDetailDto>.Ok(_stockCount, 200));
     }
 
     private static Guid StableId(Guid productId, byte suffix)

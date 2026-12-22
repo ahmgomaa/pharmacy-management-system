@@ -13,6 +13,7 @@ using Pharmacy.Desktop.Core.Modules.Receiving;
 using Pharmacy.Desktop.Core.Modules.Returns;
 using Pharmacy.Desktop.Core.Modules.Sales;
 using Pharmacy.Desktop.Core.Modules.Shifts;
+using Pharmacy.Desktop.Core.Modules.StockCount;
 using Pharmacy.Desktop.Core.Modules.Shell;
 using Pharmacy.Desktop.Core.Navigation;
 using Pharmacy.Desktop.Views;
@@ -231,6 +232,36 @@ public static class ScreenshotHarness
             }
         });
         productShellViewModel.Dispose();
+
+        var stockNavigation = new NavigationService();
+        ModuleRegistry.Register(stockNavigation, apiClient, loc);
+        var stockShellViewModel = new ShellViewModel(AppConfig.FromEnvironment(), session, stockNavigation, loc, new DemoApiClient());
+        var stockWindow = new ShellWindow { DataContext = stockShellViewModel };
+
+        await RenderAsync(stockWindow, 1280, 760, Path.Combine(directory, "12-stockcount-en.png"), async () =>
+        {
+            stockNavigation.Select("inventory.count");
+            if (stockNavigation.CurrentContent is StockCountView { DataContext: StockCountViewModel stock })
+            {
+                stock.Scope = "Front shelf, antibiotics";
+                stock.SearchText = "Panadol";
+                await stock.SearchAsync();
+
+                stock.SearchText = "amox";
+                await stock.SearchAsync();
+
+                if (stock.Lines.Count > 0)
+                {
+                    stock.Lines[0].CountedQuantity = stock.Lines[0].SystemQuantity - 3;
+                }
+
+                if (stock.Lines.Count > 1)
+                {
+                    stock.Lines[1].CountedQuantity = stock.Lines[1].SystemQuantity + 2;
+                }
+            }
+        });
+        stockShellViewModel.Dispose();
 
         var englishNavigation = new NavigationService();
         ModuleRegistry.Register(englishNavigation, apiClient, loc);

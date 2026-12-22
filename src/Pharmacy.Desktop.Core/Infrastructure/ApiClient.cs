@@ -531,6 +531,78 @@ public sealed class ApiClient(HttpClient httpClient, SessionStore sessionStore) 
         return ApiResult<IReadOnlyList<ConsumptionDto>>.Ok(items, 200);
     }
 
+    public async Task<ApiResult<StockCountDetailDto>> CreateStockCountAsync(IReadOnlyList<StockCountLineInput> lines,
+        string? scope, CancellationToken cancellationToken)
+    {
+        var body = new
+        {
+            scope,
+            lines = lines.Select(line => new { batchId = line.BatchId, countedQuantity = line.CountedQuantity })
+        };
+
+        var response = await SendAsync(HttpMethod.Post, "/stock-counts", body, cancellationToken);
+        if (!response.IsSuccessStatusCode)
+        {
+            return ApiResult<StockCountDetailDto>.Fail(await ReadErrorAsync(response, cancellationToken), (int)response.StatusCode);
+        }
+
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
+        return ApiResult<StockCountDetailDto>.Ok(ReadStockCount(document.RootElement), 201);
+    }
+
+    public async Task<ApiResult<StockCountDetailDto>> PostStockCountAsync(Guid stockCountId, CancellationToken cancellationToken)
+    {
+        var response = await SendAsync(HttpMethod.Post, $"/stock-counts/{stockCountId}/post", null, cancellationToken);
+        if (!response.IsSuccessStatusCode)
+        {
+            return ApiResult<StockCountDetailDto>.Fail(await ReadErrorAsync(response, cancellationToken), (int)response.StatusCode);
+        }
+
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
+        return ApiResult<StockCountDetailDto>.Ok(ReadStockCount(document.RootElement), 200);
+    }
+
+    public async Task<ApiResult<StockCountDetailDto>> GetStockCountAsync(Guid stockCountId, CancellationToken cancellationToken)
+    {
+        var response = await SendAsync(HttpMethod.Get, $"/stock-counts/{stockCountId}", null, cancellationToken);
+        if (!response.IsSuccessStatusCode)
+        {
+            return ApiResult<StockCountDetailDto>.Fail(await ReadErrorAsync(response, cancellationToken), (int)response.StatusCode);
+        }
+
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
+        return ApiResult<StockCountDetailDto>.Ok(ReadStockCount(document.RootElement), 200);
+    }
+
+    private static StockCountDetailDto ReadStockCount(JsonElement element)
+    {
+        var lines = new List<StockCountLineDto>();
+        if (TryGetProperty(element, "lines") is { ValueKind: JsonValueKind.Array } array)
+        {
+            foreach (var line in array.EnumerateArray())
+            {
+                var systemQuantity = ReadDecimal(line, "snapshotQuantity", "systemQuantity") ?? 0m;
+                var counted = ReadDecimal(line, "countedQuantity") ?? systemQuantity;
+                var difference = ReadDecimal(line, "difference") ??
+                    Math.Round(counted - systemQuantity, 3, MidpointRounding.AwayFromZero);
+
+                lines.Add(new StockCountLineDto(
+                    ReadGuid(line, "batchId") ?? Guid.Empty,
+                    systemQuantity,
+                    counted,
+                    difference));
+            }
+        }
+
+        return new StockCountDetailDto(
+            ReadGuid(element, "id") ?? Guid.Empty,
+            ReadString(element, "countNumber") ?? string.Empty,
+            ReadString(element, "status") ?? "COUNTING",
+            ReadString(element, "scope"),
+            ReadDateTime(element, "createdAt") ?? DateTimeOffset.Now,
+            lines);
+    }
+
     private async Task<HttpResponseMessage> SendAsync(HttpMethod method, string path, object? body, CancellationToken cancellationToken)
     {
         var request = new HttpRequestMessage(method, path);

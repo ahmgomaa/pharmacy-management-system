@@ -7,6 +7,7 @@ using Pharmacy.Desktop.Core.Modules.Receiving;
 using Pharmacy.Desktop.Core.Modules.Returns;
 using Pharmacy.Desktop.Core.Modules.Sales;
 using Pharmacy.Desktop.Core.Modules.Shifts;
+using Pharmacy.Desktop.Core.Modules.StockCount;
 using Pharmacy.Desktop.Core.Navigation;
 using Pharmacy.Desktop.Views;
 
@@ -38,7 +39,8 @@ public static class ModuleRegistry
         navigation.Register(new ScreenDefinition("finance.cash", "menu.finance", () => new PlaceholderView()));
         navigation.Register(new ScreenDefinition("reports.center", "menu.reports", () => new PlaceholderView()));
         navigation.Register(new ScreenDefinition("settings.general", "menu.settings", () => new PlaceholderView()));
-        navigation.Register(new ScreenDefinition("inventory.count", "menu.stockcount", () => new PlaceholderView()));
+        navigation.Register(new ScreenDefinition("inventory.count", "menu.stockcount",
+            () => new StockCountView { DataContext = new StockCountViewModel(apiClient, loc) }));
         navigation.Register(new ScreenDefinition("help.about", "menu.about", () => new PlaceholderView()));
     }
 }
