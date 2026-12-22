@@ -20,6 +20,9 @@ The fifteen screens of section 11 of the design document, and where each one sta
 | 14 | Integration queue | Dropped | The application is fully local: nothing is sent to an authority and no message queue exists. |
 | 15 | Admin | Not built | Users, counters, printers and backup. User, role and setting APIs exist from the previous phase. |
 
+Every screen is captured at the size the harness asks for, 1280x760 for the full screens, 520x640 for the login window and
+640x430 for the customer dialog, so a screen with many fixed columns is checked at the same width as the rest.
+
 Screenshots come from the desktop workflow run on Windows. The run writes seventeen: login, the shell in English and Arabic, the menu bar, the sale screen, the return, the shift, goods receiving, the customers list and its dialog, products and batches, the stock count, the dashboard, orders and suppliers, prescriptions and the controlled register, and the reports.
 
 ## Shell
