@@ -29,7 +29,7 @@ public sealed class BasicDataGatewayTests(ApiFactory factory) : IClassFixture<Ap
     {
         await using var db = NewContext();
         var branchId = await db.Database.SqlQuery<Guid>(
-            $"SELECT id AS \"Value\" FROM branches WHERE is_active ORDER BY name_en LIMIT 1").SingleAsync();
+            $"SELECT id AS \"Value\" FROM branches WHERE is_active ORDER BY created_at, id LIMIT 1").SingleAsync();
 
         // A cashier holds the till's permissions and none of the basic data ones. The screen is in front of
         // them - the menu is not the permission - so the gateway itself has to say no.

@@ -120,6 +120,7 @@ public sealed class StockCountInProcessTests
         {
             await db.Database.ExecuteSqlRawAsync("DELETE FROM stock_count_items WHERE stock_count_id IN (SELECT id FROM stock_counts WHERE branch_id = {0})", branchId);
             await db.Database.ExecuteSqlRawAsync("DELETE FROM stock_movements WHERE branch_id = {0}", branchId);
+            await db.Database.ExecuteSqlRawAsync("DELETE FROM audit_logs WHERE branch_id = {0}", branchId);
             await db.Database.ExecuteSqlRawAsync("DELETE FROM stock_counts WHERE branch_id = {0}", branchId);
             await db.Database.ExecuteSqlRawAsync("DELETE FROM stock_balances WHERE batch_id = {0}", batchId);
             await db.Database.ExecuteSqlRawAsync("DELETE FROM batches WHERE id = {0}", batchId);

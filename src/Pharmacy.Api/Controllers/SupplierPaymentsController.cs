@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using Pharmacy.Api.Authorization;
 using Pharmacy.Api.Problems;
 using Pharmacy.Application.Abstractions;
+using Pharmacy.Domain.Rules;
 using Pharmacy.Infrastructure.Persistence;
 
 namespace Pharmacy.Api.Controllers;
@@ -84,8 +85,8 @@ public sealed class SupplierPaymentsController(PmsDbContext db, ICurrentRequestC
 
         var branchId = requestContext.BranchId.Value;
         pageSize = Math.Clamp(pageSize, 1, 200);
-        var windowFrom = from ?? DateOnly.FromDateTime(DateTime.UtcNow.AddDays(-30));
-        var windowTo = to ?? DateOnly.FromDateTime(DateTime.UtcNow);
+        var windowFrom = from ?? CairoTime.Today.AddDays(-30);
+        var windowTo = to ?? CairoTime.Today;
 
         var items = await db.Database.SqlQuery<SupplierPaymentRow>($"""
             SELECT p.id AS "Id", p.payment_number AS "Number", p.supplier_id AS "SupplierId", s.name AS "SupplierName",
@@ -252,7 +253,7 @@ public sealed class SupplierPaymentsController(PmsDbContext db, ICurrentRequestC
         var openShift = await db.Database.SqlQuery<OpenDrawer>($"""
             SELECT s.id AS "ShiftId", s.cash_container_id AS "ContainerId"
             FROM cash_sessions s
-            WHERE s.branch_id = {branchId} AND s.status = 'OPEN'
+            WHERE s.branch_id = {branchId} AND s.status IN ('OPEN', 'REOPENED')
             ORDER BY s.opened_at DESC
             LIMIT 1
             """).FirstOrDefaultAsync(cancellationToken);

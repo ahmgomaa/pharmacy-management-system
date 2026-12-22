@@ -856,10 +856,11 @@ CREATE TABLE cash_sessions (
     CHECK (status IN ('OPEN','CLOSED','REOPENED'))
 );
 
--- At most ONE OPEN session per register
+-- At most ONE open session per register. A REOPENED session is open too: leaving it out of the filter
+-- let a reopened shift and a new shift share one register, and the drawer then had two owners.
 CREATE UNIQUE INDEX ux_cash_sessions_one_open
     ON cash_sessions (register_id)
-    WHERE status = 'OPEN';
+    WHERE status IN ('OPEN', 'REOPENED');
 
 -- R1: Signed shift drawer handover report (Titan M1.1.4 FormTaslimReport)
 CREATE TABLE drawer_handovers (
@@ -878,7 +879,7 @@ CREATE TABLE drawer_handovers (
 
 CREATE TABLE sales (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    invoice_number VARCHAR(40) UNIQUE NOT NULL,
+    invoice_number VARCHAR(40) NOT NULL,
     branch_id UUID NOT NULL REFERENCES branches(id),
     register_id UUID NOT NULL,
     cash_session_id UUID NOT NULL,
@@ -910,6 +911,10 @@ CREATE TABLE sales (
     CHECK (payment_status IN ('UNPAID','PARTIALLY_PAID','PAID')),
     CHECK (status IN ('DRAFT','PENDING_PAYMENT','COMPLETED','CANCELLED','REVERSED'))
 );
+
+-- Invoice numbers are unique inside the branch that issued them, because the branch's own sequence
+-- allocates them. A global unique let the second branch to issue INV-2026-000001 fail.
+CREATE UNIQUE INDEX ux_sales_branch_invoice ON sales (branch_id, invoice_number);
 
 CREATE TABLE sale_items (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -944,7 +949,7 @@ CREATE TABLE sale_item_batches (
     sale_item_id UUID NOT NULL REFERENCES sale_items(id),
     batch_id UUID NOT NULL REFERENCES batches(id),
     quantity NUMERIC(18,3) NOT NULL,
-    unit_cost NUMERIC(18,2) NOT NULL, -- snapshot of batch effective_unit_cost at commit
+    unit_cost NUMERIC(18,4) NOT NULL, -- snapshot of batch effective_unit_cost at commit (same scale as batches)
     fefo_override_reason VARCHAR(200),
     CHECK (quantity > 0),
     CHECK (unit_cost >= 0)
@@ -1121,7 +1126,7 @@ CREATE TABLE dispensing_checks (
 
 CREATE TABLE sales_returns (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    return_number VARCHAR(40) UNIQUE NOT NULL,
+    return_number VARCHAR(40) NOT NULL,
     original_sale_id UUID NOT NULL REFERENCES sales(id),
     branch_id UUID NOT NULL REFERENCES branches(id),
     cash_session_id UUID NOT NULL REFERENCES cash_sessions(id),
@@ -1138,6 +1143,9 @@ CREATE TABLE sales_returns (
     CHECK (total_refund >= 0),
     CHECK (status IN ('PENDING','APPROVED','POSTED','CANCELLED'))
 );
+
+-- A return number comes from the branch's sequence, so it is unique within that branch.
+CREATE UNIQUE INDEX ux_sales_returns_branch_number ON sales_returns (branch_id, return_number);
 
 CREATE TABLE sales_return_payments (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -1615,6 +1623,22 @@ CREATE INDEX idx_audit_entity ON audit_logs (entity_name, entity_id);
 CREATE INDEX idx_audit_created ON audit_logs (created_at DESC);
 CREATE INDEX idx_notifications_unread ON notifications (user_id, created_at DESC) WHERE is_read = FALSE;
 CREATE INDEX idx_lost_sales_open ON lost_sales (branch_id, created_at DESC) WHERE status = 'OPEN';
+
+-- Foreign-key paths the hot reads walk: a sales detail, a return, a dispense, a shift's payments and
+-- movements, and the branch/role membership checks run on every request.
+CREATE INDEX IF NOT EXISTS idx_sale_items_sale ON sale_items (sale_id);
+CREATE INDEX IF NOT EXISTS idx_sale_item_batches_item ON sale_item_batches (sale_item_id);
+CREATE INDEX IF NOT EXISTS idx_sale_payments_sale ON sale_payments (sale_id);
+CREATE INDEX IF NOT EXISTS idx_sale_payments_shift ON sale_payments (cash_session_id);
+CREATE INDEX IF NOT EXISTS idx_cash_movements_shift ON cash_movements (cash_session_id);
+CREATE INDEX IF NOT EXISTS idx_sales_return_items_return ON sales_return_items (sales_return_id);
+CREATE INDEX IF NOT EXISTS idx_sales_return_items_item ON sales_return_items (sale_item_id);
+CREATE INDEX IF NOT EXISTS idx_prescription_items_rx ON prescription_items (prescription_id);
+CREATE INDEX IF NOT EXISTS idx_goods_receipt_items_po_line ON goods_receipt_items (purchase_order_item_id);
+CREATE INDEX IF NOT EXISTS idx_branch_users_user ON branch_users (user_id);
+CREATE INDEX IF NOT EXISTS idx_user_roles_role ON user_roles (role_id);
+CREATE INDEX IF NOT EXISTS idx_journal_lines_entry ON journal_lines (journal_entry_id);
+CREATE INDEX IF NOT EXISTS idx_journal_entries_branch_date ON journal_entries (branch_id, entry_date DESC);
 
 -- Updated-at triggers on mutable master tables
 CREATE TRIGGER trg_branches_touch BEFORE UPDATE ON branches FOR EACH ROW EXECUTE FUNCTION pms_touch_updated_at();

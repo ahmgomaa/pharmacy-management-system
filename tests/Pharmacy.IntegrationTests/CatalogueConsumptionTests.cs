@@ -50,7 +50,7 @@ public sealed class CatalogueConsumptionTests(ApiFactory factory) : IClassFixtur
         var repository = new EfCatalogueRepository(db);
 
         var branchId = await db.Database.SqlQuery<Guid>(
-            $"SELECT id AS \"Value\" FROM branches WHERE is_active ORDER BY name_en LIMIT 1").SingleAsync();
+            $"SELECT id AS \"Value\" FROM branches WHERE is_active ORDER BY created_at, id LIMIT 1").SingleAsync();
         var tag = Guid.NewGuid().ToString("N")[..6].ToUpperInvariant();
         var sku = "EDIT-" + tag;
 
@@ -106,7 +106,7 @@ public sealed class CatalogueConsumptionTests(ApiFactory factory) : IClassFixtur
         var repository = new EfCatalogueRepository(db);
 
         var branchId = await db.Database.SqlQuery<Guid>(
-            $"SELECT id AS \"Value\" FROM branches WHERE is_active ORDER BY name_en LIMIT 1").SingleAsync();
+            $"SELECT id AS \"Value\" FROM branches WHERE is_active ORDER BY created_at, id LIMIT 1").SingleAsync();
 
         var tag = Guid.NewGuid().ToString("N")[..6].ToUpperInvariant();
         var sku = "CONS-" + tag;

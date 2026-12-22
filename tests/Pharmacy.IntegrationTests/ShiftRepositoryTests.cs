@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 using Pharmacy.Application.Abstractions;
 using Pharmacy.Infrastructure.Persistence;
 
@@ -103,9 +104,96 @@ public sealed class ShiftRepositoryTests(ApiFactory factory) : IClassFixture<Api
         Assert.Equal("INVALID_REQUEST", result.ErrorCode);
     }
 
-    private static Task<Guid> BranchAsync(PmsDbContext db) =>
-        db.Database.SqlQuery<Guid>($"SELECT id AS \"Value\" FROM branches WHERE is_active ORDER BY name_en LIMIT 1")
-            .SingleAsync();
+    [Fact]
+    public async Task A_reopened_shift_is_open_and_closes_once_with_its_variance_in_the_books()
+    {
+        await using var db = NewContext();
+        var repository = new EfShiftRepository(db);
+
+        var branchId = await BranchAsync(db);
+        var userId = await UserAsync(db);
+
+        // A register and a drawer of this test's own, so no other test's shift is touched.
+        var tag = Guid.NewGuid().ToString("N")[..8];
+        var registerId = Guid.NewGuid();
+        var containerId = Guid.NewGuid();
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO registers (id, branch_id, register_code, register_name)
+            VALUES ({registerId}, {branchId}, {"REOP-" + tag}, {"Reopened register " + tag})
+            """);
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO cash_containers (id, branch_id, register_id, container_type, name_en, name_ar)
+            VALUES ({containerId}, {branchId}, {registerId}, 'DRAWER', 'Reopened drawer', 'درج')
+            """);
+
+        // A shift that was closed by mistake and reopened. It owns the drawer exactly like an OPEN one.
+        var shiftId = Guid.NewGuid();
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO cash_sessions (id, branch_id, register_id, cash_container_id, opened_by, opening_amount, status)
+            VALUES ({shiftId}, {branchId}, {registerId}, {containerId}, {userId}, 0, 'REOPENED')
+            """);
+
+        var current = await repository.GetCurrentAsync(branchId, registerId);
+        Assert.NotNull(current);
+        Assert.Equal(shiftId, current!.Id);
+
+        // Opening on top of it is refused by the repository...
+        var second = await repository.OpenAsync(branchId, userId, registerId, 10m);
+        Assert.False(second.Success);
+        Assert.Equal("SHIFT_ALREADY_OPEN", second.ErrorCode);
+
+        // ...and by the database even if the repository's read were stale.
+        await Assert.ThrowsAsync<PostgresException>(() => db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO cash_sessions (id, branch_id, register_id, cash_container_id, opened_by, opening_amount, status)
+            VALUES ({Guid.NewGuid()}, {branchId}, {registerId}, {containerId}, {userId}, 0, 'OPEN')
+            """));
+
+        // A pay-in on a reopened shift is drawer money like any other.
+        await PermissionGrants.GrantAsync(db, userId, "finance.manage_payments");
+        var movement = await repository.AddMovementAsync(branchId, userId, shiftId, "in", 100m, "float top-up");
+        Assert.True(movement.Success, movement.ErrorMessage);
+
+        // The drawer is counted thirty short: the close records the variance and posts it once.
+        var closed = await repository.CloseAsync(shiftId, userId, 70m);
+        Assert.True(closed.Success, closed.ErrorMessage);
+        Assert.Equal("CLOSED", closed.Shift!.Status);
+        Assert.Equal(100m, closed.Shift.ExpectedClosingAmount);
+        Assert.Equal(-30m, closed.Shift.Variance);
+
+        var journal = await db.Database.SqlQuery<JournalLineRow>($"""
+            SELECT a.account_code AS "AccountCode", l.debit AS "Debit", l.credit AS "Credit"
+            FROM journal_entries e
+            JOIN journal_lines l ON l.journal_entry_id = e.id
+            JOIN accounts a ON a.id = l.account_id
+            WHERE e.source_type = 'SHIFT_CLOSE' AND e.source_id = {shiftId}
+            ORDER BY a.account_code
+            """).ToListAsync();
+        Assert.Equal(2, journal.Count);
+        Assert.Contains(journal, line => line.AccountCode == JournalWriter.CashOverShort && line.Debit == 30m);
+        Assert.Contains(journal, line => line.AccountCode == JournalWriter.Cash && line.Credit == 30m);
+
+        // Closing it again changes nothing and posts nothing.
+        var again = await repository.CloseAsync(shiftId, userId, 0m);
+        Assert.False(again.Success);
+        Assert.Equal("SHIFT_ALREADY_CLOSED", again.ErrorCode);
+        Assert.Equal(1, await db.Database.SqlQuery<int>($"""
+            SELECT count(*)::int AS "Value" FROM journal_entries
+            WHERE source_type = 'SHIFT_CLOSE' AND source_id = {shiftId}
+            """).SingleAsync());
+    }
+
+    private static async Task<Guid> BranchAsync(PmsDbContext db)
+    {
+        // A branch of this test's own: another test deleting its branch must not collide with a shift
+        // or an audit row this test left on a shared one.
+        var branchId = Guid.NewGuid();
+        var tag = Guid.NewGuid().ToString("N")[..8].ToUpperInvariant();
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO branches (id, code, name_en, name_ar)
+            VALUES ({branchId}, {"SH-" + tag}, {"Shift " + tag}, {"فرع اختبار " + tag})
+            """);
+        return branchId;
+    }
 
     private static Task<Guid> UserAsync(PmsDbContext db) =>
         db.Database.SqlQuery<Guid>($"SELECT id AS \"Value\" FROM users ORDER BY id LIMIT 1").SingleAsync();
@@ -165,8 +253,8 @@ public sealed class ShiftRepositoryTests(ApiFactory factory) : IClassFixture<Api
 
         var registerId = Guid.NewGuid();
         await db.Database.ExecuteSqlInterpolatedAsync($"""
-            INSERT INTO registers (id, branch_id, register_code, name_en, name_ar, is_active)
-            VALUES ({registerId}, {branchId}, 'TEST-REG', 'Test register', 'كاشير اختبار', TRUE)
+            INSERT INTO registers (id, branch_id, register_code, register_name, is_active)
+            VALUES ({registerId}, {branchId}, 'TEST-REG', 'Test register', TRUE)
             """);
         await db.Database.ExecuteSqlInterpolatedAsync($"""
             INSERT INTO cash_containers (id, branch_id, register_id, name_en, name_ar, container_type, is_active)
@@ -176,4 +264,6 @@ public sealed class ShiftRepositoryTests(ApiFactory factory) : IClassFixture<Api
     }
 
     private sealed record ShiftNumbers(decimal Expected, decimal Actual, decimal Variance);
+
+    private sealed record JournalLineRow(string AccountCode, decimal Debit, decimal Credit);
 }

@@ -11,8 +11,15 @@ internal static class SaleSeed
 {
     public static async Task<Seed> CreateAsync(PmsDbContext db, decimal sellingPrice = 57m)
     {
-        var branchId = await db.Database.SqlQuery<Guid>(
-            $"SELECT id AS \"Value\" FROM branches WHERE is_active ORDER BY name_en LIMIT 1").SingleAsync();
+        // Each seed gets its own branch. Reusing the active branch put the test's register, shift and
+        // cash movements in the same branch the API tests drive, so one test's refund could end up in
+        // another test's expected cash.
+        var branchId = Guid.NewGuid();
+        var branchTag = Guid.NewGuid().ToString("N")[..8].ToUpperInvariant();
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO branches (id, code, name_en, name_ar)
+            VALUES ({branchId}, {"BR-" + branchTag}, {"Sale seed " + branchTag}, {"فرع اختبار " + branchTag})
+            """);
         var userId = await db.Database.SqlQuery<Guid>(
             $"SELECT id AS \"Value\" FROM users ORDER BY id LIMIT 1").SingleAsync();
 
@@ -23,8 +30,8 @@ internal static class SaleSeed
         {
             registerId = Guid.NewGuid();
             await db.Database.ExecuteSqlInterpolatedAsync($"""
-                INSERT INTO registers (id, branch_id, register_code, name_en, name_ar, is_active)
-                VALUES ({registerId}, {branchId}, {"JE-" + Guid.NewGuid().ToString("N")[..5]}, 'Journal register', 'كاشير', TRUE)
+                INSERT INTO registers (id, branch_id, register_code, register_name, is_active)
+                VALUES ({registerId}, {branchId}, {"JE-" + Guid.NewGuid().ToString("N")[..5]}, 'Journal register', TRUE)
                 """);
         }
 
@@ -113,7 +120,7 @@ internal static class ReceivingSeed
     public static async Task<Seed> CreateAsync(PmsDbContext db)
     {
         var branchId = await db.Database.SqlQuery<Guid>(
-            $"SELECT id AS \"Value\" FROM branches WHERE is_active ORDER BY name_en LIMIT 1").SingleAsync();
+            $"SELECT id AS \"Value\" FROM branches WHERE is_active ORDER BY created_at, id LIMIT 1").SingleAsync();
         var userId = await db.Database.SqlQuery<Guid>(
             $"SELECT id AS \"Value\" FROM users ORDER BY id LIMIT 1").SingleAsync();
         var supplierId = await db.Database.SqlQuery<Guid>(

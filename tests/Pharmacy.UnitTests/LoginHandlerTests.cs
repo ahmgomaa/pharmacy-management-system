@@ -11,8 +11,9 @@ public sealed class LoginHandlerTests
     private static readonly Argon2idPasswordHasher Hasher = new();
     private static readonly Sha256TokenHasher TokenHasher = new();
 
-    private static (LoginHandler Handler, FakeIdentityDirectory Directory) CreateHandler()
+    private static (LoginHandler Handler, FakeIdentityDirectory Directory) CreateHandler(DateTimeOffset? now = null)
     {
+        var clockNow = now ?? Now;
         var directory = new FakeIdentityDirectory
         {
             User = new User
@@ -29,9 +30,9 @@ public sealed class LoginHandlerTests
         var handler = new LoginHandler(
             directory,
             Hasher,
-            new StubTokenIssuer(Now.AddHours(8)),
+            new StubTokenIssuer(clockNow.AddHours(8)),
             TokenHasher,
-            new FixedClock(Now));
+            new FixedClock(clockNow));
         return (handler, directory);
     }
 
@@ -98,6 +99,21 @@ public sealed class LoginHandlerTests
         var blocked = await handler.HandleAsync(new LoginRequest("admin", "Admin#2026"), CancellationToken.None);
 
         Assert.Equal(LoginStatus.Locked, blocked.Status);
+    }
+
+    [Fact]
+    public async Task An_expired_lockout_starts_the_count_over()
+    {
+        // The lockout ran out a minute ago. One wrong password must count once, not lock again at once.
+        var (handler, directory) = CreateHandler(Now.AddMinutes(16));
+        directory.User!.FailedLoginCount = LoginHandler.MaxFailedAttempts;
+        directory.User.LockedUntil = Now + LoginHandler.LockoutDuration;
+
+        var result = await handler.HandleAsync(new LoginRequest("admin", "wrong"), CancellationToken.None);
+
+        Assert.Equal(LoginStatus.InvalidCredentials, result.Status);
+        Assert.Equal(1, directory.User.FailedLoginCount);
+        Assert.Null(directory.User.LockedUntil);
     }
 
     [Fact]

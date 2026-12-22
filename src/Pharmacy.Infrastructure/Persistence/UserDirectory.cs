@@ -61,4 +61,29 @@ public sealed class UserDirectory(PmsDbContext db, IClock clock) : IIdentityDire
     }
 
     public Task SaveChangesAsync(CancellationToken cancellationToken) => db.SaveChangesAsync(cancellationToken);
+
+    public Task RegisterFailedLoginAsync(Guid userId, DateTimeOffset now, int maxAttempts,
+        TimeSpan lockoutDuration, CancellationToken cancellationToken) =>
+        // One statement, so two tills guessing at once cannot overwrite each other's count. A lockout
+        // that has expired starts from zero instead of locking again on the first wrong password.
+        db.Database.ExecuteSqlInterpolatedAsync($"""
+            UPDATE users
+            SET failed_login_count = CASE WHEN locked_until IS NOT NULL AND locked_until <= {now}
+                                          THEN 0 ELSE failed_login_count END + 1,
+                locked_until = CASE
+                    WHEN (CASE WHEN locked_until IS NOT NULL AND locked_until <= {now}
+                               THEN 0 ELSE failed_login_count END) + 1 >= {maxAttempts}
+                        THEN {now + lockoutDuration}
+                    ELSE NULL END,
+                row_version = row_version + 1,
+                updated_at = {now}
+            WHERE id = {userId}
+            """, cancellationToken);
+
+    public Task RegisterSuccessfulLoginAsync(Guid userId, DateTimeOffset now, CancellationToken cancellationToken) =>
+        db.Database.ExecuteSqlInterpolatedAsync($"""
+            UPDATE users
+            SET failed_login_count = 0, locked_until = NULL, last_login_at = {now}, updated_at = {now}
+            WHERE id = {userId}
+            """, cancellationToken);
 }

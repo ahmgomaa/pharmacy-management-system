@@ -3,35 +3,26 @@ using Pharmacy.Desktop.Core.Infrastructure;
 namespace Pharmacy.Desktop.Core.Modules.Purchasing;
 
 /// <summary>
-/// Picks the gateway the screen talks to: the real API when the application was given a server address,
-/// the in-memory demo when it was not, so the screen is usable and screenshot-able either way.
+/// Picks the gateway the screen talks to: the database in process for the reads it can answer, and the
+/// configured server for the rest. It never substitutes demo data - a pharmacy that types a real order
+/// into an in-memory stub loses it on exit, and nothing on the screen said so.
 /// </summary>
 public static class PurchasingGatewayFactory
 {
-    /// <summary>
-    /// The gateway the orders screen talks to. When the database answers, its reads come from there and the
-    /// rest still goes to the server; when it does not, everything does.
-    /// </summary>
-    public static IPurchasingGateway Create(SessionStore sessions, Func<Pharmacy.Infrastructure.Persistence.PmsDbContext>? contextFactory = null,
-        Guid? branchId = null)
+    public static IPurchasingGateway Create(SessionStore sessions, string apiBaseUrl,
+        Func<Pharmacy.Infrastructure.Persistence.PmsDbContext>? contextFactory = null, Guid? branchId = null)
     {
-        var server = CreateServerGateway(sessions);
+        var server = CreateServerGateway(sessions, apiBaseUrl);
         return contextFactory is null
             ? server
             : new PurchasingDbGateway(contextFactory, branchId, server);
     }
 
-    private static IPurchasingGateway CreateServerGateway(SessionStore sessions)
+    private static IPurchasingGateway CreateServerGateway(SessionStore sessions, string apiBaseUrl)
     {
-        var baseUrl = Environment.GetEnvironmentVariable("PMS_API_URL");
-        if (string.IsNullOrWhiteSpace(baseUrl))
-        {
-            return new DemoPurchasingGateway();
-        }
-
         var httpClient = new HttpClient
         {
-            BaseAddress = new Uri(baseUrl.TrimEnd('/') + "/"),
+            BaseAddress = new Uri(apiBaseUrl.TrimEnd('/') + "/"),
             Timeout = TimeSpan.FromSeconds(30)
         };
 

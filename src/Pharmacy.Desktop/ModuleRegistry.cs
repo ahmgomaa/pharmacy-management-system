@@ -105,7 +105,7 @@ public static class ModuleRegistry
         navigation.Register(new ScreenDefinition("purchases.orders", "menu.purchases",
             () => new OrdersView
             {
-                DataContext = new OrdersViewModel(PurchasingGatewayFactory.Create(AppHost.Sessions, () => AppHost.Database.CreateContext(), AppHost.Session.BranchId), apiClient, loc)
+                DataContext = new OrdersViewModel(PurchasingGatewayFactory.Create(AppHost.Sessions, AppHost.Config.ApiBaseUrl, () => AppHost.Database.CreateContext(), AppHost.Session.BranchId), apiClient, loc)
             }));
         navigation.Register(new ScreenDefinition("purchases.supplierPayments", "menu.supplierPayments",
             () => new SupplierPaymentsView { DataContext = new SupplierPaymentsViewModel(apiClient, loc) }));

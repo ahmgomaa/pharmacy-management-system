@@ -131,11 +131,12 @@ public sealed class SaleGateway(IApiClient apiClient, Func<ISaleRepository>? rep
     /// </summary>
     public async Task<ApiResult<SaleResultDto>> CreateSaleAsync(Guid shiftId, IReadOnlyList<SaleLineInput> lines,
         IReadOnlyList<SalePaymentInput> payments, Guid? prescriptionId, Guid? customerId,
-        CancellationToken cancellationToken, Guid? attemptId = null)
+        CancellationToken cancellationToken, Guid? attemptId = null, decimal? discountPercent = null)
     {
         if (writeRepositoryFactory is null || session.BranchId is not { } branchId || session.UserId is not { } userId)
         {
-            return await apiClient.CreateSaleAsync(shiftId, lines, payments, prescriptionId, customerId, cancellationToken);
+            return await apiClient.CreateSaleAsync(shiftId, lines, payments, prescriptionId, customerId,
+                cancellationToken, discountPercent, attemptId);
         }
 
         try
@@ -143,14 +144,17 @@ public sealed class SaleGateway(IApiClient apiClient, Func<ISaleRepository>? rep
             var repository = writeRepositoryFactory();
             var result = await repository.CreateAsync(new SaleWriteRequest(shiftId, branchId, userId,
                 lines.Select(line => new SaleWriteLine(line.BatchId, line.Units, line.UnitId)).ToList(),
-                payments.Select(payment => new SaleWritePayment(payment.Method, payment.Amount)).ToList(),
-                SaleId: attemptId, PrescriptionId: prescriptionId, CustomerId: customerId), cancellationToken);
+                payments.Select(payment => new SaleWritePayment(payment.Method, payment.Amount, payment.TenderedAmount))
+                    .ToList(),
+                SaleId: attemptId, PrescriptionId: prescriptionId, DiscountPercent: discountPercent,
+                CustomerId: customerId), cancellationToken);
 
             if (!result.Success)
             {
                 return ApiResult<SaleResultDto>.Fail(
-                    new ApiErrorBody(result.ErrorCode ?? "INVALID_REQUEST", result.ErrorMessage ?? "The sale was refused.", null),
-                    409);
+                    new ApiErrorBody(result.ErrorCode ?? "INVALID_REQUEST",
+                        result.ErrorMessage ?? "The sale was refused.", null),
+                    result.FailureStatusCode);
             }
 
             var sale = new SaleResultDto(result.SaleId, result.InvoiceNumber, DateTimeOffset.Now, result.TotalAmount,
@@ -235,7 +239,7 @@ public sealed class SaleGateway(IApiClient apiClient, Func<ISaleRepository>? rep
         var batches = await repository.GetBatchesAsync(productId, branchId, cancellationToken);
         IReadOnlyList<BatchDto> mapped = batches
             .Select(batch => new BatchDto(batch.Id, batch.ProductId, batch.BatchNumber, batch.ExpiryDate,
-                batch.Status, batch.OnHand, batch.UnitCost))
+                batch.Status, batch.OnHand, batch.UnitCost, batch.ExpiryPrecision))
             .ToList();
         return ApiResult<IReadOnlyList<BatchDto>>.Ok(mapped, 200);
     }

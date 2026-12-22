@@ -16,7 +16,8 @@ public sealed record SaleWriteRequest(Guid ShiftId, Guid BranchId, Guid UserId, 
 
 public sealed record SaleWriteLine(Guid BatchId, decimal Units, Guid? UnitId = null);
 
-public sealed record SaleWritePayment(string Method, decimal Amount);
+public sealed record SaleWritePayment(string Method, decimal Amount, decimal? TenderedAmount = null,
+    decimal? ChangeAmount = null);
 
 public sealed record SaleWriteLineResult(Guid Id, Guid ProductId, string NameAr, string NameEn, decimal Units,
     decimal UnitPrice, decimal LineTotal);
@@ -25,6 +26,14 @@ public sealed record SaleWriteResult(bool Success, Guid SaleId, string InvoiceNu
     decimal DiscountAmount, decimal TaxAmount, decimal TotalAmount, IReadOnlyList<SaleWriteLineResult> Lines,
     string? ErrorCode = null, string? ErrorMessage = null)
 {
+    /// <summary>The HTTP status the refusal maps to, shared by the API and the desktop gateway.</summary>
+    public int FailureStatusCode => ErrorCode switch
+    {
+        "NOT_FOUND" => 404,
+        "INVALID_REQUEST" or "INVALID_TENDER" or "CUSTOMER_REQUIRED" => 400,
+        _ => 409
+    };
+
     public static SaleWriteResult Fail(string code, string message) =>
         new(false, Guid.Empty, string.Empty, 0m, 0m, 0m, 0m, [], code, message);
 }
