@@ -1,7 +1,7 @@
 name: Desktop screenshots
 
-# Screenshots are slow (Windows runner, real WPF windows), so they only run when a
-# screen, the theme or the capture harness changes, or when someone asks for them.
+# Screenshots are slow (Windows runner, real WPF windows), so they run when anything a screen is
+# built from or reads through changes, or when someone asks for them.
 on:
   workflow_dispatch:
   push:
@@ -11,14 +11,19 @@ on:
       - 'src/Pharmacy.Desktop/Controls/**'
       - 'src/Pharmacy.Desktop/Assets/**'
       - 'src/Pharmacy.Desktop/Harness/**'
-      - 'src/Pharmacy.Desktop.Core/Modules/**'
       - 'src/Pharmacy.Desktop/App.xaml'
       - 'src/Pharmacy.Desktop/App.xaml.cs'
-      - 'src/Pharmacy.Desktop/Harness/**'
       # A locale or view-model change moves text on a screen without touching a view file, and the
       # captures then show the old words. Those paths belong here for the same reason the views do.
-      - 'src/Pharmacy.Desktop.Core/Localization/**'
       - 'src/Pharmacy.Desktop.Core/Modules/**'
+      - 'src/Pharmacy.Desktop.Core/Localization/**'
+      # The screen is only as good as what it reads through. A column dropped from a projection, a
+      # query that stops returning a field, a schema or a seed that no longer matches the code - none
+      # of those touch a view and all of them break a screen. That is exactly how the expiry screen
+      # went red: one column missing from a FromSql projection, and this workflow never ran.
+      - 'src/Pharmacy.Infrastructure/**'
+      - 'src/Pharmacy.Application/**'
+      - 'database/**'
       - '.github/workflows/desktop-screenshots.yml'
 
 # One run per branch: a newer push to the same branch supersedes the older run.
