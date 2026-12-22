@@ -59,7 +59,7 @@ public sealed class IdentitySecurityTests(ApiFactory factory) : IClassFixture<Ap
     }
 
     [Fact]
-    public async Task Roles_catalog_contains_all_9_roles_and_37_permissions()
+    public async Task Roles_catalog_contains_all_9_roles_and_39_permissions()
     {
         using var client = factory.CreateClient();
         var (token, _) = await LoginAsAdminAsync(client);
@@ -70,7 +70,7 @@ public sealed class IdentitySecurityTests(ApiFactory factory) : IClassFixture<Ap
 
         using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
         Assert.Equal(9, doc.RootElement.GetProperty("roles").GetArrayLength());
-        Assert.Equal(37, doc.RootElement.GetProperty("permissions").GetArrayLength());
+        Assert.Equal(39, doc.RootElement.GetProperty("permissions").GetArrayLength());
     }
 
     [Fact]

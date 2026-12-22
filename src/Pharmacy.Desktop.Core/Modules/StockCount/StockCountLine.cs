@@ -12,6 +12,7 @@ public sealed class StockCountLine : ObservableObject
 {
     private decimal _countedQuantity;
     private decimal? _serverDifference;
+    private string _reason = string.Empty;
 
     public StockCountLine(MedicineDto product, BatchDto batch)
     {
@@ -72,6 +73,32 @@ public sealed class StockCountLine : ObservableObject
 
     public decimal Difference => _serverDifference ?? Math.Round(CountedQuantity - SystemQuantity, 3, MidpointRounding.AwayFromZero);
 
+    /// <summary>
+    /// Why this line moved. Optional: a count is never blocked on it, and an older count that never asked
+    /// has none.
+    /// </summary>
+    public string Reason
+    {
+        get => _reason;
+        set
+        {
+            if (SetProperty(ref _reason, value ?? string.Empty))
+            {
+                OnPropertyChanged(nameof(ReasonLabel));
+                OnPropertyChanged(nameof(ReasonDisplay));
+                OnPropertyChanged(nameof(NeedsReason));
+            }
+        }
+    }
+
+    /// <summary>A line that moved without a word about why, so the sheet can ask for one without blocking.</summary>
+    public bool NeedsReason => Difference != 0 && string.IsNullOrWhiteSpace(Reason);
+
+    public string ReasonLabel => NeedsReason ? "No reason given" : Reason;
+
+    /// <summary>What the reason cell shows: the reason, or the ask for one when a line moved without it.</summary>
+    public string ReasonDisplay => ReasonLabel;
+
     public string DifferenceSign => Difference < 0 ? "short" : Difference > 0 ? "over" : "even";
 
     public string DifferenceLabel => (Difference > 0 ? "+" : string.Empty) +
@@ -88,11 +115,18 @@ public sealed class StockCountLine : ObservableObject
     /// the server's snapshot and difference are what the sheet shows, so the screen cannot drift
     /// from what the stock movement will be.
     /// </summary>
-    public void ApplyServerValues(decimal systemQuantity, decimal countedQuantity, decimal? difference)
+    public void ApplyServerValues(decimal systemQuantity, decimal countedQuantity, decimal? difference, string? reason = null)
     {
         SystemQuantity = systemQuantity;
         _countedQuantity = countedQuantity;
         _serverDifference = difference;
+        if (!string.IsNullOrWhiteSpace(reason))
+        {
+            _reason = reason;
+            OnPropertyChanged(nameof(Reason));
+            OnPropertyChanged(nameof(ReasonLabel));
+            OnPropertyChanged(nameof(ReasonDisplay));
+        }
         OnPropertyChanged(nameof(SystemQuantity));
         OnPropertyChanged(nameof(SystemLabel));
         OnPropertyChanged(nameof(CountedQuantity));
@@ -105,5 +139,8 @@ public sealed class StockCountLine : ObservableObject
         OnPropertyChanged(nameof(Difference));
         OnPropertyChanged(nameof(DifferenceLabel));
         OnPropertyChanged(nameof(DifferenceSign));
+        OnPropertyChanged(nameof(NeedsReason));
+        OnPropertyChanged(nameof(ReasonLabel));
+        OnPropertyChanged(nameof(ReasonDisplay));
     }
 }

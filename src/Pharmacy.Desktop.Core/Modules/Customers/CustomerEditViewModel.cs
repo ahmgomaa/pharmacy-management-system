@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using Pharmacy.Desktop.Core.Infrastructure;
 using Pharmacy.Desktop.Core.Localization;
 
@@ -19,6 +20,12 @@ public sealed class CustomerEditViewModel : ObservableObject
     private string? _nameError;
     private string _selectedTab = "general";
     private int _tabIndex;
+    private readonly ObservableCollection<StatementEntryRow> _statementLines = new();
+    private string _fromText = DateOnly.FromDateTime(DateTime.Today.AddDays(-30)).ToString("yyyy-MM-dd");
+    private string _toText = DateOnly.FromDateTime(DateTime.Today).ToString("yyyy-MM-dd");
+    private CustomerStatementDto? _statement;
+    private string? _statementError;
+    private bool _statementBusy;
     private Guid? _id;
     private int? _rowVersion;
     private bool _isBusy;
@@ -30,6 +37,7 @@ public sealed class CustomerEditViewModel : ObservableObject
 
         SaveCommand = new AsyncRelayCommand(SaveAsync, () => !IsBusy);
         CancelCommand = new RelayCommand(() => Cancelled?.Invoke());
+        LoadStatementCommand = new AsyncRelayCommand(LoadStatementAsync, () => !StatementBusy);
 
         if (customer is not null)
         {
@@ -44,6 +52,76 @@ public sealed class CustomerEditViewModel : ObservableObject
     public AsyncRelayCommand SaveCommand { get; }
 
     public RelayCommand CancelCommand { get; }
+
+    public AsyncRelayCommand LoadStatementCommand { get; }
+
+    public ObservableCollection<StatementEntryRow> StatementLines => _statementLines;
+
+    public string FromText
+    {
+        get => _fromText;
+        set
+        {
+            if (SetProperty(ref _fromText, value))
+            {
+                StatementError = null;
+            }
+        }
+    }
+
+    public string ToText
+    {
+        get => _toText;
+        set
+        {
+            if (SetProperty(ref _toText, value))
+            {
+                StatementError = null;
+            }
+        }
+    }
+
+    public bool StatementBusy
+    {
+        get => _statementBusy;
+        private set
+        {
+            if (SetProperty(ref _statementBusy, value))
+            {
+                LoadStatementCommand.RaiseCanExecuteChanged();
+            }
+        }
+    }
+
+    public string? StatementError
+    {
+        get => _statementError;
+        private set
+        {
+            if (SetProperty(ref _statementError, value))
+            {
+                OnPropertyChanged(nameof(HasStatementError));
+            }
+        }
+    }
+
+    public bool HasStatementError => !string.IsNullOrWhiteSpace(StatementError);
+
+    public bool HasStatement => _statement is not null;
+
+    public bool StatementIsEmpty => _statement is not null && _statementLines.Count == 0;
+
+    public string OpeningLabel => _statement is null ? string.Empty : _loc.FormatMoney(_statement.OpeningBalance);
+
+    public string ClosingLabel => _statement is null ? string.Empty : _loc.FormatMoney(_statement.ClosingBalance);
+
+    public string DebitTotalLabel => _statement is null ? string.Empty : _loc.FormatMoney(_statement.TotalDebit);
+
+    public string CreditTotalLabel => _statement is null ? string.Empty : _loc.FormatMoney(_statement.TotalCredit);
+
+    public string StatementPeriodLabel => _statement is null
+        ? string.Empty
+        : _statement.From.ToString("yyyy-MM-dd") + " - " + _statement.To.ToString("yyyy-MM-dd");
 
     public string Title => _id is null ? _loc["customer.new"] : _loc["customer.edit"];
 
@@ -119,6 +197,11 @@ public sealed class CustomerEditViewModel : ObservableObject
             {
                 SelectedTab = TabNames[value];
             }
+
+            if (value == 4)
+            {
+                _ = LoadStatementAsync();
+            }
         }
     }
 
@@ -175,8 +258,71 @@ public sealed class CustomerEditViewModel : ObservableObject
         OnPropertyChanged(nameof(Title));
     }
 
+    public async Task LoadStatementAsync()
+    {
+        if (_id is not { } id)
+        {
+            StatementError = _loc["statement.noCustomer"];
+            return;
+        }
+
+        if (!DateOnly.TryParseExact(FromText, "yyyy-MM-dd", out var from)
+            || !DateOnly.TryParseExact(ToText, "yyyy-MM-dd", out var to)
+            || to < from)
+        {
+            StatementError = _loc["statement.invalidDate"];
+            return;
+        }
+
+        StatementBusy = true;
+        try
+        {
+            var result = await _apiClient.GetCustomerStatementAsync(id, from, to, CancellationToken.None);
+            _statementLines.Clear();
+
+            if (!result.IsSuccess || result.Value is null)
+            {
+                _statement = null;
+                StatementError = DescribeError(result.Error);
+                NotifyStatement();
+                return;
+            }
+
+            foreach (var line in result.Value.Items)
+            {
+                _statementLines.Add(new StatementEntryRow(line, _loc));
+            }
+
+            _statement = result.Value;
+            StatementError = null;
+            NotifyStatement();
+        }
+        finally
+        {
+            StatementBusy = false;
+        }
+    }
+
+    private void NotifyStatement()
+    {
+        OnPropertyChanged(nameof(HasStatement));
+        OnPropertyChanged(nameof(StatementIsEmpty));
+        OnPropertyChanged(nameof(OpeningLabel));
+        OnPropertyChanged(nameof(ClosingLabel));
+        OnPropertyChanged(nameof(DebitTotalLabel));
+        OnPropertyChanged(nameof(CreditTotalLabel));
+        OnPropertyChanged(nameof(StatementPeriodLabel));
+    }
+
     public async Task<bool> SaveAsync()
     {
+        // F9 reaches SaveAsync directly, so the command's can-execute guard does not cover it: a second press
+        // (or key auto-repeat) while the first save is in flight would POST the same new customer twice.
+        if (IsBusy)
+        {
+            return false;
+        }
+
         if (string.IsNullOrWhiteSpace(Name))
         {
             NameError = _loc["customer.nameRequired"];

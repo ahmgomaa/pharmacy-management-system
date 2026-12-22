@@ -23,9 +23,6 @@ public partial class SaleView : UserControl
         };
     }
 
-    /// <summary>Turned off by the screenshot harness so a headless run never opens a print dialog.</summary>
-    public static bool PrintingEnabled { get; set; } = true;
-
     private SaleViewModel? ViewModel => DataContext as SaleViewModel;
 
     private async void OnPreviewKeyDown(object sender, KeyEventArgs e)
@@ -153,6 +150,22 @@ public partial class SaleView : UserControl
         }
     }
 
+    /// <summary>The screenshot harness uses this to show a cell the way the cashier sees it.</summary>
+    public void FocusCell(int rowIndex, int columnIndex)
+    {
+        if (ViewModel is not { } viewModel || rowIndex < 0 || rowIndex >= viewModel.Rows.Count ||
+            columnIndex < 0 || columnIndex >= CartGrid.Columns.Count)
+        {
+            return;
+        }
+
+        var row = viewModel.Rows[rowIndex];
+        CartGrid.CurrentCell = new DataGridCellInfo(row, CartGrid.Columns[columnIndex]);
+        CartGrid.SelectedItem = row;
+        CartGrid.ScrollIntoView(row);
+        CartGrid.BeginEdit();
+    }
+
     private async void OnGridKeyDown(object sender, KeyEventArgs e)
     {
         if (ViewModel is not { } viewModel || CartGrid.CurrentItem is not SaleEntryRow row)
@@ -164,6 +177,16 @@ public partial class SaleView : UserControl
         {
             e.Handled = true;
             viewModel.ClearRow(row);
+            return;
+        }
+
+        if (e.Key == Key.Tab)
+        {
+            // Tab walks the row: code -> unit -> quantity -> the next row's code, and Shift+Tab walks back.
+            // The grid keeps the focus, so a cashier never has to touch the mouse.
+            e.Handled = true;
+            CartGrid.CommitEdit(DataGridEditingUnit.Cell, true);
+            await MoveByTabAsync(viewModel, row, Keyboard.Modifiers.HasFlag(ModifierKeys.Shift));
             return;
         }
 
@@ -182,6 +205,33 @@ public partial class SaleView : UserControl
 
         MoveToNextRow(row);
     }
+
+
+    private async Task MoveByTabAsync(SaleViewModel viewModel, SaleEntryRow row, bool backwards)
+    {
+        var columnIndex = CartGrid.CurrentCell.Column is { } column ? CartGrid.Columns.IndexOf(column) : 0;
+        var rowIndex = viewModel.Rows.IndexOf(row);
+
+        if (SaleGridNavigation.CommitsCodeOnTab(columnIndex, row.Line is null, row.Code))
+        {
+            await viewModel.CommitRowAsync(row);
+        }
+
+        var (targetRow, targetColumn) = SaleGridNavigation.Next(rowIndex, columnIndex,
+            viewModel.Rows.Count, CartGrid.Columns.Count, backwards);
+
+        if (targetRow == rowIndex && targetColumn == columnIndex)
+        {
+            return;
+        }
+
+        var next = viewModel.Rows[targetRow];
+        CartGrid.CurrentCell = new DataGridCellInfo(next, CartGrid.Columns[targetColumn]);
+        CartGrid.SelectedItem = next;
+        CartGrid.ScrollIntoView(next);
+        CartGrid.BeginEdit();
+    }
+
 
     private void MoveToNextRow(SaleEntryRow row)
     {
@@ -253,53 +303,8 @@ public partial class SaleView : UserControl
             return;
         }
 
-        if (await viewModel.PayAsync() && viewModel.LastReceipt is { Length: > 0 } receipt)
-        {
-            Print(receipt);
-        }
+        // The only thing this program prints is a barcode label, so paying never opens a print dialog.
+        await viewModel.PayAsync();
     }
 
-    private void OnPrintClick(object sender, RoutedEventArgs e)
-    {
-        if (ViewModel?.LastReceipt is { Length: > 0 } receipt)
-        {
-            Print(receipt);
-        }
-    }
-
-    private void Print(string receipt)
-    {
-        if (!PrintingEnabled)
-        {
-            return;
-        }
-
-        try
-        {
-            var dialog = new PrintDialog();
-            if (dialog.ShowDialog() != true)
-            {
-                return;
-            }
-
-            var document = new FlowDocument
-            {
-                FontFamily = new FontFamily("Consolas"),
-                FontSize = 12,
-                PagePadding = new Thickness(24),
-                ColumnWidth = double.PositiveInfinity
-            };
-            document.Blocks.Add(new Paragraph(new Run(receipt)));
-
-            var width = dialog.PrintableAreaWidth;
-            document.PageWidth = width;
-            document.PageHeight = dialog.PrintableAreaHeight;
-
-            dialog.PrintDocument(((IDocumentPaginatorSource)document).DocumentPaginator, Loc.Instance["receipt.header"]);
-        }
-        catch (Exception)
-        {
-            // No printer installed on this machine: the sale is still saved and the receipt stays on screen.
-        }
-    }
 }

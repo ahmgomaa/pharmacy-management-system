@@ -132,8 +132,41 @@ public sealed class ShiftsController(PmsDbContext db, ICurrentRequestContext req
                    s.opening_amount AS "OpeningAmount", s.expected_closing_amount AS "ExpectedClosingAmount",
                    s.actual_closing_amount AS "ActualClosingAmount", s.variance AS "Variance",
                    s.opened_at AS "OpenedAt", s.closed_at AS "ClosedAt", s.status AS "Status",
-                   s.row_version AS "RowVersion"
+                   s.row_version AS "RowVersion",
+                   coalesce(t.cash_total, 0)::numeric AS "CashTotal",
+                   coalesce(t.instapay_total, 0)::numeric AS "InstapayTotal",
+                   coalesce(t.wallet_total, 0)::numeric AS "WalletTotal",
+                   coalesce(t.credit_total, 0)::numeric AS "CreditTotal",
+                   coalesce(m.expenses_total, 0)::numeric AS "ExpensesTotal",
+                   coalesce(m.cash_in_total, 0)::numeric AS "CashInTotal",
+                   coalesce(m.cash_out_total, 0)::numeric AS "CashOutTotal",
+                   coalesce(m.refund_total, 0)::numeric AS "RefundTotal",
+                   coalesce(m.movements_total, 0)::numeric AS "MovementsTotal",
+                   (s.opening_amount + coalesce(t.cash_total, 0) + coalesce(m.movements_total, 0))::numeric AS "ExpectedCash",
+                   coalesce(ob.full_name, ob.username) AS "OpenedByName",
+                   coalesce(cb.full_name, cb.username) AS "ClosedByName"
             FROM cash_sessions s
+            LEFT JOIN (
+                SELECT cash_session_id,
+                       sum(amount) FILTER (WHERE payment_method = 'CASH') AS cash_total,
+                       sum(amount) FILTER (WHERE payment_method = 'INSTAPAY') AS instapay_total,
+                       sum(amount) FILTER (WHERE payment_method = 'WALLET') AS wallet_total,
+                       sum(amount) FILTER (WHERE payment_method = 'CREDIT') AS credit_total
+                FROM sale_payments
+                GROUP BY cash_session_id
+            ) t ON t.cash_session_id = s.id
+            LEFT JOIN (
+                SELECT cash_session_id,
+                       sum(amount) FILTER (WHERE movement_type = 'EXPENSE' AND amount < 0) * -1 AS expenses_total,
+                       sum(amount) FILTER (WHERE movement_type = 'ADJUSTMENT' AND amount > 0) AS cash_in_total,
+                       sum(amount) FILTER (WHERE movement_type = 'ADJUSTMENT' AND amount < 0) AS cash_out_total,
+                       sum(amount) FILTER (WHERE movement_type = 'CASH_REFUND') * -1 AS refund_total,
+                       sum(amount) AS movements_total
+                FROM cash_movements
+                GROUP BY cash_session_id
+            ) m ON m.cash_session_id = s.id
+            LEFT JOIN users ob ON ob.id = s.opened_by
+            LEFT JOIN users cb ON cb.id = s.closed_by
             WHERE s.branch_id = {branchId.Value}
               AND s.status = 'OPEN'
               AND (CAST({registerId} AS uuid) IS NULL OR s.register_id = CAST({registerId} AS uuid))
@@ -152,8 +185,41 @@ public sealed class ShiftsController(PmsDbContext db, ICurrentRequestContext req
                    s.opening_amount AS "OpeningAmount", s.expected_closing_amount AS "ExpectedClosingAmount",
                    s.actual_closing_amount AS "ActualClosingAmount", s.variance AS "Variance",
                    s.opened_at AS "OpenedAt", s.closed_at AS "ClosedAt", s.status AS "Status",
-                   s.row_version AS "RowVersion"
+                   s.row_version AS "RowVersion",
+                   coalesce(t.cash_total, 0)::numeric AS "CashTotal",
+                   coalesce(t.instapay_total, 0)::numeric AS "InstapayTotal",
+                   coalesce(t.wallet_total, 0)::numeric AS "WalletTotal",
+                   coalesce(t.credit_total, 0)::numeric AS "CreditTotal",
+                   coalesce(m.expenses_total, 0)::numeric AS "ExpensesTotal",
+                   coalesce(m.cash_in_total, 0)::numeric AS "CashInTotal",
+                   coalesce(m.cash_out_total, 0)::numeric AS "CashOutTotal",
+                   coalesce(m.refund_total, 0)::numeric AS "RefundTotal",
+                   coalesce(m.movements_total, 0)::numeric AS "MovementsTotal",
+                   (s.opening_amount + coalesce(t.cash_total, 0) + coalesce(m.movements_total, 0))::numeric AS "ExpectedCash",
+                   coalesce(ob.full_name, ob.username) AS "OpenedByName",
+                   coalesce(cb.full_name, cb.username) AS "ClosedByName"
             FROM cash_sessions s
+            LEFT JOIN (
+                SELECT cash_session_id,
+                       sum(amount) FILTER (WHERE payment_method = 'CASH') AS cash_total,
+                       sum(amount) FILTER (WHERE payment_method = 'INSTAPAY') AS instapay_total,
+                       sum(amount) FILTER (WHERE payment_method = 'WALLET') AS wallet_total,
+                       sum(amount) FILTER (WHERE payment_method = 'CREDIT') AS credit_total
+                FROM sale_payments
+                GROUP BY cash_session_id
+            ) t ON t.cash_session_id = s.id
+            LEFT JOIN (
+                SELECT cash_session_id,
+                       sum(amount) FILTER (WHERE movement_type = 'EXPENSE' AND amount < 0) * -1 AS expenses_total,
+                       sum(amount) FILTER (WHERE movement_type = 'ADJUSTMENT' AND amount > 0) AS cash_in_total,
+                       sum(amount) FILTER (WHERE movement_type = 'ADJUSTMENT' AND amount < 0) AS cash_out_total,
+                       sum(amount) FILTER (WHERE movement_type = 'CASH_REFUND') * -1 AS refund_total,
+                       sum(amount) AS movements_total
+                FROM cash_movements
+                GROUP BY cash_session_id
+            ) m ON m.cash_session_id = s.id
+            LEFT JOIN users ob ON ob.id = s.opened_by
+            LEFT JOIN users cb ON cb.id = s.closed_by
             WHERE s.id = {id}
             """).FirstOrDefaultAsync(cancellationToken);
 }
@@ -173,4 +239,16 @@ public sealed record ShiftRow(
     DateTimeOffset OpenedAt,
     DateTimeOffset? ClosedAt,
     string Status,
-    int RowVersion);
+    int RowVersion,
+    decimal CashTotal,
+    decimal InstapayTotal,
+    decimal WalletTotal,
+    decimal CreditTotal,
+    decimal ExpensesTotal = 0m,
+    decimal CashInTotal = 0m,
+    decimal CashOutTotal = 0m,
+    decimal RefundTotal = 0m,
+    decimal MovementsTotal = 0m,
+    decimal ExpectedCash = 0m,
+    string? OpenedByName = null,
+    string? ClosedByName = null);

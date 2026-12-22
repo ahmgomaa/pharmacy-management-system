@@ -42,7 +42,12 @@ public sealed record PurchaseOrderDto(Guid Id, string Number, Guid SupplierId, s
 }
 
 public sealed record SupplierReturnLineDto(Guid Id, Guid BatchId, string BatchNumber, string ProductName, decimal Quantity,
-    decimal Credit);
+    decimal Credit)
+{
+    public Guid ProductId { get; init; }
+
+    public string Sku { get; init; } = string.Empty;
+}
 
 public sealed record SupplierReturnDto(Guid Id, string Number, string ReturnType, Guid SupplierId, string SupplierName,
     DateOnly ReturnDate, string Status, decimal TotalCredit, IReadOnlyList<SupplierReturnLineDto> Lines)
@@ -50,26 +55,35 @@ public sealed record SupplierReturnDto(Guid Id, string Number, string ReturnType
     public int LineCount => Lines.Count;
 
     public string TypeLabel => string.Equals(ReturnType, "EXPIRY", StringComparison.OrdinalIgnoreCase) ? "Expiry" : "Standard";
+
+    public bool IsDraft => string.Equals(Status, "DRAFT", StringComparison.OrdinalIgnoreCase);
+
+    public string StatusLabel => IsDraft ? "Draft" : "Posted";
+
+    public decimal Quantity => Lines.Sum(line => line.Quantity);
+
+    public string Reason { get; init; } = string.Empty;
 }
-
-/// <summary>The receipt the server writes when an order line is received into a batch and stock.</summary>
-public sealed record ReceiveReceiptDto(Guid Id, string ReceiptNumber, Guid PurchaseOrderId, string Status,
-    string PurchaseOrderStatus, decimal OutstandingQuantity, IReadOnlyList<ReceivedLineDto> Lines);
-
-public sealed record ReceivedLineDto(Guid LineId, Guid ProductId, decimal Quantity, decimal UnitCost);
 
 public sealed record PurchaseOrderLineInput(Guid ProductId, decimal Quantity, decimal UnitCost);
 
 public sealed record PurchaseOrderInput(Guid? SupplierId, DateOnly? ExpectedDate, string? Notes,
     IReadOnlyList<PurchaseOrderLineInput> Lines);
 
-public sealed record ReceiveLineInput(Guid LineId, string BatchNumber, DateOnly Expiry, decimal Quantity, decimal UnitCost,
-    string ExpiryPrecision = "MONTH");
+/// <summary>One line of a goods receipt: the batch it lands in, what was paid for, the free units and the shelf.</summary>
+public sealed record PurchaseReceiptLineInput(Guid ProductId, string BatchNumber, DateOnly Expiry, decimal Quantity,
+    decimal UnitCost, decimal BonusQuantity = 0m, string? LocationCode = null, string ExpiryPrecision = "MONTH");
+
+/// <summary>The distributor's delivery as the server takes it: lines, the order it settles and the invoice behind it.</summary>
+public sealed record PurchaseReceiptInput(Guid? SupplierId, string? PurchaseOrderNumber, string? SupplierInvoiceNumber,
+    DateOnly? SupplierInvoiceDate, IReadOnlyList<PurchaseReceiptLineInput> Lines);
+
+public sealed record PurchaseReceiptResultDto(Guid Id, string ReceiptNumber, string Status, int LineCount);
 
 public sealed record SupplierReturnLineInput(Guid BatchId, decimal Quantity);
 
 public sealed record SupplierReturnInput(Guid? SupplierId, string Reason, string ReturnType,
-    IReadOnlyList<SupplierReturnLineInput> Lines);
+    IReadOnlyList<SupplierReturnLineInput> Lines, bool Draft = false);
 
 /// <summary>What a list asks the server for: status, supplier, a date window and one page.</summary>
 public sealed record OrderFilter(string? Status, Guid? SupplierId, DateOnly? From, DateOnly? To, int Page, int PageSize);
