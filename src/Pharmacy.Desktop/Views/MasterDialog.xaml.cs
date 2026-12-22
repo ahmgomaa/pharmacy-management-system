@@ -82,6 +82,7 @@ public partial class MasterDialog : Window
                 {
                     box.FlowDirection = FlowDirection.RightToLeft;
                     box.TextAlignment = TextAlignment.Right;
+                    box.HorizontalContentAlignment = HorizontalAlignment.Stretch;
                 }
 
                 box.SetBinding(TextBox.TextProperty,

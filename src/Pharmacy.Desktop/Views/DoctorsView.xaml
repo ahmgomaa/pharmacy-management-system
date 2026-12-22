@@ -68,6 +68,7 @@
             <Setter Property="FlowDirection" Value="LeftToRight" />
             <Setter Property="HorizontalAlignment" Value="Right" />
             <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Margin" Value="0,0,8,0" />
         </Style>
 
         <Style x:Key="CentreCell" TargetType="TextBlock">
@@ -79,6 +80,7 @@
             <Setter Property="FlowDirection" Value="RightToLeft" />
             <Setter Property="HorizontalAlignment" Value="Right" />
             <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Margin" Value="0,0,8,0" />
         </Style>
     </UserControl.Resources>
 
@@ -206,21 +208,21 @@
             <controls:ScreenLayout.TotalsContent>
                 <StackPanel Orientation="Horizontal">
                     <Border Style="{StaticResource StripLabelCell}">
-                        <TextBlock Style="{StaticResource TotalsLabel}"
+                        <TextBlock Style="{StaticResource TotalsLabel}" HorizontalAlignment="Right"
                                    Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[basicdata.column.count]}" />
                     </Border>
                     <Border Style="{StaticResource StripValueCell}">
                         <TextBlock Style="{StaticResource TotalsValue}" Text="{Binding CountLabel}" />
                     </Border>
                     <Border Style="{StaticResource StripLabelCell}">
-                        <TextBlock Style="{StaticResource TotalsLabel}"
+                        <TextBlock Style="{StaticResource TotalsLabel}" HorizontalAlignment="Right"
                                    Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[basicdata.column.active]}" />
                     </Border>
                     <Border Style="{StaticResource StripValueCell}">
                         <TextBlock Style="{StaticResource TotalsValue}" Text="{Binding ActiveLabel}" />
                     </Border>
                     <Border Style="{StaticResource StripLabelCell}">
-                        <TextBlock Style="{StaticResource TotalsLabel}"
+                        <TextBlock Style="{StaticResource TotalsLabel}" HorizontalAlignment="Right"
                                    Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[basicdata.column.prescriptions]}" />
                     </Border>
                     <Border Style="{StaticResource StripValueCell}">
