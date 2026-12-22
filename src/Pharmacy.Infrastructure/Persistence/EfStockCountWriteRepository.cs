@@ -22,6 +22,14 @@ public sealed class EfStockCountWriteRepository(PmsDbContext db) : IStockCountWr
         }
     }
 
+    public async Task<IReadOnlyList<StockCountApprover>> GetApproversAsync(CancellationToken cancellationToken = default) =>
+        await db.Database.SqlQuery<StockCountApprover>($"""
+            SELECT id AS "Id", username AS "Username", coalesce(full_name, username) AS "FullName"
+            FROM users
+            WHERE is_active AND deleted_at IS NULL
+            ORDER BY full_name, username
+            """).ToListAsync(cancellationToken);
+
     public async Task<StockCountWriteResult> CreateAsync(StockCountWriteRequest request,
         CancellationToken cancellationToken = default)
     {

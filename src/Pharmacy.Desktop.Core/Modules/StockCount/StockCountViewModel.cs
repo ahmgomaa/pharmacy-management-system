@@ -36,11 +36,15 @@ public sealed class StockCountViewModel : ObservableObject
     private StockCountHistoryRow? _selectedHistoryRow;
     private int _historyTotal;
 
-    public StockCountViewModel(IApiClient apiClient, Loc loc, Guid? currentUserId = null)
+    private readonly Pharmacy.Desktop.Core.Data.StockCountGateway? _gateway;
+
+    public StockCountViewModel(IApiClient apiClient, Loc loc, Guid? currentUserId = null,
+        Pharmacy.Desktop.Core.Data.StockCountGateway? gateway = null)
     {
         _apiClient = apiClient;
         _loc = loc;
         _currentUserId = currentUserId;
+        _gateway = gateway;
 
         Lines = new ObservableCollection<StockCountLine>();
         Results = new ObservableCollection<MedicineDto>();
@@ -399,7 +403,7 @@ public sealed class StockCountViewModel : ObservableObject
         IsBusy = true;
         try
         {
-            var result = await _apiClient.GetBatchesAsync(product.Id, CancellationToken.None);
+            var result = await (_gateway is null ? _apiClient.GetBatchesAsync(product.Id, CancellationToken.None) : _gateway.GetBatchesAsync(product.Id, CancellationToken.None));
             if (!result.IsSuccess || result.Value is null)
             {
                 StatusMessage = _loc["stockcount.batchesFailed"];
@@ -544,7 +548,7 @@ public sealed class StockCountViewModel : ObservableObject
     /// <summary>Fills the approver picker with the active users of this branch.</summary>
     public async Task LoadApproversAsync()
     {
-        var approvers = await _apiClient.GetApproversAsync(CancellationToken.None);
+        var approvers = _gateway is null ? await _apiClient.GetApproversAsync(CancellationToken.None) : await _gateway.GetApproversAsync(CancellationToken.None);
         if (!approvers.IsSuccess || approvers.Value is null)
         {
             return;

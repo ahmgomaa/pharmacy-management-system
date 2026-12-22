@@ -20,7 +20,12 @@ public interface IStockCountWriteRepository
         CancellationToken cancellationToken = default);
 
     Task<StockCountDetail?> GetAsync(Guid countId, CancellationToken cancellationToken = default);
+
+    /// <summary>The active users of the branch, for the approver picker: the second pair of eyes on a count.</summary>
+    Task<IReadOnlyList<StockCountApprover>> GetApproversAsync(CancellationToken cancellationToken = default);
 }
+
+public sealed record StockCountApprover(Guid Id, string Username, string FullName);
 
 public sealed record StockCountWriteRequest(Guid BranchId, Guid UserId, IReadOnlyList<StockCountWriteLine> Lines,
     string? Scope = null, Guid? ParentCountId = null);

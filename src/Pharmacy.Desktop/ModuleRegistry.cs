@@ -135,7 +135,11 @@ public static class ModuleRegistry
         navigation.Register(new ScreenDefinition("inventory.count", "menu.stockcount",
             () => new StockCountView
             {
-                DataContext = new StockCountViewModel(apiClient, loc, AppHost.Sessions.Current?.UserId)
+                DataContext = new StockCountViewModel(apiClient, loc, AppHost.Sessions.Current?.UserId,
+                    new Pharmacy.Desktop.Core.Data.StockCountGateway(apiClient,
+                        () => new Pharmacy.Infrastructure.Persistence.EfStockCountWriteRepository(AppHost.Database.CreateContext()),
+                        () => new Pharmacy.Infrastructure.Persistence.EfSaleRepository(AppHost.Database.CreateContext()),
+                        AppHost.Session))
             }));
         navigation.Register(new ScreenDefinition("inventory.expiry", "menu.expiry",
             () => new ExpiryView
