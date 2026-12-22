@@ -1,0 +1,286 @@
+name: Windows clean install
+
+# The proof for docs/windows-install.md: a Windows machine that starts with nothing on it, the same
+# scripts the guide tells the pharmacy to run, the app launched afterwards, the owner's item file
+# imported, and a picture of the till with that stock in it.
+#
+# Two jobs, because the guide has two paths:
+#   install-with-the-machine-s-postgresql  uses the PostgreSQL that is already on the runner
+#   install-with-our-own-postgresql        downloads PostgreSQL, as a pharmacy PC with nothing does
+on:
+  workflow_dispatch:
+  push:
+    branches: ['windows-install']
+    paths:
+      - 'scripts/windows/**'
+      - 'docs/windows-install.md'
+      - 'tools/Pharmacy.Admin/**'
+      - 'tools/Pharmacy.Importer/**'
+      - 'database/seeds/sample-stock.csv'
+      - '.github/workflows/windows-clean-install.yml'
+
+concurrency:
+  group: windows-clean-install-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  install-with-the-machine-s-postgresql:
+    name: Install, import, and open the till
+    runs-on: windows-2022
+    timeout-minutes: 60
+    permissions:
+      contents: write
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Read the scripts before running them
+        shell: pwsh
+        run: |
+          $failed = $false
+          Get-ChildItem scripts\windows\*.ps1 | ForEach-Object {
+            $errors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile($_.FullName, [ref]$null, [ref]$errors) | Out-Null
+            if ($errors) {
+              $failed = $true
+              $errors | ForEach-Object {
+                Write-Host "::error file=$($_.Extent.File),line=$($_.Extent.StartLineNumber)::$($_.Message)"
+              }
+            }
+          }
+          if ($failed) { exit 1 }
+          Write-Host 'the install script parses'
+
+      # This is the guide's step 3, with the runner's own paths. Nothing else is pre-installed.
+      - name: Install the program (the guide's steps, start to finish)
+        shell: pwsh
+        timeout-minutes: 25
+        run: |
+          .\scripts\windows\install-pharmacy.ps1 `
+            -InstallRoot C:\pms `
+            -PostgresPort 55432 `
+            -AdminPassword 'Madina#2026' `
+            -NoShortcuts `
+            -Import "$PWD\database\seeds\sample-stock.csv"
+          if ($LASTEXITCODE -ne 0) { throw "the install script exited with $LASTEXITCODE" }
+
+      # The script writes everything it says to a file as well as the console: a step that dies half
+      # way through can lose its console output, and then there is nothing to diagnose with.
+      - name: The install log
+        if: always()
+        shell: pwsh
+        run: |
+          foreach ($path in @('C:\pms\logs\install.log', 'C:\pms-own\logs\install.log')) {
+            if (Test-Path $path) {
+              Write-Host "== $path"
+              Get-Content $path -Tail 200 | ForEach-Object { Write-Host $_ }
+            }
+          }
+
+      # A second run must change nothing and must not fail: that is what makes it safe to re-run after
+      # a failed step, which is what the guide tells the pharmacy to do.
+      - name: Run it a second time (it must be idempotent)
+        shell: pwsh
+        timeout-minutes: 15
+        run: |
+          $log = & .\scripts\windows\install-pharmacy.ps1 `
+            -InstallRoot C:\pms `
+            -PostgresPort 55432 `
+            -AdminPassword 'Madina#2026' `
+            -NoShortcuts `
+            -Import "$PWD\database\seeds\sample-stock.csv" 2>&1
+          $log | Write-Host
+          if ($LASTEXITCODE -ne 0) { throw "the second run exited with $LASTEXITCODE" }
+          $notes = ($log | Out-String)
+          foreach ($expected in @('already done', 'the tables are already', 'nothing to add')) {
+            if ($notes -notmatch [regex]::Escape($expected)) {
+              Write-Host "::warning::the second run did not report '$expected'"
+            }
+          }
+
+      # The launcher the guide names, with the same argument the harness takes. The API address points
+      # at a closed port on purpose: if a screen still needs a server it renders empty and the run
+      # goes red instead of shipping a picture of nothing.
+      - name: Open the program and capture the till
+        shell: pwsh
+        timeout-minutes: 15
+        env:
+          PMS_ROOT: C:\pms
+          PMS_CLIENT_SETTINGS: C:\ProgramData\PharmacyManagementSystem\client-settings.json
+          PMS_API_URL: http://127.0.0.1:1/
+          PMS_SHARED_BARCODE: '6221023010013'
+        run: |
+          $out = Join-Path $PWD 'screenshots'
+          New-Item -ItemType Directory -Force -Path $out | Out-Null
+          & cmd /c "scripts\windows\launch-pharmacy.cmd --screenshots `"$out`""
+          if ($LASTEXITCODE -ne 0) { throw "the program exited with $LASTEXITCODE" }
+
+          Get-ChildItem $out | Select-Object Name, Length | Format-Table | Out-String | Write-Host
+
+          $till = Join-Path $out '04-sale-en.png'
+          if (-not (Test-Path $till)) { throw 'the till screen was not captured' }
+          $size = (Get-Item $till).Length
+          if ($size -lt 20000) { throw "the till capture is only $size bytes, which is not a screen with data" }
+
+          $sidecars = @(Get-ChildItem $out -Filter *.txt -File)
+          if ($sidecars.Count -gt 0) {
+            foreach ($sidecar in $sidecars) {
+              Write-Host "::error::screen failed to render: $($sidecar.Name)"
+              Get-Content $sidecar.FullName | Write-Host
+            }
+            exit 1
+          }
+          Write-Host "the till capture is $size bytes and every screen rendered"
+
+      # The till picture is kept with the branch as well as in the artifact: an artifact needs a
+      # GitHub login to download, and this is the picture that shows the install worked.
+      - name: Keep the till picture with the branch
+        if: always()
+        shell: pwsh
+        run: |
+          $till = Join-Path $PWD 'screenshots\04-sale-en.png'
+          if (-not (Test-Path $till)) { Write-Host 'no till capture was made'; exit 0 }
+          $target = Join-Path $PWD 'docs\install-proof'
+          New-Item -ItemType Directory -Force -Path $target | Out-Null
+          Copy-Item $till (Join-Path $target '04-sale-en.png') -Force
+          $posted = Join-Path $PWD 'screenshots\04b-sale-posted-en.png'
+          if (Test-Path $posted) { Copy-Item $posted (Join-Path $target '04b-sale-posted-en.png') -Force }
+          git config user.name 'github-actions'
+          git config user.email 'github-actions@users.noreply.github.com'
+          git add docs/install-proof
+          git commit -m 'proof: the till as the clean install left it [skip ci]'
+          if ($LASTEXITCODE -ne 0) { Write-Host 'the picture is unchanged'; exit 0 }
+          git push
+
+      # The picture is not the proof on its own: what the import and the sale wrote has to be in the
+      # database, and it has to be the owner's file that put it there.
+      - name: Show what the import and the sale wrote
+        if: always()
+        shell: pwsh
+        timeout-minutes: 5
+        run: |
+          $bin = (Get-ChildItem 'C:\Program Files\PostgreSQL' -Directory |
+            Where-Object { Test-Path (Join-Path $_.FullName 'bin\psql.exe') } |
+            Sort-Object { [int]($_.Name -replace '\D', '') } -Descending |
+            Select-Object -First 1).FullName
+          if (-not $bin) { $bin = 'C:\pms\pgsql' }
+          $psql = Join-Path $bin 'bin\psql.exe'
+          $env:PGPASSWORD = (Get-Content 'C:\pms\pg-superuser.txt' -Raw).Trim()
+
+          function Show([string]$sql) {
+            Write-Host "== $sql"
+            & $psql -h 127.0.0.1 -p 55432 -U postgres -d pms -c $sql
+            if ($LASTEXITCODE -ne 0) { throw "psql failed: $sql" }
+          }
+
+          Show 'select count(*) as medicines from medicines'
+          Show "select sku, name_en, selling_price from medicines where sku like 'PMS-%' order by sku"
+          Show 'select count(*) as batches, sum(on_hand) as pieces from batches b join stock_balances sb on sb.batch_id = b.id'
+          Show 'select count(*) as sales from sales'
+          Show 'select s.invoice_number, s.total_amount, m.sku, si.quantity, si.line_total from sale_items si join sales s on s.id = si.sale_id join medicines m on m.id = si.medicine_id order by s.sale_date desc limit 5'
+          Show "select count(*) as imported_items_sold from sale_items si join medicines m on m.id = si.medicine_id where m.sku like 'PMS-%'"
+          Show "select count(*) as two_items_one_barcode from medicine_barcodes where barcode = '6221023010013'"
+          Show "select username, is_active from users where username = 'admin'"
+
+      # The artifact paths have to sit under the workspace, and C:\pms does not, so the install log
+      # is copied in first. A path outside the workspace fails the upload instead of skipping it.
+      - name: Bring the install log into the workspace
+        if: always()
+        shell: pwsh
+        run: |
+          $target = Join-Path $PWD 'install-logs'
+          New-Item -ItemType Directory -Force -Path $target | Out-Null
+          foreach ($source in @('C:\pms\logs\install.log', 'C:\pms-own\logs\install.log')) {
+            if (Test-Path $source) {
+              $name = ($source -replace '^C:\\', '' -replace '[\\:]', '-')
+              Copy-Item $source (Join-Path $target "$name.log") -Force
+            }
+          }
+          Get-ChildItem $target | Select-Object Name, Length | Format-Table | Out-String | Write-Host
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-clean-install
+          path: |
+            screenshots/*.png
+            screenshots/*.txt
+            screenshots/*.log
+            install-logs/*.log
+
+  install-with-our-own-postgresql:
+    name: Install with PostgreSQL downloaded (a PC with nothing)
+    runs-on: windows-2022
+    timeout-minutes: 60
+
+    steps:
+      - uses: actions/checkout@v4
+
+      # -PostgresSource download ignores whatever the runner has and fetches the same PostgreSQL
+      # archive a pharmacy PC fetches, then initialises its own cluster and registers the service.
+      - name: Install with the downloaded PostgreSQL
+        shell: pwsh
+        timeout-minutes: 35
+        run: |
+          .\scripts\windows\install-pharmacy.ps1 `
+            -InstallRoot C:\pms-own `
+            -PostgresPort 55433 `
+            -PostgresSource download `
+            -AdminPassword 'Madina#2026' `
+            -NoShortcuts `
+            -Import "$PWD\database\seeds\sample-stock.csv"
+          if ($LASTEXITCODE -ne 0) { throw "the install script exited with $LASTEXITCODE" }
+
+      - name: Show what it built
+        if: always()
+        shell: pwsh
+        run: |
+          $psql = 'C:\pms-own\pgsql\bin\psql.exe'
+          if (-not (Test-Path $psql)) { throw 'the downloaded PostgreSQL is not where the install put it' }
+          $env:PGPASSWORD = (Get-Content 'C:\pms-own\pg-superuser.txt' -Raw).Trim()
+          & $psql -h 127.0.0.1 -p 55433 -U postgres -d pms -c 'select version()'
+          & $psql -h 127.0.0.1 -p 55433 -U postgres -d pms -c "select count(*) as tables from information_schema.tables where table_schema = 'public' and table_type = 'BASE TABLE'"
+          & $psql -h 127.0.0.1 -p 55433 -U postgres -d pms -c 'select count(*) as medicines from medicines'
+          & $psql -h 127.0.0.1 -p 55433 -U postgres -d pms -c 'select count(*) as balances from stock_balances'
+          Get-Service PharmacyPostgreSQL | Select-Object Name, Status, StartType | Format-Table | Out-String | Write-Host
+
+      # A backup has to exist before the shop opens, and a restore has to bring it back. Both are the
+      # scripts the guide names, not a rehearsal of them.
+      - name: Back up, break something, restore it
+        shell: pwsh
+        timeout-minutes: 10
+        run: |
+          $psql = 'C:\pms-own\pgsql\bin\psql.exe'
+          $env:PGPASSWORD = (Get-Content 'C:\pms-own\pg-superuser.txt' -Raw).Trim()
+
+          & .\scripts\windows\install-pharmacy.ps1 -InstallRoot C:\pms-own -PostgresPort 55433 -Backup
+          if ($LASTEXITCODE -ne 0) { throw 'the backup failed' }
+          $backup = Get-ChildItem 'C:\pms-own\backups\*.dump' | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+          if (-not $backup) { throw 'no backup file was written' }
+          Write-Host "backup: $($backup.FullName) ($([math]::Round($backup.Length/1MB,1)) MB)"
+
+          & $psql -h 127.0.0.1 -p 55433 -U postgres -d pms -c "delete from medicine_barcodes where barcode = '6221023010020'"
+          $before = (& $psql -h 127.0.0.1 -p 55433 -U postgres -d pms -tAc "select count(*) from medicine_barcodes where barcode = '6221023010020'").Trim()
+          Write-Host "barcodes for the deleted item before the restore: $before"
+
+          & .\scripts\windows\install-pharmacy.ps1 -InstallRoot C:\pms-own -PostgresPort 55433 -Restore $backup.FullName
+          if ($LASTEXITCODE -ne 0) { throw 'the restore failed' }
+
+          $after = (& $psql -h 127.0.0.1 -p 55433 -U postgres -d pms -tAc "select count(*) from medicine_barcodes where barcode = '6221023010020'").Trim()
+          Write-Host "barcodes for the item after the restore: $after"
+          if ($after -ne '1') { throw 'the restore did not bring the deleted barcode back' }
+
+          # The program's own role must still be able to read the restored tables, and still must not
+          # be able to rewrite the audit ledger.
+          $settings = Get-Content 'C:\ProgramData\PharmacyManagementSystem\client-settings.json' -Raw | ConvertFrom-Json
+          if ($settings.databaseConnectionString -notmatch 'Password=([^;]+)') { throw 'no app password in the settings file' }
+          $env:PGPASSWORD = $Matches[1]
+          & $psql -h 127.0.0.1 -p 55433 -U pms_app -d pms -c 'select count(*) as medicines_the_app_can_read from medicines'
+          if ($LASTEXITCODE -ne 0) { throw 'the app role cannot read the restored database' }
+          # The refusal is the assertion: psql fails, and that failure is what we want, so it is
+          # caught here rather than being left as the step's own exit code.
+          & $psql -h 127.0.0.1 -p 55433 -U pms_app -d pms -c 'delete from audit_logs'
+          $refused = ($LASTEXITCODE -ne 0)
+          if (-not $refused) { throw 'the app role was able to delete from the audit ledger' }
+          Write-Host 'the app role reads the restored tables and still cannot rewrite the audit ledger'
+          exit 0
