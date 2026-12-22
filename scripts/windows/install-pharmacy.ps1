@@ -508,6 +508,22 @@ function Ensure-Schema {
         Write-Done "$actual tables created"
     }
 
+    # Every migration in database/migrations, in filename order, on every install: each one is written
+    # to be safe to run twice, and an install that skips one has a database the program was not built
+    # for. The first widens the ingredient and category columns, which the owner's own file needs.
+    $migrations = Join-Path $script:SourcePath 'database\migrations'
+    if (Test-Path $migrations) {
+        $files = @(Get-ChildItem $migrations -Filter *.sql | Sort-Object Name)
+        foreach ($migration in $files) {
+            Write-Note "applying $($migration.Name)"
+            Invoke-Psql -Database $DatabaseName -File $migration.FullName | Out-Null
+        }
+        if ($files.Count -gt 0) { Write-Done "$($files.Count) migration(s) applied" }
+    }
+    else {
+        Write-Note 'this copy of the program has no migrations folder'
+    }
+
     # The role and its grants come after the tables: the grants script revokes write rights on tables
     # by name, so on a database with no tables it stops at the first one it cannot find. It also sets
     # the password the program connects with, which is why it runs on every install, not just the first.
