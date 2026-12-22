@@ -2,6 +2,8 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using Pharmacy.Infrastructure.Persistence;
 using Pharmacy.Contracts.V1.Auth;
 
 namespace Pharmacy.IntegrationTests;
@@ -48,6 +50,60 @@ public sealed class StockAndCashTests(ApiFactory factory) : IClassFixture<ApiFac
         using var receiptPayload = JsonDocument.Parse(await receipt.Content.ReadAsStringAsync());
 
         return (productId, receiptPayload.RootElement.GetProperty("batches")[0].GetProperty("id").GetGuid());
+    }
+
+    private static PmsDbContext NewContext()
+    {
+        var connectionString = Environment.GetEnvironmentVariable("ConnectionStrings__Pms")
+            ?? "Host=localhost;Port=5432;Database=pms;Username=postgres;Password=postgres";
+        var options = new DbContextOptionsBuilder<PmsDbContext>().UseNpgsql(connectionString).Options;
+        return new PmsDbContext(options);
+    }
+
+    [Fact]
+    public async Task An_adjustment_creates_the_shelf_row_it_needs_instead_of_writing_a_loose_movement()
+    {
+        using var client = await SignedInClientAsync();
+        var (productId, batchId) = await ReceivedStockAsync(client, 10m);
+
+        // The batch was received, but this branch has no shelf row for it. The old code wrote the movement
+        // anyway: the ledger said units moved and the shelf had nothing, which is drift nobody can explain.
+        await using (var db = NewContext())
+        {
+            await db.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM stock_balances WHERE batch_id = {batchId}");
+        }
+
+        var response = await client.PostAsJsonAsync("/stock-adjustments", new
+        {
+            reason = "Found on the shelf",
+            lines = new[] { new { batchId, countedQuantity = 4m } }
+        });
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        await using (var db = NewContext())
+        {
+            // The shelf row exists now, and the movement lands on it.
+            Assert.Equal(4m, await db.Database.SqlQuery<decimal>($"""
+                SELECT on_hand AS "Value" FROM stock_balances WHERE batch_id = {batchId}
+                """).SingleAsync());
+
+            Assert.Equal(1, await db.Database.SqlQuery<int>($"""
+                SELECT count(*)::int AS "Value" FROM stock_movements
+                WHERE batch_id = {batchId} AND movement_type = 'ADJUSTMENT_GAIN'
+                """).SingleAsync());
+
+            // And nothing anywhere in this database is a movement with no shelf behind it.
+            Assert.Equal(0, await db.Database.SqlQuery<int>($"""
+                SELECT count(*)::int AS "Value"
+                FROM stock_movements m
+                LEFT JOIN stock_balances b ON b.batch_id = m.batch_id AND b.branch_id = m.branch_id
+                WHERE m.batch_id = {batchId} AND b.batch_id IS NULL
+                """).SingleAsync());
+        }
+
+        var batches = await client.GetAsync($"/batches?productId={productId}");
+        using var batchesPayload = JsonDocument.Parse(await batches.Content.ReadAsStringAsync());
+        Assert.Equal(4m, batchesPayload.RootElement.GetProperty("items")[0].GetProperty("onHand").GetDecimal());
     }
 
     [Fact]
