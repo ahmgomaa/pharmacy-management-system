@@ -2,7 +2,6 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:loc="clr-namespace:Pharmacy.Desktop.Core.Localization;assembly=Pharmacy.Desktop.Core"
-             xmlns:controls="clr-namespace:Pharmacy.Desktop.Views.Controls"
              PreviewKeyDown="OnPreviewKeyDown">
     <UserControl.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
@@ -33,17 +32,24 @@
         </Style>
     </UserControl.Resources>
 
-    <controls:ScreenLayout>
-        <controls:ScreenLayout.HeaderContent>
+    <Grid Background="{StaticResource AppBackgroundBrush}" Margin="4">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <Border Grid.Row="0" Style="{StaticResource GroupFrame}" Margin="0,0,0,4">
             <DockPanel>
                 <TextBlock DockPanel.Dock="Right" VerticalAlignment="Center" Foreground="{StaticResource OnSurfaceVariantBrush}"
                            Text="{Binding UsersCountLabel}" />
                 <TextBlock FontSize="14" FontWeight="SemiBold"
                            Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[admin.title]}" />
             </DockPanel>
-        </controls:ScreenLayout.HeaderContent>
+        </Border>
 
-        <controls:ScreenLayout.MainContent>
+        <Border Grid.Row="1" Style="{StaticResource SunkenFrame}" Margin="0,0,0,4">
             <TabControl x:Name="AdminTabs" Background="{StaticResource PanelBrush}" BorderThickness="0">
 
                 <!-- Accounts -->
@@ -316,9 +322,9 @@
                     </ScrollViewer>
                 </TabItem>
             </TabControl>
-        </controls:ScreenLayout.MainContent>
+        </Border>
 
-        <controls:ScreenLayout.TotalsContent>
+        <Border Grid.Row="2" Style="{StaticResource GroupFrame}" Margin="0,0,0,4">
             <StackPanel Orientation="Horizontal">
                 <Border Style="{StaticResource TotalsCell}">
                     <StackPanel>
@@ -349,9 +355,9 @@
                     </StackPanel>
                 </Border>
             </StackPanel>
-        </controls:ScreenLayout.TotalsContent>
+        </Border>
 
-        <controls:ScreenLayout.ActionContent>
+        <Border Grid.Row="3" Style="{StaticResource GroupFrame}">
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
@@ -372,6 +378,6 @@
                 <TextBlock Grid.Column="2" VerticalAlignment="Center" Foreground="{StaticResource OnSurfaceVariantBrush}"
                            Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[admin.hint]}" />
             </Grid>
-        </controls:ScreenLayout.ActionContent>
-    </controls:ScreenLayout>
+        </Border>
+    </Grid>
 </UserControl>
