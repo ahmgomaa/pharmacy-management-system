@@ -58,7 +58,7 @@ public static class ModuleRegistry
         navigation.Register(new ScreenDefinition("purchases.orders", "menu.purchases",
             () => new OrdersView
             {
-                DataContext = new OrdersViewModel(PurchasingGatewayFactory.Create(AppHost.Sessions), apiClient, loc)
+                DataContext = new OrdersViewModel(PurchasingGatewayFactory.Create(AppHost.Sessions, () => AppHost.Database.CreateContext(), AppHost.Session.BranchId), apiClient, loc)
             }));
         navigation.Register(new ScreenDefinition("inventory.shortages", "menu.shortages", () => new PlaceholderView()));
         navigation.Register(new ScreenDefinition("customers.master", "menu.customers",
