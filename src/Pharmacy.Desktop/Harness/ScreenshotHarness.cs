@@ -8,12 +8,16 @@ using Pharmacy.Desktop.Core.Localization;
 using Pharmacy.Desktop.Core.Modules.Catalog;
 using Pharmacy.Desktop.Core.Modules.Login;
 using Pharmacy.Desktop.Core.Modules.Customers;
+using Pharmacy.Desktop.Core.Modules.Dashboard;
+using Pharmacy.Desktop.Core.Modules.Prescriptions;
 using Pharmacy.Desktop.Core.Modules.Products;
 using Pharmacy.Desktop.Core.Modules.Purchasing;
 using Pharmacy.Desktop.Core.Modules.Receiving;
+using Pharmacy.Desktop.Core.Modules.Reports;
 using Pharmacy.Desktop.Core.Modules.Returns;
 using Pharmacy.Desktop.Core.Modules.Sales;
 using Pharmacy.Desktop.Core.Modules.Shifts;
+using Pharmacy.Desktop.Core.Modules.StockCount;
 using Pharmacy.Desktop.Core.Modules.Shell;
 using Pharmacy.Desktop.Core.Navigation;
 using Pharmacy.Desktop.Views;
@@ -252,6 +256,111 @@ public static class ScreenshotHarness
             }
         });
         productShellViewModel.Dispose();
+
+        var stockNavigation = new NavigationService();
+        ModuleRegistry.Register(stockNavigation, apiClient, loc);
+        var stockShellViewModel = new ShellViewModel(AppConfig.FromEnvironment(), session, stockNavigation, loc, new DemoApiClient());
+        var stockWindow = new ShellWindow { DataContext = stockShellViewModel };
+
+        await RenderAsync(stockWindow, 1280, 760, Path.Combine(directory, "12-stockcount-en.png"), async () =>
+        {
+            stockNavigation.Select("inventory.count");
+            if (stockNavigation.CurrentContent is StockCountView { DataContext: StockCountViewModel stock })
+            {
+                stock.Scope = "Front shelf, antibiotics";
+                stock.SearchText = "Panadol";
+                await stock.SearchAsync();
+
+                stock.SearchText = "amox";
+                await stock.SearchAsync();
+
+                if (stock.Lines.Count > 0)
+                {
+                    stock.Lines[0].CountedQuantity = stock.Lines[0].SystemQuantity - 3;
+                }
+
+                if (stock.Lines.Count > 1)
+                {
+                    stock.Lines[1].CountedQuantity = stock.Lines[1].SystemQuantity + 2;
+                }
+            }
+        });
+        stockShellViewModel.Dispose();
+        var dashboardNavigation = new NavigationService();
+        ModuleRegistry.Register(dashboardNavigation, apiClient, loc);
+        var dashboardShellViewModel = new ShellViewModel(AppConfig.FromEnvironment(), session, dashboardNavigation, loc, new DemoApiClient());
+        var dashboardWindow = new ShellWindow { DataContext = dashboardShellViewModel };
+
+        await RenderAsync(dashboardWindow, 1280, 760, Path.Combine(directory, "12-dashboard-en.png"), async () =>
+        {
+            dashboardNavigation.Select("dashboard.home");
+            if (dashboardNavigation.CurrentContent is DashboardView { DataContext: DashboardViewModel dashboard })
+            {
+                await dashboard.LoadAsync();
+            }
+
+            await Task.Delay(150);
+        });
+        dashboardShellViewModel.Dispose();
+
+        var reportsNavigation = new NavigationService();
+        ModuleRegistry.Register(reportsNavigation, apiClient, loc);
+        var reportsShellViewModel = new ShellViewModel(AppConfig.FromEnvironment(), session, reportsNavigation, loc, new DemoApiClient());
+        var reportsWindow = new ShellWindow { DataContext = reportsShellViewModel };
+
+        await RenderAsync(reportsWindow, 1280, 760, Path.Combine(directory, "13-reports-en.png"), async () =>
+        {
+            reportsNavigation.Select("reports.center");
+            if (reportsNavigation.CurrentContent is ReportsView { DataContext: ReportsViewModel reports })
+            {
+                await reports.LoadAsync();
+            }
+
+            await Task.Delay(150);
+        });
+        reportsShellViewModel.Dispose();
+        var prescriptionNavigation = new NavigationService();
+        ModuleRegistry.Register(prescriptionNavigation, apiClient, loc);
+        var prescriptionShell = new ShellViewModel(AppConfig.FromEnvironment(), session, prescriptionNavigation, loc, new DemoApiClient());
+        var prescriptionWindow = new ShellWindow { DataContext = prescriptionShell };
+
+        await RenderAsync(prescriptionWindow, 1280, 760, Path.Combine(directory, "12-prescriptions-en.png"), async () =>
+        {
+            prescriptionNavigation.Select("clinical.prescriptions");
+            if (prescriptionNavigation.CurrentContent is PrescriptionsView { DataContext: PrescriptionsViewModel prescriptions })
+            {
+                await prescriptions.LoadAsync();
+                var controlled = prescriptions.Prescriptions.FirstOrDefault(prescription => prescription.Status == "PENDING")
+                                 ?? prescriptions.Prescriptions.FirstOrDefault();
+                if (controlled is not null)
+                {
+                    prescriptions.Selected = controlled;
+                    await prescriptions.LoadItemsAsync(force: true);
+                }
+
+                prescriptions.ReceiptNo = "INV-2026-000031";
+            }
+        });
+        prescriptionShell.Dispose();
+
+        var registerNavigation = new NavigationService();
+        ModuleRegistry.Register(registerNavigation, apiClient, loc);
+        var registerShell = new ShellViewModel(AppConfig.FromEnvironment(), session, registerNavigation, loc, new DemoApiClient());
+        var registerWindow = new ShellWindow { DataContext = registerShell };
+
+        await RenderAsync(registerWindow, 1280, 760, Path.Combine(directory, "13-controlled-register-en.png"), async () =>
+        {
+            registerNavigation.Select("clinical.prescriptions");
+            if (registerNavigation.CurrentContent is PrescriptionsView view)
+            {
+                view.ShowRegisterTab();
+                if (view.DataContext is PrescriptionsViewModel prescriptions)
+                {
+                    await prescriptions.LoadRegisterAsync();
+                }
+            }
+        });
+        registerShell.Dispose();
 
         var englishNavigation = new NavigationService();
         ModuleRegistry.Register(englishNavigation, apiClient, loc);

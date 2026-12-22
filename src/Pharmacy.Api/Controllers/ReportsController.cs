@@ -18,6 +18,7 @@ public sealed class ReportsController(PmsDbContext db, ICurrentRequestContext re
         string name,
         [FromQuery] DateOnly? from = null,
         [FromQuery] DateOnly? to = null,
+        [FromQuery] int? days = null,
         CancellationToken cancellationToken = default)
     {
         if (requestContext.BranchId is null)
@@ -64,6 +65,78 @@ public sealed class ReportsController(PmsDbContext db, ICurrentRequestContext re
                 return Ok(new { report = "stock-on-hand", rows });
             }
 
+            case "expiry":
+            {
+                var window = Math.Clamp(days ?? 90, 1, 365);
+                var rows = await db.Database.SqlQuery<ExpiryRow>($"""
+                    SELECT m.sku AS "Sku", m.name_ar AS "NameAr", m.name_en AS "NameEn",
+                           b.batch_number AS "BatchNumber", b.expiration_date AS "ExpiryDate",
+                           sum(sb.on_hand)::numeric AS "OnHand"
+                    FROM batches b
+                    JOIN medicines m ON m.id = b.medicine_id
+                    JOIN stock_balances sb ON sb.batch_id = b.id AND sb.branch_id = {branchId}
+                    WHERE b.status = 'ACTIVE'
+                      AND m.is_active
+                      AND sb.on_hand > 0
+                      AND b.expiration_date <= CURRENT_DATE + ({window}::int * INTERVAL '1 day')
+                    GROUP BY m.sku, m.name_ar, m.name_en, b.batch_number, b.expiration_date
+                    ORDER BY b.expiration_date, m.name_ar
+                    LIMIT 200
+                    """).ToListAsync(cancellationToken);
+
+                return Ok(new { report = "expiry", days = window, rows });
+            }
+
+            case "profit":
+            {
+                var rows = await db.Database.SqlQuery<ProfitRow>($"""
+                    WITH sale_days AS (
+                        SELECT (s.sale_date AT TIME ZONE 'Africa/Cairo')::date AS day,
+                               count(DISTINCT s.id)::int AS receipts,
+                               sum(si.line_total) AS revenue,
+                               sum(coalesce(batch_cost.cost, 0)) AS cost
+                        FROM sales s
+                        JOIN sale_items si ON si.sale_id = s.id
+                        LEFT JOIN (
+                            SELECT sale_item_id, sum(quantity * unit_cost) AS cost
+                            FROM sale_item_batches
+                            GROUP BY sale_item_id
+                        ) batch_cost ON batch_cost.sale_item_id = si.id
+                        WHERE s.branch_id = {branchId}
+                          AND s.status = 'COMPLETED'
+                          AND s.sale_date BETWEEN {start} AND {end}
+                        GROUP BY 1
+                    ),
+                    refund_days AS (
+                        SELECT (r.posted_at AT TIME ZONE 'Africa/Cairo')::date AS day,
+                               sum(r.total_refund) AS refunded
+                        FROM sales_returns r
+                        WHERE r.branch_id = {branchId}
+                          AND r.status = 'POSTED'
+                          AND r.posted_at BETWEEN {start} AND {end}
+                        GROUP BY 1
+                    )
+                    SELECT coalesce(d.day, r.day) AS "Day",
+                           coalesce(d.receipts, 0) AS "Receipts",
+                           coalesce(d.revenue, 0) AS "Revenue",
+                           coalesce(d.cost, 0) AS "Cost",
+                           coalesce(r.refunded, 0) AS "Refunds",
+                           coalesce(d.revenue, 0) - coalesce(d.cost, 0) - coalesce(r.refunded, 0) AS "Profit"
+                    FROM sale_days d
+                    FULL JOIN refund_days r ON r.day = d.day
+                    ORDER BY 1
+                    """).ToListAsync(cancellationToken);
+
+                return Ok(new
+                {
+                    report = "profit",
+                    from = DateOnly.FromDateTime(start),
+                    to = DateOnly.FromDateTime(end),
+                    definition = "Revenue is the sale line totals of completed sales; cost is the snapshot unit cost of the batches each line took; refunds are posted returns. Profit is revenue minus cost minus refunds, per day.",
+                    rows
+                });
+            }
+
             default:
                 return this.ProblemWithCode(StatusCodes.Status404NotFound, "NOT_FOUND", $"There is no report called '{name}'.");
         }
@@ -73,3 +146,7 @@ public sealed class ReportsController(PmsDbContext db, ICurrentRequestContext re
 public sealed record SalesDayRow(DateOnly Day, int Receipts, decimal Total);
 
 public sealed record StockRow(string Sku, string NameAr, string NameEn, decimal OnHand, decimal MinimumStock);
+
+public sealed record ExpiryRow(string Sku, string NameAr, string NameEn, string BatchNumber, DateOnly ExpiryDate, decimal OnHand);
+
+public sealed record ProfitRow(DateOnly Day, int Receipts, decimal Revenue, decimal Cost, decimal Refunds, decimal Profit);

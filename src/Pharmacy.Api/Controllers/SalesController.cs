@@ -79,6 +79,7 @@ public sealed class SalesController(PmsDbContext db, ICurrentRequestContext requ
             var product = await db.Database.SqlQuery<ProductState>($"""
                 SELECT m.id AS "Id", m.name_ar AS "NameAr", m.selling_price AS "SellingPrice",
                        m.units_per_pack::int AS "UnitsPerPack", m.prescription_required AS "RequiresRx",
+                       m.controlled_class AS "ControlledClass",
                        t.rate AS "TaxRate", t.id AS "TaxRateId"
                 FROM medicines m
                 JOIN tax_rates t ON t.id = m.tax_rate_id
@@ -90,10 +91,14 @@ public sealed class SalesController(PmsDbContext db, ICurrentRequestContext requ
                 return this.ProblemWithCode(StatusCodes.Status404NotFound, "NOT_FOUND", "The batch points at a product that does not exist.");
             }
 
-            if (product.RequiresRx && request.PrescriptionId is null)
+            // A controlled substance never leaves the counter without a prescription on the sale: that is the
+            // condition the controlled register depends on, so it is refused here rather than at dispense time.
+            if ((product.RequiresRx || product.ControlledClass != "NONE") && request.PrescriptionId is null)
             {
                 return this.ProblemWithCode(StatusCodes.Status409Conflict, "PRESCRIPTION_REQUIRED",
-                    "This product needs a prescription before it can be sold.");
+                    product.ControlledClass != "NONE"
+                        ? "This is a controlled medicine and needs a prescription before it can be sold."
+                        : "This product needs a prescription before it can be sold.");
             }
 
             var onHand = await db.Database.SqlQuery<decimal>($"""
@@ -123,7 +128,65 @@ public sealed class SalesController(PmsDbContext db, ICurrentRequestContext requ
 
         var subtotal = lines.Sum(x => x.NetAmount);
         var taxTotal = lines.Sum(x => x.TaxAmount);
-        var total = lines.Sum(x => x.LineTotal);
+
+        // The invoice-level discount is stored, and the total is recomputed from it here so the
+        // receipt, the drawer and the printed invoice always agree.
+        var discountPercent = request.DiscountPercent ?? 0m;
+        if (discountPercent < 0m || discountPercent > 100m)
+        {
+            return this.ProblemWithCode(StatusCodes.Status400BadRequest, "INVALID_REQUEST", "The discount percent must be between 0 and 100.");
+        }
+
+        var discountAmount = Math.Round(subtotal * discountPercent / 100m, 2, MidpointRounding.AwayFromZero);
+        if (discountAmount > subtotal)
+        {
+            return this.ProblemWithCode(StatusCodes.Status400BadRequest, "INVALID_REQUEST", "The discount cannot exceed the subtotal.");
+        }
+
+        var total = subtotal - discountAmount + taxTotal;
+
+        var creditAmount = request.Payments
+            .Where(x => string.Equals(x.Method, "CREDIT", StringComparison.OrdinalIgnoreCase))
+            .Sum(x => x.Amount);
+
+        CustomerCreditState? creditCustomer = null;
+        decimal creditBalanceBefore = 0m;
+        if (creditAmount > 0m)
+        {
+            if (request.CustomerId is null)
+            {
+                return this.ProblemWithCode(StatusCodes.Status400BadRequest, "CUSTOMER_REQUIRED",
+                    "A credit sale needs a customer on the invoice.");
+            }
+
+            creditCustomer = await db.Database.SqlQuery<CustomerCreditState>($"""
+                SELECT c.id AS "Id", c.credit_limit AS "CreditLimit", c.is_blacklisted AS "IsBlacklisted"
+                FROM customers c WHERE c.id = {request.CustomerId.Value}
+                """).FirstOrDefaultAsync(cancellationToken);
+
+            if (creditCustomer is null)
+            {
+                return this.ProblemWithCode(StatusCodes.Status404NotFound, "NOT_FOUND", "The customer does not exist.");
+            }
+
+            if (creditCustomer.IsBlacklisted)
+            {
+                return this.ProblemWithCode(StatusCodes.Status409Conflict, "CUSTOMER_BLACKLISTED",
+                    "This customer is blacklisted and cannot buy on credit.");
+            }
+
+            creditBalanceBefore = await db.Database.SqlQuery<decimal>($"""
+                SELECT coalesce(sum(debit - credit), 0)::numeric AS "Value"
+                FROM customer_ledger WHERE customer_id = {request.CustomerId.Value}
+                """).SingleAsync(cancellationToken);
+
+            var remainingCredit = creditCustomer.CreditLimit - creditBalanceBefore;
+            if (creditAmount > remainingCredit)
+            {
+                return this.ProblemWithCode(StatusCodes.Status409Conflict, "CREDIT_LIMIT_EXCEEDED",
+                    $"The customer has {remainingCredit:0.00} of credit left and {creditAmount:0.00} was put on account.");
+            }
+        }
 
         var paid = request.Payments.Sum(x => x.Amount);
         if (paid < total)
@@ -152,11 +215,11 @@ public sealed class SalesController(PmsDbContext db, ICurrentRequestContext requ
         var invoiceNumber = $"INV-{DateTime.UtcNow.Year}-{sequence:D6}";
 
         await db.Database.ExecuteSqlInterpolatedAsync($"""
-            INSERT INTO sales (id, invoice_number, branch_id, register_id, cash_session_id, cashier_id,
-                               subtotal, discount_amount, tax_amount, rounding_amount, total_amount,
+            INSERT INTO sales (id, invoice_number, branch_id, register_id, cash_session_id, cashier_id, customer_id,
+                               subtotal, discount_amount, discount_percent, tax_amount, rounding_amount, total_amount,
                                amount_due, payment_status, status, posted_at)
-            VALUES ({saleId}, {invoiceNumber}, {branchId}, {shift.RegisterId}, {shift.Id}, {requestContext.UserId.Value},
-                    {subtotal}, 0, {taxTotal}, 0, {total}, 0, 'PAID', 'COMPLETED', NOW())
+            VALUES ({saleId}, {invoiceNumber}, {branchId}, {shift.RegisterId}, {shift.Id}, {requestContext.UserId.Value}, {request.CustomerId},
+                    {subtotal}, {discountAmount}, {discountPercent}, {taxTotal}, 0, {total}, 0, 'PAID', 'COMPLETED', NOW())
             """, cancellationToken);
 
         foreach (var line in lines)
@@ -202,6 +265,25 @@ public sealed class SalesController(PmsDbContext db, ICurrentRequestContext requ
                 """, cancellationToken);
         }
 
+        if (creditAmount > 0m && request.CustomerId is not null)
+        {
+            // Lock the customer row so two tills cannot both spend the same remaining credit, then re-read
+            // the balance inside the lock before writing the receivable.
+            await db.Database.SqlQuery<Guid>($"""
+                SELECT c.id AS "Value" FROM customers c WHERE c.id = {request.CustomerId.Value} FOR UPDATE
+                """).SingleAsync(cancellationToken);
+
+            var balanceNow = await db.Database.SqlQuery<decimal>($"""
+                SELECT coalesce(sum(debit - credit), 0)::numeric AS "Value"
+                FROM customer_ledger WHERE customer_id = {request.CustomerId.Value}
+                """).SingleAsync(cancellationToken);
+
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO customer_ledger (customer_id, branch_id, document_type, document_id, debit, credit, balance_after)
+                VALUES ({request.CustomerId.Value}, {branchId}, 'SALE', {saleId}, {creditAmount}, 0, {balanceNow + creditAmount})
+                """, cancellationToken);
+        }
+
         await transaction.CommitAsync(cancellationToken);
 
         return CreatedAtAction(nameof(Get), new { id = saleId }, await LoadAsync(saleId, cancellationToken));
@@ -227,6 +309,8 @@ public sealed class SalesController(PmsDbContext db, ICurrentRequestContext requ
 
         var items = await db.Database.SqlQuery<SaleRow>($"""
             SELECT s.id AS "Id", s.invoice_number AS "InvoiceNumber", s.sale_date AS "SaleDate",
+                   s.subtotal AS "Subtotal", s.discount_percent AS "DiscountPercent",
+                   s.discount_amount AS "DiscountAmount",
                    s.total_amount AS "TotalAmount", s.payment_status AS "PaymentStatus", s.status AS "Status",
                    s.cash_session_id AS "ShiftId", s.register_id AS "RegisterId"
             FROM sales s
@@ -254,6 +338,8 @@ public sealed class SalesController(PmsDbContext db, ICurrentRequestContext requ
     {
         var sale = await db.Database.SqlQuery<SaleRow>($"""
             SELECT s.id AS "Id", s.invoice_number AS "InvoiceNumber", s.sale_date AS "SaleDate",
+                   s.subtotal AS "Subtotal", s.discount_percent AS "DiscountPercent",
+                   s.discount_amount AS "DiscountAmount",
                    s.total_amount AS "TotalAmount", s.payment_status AS "PaymentStatus", s.status AS "Status",
                    s.cash_session_id AS "ShiftId", s.register_id AS "RegisterId"
             FROM sales s WHERE s.id = {id}
@@ -274,8 +360,8 @@ public sealed class SalesController(PmsDbContext db, ICurrentRequestContext requ
             ORDER BY si.line_total DESC
             """).ToListAsync(cancellationToken);
 
-        return new SaleDetail(sale.Id, sale.InvoiceNumber, sale.SaleDate, sale.TotalAmount, sale.PaymentStatus,
-            sale.Status, sale.ShiftId, sale.RegisterId, lines);
+        return new SaleDetail(sale.Id, sale.InvoiceNumber, sale.SaleDate, sale.Subtotal, sale.DiscountPercent,
+            sale.DiscountAmount, sale.TotalAmount, sale.PaymentStatus, sale.Status, sale.ShiftId, sale.RegisterId, lines);
     }
 
     private sealed record PricedLine(Guid BatchId, Guid ProductId, Guid UnitId, decimal Units, decimal UnitPrice,
@@ -287,24 +373,30 @@ public sealed record SaleRequest(
     Guid ShiftId,
     IReadOnlyList<SaleLineRequest> Lines,
     IReadOnlyList<SalePaymentRequest> Payments,
-    Guid? PrescriptionId = null);
+    Guid? PrescriptionId = null,
+    decimal? DiscountPercent = null,
+    Guid? CustomerId = null);
 
 public sealed record SaleLineRequest(Guid BatchId, decimal Units, string? Gtin = null, string? Serial = null);
 
 public sealed record SalePaymentRequest(string Method, decimal Amount);
 
-public sealed record SaleRow(Guid Id, string InvoiceNumber, DateTimeOffset SaleDate, decimal TotalAmount,
+public sealed record SaleRow(Guid Id, string InvoiceNumber, DateTimeOffset SaleDate, decimal Subtotal,
+    decimal DiscountPercent, decimal DiscountAmount, decimal TotalAmount,
     string PaymentStatus, string Status, Guid ShiftId, Guid RegisterId);
 
 public sealed record SaleLineRow(Guid Id, Guid ProductId, string NameAr, string NameEn, decimal Units,
     decimal UnitPrice, decimal TaxAmount, decimal LineTotal);
 
-public sealed record SaleDetail(Guid Id, string InvoiceNumber, DateTimeOffset SaleDate, decimal TotalAmount,
+public sealed record SaleDetail(Guid Id, string InvoiceNumber, DateTimeOffset SaleDate, decimal Subtotal,
+    decimal DiscountPercent, decimal DiscountAmount, decimal TotalAmount,
     string PaymentStatus, string Status, Guid ShiftId, Guid RegisterId, IReadOnlyList<SaleLineRow> Lines);
+
+internal sealed record CustomerCreditState(Guid Id, decimal CreditLimit, bool IsBlacklisted);
 
 internal sealed record ShiftState(Guid Id, Guid RegisterId, string Status);
 
 internal sealed record BatchState(Guid Id, Guid ProductId, DateOnly ExpiryDate, string ExpiryPrecision, string Status, decimal UnitCost);
 
 internal sealed record ProductState(Guid Id, string NameAr, decimal SellingPrice, int? UnitsPerPack, bool RequiresRx,
-    decimal TaxRate, Guid TaxRateId);
+    string ControlledClass, decimal TaxRate, Guid TaxRateId);
