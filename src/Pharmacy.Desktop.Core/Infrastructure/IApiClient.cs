@@ -1,3 +1,5 @@
+using Pharmacy.Desktop.Core.Modules.Admin;
+
 namespace Pharmacy.Desktop.Core.Infrastructure;
 
 public interface IApiClient : IMedicinesGateway
@@ -99,4 +101,13 @@ public interface IApiClient : IMedicinesGateway
     Task<ApiResult<bool>> RetryTraceabilityEventAsync(Guid id, CancellationToken cancellationToken);
 
     Task<ApiResult<bool>> QuarantineBatchAsync(Guid batchId, string reason, CancellationToken cancellationToken);
+
+    Task<ApiResult<AdminUserPage>> GetUsersAsync(string? query, int page, int pageSize, CancellationToken cancellationToken);
+
+    Task<ApiResult<RoleCatalogDto>> GetRolesAsync(CancellationToken cancellationToken);
+
+    Task<ApiResult<IReadOnlyList<SystemSettingDto>>> GetSettingsAsync(CancellationToken cancellationToken);
+
+    Task<ApiResult<SystemSettingDto>> UpdateSettingAsync(string key, string valueJson, int rowVersion,
+        CancellationToken cancellationToken);
 }

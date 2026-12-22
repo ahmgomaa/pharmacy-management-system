@@ -5,6 +5,7 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Pharmacy.Desktop.Core.Infrastructure;
 using Pharmacy.Desktop.Core.Localization;
+using Pharmacy.Desktop.Core.Modules.Admin;
 using Pharmacy.Desktop.Core.Modules.Catalog;
 using Pharmacy.Desktop.Core.Modules.Login;
 using Pharmacy.Desktop.Core.Modules.Customers;
@@ -409,6 +410,21 @@ public static class ScreenshotHarness
 
         Render(englishWindow, 1280, 760, Path.Combine(directory, "03-shell-catalogue-en.png"));
         englishViewModel.Dispose();
+
+        var adminNavigation = new NavigationService();
+        ModuleRegistry.Register(adminNavigation, apiClient, loc);
+        var adminShell = new ShellViewModel(AppConfig.FromEnvironment(), session, adminNavigation, loc, new DemoApiClient());
+        var adminWindow = new ShellWindow { DataContext = adminShell };
+
+        await RenderAsync(adminWindow, 1280, 760, Path.Combine(directory, "17-admin-en.png"), async () =>
+        {
+            adminNavigation.Select("settings.general");
+            if (adminNavigation.CurrentContent is AdminView { DataContext: AdminViewModel admin })
+            {
+                await admin.LoadAsync();
+            }
+        });
+        adminShell.Dispose();
     }
 
     private static void CaptureMenuBar(Loc loc, UserSession session, IApiClient apiClient, string directory)

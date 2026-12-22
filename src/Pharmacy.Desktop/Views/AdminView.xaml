@@ -1,0 +1,400 @@
+<UserControl x:Class="Pharmacy.Desktop.Views.AdminView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:loc="clr-namespace:Pharmacy.Desktop.Core.Localization;assembly=Pharmacy.Desktop.Core"
+             PreviewKeyDown="OnPreviewKeyDown">
+    <UserControl.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
+
+        <Style x:Key="Caption" TargetType="TextBlock" BasedOn="{StaticResource HeaderLabel}" />
+
+        <Style x:Key="TotalsCell" TargetType="Border">
+            <Setter Property="Background" Value="{StaticResource SurfaceContainerBrush}" />
+            <Setter Property="CornerRadius" Value="{StaticResource ShapeExtraSmall}" />
+            <Setter Property="Padding" Value="6,2" />
+            <Setter Property="Margin" Value="0,0,6,0" />
+            <Setter Property="MinWidth" Value="96" />
+        </Style>
+
+        <Style x:Key="TotalsValueBox" TargetType="Border">
+            <Setter Property="Background" Value="{StaticResource PanelBrush}" />
+            <Setter Property="BorderBrush" Value="{StaticResource OutlineVariantBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="{StaticResource ShapeExtraSmall}" />
+            <Setter Property="Padding" Value="4,0" />
+            <Setter Property="Margin" Value="0,2,0,0" />
+        </Style>
+
+        <Style x:Key="Num" TargetType="TextBlock">
+            <Setter Property="FlowDirection" Value="LeftToRight" />
+            <Setter Property="HorizontalAlignment" Value="Right" />
+        </Style>
+
+        <Style x:Key="ActiveText" TargetType="TextBlock">
+            <Setter Property="FontWeight" Value="Medium" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsActive}" Value="False">
+                    <Setter Property="Foreground" Value="{StaticResource StockOutBrush}" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+    </UserControl.Resources>
+
+    <Grid Background="{StaticResource AppBackgroundBrush}" Margin="4">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <Border Grid.Row="0" Style="{StaticResource GroupFrame}" Margin="0,0,0,4">
+            <DockPanel>
+                <TextBlock DockPanel.Dock="Right" VerticalAlignment="Center" Foreground="{StaticResource OnSurfaceVariantBrush}"
+                           Text="{Binding UsersCountLabel}" />
+                <TextBlock FontSize="14" FontWeight="SemiBold"
+                           Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[admin.title]}" />
+            </DockPanel>
+        </Border>
+
+        <Border Grid.Row="1" Style="{StaticResource SunkenFrame}" Margin="0,0,0,4">
+            <TabControl x:Name="AdminTabs" Background="{StaticResource PanelBrush}" BorderThickness="0">
+
+                <!-- Accounts -->
+                <TabItem Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[admin.tab.users]}">
+                    <Grid Margin="8">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+
+                        <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,6">
+                            <TextBox x:Name="UserSearchBox" Width="280" VerticalContentAlignment="Center"
+                                     ToolTip="{Binding Source={x:Static loc:Loc.Instance}, Path=[admin.users.search]}"
+                                     Text="{Binding UserQuery, UpdateSourceTrigger=PropertyChanged}"
+                                     KeyDown="OnUserSearchKeyDown" />
+                            <Button MinWidth="80" Margin="4,0,0,0" Command="{Binding SearchUsersCommand}"
+                                    Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[medicines.searchAction]}" />
+                        </StackPanel>
+
+                        <DataGrid x:Name="UsersGrid" Grid.Row="1" AutoGenerateColumns="False" IsReadOnly="True"
+                                  ItemsSource="{Binding Users}" SelectedItem="{Binding SelectedUser}">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[admin.column.username]}"
+                                                    Binding="{Binding Username}" Width="120" />
+                                <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[admin.column.fullName]}"
+                                                    Binding="{Binding FullName}" Width="*" MinWidth="180" />
+                                <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[admin.column.phone]}"
+                                                    Binding="{Binding Phone}" Width="110" />
+                                <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[admin.column.roles]}"
+                                                    Binding="{Binding RolesLabel}" Width="190" />
+                                <DataGridTemplateColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[admin.column.active]}"
+                                                        Width="70">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Style="{StaticResource ActiveText}" Text="{Binding ActiveLabel}" />
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[admin.column.mustChange]}"
+                                                    Binding="{Binding MustChangeLabel}" Width="130" />
+                                <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[admin.column.lastLogin]}"
+                                                    Binding="{Binding LastLoginLabel}" Width="120" />
+                                <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[admin.column.lockedUntil]}"
+                                                    Binding="{Binding LockedLabel}" Width="120" />
+                            </DataGrid.Columns>
+                        </DataGrid>
+
+                        <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,6,0,0">
+                            <TextBlock VerticalAlignment="Center" Margin="0,0,8,0" Foreground="{StaticResource OnSurfaceVariantBrush}"
+                                       Text="{Binding PageLabel}" />
+                            <Button Command="{Binding PreviousPageCommand}" MinWidth="90"
+                                    Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[admin.users.prev]}" />
+                            <Button Command="{Binding NextPageCommand}" MinWidth="90" Margin="6,0,0,0"
+                                    Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[admin.users.next]}" />
+                        </StackPanel>
+                    </Grid>
+                </TabItem>
+
+                <!-- Roles and their grants -->
+                <TabItem Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[admin.tab.roles]}">
+                    <Grid Margin="8">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                        </Grid.RowDefinitions>
+
+                        <StackPanel Grid.Row="0" Margin="0,0,0,6">
+                            <TextBlock FontWeight="SemiBold"
+                                       Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[admin.roles.title]}" />
+                            <TextBlock Margin="0,2,0,0" Foreground="{StaticResource OnSurfaceVariantBrush}"
+                                       Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[admin.roles.readonly]}" />
+                        </StackPanel>
+
+                        <Grid Grid.Row="1">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="420" />
+                            </Grid.ColumnDefinitions>
+
+                            <DataGrid Grid.Column="0" AutoGenerateColumns="False" IsReadOnly="True" Margin="0,0,8,0"
+                                      ItemsSource="{Binding Roles}" SelectedItem="{Binding SelectedRole}">
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[admin.roles.column.name]}"
+                                                        Binding="{Binding Name}" Width="150" />
+                                    <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[admin.roles.column.description]}"
+                                                        Binding="{Binding Description}" Width="*" MinWidth="180" />
+                                    <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[admin.roles.column.count]}"
+                                                        Binding="{Binding Permissions.Count}" Width="120">
+                                        <DataGridTextColumn.ElementStyle>
+                                            <Style TargetType="TextBlock" BasedOn="{StaticResource Num}" />
+                                        </DataGridTextColumn.ElementStyle>
+                                    </DataGridTextColumn>
+                                </DataGrid.Columns>
+                            </DataGrid>
+
+                            <Grid Grid.Column="1">
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="*" />
+                                </Grid.RowDefinitions>
+                                <DockPanel Grid.Row="0" Margin="0,0,0,4">
+                                    <TextBlock DockPanel.Dock="Right" VerticalAlignment="Center"
+                                               Foreground="{StaticResource OnSurfaceVariantBrush}"
+                                               Text="{Binding RolePermissionCountLabel}" />
+                                    <TextBlock FontWeight="SemiBold"
+                                               Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[admin.roles.permissions]}" />
+                                </DockPanel>
+                                <DataGrid Grid.Row="1" AutoGenerateColumns="False" IsReadOnly="True"
+                                          ItemsSource="{Binding RolePermissions}">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[admin.roles.column.code]}"
+                                                            Binding="{Binding Code}" Width="190" />
+                                        <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[admin.roles.column.module]}"
+                                                            Binding="{Binding Module}" Width="120" />
+                                        <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[admin.settings.description]}"
+                                                            Binding="{Binding Description}" Width="*" MinWidth="120" />
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                            </Grid>
+                        </Grid>
+                    </Grid>
+                </TabItem>
+
+                <!-- Server settings, edited as JSON and saved with the row version -->
+                <TabItem Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[admin.tab.settings]}">
+                    <Grid Margin="8">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="*" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+
+                        <DataGrid x:Name="SettingsGrid" Grid.Row="0" AutoGenerateColumns="False" IsReadOnly="True"
+                                  ItemsSource="{Binding Settings}" SelectedItem="{Binding SelectedSetting}">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[admin.settings.key]}"
+                                                    Binding="{Binding Key}" Width="240" />
+                                <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[admin.settings.value]}"
+                                                    Binding="{Binding ValueJson}" Width="150" />
+                                <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[admin.settings.description]}"
+                                                    Binding="{Binding Description}" Width="*" MinWidth="220" />
+                                <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[admin.settings.updated]}"
+                                                    Binding="{Binding UpdatedAt, StringFormat={}{0:yyyy-MM-dd HH:mm}}" Width="130">
+                                    <DataGridTextColumn.ElementStyle>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="FlowDirection" Value="LeftToRight" />
+                                        </Style>
+                                    </DataGridTextColumn.ElementStyle>
+                                </DataGridTextColumn>
+                            </DataGrid.Columns>
+                        </DataGrid>
+
+                        <Grid Grid.Row="1" Margin="0,8,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0" Style="{StaticResource Caption}" Margin="0,0,6,0"
+                                       Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[admin.settings.value]}" />
+                            <TextBox x:Name="SettingValueBox" Grid.Column="1" VerticalContentAlignment="Center"
+                                     Text="{Binding SettingValue, UpdateSourceTrigger=PropertyChanged}" />
+                            <Button Grid.Column="2" Margin="6,0,0,0" MinWidth="110" Style="{StaticResource PrimaryButton}"
+                                    Command="{Binding SaveSettingCommand}"
+                                    Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[admin.save]}" />
+                        </Grid>
+                    </Grid>
+                </TabItem>
+
+                <!-- The terminal's own connection settings -->
+                <TabItem Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[admin.tab.connection]}">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                        <StackPanel Margin="12">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="170" />
+                                    <ColumnDefinition Width="360" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+
+                                <TextBlock Grid.Row="0" Grid.Column="0" Style="{StaticResource Caption}" Margin="0,0,8,8"
+                                           Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[admin.connection.server]}" />
+                                <TextBox x:Name="ServerBox" Grid.Row="0" Grid.Column="1" Margin="0,0,0,8"
+                                         VerticalContentAlignment="Center"
+                                         Text="{Binding ApiBaseUrl, UpdateSourceTrigger=PropertyChanged}" />
+
+                                <TextBlock Grid.Row="1" Grid.Column="0" Style="{StaticResource Caption}" Margin="0,0,8,8"
+                                           Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[admin.connection.timeout]}" />
+                                <TextBox Grid.Row="1" Grid.Column="1" Margin="0,0,0,8" Width="90" HorizontalAlignment="Left"
+                                         VerticalContentAlignment="Center"
+                                         Text="{Binding TimeoutSeconds, UpdateSourceTrigger=PropertyChanged}" />
+
+                                <StackPanel Grid.Row="2" Grid.Column="0" Grid.ColumnSpan="3" Orientation="Horizontal" Margin="0,4,0,0">
+                                    <Button Command="{Binding TestConnectionCommand}" MinWidth="140"
+                                            Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[admin.connection.test]}" />
+                                    <Button Command="{Binding SaveClientSettingsCommand}" MinWidth="110" Margin="8,0,0,0"
+                                            Style="{StaticResource PrimaryButton}"
+                                            Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[admin.save]}" />
+                                    <TextBlock Margin="12,0,0,0" VerticalAlignment="Center"
+                                               Foreground="{StaticResource StockOkBrush}"
+                                               Text="{Binding ConnectionResult}"
+                                               Visibility="{Binding HasConnectionResult, Converter={StaticResource BoolToVisibility}}" />
+                                </StackPanel>
+
+                                <TextBlock Grid.Row="3" Grid.Column="0" Grid.ColumnSpan="3" Margin="0,10,0,0"
+                                           Foreground="{StaticResource OnSurfaceVariantBrush}"
+                                           Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[admin.connection.note]}" />
+                            </Grid>
+
+                            <TextBlock Margin="0,14,0,0" Foreground="{StaticResource OnSurfaceVariantBrush}"
+                                       Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[admin.settings.path]}" />
+                            <TextBlock Margin="0,2,0,0" Foreground="{StaticResource OnSurfaceVariantBrush}"
+                                       Text="{Binding ClientSettingsPath}" FlowDirection="LeftToRight" />
+                        </StackPanel>
+                    </ScrollViewer>
+                </TabItem>
+
+                <!-- Receipt printer -->
+                <TabItem Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[admin.tab.printers]}">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                        <StackPanel Margin="12">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="170" />
+                                    <ColumnDefinition Width="360" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+
+                                <TextBlock Grid.Row="0" Grid.Column="0" Style="{StaticResource Caption}" Margin="0,0,8,8"
+                                           Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[admin.printer.name]}" />
+                                <TextBox Grid.Row="0" Grid.Column="1" Margin="0,0,0,8" VerticalContentAlignment="Center"
+                                         Text="{Binding PrinterName, UpdateSourceTrigger=PropertyChanged}" />
+                                <TextBlock Grid.Row="0" Grid.Column="2" Margin="10,0,0,8" VerticalAlignment="Center"
+                                           Foreground="{StaticResource OnSurfaceVariantBrush}"
+                                           Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[admin.printer.hint]}" />
+
+                                <TextBlock Grid.Row="1" Grid.Column="0" Style="{StaticResource Caption}" Margin="0,0,8,8"
+                                           Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[admin.printer.copies]}" />
+                                <TextBox Grid.Row="1" Grid.Column="1" Margin="0,0,0,8" Width="90" HorizontalAlignment="Left"
+                                         VerticalContentAlignment="Center"
+                                         Text="{Binding Copies, UpdateSourceTrigger=PropertyChanged}" />
+
+                                <TextBlock Grid.Row="2" Grid.Column="0" Style="{StaticResource Caption}" Margin="0,0,8,8"
+                                           Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[admin.printer.width]}" />
+                                <TextBox Grid.Row="2" Grid.Column="1" Margin="0,0,0,8" Width="90" HorizontalAlignment="Left"
+                                         VerticalContentAlignment="Center"
+                                         Text="{Binding PaperWidthMm, UpdateSourceTrigger=PropertyChanged}" />
+
+                                <StackPanel Grid.Row="3" Grid.Column="0" Grid.ColumnSpan="3" Orientation="Horizontal" Margin="0,4,0,0">
+                                    <Button x:Name="TestPrintButton" MinWidth="140" Click="OnTestPrintClick"
+                                            Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[admin.printer.test]}" />
+                                    <Button Command="{Binding SaveClientSettingsCommand}" MinWidth="110" Margin="8,0,0,0"
+                                            Style="{StaticResource PrimaryButton}"
+                                            Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[admin.save]}" />
+                                </StackPanel>
+                            </Grid>
+                        </StackPanel>
+                    </ScrollViewer>
+                </TabItem>
+            </TabControl>
+        </Border>
+
+        <Border Grid.Row="2" Style="{StaticResource GroupFrame}" Margin="0,0,0,4">
+            <StackPanel Orientation="Horizontal">
+                <Border Style="{StaticResource TotalsCell}">
+                    <StackPanel>
+                        <TextBlock Style="{StaticResource TotalsLabel}"
+                                   Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[admin.tab.users]}" />
+                        <Border Style="{StaticResource TotalsValueBox}">
+                            <TextBlock Style="{StaticResource TotalsValue}" Text="{Binding UsersCountLabel}" />
+                        </Border>
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource TotalsCell}">
+                    <StackPanel>
+                        <TextBlock Style="{StaticResource TotalsLabel}"
+                                   Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[admin.tab.roles]}" />
+                        <Border Style="{StaticResource TotalsValueBox}">
+                            <TextBlock Style="{StaticResource TotalsValue}" Text="{Binding Roles.Count}" />
+                        </Border>
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource TotalsCell}">
+                    <StackPanel>
+                        <TextBlock Style="{StaticResource TotalsLabel}"
+                                   Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[admin.tab.settings]}" />
+                        <Border Style="{StaticResource TotalsValueBox}">
+                            <TextBlock Style="{StaticResource TotalsValue}" Text="{Binding Settings.Count}" />
+                        </Border>
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource TotalsCell}">
+                    <StackPanel>
+                        <TextBlock Style="{StaticResource TotalsLabel}"
+                                   Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[admin.users.page]}" />
+                        <Border Style="{StaticResource TotalsValueBox}">
+                            <TextBlock Style="{StaticResource TotalsValue}" Text="{Binding PageLabel}" />
+                        </Border>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </Border>
+
+        <Border Grid.Row="3" Style="{StaticResource GroupFrame}">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <Button Grid.Column="0" Command="{Binding RefreshCommand}"
+                        Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[admin.refresh]}" />
+
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="12,0,0,0" VerticalAlignment="Center">
+                    <TextBlock Foreground="{StaticResource ErrorBrush}" Text="{Binding ErrorMessage}"
+                               Visibility="{Binding HasError, Converter={StaticResource BoolToVisibility}}" />
+                    <TextBlock Foreground="{StaticResource OnSurfaceVariantBrush}" Text="{Binding NoticeMessage}"
+                               Visibility="{Binding HasNotice, Converter={StaticResource BoolToVisibility}}" />
+                </StackPanel>
+
+                <TextBlock Grid.Column="2" VerticalAlignment="Center" Foreground="{StaticResource OnSurfaceVariantBrush}"
+                           Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[admin.hint]}" />
+            </Grid>
+        </Border>
+    </Grid>
+</UserControl>
