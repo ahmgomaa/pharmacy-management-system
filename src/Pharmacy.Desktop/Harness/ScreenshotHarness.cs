@@ -654,6 +654,14 @@ public static class ScreenshotHarness
         });
         productShellViewModel.Dispose();
 
+        var importViewModel = new ProductImportViewModel(apiClient, loc);
+        importViewModel.SetFile("DOC-20261222-WA0012.csv");
+        await importViewModel.PreviewAsync();
+        importViewModel.AskImportCommand.Execute(null);
+        var importWindow = new ProductImportWindow { DataContext = importViewModel };
+        Render(importWindow, 1240, 700, Path.Combine(directory, "14-import-en.png"));
+
+
         // The label window, with three items from the catalogue and one of them on three copies.
         // The preview draws the same layout the printer gets, on the terminal's stored field boxes.
         BarcodeLabelWindow.PrintingEnabled = false;

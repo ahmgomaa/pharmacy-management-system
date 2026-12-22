@@ -92,6 +92,12 @@ public interface IApiClient : IMedicinesGateway, Pharmacy.Desktop.Core.Modules.B
 
     Task<ApiResult<CustomerDto>> SaveCustomerAsync(CustomerWrite customer, CancellationToken cancellationToken);
 
+    Task<ApiResult<ImportPreviewDto>> ImportPreviewAsync(string filePath, string barcodePolicy,
+        CancellationToken cancellationToken);
+
+    Task<ApiResult<ImportBatchResultDto>> ImportBatchAsync(string filePath, int from, int count, string barcodePolicy,
+        CancellationToken cancellationToken);
+
     Task<ApiResult<ProductEditDto>> GetProductAsync(Guid id, CancellationToken cancellationToken);
 
     Task<ApiResult<ProductEditDto>> SaveProductAsync(ProductWrite product, CancellationToken cancellationToken);

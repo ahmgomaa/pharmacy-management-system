@@ -1186,6 +1186,114 @@ public sealed partial class ApiClient : IApiClient
         (int)(ReadDecimal(element, "rowVersion") ?? 0m));
 
 
+    public async Task<ApiResult<ImportPreviewDto>> ImportPreviewAsync(string filePath, string barcodePolicy,
+        CancellationToken cancellationToken)
+    {
+        using var content = ImportForm(filePath, barcodePolicy);
+        var response = await SendAsync(HttpMethod.Post, "/products/import/preview", content, cancellationToken);
+        if (!response.IsSuccessStatusCode)
+        {
+            return ApiResult<ImportPreviewDto>.Fail(await ReadErrorAsync(response, cancellationToken), (int)response.StatusCode);
+        }
+
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
+        var root = document.RootElement;
+        var counts = root.GetProperty("counts");
+        var rows = new List<ImportPreviewRowDto>();
+        foreach (var row in root.GetProperty("samples").EnumerateArray())
+        {
+            rows.Add(new ImportPreviewRowDto(
+                row.GetProperty("rowNumber").GetInt32(),
+                row.GetProperty("status").GetString() ?? string.Empty,
+                row.GetProperty("name").GetString() ?? string.Empty,
+                row.GetProperty("company").GetString(),
+                row.GetProperty("barcode").GetString(),
+                row.GetProperty("reason").GetString()));
+        }
+
+        return ApiResult<ImportPreviewDto>.Ok(new ImportPreviewDto(
+            root.GetProperty("fileName").GetString() ?? Path.GetFileName(filePath),
+            root.GetProperty("totalRows").GetInt32(),
+            new ImportCountsDto(counts.GetProperty("ADD").GetInt32(), counts.GetProperty("DUPLICATE").GetInt32(),
+                counts.GetProperty("CONFLICT").GetInt32(), counts.GetProperty("ERROR").GetInt32()),
+            rows,
+            root.GetProperty("conflictCount").GetInt32(),
+            ReadCount(root, "withPackSize"),
+            ReadCount(root, "needsPackSize"),
+            ReadNeedsRows(root)), 200);
+    }
+
+    public async Task<ApiResult<ImportBatchResultDto>> ImportBatchAsync(string filePath, int from, int count,
+        string barcodePolicy, CancellationToken cancellationToken)
+    {
+        using var content = ImportForm(filePath, barcodePolicy);
+        content.Add(new StringContent(from.ToString(System.Globalization.CultureInfo.InvariantCulture)), "from");
+        content.Add(new StringContent(count.ToString(System.Globalization.CultureInfo.InvariantCulture)), "count");
+
+        var response = await SendAsync(HttpMethod.Post, "/products/import", content, cancellationToken);
+        if (!response.IsSuccessStatusCode)
+        {
+            return ApiResult<ImportBatchResultDto>.Fail(await ReadErrorAsync(response, cancellationToken), (int)response.StatusCode);
+        }
+
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
+        var root = document.RootElement;
+        var failures = new List<string>();
+        if (root.TryGetProperty("failures", out var failureRows) && failureRows.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var failure in failureRows.EnumerateArray())
+            {
+                failures.Add("row " + failure.GetProperty("rowNumber").GetInt32() + ": " +
+                             (failure.GetProperty("reason").GetString() ?? string.Empty));
+            }
+        }
+
+        return ApiResult<ImportBatchResultDto>.Ok(new ImportBatchResultDto(
+            root.GetProperty("from").GetInt32(),
+            root.GetProperty("processed").GetInt32(),
+            root.GetProperty("next").GetInt32(),
+            root.GetProperty("hasMore").GetBoolean(),
+            root.GetProperty("added").GetInt32(),
+            root.GetProperty("skipped").GetInt32(),
+            root.GetProperty("failed").GetInt32(),
+            failures,
+            ReadCount(root, "withPackSize"),
+            ReadCount(root, "needsPackSize"),
+            ReadNeedsRows(root)), 200);
+    }
+
+    private static int ReadCount(JsonElement root, string name) =>
+        root.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Number ? value.GetInt32() : 0;
+
+    private static IReadOnlyList<ImportNeedsRowDto> ReadNeedsRows(JsonElement root)
+    {
+        var rows = new List<ImportNeedsRowDto>();
+        if (root.TryGetProperty("needsSamples", out var samples) && samples.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var row in samples.EnumerateArray())
+            {
+                rows.Add(new ImportNeedsRowDto(
+                    row.GetProperty("rowNumber").GetInt32(),
+                    row.TryGetProperty("code", out var code) && code.ValueKind == JsonValueKind.String ? code.GetString() : null,
+                    row.GetProperty("name").GetString() ?? string.Empty,
+                    row.TryGetProperty("form", out var form) && form.ValueKind == JsonValueKind.String ? form.GetString() : null));
+            }
+        }
+
+        return rows;
+    }
+
+    private static MultipartFormDataContent ImportForm(string filePath, string barcodePolicy)
+    {
+        var content = new MultipartFormDataContent();
+        var stream = File.OpenRead(filePath);
+        var file = new StreamContent(stream);
+        file.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("text/csv");
+        content.Add(file, "file", Path.GetFileName(filePath));
+        content.Add(new StringContent(barcodePolicy), "barcodePolicy");
+        return content;
+    }
+
     public async Task<ApiResult<ProductEditDto>> GetProductAsync(Guid id, CancellationToken cancellationToken)
     {
         var response = await SendAsync(HttpMethod.Get, $"/products/{id}", null, cancellationToken);

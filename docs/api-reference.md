@@ -193,3 +193,42 @@ the record moved; a name or code that is already used answers `409 DUPLICATE_NAM
 
 The courier list used to live in `DeliveryOrdersController`; it now belongs to `CouriersController`, which
 also owns the create and update routes.
+
+## Importing items from the owner's file
+
+`POST /products/import/preview` takes the file as `file` and answers `totalRows`, `counts` per status
+(`ADD`, `DUPLICATE`, `CONFLICT`, `ERROR`), up to two hundred `samples` with the row number, status, name,
+company, barcode and reason, and the list of shared barcodes as `conflicts`. Nothing is written.
+
+`POST /products/import` writes one slice: `from` (zero-based row offset) and `count` (1 to 2000) select the
+rows, so a 38,000 row file is imported in batches and an interrupted run resumes at `next` instead of
+starting again. It answers `processed`, `next`, `hasMore`, `added`, `skipped`, `failed` and up to two
+hundred `failures` with the row number and the reason.
+
+`product_id` in the file is the item's own code and is stored as the product's `sku` unchanged: it is what
+the label prints, so the import never rewrites or renumbers it. `primary_barcode` is the international
+barcode, kept on the item so a supplier scan still finds it.
+
+A barcode that appears on more than one row is not what identifies an item, so it never holds a row back
+and is never stripped. `barcodePolicy` defaults to `STORE`: every such row is imported with its barcode as
+it comes, and the preview still counts those rows and lists the barcodes as `conflicts` so the owner can
+see them. `REFUSE` (hold those rows and report them as `CONFLICT`) and `FLAG` (import them without the
+barcode) stay in the API for a caller that wants them; the desktop import screen offers neither and always
+sends `STORE`.
+
+Rows with no name, no `product_id` or no price are `ERROR` with the reason, never defaulted. Companies,
+categories and routes are matched case-insensitively and created when missing; a route the catalogue does
+not know is stored as no route rather than invented.
+
+### Units and pack sizes the import writes
+
+Every imported item gets a base unit, `Piece` with conversion 1, because the till prices a line through
+`medicine_units` and an item without a unit row cannot be sold. When the row itself states how many
+pieces are in a pack, a `Box` unit carries that conversion: the leading integer in `pack_size` when it
+names pieces ("20 tabs", "14 caps"), otherwise a count in the product name when `pack_size` is empty.
+A volume or a strength is not a count, and the `units` column is never used - it is not pieces per pack.
+
+Both responses answer `withPackSize` and `needsPackSize` for the rows that were (or would be) added, and
+`needsSamples` lists the rows nothing in the file gives a pack size for, with their form. Single
+containers - syrups, creams, sprays, vials, drops - are one sellable unit and are not listed. Nothing is
+guessed: `units_per_pack` is the count the row states, or null.

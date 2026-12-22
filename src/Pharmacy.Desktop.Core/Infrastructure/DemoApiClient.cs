@@ -656,6 +656,39 @@ public partial class DemoApiClient : IApiClient
         return _products;
     }
 
+    /// <summary>
+    /// The rows and the counts are the owner's own file (DOC-20261222-WA0012): 38,728 rows, 38,727 to add,
+    /// 2,487 rows on a shared barcode (stored as they come, so they are added), 1 row without a price. The runner has no database, so the screen is
+    /// photographed with these numbers rather than a live preview.
+    /// </summary>
+    public Task<ApiResult<ImportPreviewDto>> ImportPreviewAsync(string filePath, string barcodePolicy,
+        CancellationToken cancellationToken)
+    {
+        var rows = new List<ImportPreviewRowDto>
+        {
+            new(2, "ADD", "1 2 3 cough & cold syrup 125 ml", "hikma", null, null),
+            new(3, "ADD", "1 2 3 (one two three) 20 f.c.tabs", "HIKMA PHARMA", "6221000000010", null),
+            new(4, "ADD", "1 2 3 (one two three) extra 20 f.c.tabs.", "HIKMA PHARMA", "6221000000027", null),
+            new(5, "ADD", "1 2 3 (ONE TWO THREE) SUSP. 120 ML", "HIKMA PHARMA", null, null),
+            new(10992, "ERROR", "esmopral 40 mg 14 tablet", "egyptian group for ph", null, "price is empty or not a number.")
+        };
+
+        return Task.FromResult(ApiResult<ImportPreviewDto>.Ok(
+            new ImportPreviewDto(Path.GetFileName(filePath), 38728, new ImportCountsDto(38727, 0, 0, 1), rows, 2487,
+                12649, 10407,
+                [
+                    new ImportNeedsRowDto(7, "6", "2.5% صبغة يود", null),
+                    new ImportNeedsRowDto(23, "22", "5% صبغة يود", null),
+                    new ImportNeedsRowDto(24, "23", "9999999999", null)
+                ]), 200));
+    }
+
+    public Task<ApiResult<ImportBatchResultDto>> ImportBatchAsync(string filePath, int from, int count,
+        string barcodePolicy, CancellationToken cancellationToken) =>
+        Task.FromResult(ApiResult<ImportBatchResultDto>.Ok(
+            new ImportBatchResultDto(from, count, from + count, from + count < 38728, count, 0, 0, [], 12649, 10407,
+                [new ImportNeedsRowDto(7, "6", "2.5% صبغة يود", null)]), 200));
+
     public Task<ApiResult<ProductEditDto>> GetProductAsync(Guid id, CancellationToken cancellationToken)
     {
         var store = ProductStore();
