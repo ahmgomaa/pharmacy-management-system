@@ -30,7 +30,36 @@ public sealed class ReceivingViewModel : ObservableObject
         RemoveLineCommand = new RelayCommand<ReceivingLineItem>(RemoveLine);
         ClearCommand = new RelayCommand(Clear, () => Lines.Count > 0);
 
-        Lines.CollectionChanged += (_, _) => RaiseTotals();
+        Lines.CollectionChanged += (_, args) =>
+        {
+            foreach (var line in args.OldItems?.OfType<ReceivingLineItem>() ?? [])
+            {
+                line.PropertyChanged -= OnLineChanged;
+            }
+
+            foreach (var line in args.NewItems?.OfType<ReceivingLineItem>() ?? [])
+            {
+                line.PropertyChanged += OnLineChanged;
+            }
+
+            RaiseTotals();
+        };
+    }
+
+    /// <summary>
+    /// The header follows the lines: a receiver who types a quantity or a cost on a line has changed what the
+    /// invoice says, and a total that only moved when a line was added left a posted invoice reading zero.
+    /// </summary>
+    private void OnLineChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
+    {
+        if (args.PropertyName is nameof(ReceivingLineItem.Quantity)
+            or nameof(ReceivingLineItem.UnitCost)
+            or nameof(ReceivingLineItem.Bonus)
+            or nameof(ReceivingLineItem.SelectedUnit)
+            or nameof(ReceivingLineItem.LineCost))
+        {
+            RaiseTotals();
+        }
     }
 
     public ObservableCollection<MedicineDto> Results { get; }
@@ -260,7 +289,13 @@ public sealed class ReceivingViewModel : ObservableObject
         }
     }
 
-    public void AddProduct(MedicineDto product)
+    public void AddProduct(MedicineDto product) => _ = AddProductAsync(product);
+
+    /// <summary>
+    /// Adds the item and waits for its units, so a caller that renders the line afterwards shows the unit
+    /// rather than an empty box.
+    /// </summary>
+    public async Task AddProductAsync(MedicineDto product)
     {
         var existing = Lines.FirstOrDefault(line => line.ProductId == product.Id);
         if (existing is not null)
@@ -276,7 +311,7 @@ public sealed class ReceivingViewModel : ObservableObject
             }
 
             Lines.Add(line);
-            _ = FillUnitsAsync(line);
+            await FillUnitsAsync(line);
         }
 
         StatusMessage = null;

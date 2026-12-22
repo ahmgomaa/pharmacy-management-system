@@ -672,11 +672,28 @@ public static class ScreenshotHarness
             if (receivingNavigation.CurrentContent is ReceivingView { DataContext: ReceivingViewModel receiving })
             {
                 receiving.InvoiceNumber = "SUP-2026-118";
-                receiving.SearchText = "Panadol";
-                await receiving.SearchAsync();
-                foreach (var product in receiving.Results.Take(2).ToList())
+
+                // The capture job seeds Paracetamol; the demo catalogue calls it Panadol. An empty grid
+                // photographs nothing, so both are tried and an empty grid fails the run by name.
+                foreach (var term in new[] { "Paracetamol", "Panadol" })
                 {
-                    receiving.AddProduct(product);
+                    receiving.SearchText = term;
+                    await receiving.SearchAsync();
+                    foreach (var product in receiving.Results.Take(2).ToList())
+                    {
+                        await receiving.AddProductAsync(product);
+                    }
+
+                    if (receiving.Lines.Count > 0)
+                    {
+                        break;
+                    }
+                }
+
+                if (receiving.Lines.Count == 0)
+                {
+                    throw new InvalidOperationException(
+                        "the receiving grid is empty, so the picture would prove nothing: neither Paracetamol nor Panadol is in the catalogue this run loaded");
                 }
 
                 if (receiving.Lines.Count > 0)

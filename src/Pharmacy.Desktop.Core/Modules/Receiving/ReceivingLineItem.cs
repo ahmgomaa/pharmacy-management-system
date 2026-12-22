@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using Pharmacy.Application.Abstractions;
 using Pharmacy.Desktop.Core.Infrastructure;
+using Pharmacy.Desktop.Core.Localization;
 
 namespace Pharmacy.Desktop.Core.Modules.Receiving;
 
@@ -96,6 +97,14 @@ public sealed class ReceivingLineItem(MedicineDto product) : ObservableObject
             UnitOptions.Add(unit);
         }
 
+        if (UnitOptions.Count == 0)
+        {
+            // A catalogue entry with no units yet must not leave a blank picker: the receipt is counted in
+            // pieces, and that is what the line records when the catalogue knows nothing else.
+            var piece = Loc.Instance["column.piece"];
+            UnitOptions.Add(new SaleUnit(Guid.Empty, piece, piece, 1m, true));
+        }
+
         SelectedUnit = UnitOptions.FirstOrDefault();
     }
 
@@ -128,8 +137,6 @@ public sealed class ReceivingLineItem(MedicineDto product) : ObservableObject
     }
 
     public decimal ReceivedQuantity => Quantity + Bonus;
-
-    public string UnitLabel => "Piece";
 
     public string CurrentBalanceLabel => string.Empty;
 }
