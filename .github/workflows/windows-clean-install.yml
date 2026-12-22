@@ -111,6 +111,11 @@ jobs:
           PMS_CLIENT_SETTINGS: C:\ProgramData\PharmacyManagementSystem\client-settings.json
           PMS_API_URL: http://127.0.0.1:1/
           PMS_SHARED_BARCODE: '6221023010013'
+          # The password the installer set, so the capture signs in through the login screen the way the
+          # pharmacy will, and the second item file, so Inventory -> Import items from a file has rows to add.
+          PMS_ADMIN_USER: admin
+          PMS_ADMIN_PASSWORD: 'Madina#2026'
+          PMS_IMPORT_FILE: ${{ github.workspace }}\database\seeds\sample-stock-more.csv
         run: |
           $out = Join-Path $PWD 'screenshots'
           New-Item -ItemType Directory -Force -Path $out | Out-Null
@@ -123,6 +128,15 @@ jobs:
           if (-not (Test-Path $till)) { throw 'the till screen was not captured' }
           $size = (Get-Item $till).Length
           if ($size -lt 20000) { throw "the till capture is only $size bytes, which is not a screen with data" }
+
+          # The two frames that prove the door and the import: the program was signed into with the
+          # installer's password, and the items came in through the screen the guide names.
+          foreach ($frame in @('01-login-en.png', '03-import-en.png')) {
+            $path = Join-Path $out $frame
+            if (-not (Test-Path $path)) { throw "$frame was not captured" }
+            $frameSize = (Get-Item $path).Length
+            if ($frameSize -lt 20000) { throw "$frame is only $frameSize bytes, which is not a screen with data" }
+          }
 
           $sidecars = @(Get-ChildItem $out -Filter *.txt -File)
           if ($sidecars.Count -gt 0) {
@@ -176,6 +190,8 @@ jobs:
           }
 
           Show 'select count(*) as medicines from medicines'
+          Show "select count(*) as imported_from_the_screen from medicines where sku in ('PMS-0101','PMS-0102')"
+          Show "select count(*) as sign_ins from login_events where result = 'SUCCESS'"
           Show "select sku, name_en, selling_price from medicines where sku like 'PMS-%' order by sku"
           Show 'select count(*) as batches, sum(on_hand) as pieces from batches b join stock_balances sb on sb.batch_id = b.id'
           Show 'select count(*) as sales from sales'
