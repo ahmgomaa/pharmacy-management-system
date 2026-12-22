@@ -81,6 +81,8 @@ public sealed class Loc : ObservableObject
         ["column.backupDate"] = ("التاريخ والوقت", "Date and time"),
         ["column.backupSize"] = ("الحجم", "Size"),
         ["column.backupState"] = ("الحالة", "State"),
+        ["backup.state.ok"] = ("سليمة", "ok"),
+        ["backup.state.bad"] = ("تالفة", "bad"),
 
         ["screen.medicines"] = ("الأصناف", "Medicines"),
         ["screen.placeholder"] = ("هذه الشاشة قيد التنفيذ", "This screen is not built yet"),

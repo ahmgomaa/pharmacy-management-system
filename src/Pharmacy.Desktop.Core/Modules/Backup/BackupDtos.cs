@@ -12,7 +12,9 @@ public sealed record BackupFileDto(string FileName, DateTimeOffset CreatedAt, lo
 
     public string SizeLabel => FormatSize(SizeBytes);
 
-    public string StateLabel => Verified ? "ok" : "bad";
+    public string StateLabel => Verified
+        ? Pharmacy.Desktop.Core.Localization.Loc.Instance["backup.state.ok"]
+        : Pharmacy.Desktop.Core.Localization.Loc.Instance["backup.state.bad"];
 
     internal static string FormatSize(long bytes) => bytes switch
     {

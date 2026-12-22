@@ -9,15 +9,33 @@ namespace Pharmacy.Desktop.Core.Modules.Backup;
 /// </summary>
 public sealed class DemoBackupGateway : IBackupGateway
 {
-    private static readonly DateTimeOffset Today = new(DateTime.UtcNow.Year, DateTime.UtcNow.Month, DateTime.UtcNow.Day, 9, 12, 40, TimeSpan.Zero);
+    private static readonly DateTimeOffset Newest =
+        new(DateTime.UtcNow.Year, DateTime.UtcNow.Month, DateTime.UtcNow.Day, 9, 12, 40, TimeSpan.Zero);
 
-    private readonly List<BackupFileDto> _backups =
-    [
-        new("pms-backup-" + Today.ToLocalTime().ToString("yyyy-MM-dd") + "_09-12-40.dump", Today, 41_832_448, true, null),
-        new("pms-backup-" + Today.AddDays(-1).ToLocalTime().ToString("yyyy-MM-dd") + "_21-05-11.dump", Today.AddDays(-1), 41_795_584, true, null),
-        new("pms-backup-" + Today.AddDays(-2).ToLocalTime().ToString("yyyy-MM-dd") + "_20-58-02.dump", Today.AddDays(-2), 41_517_056, true, null),
-        new("pms-backup-" + Today.AddDays(-6).ToLocalTime().ToString("yyyy-MM-dd") + "_09-30-18.dump", Today.AddDays(-6), 39_845_888, true, null)
-    ];
+    /// <summary>Four dumps, each named after its own time, the way the real folder is.</summary>
+    private readonly List<BackupFileDto> _backups = Dumps();
+
+    private static List<BackupFileDto> Dumps()
+    {
+        var taken = new[]
+        {
+            Newest,
+            Newest.AddDays(-1).AddHours(-4).AddMinutes(-7),
+            Newest.AddDays(-2).AddHours(-3).AddMinutes(-14),
+            Newest.AddDays(-6).AddMinutes(-42)
+        };
+        var sizes = new long[] { 41_832_448, 41_795_584, 41_517_056, 39_845_888 };
+
+        var rows = new List<BackupFileDto>(taken.Length);
+        for (var i = 0; i < taken.Length; i++)
+        {
+            rows.Add(new BackupFileDto(
+                "pms-backup-" + taken[i].ToLocalTime().ToString("yyyy-MM-dd_HH-mm-ss") + ".dump",
+                taken[i], sizes[i], true, null));
+        }
+
+        return rows;
+    }
 
     private string? _folder = @"C:\PMS\Backups";
 
