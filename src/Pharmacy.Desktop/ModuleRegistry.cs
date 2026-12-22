@@ -71,7 +71,10 @@ public static class ModuleRegistry
         navigation.Register(new ScreenDefinition("settings.general", "menu.settings",
             () => new AdminView { DataContext = new AdminViewModel(apiClient, loc, AppHost.Config.ApiBaseUrl, AppHost.Config.Version) }));
         navigation.Register(new ScreenDefinition("inventory.count", "menu.stockcount",
-            () => new StockCountView { DataContext = new StockCountViewModel(apiClient, loc) }));
+            () => new StockCountView
+            {
+                DataContext = new StockCountViewModel(apiClient, loc, AppHost.Sessions.Current?.UserId)
+            }));
         navigation.Register(new ScreenDefinition("inventory.expiry", "menu.expiry",
             () => new ExpiryView
             {

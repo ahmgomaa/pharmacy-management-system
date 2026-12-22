@@ -398,6 +398,11 @@ public static class ScreenshotHarness
                     stock.Lines[0].CountedQuantity = stock.Lines[0].SystemQuantity - 3;
                 }
 
+                if (stock.Lines.Count > 0)
+                {
+                    stock.Lines[0].Reason = "Damaged box";
+                }
+
                 if (stock.Lines.Count > 1)
                 {
                     stock.Lines[1].CountedQuantity = stock.Lines[1].SystemQuantity + 2;
@@ -446,6 +451,69 @@ public static class ScreenshotHarness
             }
         });
         expiryShellViewModel.Dispose();
+
+        // The count history: the panel over the sheet, listing the counts this session posted.
+        var historyNavigation = new NavigationService();
+        ModuleRegistry.Register(historyNavigation, apiClient, loc);
+        var historyShellViewModel = new ShellViewModel(AppConfig.FromEnvironment(), session, historyNavigation, loc, apiClient);
+        var historyWindow = new ShellWindow { DataContext = historyShellViewModel };
+
+        await RenderAsync(historyWindow, 1280, 760, Path.Combine(directory, "16-stockcount-history-en.png"), async () =>
+        {
+            historyNavigation.Select("inventory.count");
+            if (historyNavigation.CurrentContent is StockCountView { DataContext: StockCountViewModel stock })
+            {
+                stock.Scope = "Front shelf, antibiotics";
+                stock.SearchText = "Panadol";
+                await stock.SearchAsync();
+                if (stock.Lines.Count > 0)
+                {
+                    stock.Lines[0].CountedQuantity = stock.Lines[0].SystemQuantity - 3;
+                    stock.Lines[0].Reason = "Damaged box";
+                }
+
+                await stock.StartAsync();
+                await stock.LoadApproversAsync();
+                stock.SelectedApprover = stock.Approvers.FirstOrDefault(approver => approver.Username != "admin")
+                                        ?? stock.Approvers.FirstOrDefault();
+                await stock.PostAsync();
+                await stock.OpenHistoryPanelAsync();
+                stock.SelectedHistoryRow = stock.History.FirstOrDefault();
+            }
+        });
+        historyShellViewModel.Dispose();
+
+        // A past count opened from the history: read-only, with the reason beside each difference.
+        var openNavigation = new NavigationService();
+        ModuleRegistry.Register(openNavigation, apiClient, loc);
+        var openShellViewModel = new ShellViewModel(AppConfig.FromEnvironment(), session, openNavigation, loc, apiClient);
+        var openWindow = new ShellWindow { DataContext = openShellViewModel };
+
+        await RenderAsync(openWindow, 1280, 760, Path.Combine(directory, "17-stockcount-history-open-en.png"), async () =>
+        {
+            openNavigation.Select("inventory.count");
+            if (openNavigation.CurrentContent is StockCountView { DataContext: StockCountViewModel stock })
+            {
+                stock.Scope = "Front shelf, antibiotics";
+                stock.SearchText = "Panadol";
+                await stock.SearchAsync();
+                if (stock.Lines.Count > 0)
+                {
+                    stock.Lines[0].CountedQuantity = stock.Lines[0].SystemQuantity - 3;
+                    stock.Lines[0].Reason = "Damaged box";
+                }
+
+                await stock.StartAsync();
+                await stock.LoadApproversAsync();
+                stock.SelectedApprover = stock.Approvers.FirstOrDefault(approver => approver.Username != "admin")
+                                        ?? stock.Approvers.FirstOrDefault();
+                await stock.PostAsync();
+                await stock.OpenHistoryPanelAsync();
+                stock.SelectedHistoryRow = stock.History.FirstOrDefault();
+                await stock.OpenHistoryAsync();
+            }
+        });
+        openShellViewModel.Dispose();
         var dashboardNavigation = new NavigationService();
         ModuleRegistry.Register(dashboardNavigation, apiClient, loc);
         var dashboardShellViewModel = new ShellViewModel(AppConfig.FromEnvironment(), session, dashboardNavigation, loc, new DemoApiClient());

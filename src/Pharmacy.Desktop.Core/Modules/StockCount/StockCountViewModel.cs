@@ -28,6 +28,13 @@ public sealed class StockCountViewModel : ObservableObject
     private string _countNumber = string.Empty;
     private string _status = string.Empty;
     private bool _isBusy;
+    private bool _isHistoryOpen;
+    private string _historyFrom = string.Empty;
+    private string _historyTo = string.Empty;
+    private string _historyScope = string.Empty;
+    private HistoryStatusOption? _historyStatus;
+    private StockCountHistoryRow? _selectedHistoryRow;
+    private int _historyTotal;
 
     public StockCountViewModel(IApiClient apiClient, Loc loc, Guid? currentUserId = null)
     {
@@ -50,6 +57,12 @@ public sealed class StockCountViewModel : ObservableObject
 
         Lines.CollectionChanged += OnLinesChanged;
         Results.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasResults));
+
+        HistoryStatuses = HistoryStatusOption.Build(loc);
+        _historyStatus = HistoryStatuses[0];
+        ToggleHistoryCommand = new RelayCommand(() => _ = ToggleHistoryAsync(), () => !IsBusy);
+        SearchHistoryCommand = new AsyncRelayCommand(SearchHistoryAsync, () => !IsBusy);
+        OpenHistoryCommand = new AsyncRelayCommand(OpenHistoryAsync, () => !IsBusy && SelectedHistoryRow is not null);
     }
 
     public ObservableCollection<StockCountLine> Lines { get; }
@@ -189,7 +202,14 @@ public sealed class StockCountViewModel : ObservableObject
         }
     }
 
-    public string StatusLabel => Status.ToUpperInvariant() switch
+    /// <summary>
+    /// True once the sheet has something counted in it, before the server has a count. The header has to say
+    /// what the sheet is doing, not what the last server call said.
+    /// </summary>
+    public bool IsSheetCounting => !HasCount && Lines.Any(line =>
+        line.CountedQuantity != line.SystemQuantity || !string.IsNullOrWhiteSpace(line.Reason));
+
+    public string StatusLabel => IsSheetCounting ? _loc["stockcount.status.counting"] : Status.ToUpperInvariant() switch
     {
         "COUNTING" or "OPEN" => _loc["stockcount.status.counting"],
         "PENDING_APPROVAL" => _loc["stockcount.status.pending"],
@@ -198,7 +218,7 @@ public sealed class StockCountViewModel : ObservableObject
         _ => _loc["stockcount.status.none"]
     };
 
-    public string StatusTone => Status.ToUpperInvariant() switch
+    public string StatusTone => IsSheetCounting ? "counting" : Status.ToUpperInvariant() switch
     {
         "COUNTING" or "OPEN" => "counting",
         "PENDING_APPROVAL" => "pending",
@@ -225,6 +245,26 @@ public sealed class StockCountViewModel : ObservableObject
     }
 
     public bool HasStatus => !string.IsNullOrWhiteSpace(StatusMessage);
+
+    private string? _note;
+
+    /// <summary>
+    /// A line about the sheet itself rather than the last action: what a past count opened for reading can
+    /// and cannot still change. It sits in the status band where it cannot be missed, not in the error slot.
+    /// </summary>
+    public string? Note
+    {
+        get => _note;
+        private set
+        {
+            if (SetProperty(ref _note, value))
+            {
+                OnPropertyChanged(nameof(HasNote));
+            }
+        }
+    }
+
+    public bool HasNote => !string.IsNullOrWhiteSpace(Note);
 
     public bool IsBusy
     {
@@ -479,7 +519,8 @@ public sealed class StockCountViewModel : ObservableObject
         try
         {
             var inputs = Lines
-                .Select(line => new StockCountLineInput(line.BatchId, line.CountedQuantity))
+                .Select(line => new StockCountLineInput(line.BatchId, line.CountedQuantity,
+                    string.IsNullOrWhiteSpace(line.Reason) ? null : line.Reason.Trim()))
                 .ToList();
             var scope = string.IsNullOrWhiteSpace(Scope) ? null : Scope.Trim();
 
@@ -621,8 +662,192 @@ public sealed class StockCountViewModel : ObservableObject
         CountNumber = string.Empty;
         Status = string.Empty;
         StatusMessage = _loc["stockcount.recountReady"] + " " + parentNumber;
+        Note = null;
         RaiseTotals();
         RaiseCountState();
+    }
+
+    // ---- Count history: past counts found by date, status or scope, opened read-only ----
+
+    public ObservableCollection<StockCountHistoryRow> History { get; } = new();
+
+    public IReadOnlyList<HistoryStatusOption> HistoryStatuses { get; }
+
+    public bool IsHistoryOpen
+    {
+        get => _isHistoryOpen;
+        private set => SetProperty(ref _isHistoryOpen, value);
+    }
+
+    public string HistoryFrom
+    {
+        get => _historyFrom;
+        set => SetProperty(ref _historyFrom, value);
+    }
+
+    public string HistoryTo
+    {
+        get => _historyTo;
+        set => SetProperty(ref _historyTo, value);
+    }
+
+    public string HistoryScope
+    {
+        get => _historyScope;
+        set => SetProperty(ref _historyScope, value);
+    }
+
+    public HistoryStatusOption? HistoryStatus
+    {
+        get => _historyStatus;
+        set => SetProperty(ref _historyStatus, value);
+    }
+
+    public StockCountHistoryRow? SelectedHistoryRow
+    {
+        get => _selectedHistoryRow;
+        set
+        {
+            if (SetProperty(ref _selectedHistoryRow, value))
+            {
+                OpenHistoryCommand.RaiseCanExecuteChanged();
+            }
+        }
+    }
+
+    public bool HasHistory => History.Count > 0;
+
+    public string HistorySummary => string.Format(CultureInfo.CurrentCulture, _loc["stockcount.historySummary"],
+        History.Count, _historyTotal);
+
+    public RelayCommand ToggleHistoryCommand { get; }
+    public AsyncRelayCommand SearchHistoryCommand { get; }
+    public AsyncRelayCommand OpenHistoryCommand { get; }
+
+    /// <summary>
+    /// Opens the history panel and reads the first page, so the list is never an empty box the user has to
+    /// guess about. Closing it leaves the count sheet as it was.
+    /// </summary>
+    /// <summary>
+    /// A command cannot await, and an async void method takes the whole application down if the read throws.
+    /// The work is a task the caller drops on purpose, the way the other panel loads in this screen do.
+    /// </summary>
+    private async Task ToggleHistoryAsync()
+    {
+        if (IsHistoryOpen)
+        {
+            IsHistoryOpen = false;
+            return;
+        }
+
+        await OpenHistoryPanelAsync();
+    }
+
+    /// <summary>Shows the history panel and reads the first page.</summary>
+    public async Task OpenHistoryPanelAsync()
+    {
+        IsHistoryOpen = true;
+        await SearchHistoryAsync();
+    }
+
+    public async Task SearchHistoryAsync()
+    {
+        if (IsBusy)
+        {
+            return;
+        }
+
+        if (!TryParseDate(HistoryFrom, out var from, out var fromError))
+        {
+            StatusMessage = fromError;
+            return;
+        }
+
+        if (!TryParseDate(HistoryTo, out var to, out var toError))
+        {
+            StatusMessage = toError;
+            return;
+        }
+
+        IsBusy = true;
+        try
+        {
+            var result = await _apiClient.SearchStockCountsAsync(from, to, HistoryStatus?.Value, HistoryScope, 1, 50,
+                CancellationToken.None);
+            if (!result.IsSuccess || result.Value is null)
+            {
+                StatusMessage = DescribeError(result.Error, _loc["stockcount.historyFailed"]);
+                return;
+            }
+
+            History.Clear();
+            foreach (var row in result.Value.Items)
+            {
+                History.Add(new StockCountHistoryRow(row, _loc));
+            }
+
+            _historyTotal = result.Value.TotalCount;
+            SelectedHistoryRow = null;
+            StatusMessage = null;
+            OnPropertyChanged(nameof(HasHistory));
+            OnPropertyChanged(nameof(HistorySummary));
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    /// <summary>
+    /// Loads a past count onto the sheet read-only. The sheet refuses edits because a count that already
+    /// exists is not the one being counted, so nothing here can move stock.
+    /// </summary>
+    public async Task<bool> OpenHistoryAsync()
+    {
+        if (SelectedHistoryRow is not { } row || IsBusy)
+        {
+            return false;
+        }
+
+        IsBusy = true;
+        try
+        {
+            var result = await _apiClient.GetStockCountAsync(row.Row.Id, CancellationToken.None);
+            if (!result.IsSuccess || result.Value is null)
+            {
+                StatusMessage = DescribeError(result.Error, _loc["stockcount.historyOpenFailed"]);
+                return false;
+            }
+
+            Apply(result.Value);
+            IsHistoryOpen = false;
+            StatusMessage = null;
+            Note = _loc["stockcount.historyOpened"] + " " + result.Value.CountNumber;
+            return true;
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    private bool TryParseDate(string text, out DateOnly? value, out string? error)
+    {
+        value = null;
+        error = null;
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return true;
+        }
+
+        if (DateOnly.TryParse(text.Trim(), CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsed))
+        {
+            value = parsed;
+            return true;
+        }
+
+        error = _loc["stockcount.historyBadDate"] + " " + text.Trim();
+        return false;
     }
 
     public async Task<bool> RefreshAsync()
@@ -672,6 +897,19 @@ public sealed class StockCountViewModel : ObservableObject
         foreach (var serverLine in detail.Lines)
         {
             var line = Lines.FirstOrDefault(candidate => candidate.BatchId == serverLine.BatchId);
+            if (line is null && !string.IsNullOrWhiteSpace(serverLine.Sku))
+            {
+                // A count opened from the history has no sheet yet, so its lines are built from what the
+                // server sent back rather than left out.
+                var product = new MedicineDto(Guid.Empty, serverLine.Sku, serverLine.NameAr, serverLine.NameEn,
+                    null, null, null, null, 0m, false, string.Empty, true);
+                var batch = new BatchDto(serverLine.BatchId, Guid.Empty, serverLine.BatchNumber,
+                    serverLine.ExpiryDate == default ? DateOnly.MinValue : serverLine.ExpiryDate, "ACTIVE",
+                    serverLine.SystemQuantity, 0m);
+                line = new StockCountLine(product, batch);
+                Lines.Add(line);
+            }
+
             line?.ApplyServerValues(serverLine.SystemQuantity, serverLine.CountedQuantity, serverLine.Difference);
         }
 
@@ -703,9 +941,12 @@ public sealed class StockCountViewModel : ObservableObject
     {
         if (e.PropertyName is nameof(StockCountLine.CountedQuantity) or nameof(StockCountLine.Difference)
             or nameof(StockCountLine.DifferenceLabel) or nameof(StockCountLine.DifferenceSign)
-            or nameof(StockCountLine.SystemQuantity))
+            or nameof(StockCountLine.SystemQuantity) or nameof(StockCountLine.Reason))
         {
             RaiseTotals();
+            OnPropertyChanged(nameof(IsSheetCounting));
+            OnPropertyChanged(nameof(StatusLabel));
+            OnPropertyChanged(nameof(StatusTone));
         }
     }
 
@@ -730,6 +971,9 @@ public sealed class StockCountViewModel : ObservableObject
 
     private void RaiseTotals()
     {
+        OnPropertyChanged(nameof(IsSheetCounting));
+        OnPropertyChanged(nameof(StatusLabel));
+        OnPropertyChanged(nameof(StatusTone));
         OnPropertyChanged(nameof(LineCount));
         OnPropertyChanged(nameof(IsEmpty));
         OnPropertyChanged(nameof(CountLabel));

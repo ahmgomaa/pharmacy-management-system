@@ -344,4 +344,148 @@ public sealed class StockCountViewModelTests
         false,
         "NONE",
         true);
+
+    private static async Task<StockCountViewModel> WithPostedCountAsync(StockCountViewModel viewModel)
+    {
+        viewModel.SearchText = "Panadol";
+        await viewModel.SearchAsync();
+        viewModel.Lines[0].CountedQuantity = viewModel.Lines[0].SystemQuantity - 2;
+        await viewModel.StartAsync();
+        await viewModel.LoadApproversAsync();
+        viewModel.SelectedApprover = viewModel.Approvers.FirstOrDefault(approver => approver.Username != "admin");
+        await viewModel.PostAsync();
+        return viewModel;
+    }
+
+    [Fact]
+    public async Task The_history_lists_the_counts_that_were_posted_and_narrows_by_status()
+    {
+        // One client, two counts: a difference one that parks for approval and a clean one that posts through.
+        var client = new DemoApiClient();
+        var loc = new Loc();
+        loc.SetLanguage(false);
+
+        var pending = new StockCountViewModel(client, loc);
+        await WithPostedCountAsync(pending);
+
+        var clean = new StockCountViewModel(client, loc);
+        clean.SearchText = "Panadol";
+        await clean.SearchAsync();
+        await clean.StartAsync();
+        await clean.PostAsync();
+
+        await pending.SearchHistoryAsync();
+        Assert.True(pending.HasHistory);
+        Assert.Equal(2, pending.History.Count);
+        Assert.Contains("2", pending.HistorySummary);
+
+        pending.HistoryStatus = pending.HistoryStatuses.Single(option => option.Value == "APPROVED");
+        await pending.SearchHistoryAsync();
+
+        Assert.Single(pending.History);
+        Assert.All(pending.History, row => Assert.Equal("APPROVED", row.Status));
+        Assert.All(pending.History, row => Assert.False(string.IsNullOrWhiteSpace(row.CountedByLabel)));
+    }
+
+    [Fact]
+    public async Task A_date_the_user_cannot_have_meant_is_reported_instead_of_sent_to_the_server()
+    {
+        var viewModel = Create();
+        viewModel.HistoryFrom = "22/12/2026 nonsense";
+
+        await viewModel.SearchHistoryAsync();
+
+        Assert.Empty(viewModel.History);
+        Assert.Contains("2026-12-22", viewModel.StatusMessage);
+    }
+
+    [Fact]
+    public async Task Opening_a_past_count_loads_it_read_only_with_its_lines()
+    {
+        var viewModel = await WithPostedCountAsync(Create());
+        await viewModel.SearchHistoryAsync();
+        Assert.NotEmpty(viewModel.History);
+        viewModel.SelectedHistoryRow = viewModel.History[0];
+        var number = viewModel.History[0].CountNumber;
+
+        var opened = await viewModel.OpenHistoryAsync();
+
+        Assert.True(opened);
+        Assert.Equal(number, viewModel.CountNumber);
+        Assert.NotEmpty(viewModel.Lines);
+        Assert.False(viewModel.IsEditable);
+        Assert.False(viewModel.IsHistoryOpen);
+        Assert.Contains(number, viewModel.Note);
+    }
+
+    [Fact]
+    public async Task A_past_count_cannot_be_posted_again_from_the_sheet()
+    {
+        var viewModel = await WithPostedCountAsync(Create());
+        await viewModel.SearchHistoryAsync();
+        viewModel.SelectedHistoryRow = viewModel.History[0];
+
+        await viewModel.OpenHistoryAsync();
+
+        Assert.False(viewModel.PostCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public async Task A_line_that_moved_without_a_reason_says_so_and_a_line_with_one_shows_it()
+    {
+        var viewModel = await WithPanadolAsync();
+        var line = viewModel.Lines[0];
+        line.CountedQuantity = line.SystemQuantity - 3;
+
+        Assert.True(line.NeedsReason);
+        Assert.Equal("No reason given", line.ReasonLabel);
+
+        line.Reason = "Broken strips";
+
+        Assert.False(line.NeedsReason);
+        Assert.Equal("Broken strips", line.ReasonLabel);
+    }
+
+    [Fact]
+    public async Task A_reason_typed_on_the_sheet_reaches_the_server_and_comes_back_on_the_line()
+    {
+        var viewModel = await WithPanadolAsync();
+        viewModel.Lines[0].CountedQuantity = viewModel.Lines[0].SystemQuantity - 2;
+        viewModel.Lines[0].Reason = "Damaged box";
+
+        await viewModel.StartAsync();
+
+        Assert.Equal("Damaged box", viewModel.Lines[0].Reason);
+        Assert.False(viewModel.Lines[0].NeedsReason);
+    }
+
+    [Fact]
+    public async Task A_sheet_with_counted_lines_reads_as_counting_before_any_count_exists()
+    {
+        var viewModel = await WithPanadolAsync();
+        Assert.Equal("Not started", viewModel.StatusLabel);
+
+        viewModel.Lines[0].CountedQuantity = viewModel.Lines[0].SystemQuantity - 2;
+
+        Assert.True(viewModel.IsSheetCounting);
+        Assert.Equal("Counting", viewModel.StatusLabel);
+        Assert.Equal("counting", viewModel.StatusTone);
+    }
+
+    [Fact]
+    public async Task The_person_who_counted_cannot_approve_it_even_when_it_is_parked()
+    {
+        var client = new DemoApiClient();
+        var loc = new Loc();
+        loc.SetLanguage(false);
+        var counter = new StockCountViewModel(client, loc, Guid.Parse("77777777-7777-7777-7777-777777777701"));
+
+        await WithPostedCountAsync(counter);
+        await counter.SearchHistoryAsync();
+        counter.SelectedHistoryRow = counter.History[0];
+        await counter.OpenHistoryAsync();
+
+        Assert.True(counter.IsPendingApproval);
+        Assert.False(counter.CanApprove);
+    }
 }
