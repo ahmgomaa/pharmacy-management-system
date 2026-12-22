@@ -6,7 +6,7 @@ namespace Pharmacy.Desktop.Core.Printing;
 /// <summary>Turns what the API knows about an item into the three things a label says.</summary>
 public static class BarcodeLabelFactory
 {
-    public static BarcodeLabel From(LabelProductDto product, Loc loc)
+    public static BarcodeLabel From(LabelProductDto product, Loc loc, string? expireDate = null)
     {
         var name = loc.IsRightToLeft ? product.NameAr : product.NameEn;
         if (string.IsNullOrWhiteSpace(name))
@@ -20,6 +20,8 @@ public static class BarcodeLabelFactory
             (name ?? string.Empty).Trim(),
             product.SellingPrice,
             (product.Barcode ?? string.Empty).Trim(),
-            loc.FormatMoney(product.SellingPrice));
+            loc.FormatMoney(product.SellingPrice),
+            loc["receipt.header"],
+            expireDate ?? string.Empty);
     }
 }

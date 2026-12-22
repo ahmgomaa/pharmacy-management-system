@@ -7,134 +7,166 @@ public enum LabelAlign
     Right
 }
 
-public sealed record LabelText(string Text, double XMm, double YMm, double WidthMm, double FontSizeMm, bool Bold,
-    LabelAlign Align);
+/// <summary>The six fields of the label, in the order the reference lays them out.</summary>
+public enum LabelField
+{
+    CompanyName,
+    Barcode,
+    ItemCode,
+    ExpireDate,
+    Price,
+    ItemName
+}
+
+/// <summary>A field's box in the design space: 3800 by 1040 units, the reference layout's own grid.</summary>
+public sealed record LabelBox(LabelField Field, double X, double Y, double Width, double Height);
+
+public sealed record LabelText(string Text, double XMm, double YMm, double WidthMm, double HeightMm, double FontSizeMm,
+    bool Bold, LabelAlign Align);
 
 public sealed record LabelBar(double XMm, double WidthMm);
 
 /// <summary>
-/// Where every mark of a label sits, in millimetres from its top-left corner. Pure arithmetic, so the
-/// arrangement can be checked without a printer, and the same numbers drive the preview and the paper.
+/// Where every mark of a label sits, in millimetres from its top-left corner. The boxes are the
+/// reference layout's, taken from a 3800 x 1040 design space and scaled onto the label the printer
+/// holds, so a label is the same drawing at 40 mm and at 76 mm. Pure arithmetic: no printer, no
+/// window, so the arrangement is checked by test rather than by eye.
 /// </summary>
 public sealed record BarcodeLabelLayout(
+    IReadOnlyList<LabelBox> Boxes,
+    IReadOnlyList<LabelText> Texts,
+    IReadOnlyList<LabelBar> Bars,
     double BarTopMm,
     double BarHeightMm,
-    double ModuleWidthMm,
-    IReadOnlyList<LabelBar> Bars,
-    IReadOnlyList<LabelText> Texts)
+    double ModuleWidthMm)
 {
-    public const double QuietZoneMm = 2.2;
-    public const double MarginMm = 1.5;
+    public const double DesignWidth = 3800;
+    public const double DesignHeight = 1040;
+    public const double QuietZoneUnits = 40;
 
-    private const double NameFontMm = 2.6;
-    private const double NameLineOneMm = 1.2;
-    private const double NameLineTwoMm = 4.3;
-    private const double BarsTopMm = 8.0;
-    private const double DigitsFontMm = 2.2;
-    private const double PriceFontMm = 4.0;
-    private const double AverageGlyphWidth = 0.52;
+    private const double CompanyNameFontRatio = 0.62;
+    private const double BarcodeDigitsRatio = 0.26;
+    private const double FieldFontRatio = 0.56;
+    private const double AverageGlyphWidth = 0.62;
+    private const double FitSafety = 0.94;
+
+    /// <summary>The reference layout, exactly as given: nothing overlaps and nothing leaves the label.</summary>
+    public static readonly IReadOnlyList<LabelBox> ReferenceBoxes =
+    [
+        new(LabelField.CompanyName, 60, 10, 3680, 200),
+        new(LabelField.Barcode, 60, 220, 3680, 300),
+        new(LabelField.ItemCode, 60, 540, 950, 240),
+        new(LabelField.ExpireDate, 1050, 540, 1300, 240),
+        new(LabelField.Price, 2400, 540, 1340, 240),
+        new(LabelField.ItemName, 60, 800, 3680, 240)
+    ];
 
     public static BarcodeLabelLayout Build(BarcodeLabel label, LabelSpec spec)
     {
+        var scaleX = spec.WidthMm / DesignWidth;
+        var scaleY = spec.HeightMm / DesignHeight;
+
+        var boxes = ReferenceBoxes
+            .Select(box => new LabelBox(box.Field, box.X * scaleX, box.Y * scaleY, box.Width * scaleX, box.Height * scaleY))
+            .ToList();
+
         var texts = new List<LabelText>();
-        var innerWidth = spec.WidthMm - (MarginMm * 2);
-
-        var lines = Wrap(label.Name, CharactersPerLine(innerWidth, NameFontMm), 2);
-        if (lines.Count > 0)
-        {
-            texts.Add(new LabelText(lines[0], MarginMm, NameLineOneMm, innerWidth, NameFontMm, false, LabelAlign.Center));
-        }
-
-        if (lines.Count > 1)
-        {
-            texts.Add(new LabelText(lines[1], MarginMm, NameLineTwoMm, innerWidth, NameFontMm, false, LabelAlign.Center));
-        }
-
         var bars = new List<LabelBar>();
+        var barTop = 0.0;
+        var barHeight = 0.0;
         var moduleWidth = 0.0;
-        if (BarcodeSymbol.TryEncodeEan13(label.Barcode, out var modules))
+
+        foreach (var box in boxes)
         {
-            moduleWidth = (spec.WidthMm - (QuietZoneMm * 2)) / BarcodeSymbol.ModuleCount;
-            var runStart = -1;
-            for (var index = 0; index <= modules.Length; index++)
+            switch (box.Field)
             {
-                var isBar = index < modules.Length && modules[index] == '1';
-                if (isBar && runStart < 0)
+                case LabelField.Barcode:
                 {
-                    runStart = index;
+                    var digitHeight = box.Height * BarcodeDigitsRatio;
+                    barTop = box.Y;
+                    barHeight = box.Height - digitHeight;
+                    if (BarcodeSymbol.TryEncodeEan13(label.Barcode, out var modules))
+                    {
+                        var quiet = QuietZoneUnits * scaleX;
+                        moduleWidth = (box.Width - (quiet * 2)) / BarcodeSymbol.ModuleCount;
+                        var runStart = -1;
+                        for (var index = 0; index <= modules.Length; index++)
+                        {
+                            var isBar = index < modules.Length && modules[index] == '1';
+                            if (isBar && runStart < 0)
+                            {
+                                runStart = index;
+                            }
+                            else if (!isBar && runStart >= 0)
+                            {
+                                bars.Add(new LabelBar(box.X + quiet + (runStart * moduleWidth), (index - runStart) * moduleWidth));
+                                runStart = -1;
+                            }
+                        }
+                    }
+
+                    texts.Add(Fit(box.Field, label.Barcode, box, box.Y + box.Height - digitHeight, digitHeight,
+                        digitHeight * 0.72, false, LabelAlign.Center));
+                    break;
                 }
-                else if (!isBar && runStart >= 0)
-                {
-                    bars.Add(new LabelBar(QuietZoneMm + (runStart * moduleWidth), (index - runStart) * moduleWidth));
-                    runStart = -1;
-                }
+
+                case LabelField.CompanyName:
+                    texts.Add(Fit(box.Field, label.CompanyName, box, box.Y, box.Height,
+                        box.Height * CompanyNameFontRatio, true, LabelAlign.Center));
+                    break;
+
+                case LabelField.ItemCode:
+                    texts.Add(Fit(box.Field, label.Sku, box, box.Y, box.Height,
+                        box.Height * FieldFontRatio, false, LabelAlign.Left));
+                    break;
+
+                case LabelField.ExpireDate:
+                    texts.Add(Fit(box.Field, label.ExpireDate, box, box.Y, box.Height,
+                        box.Height * FieldFontRatio, false, LabelAlign.Left));
+                    break;
+
+                case LabelField.Price:
+                    texts.Add(Fit(box.Field, label.PriceText, box, box.Y, box.Height,
+                        box.Height * FieldFontRatio, true, LabelAlign.Right));
+                    break;
+
+                case LabelField.ItemName:
+                    texts.Add(Fit(box.Field, label.Name, box, box.Y, box.Height,
+                        box.Height * FieldFontRatio, false, LabelAlign.Center));
+                    break;
             }
         }
 
-        var barHeight = Math.Max(6, spec.HeightMm - BarsTopMm - 8.4);
-        var digitsTop = spec.HeightMm - 8.2;
-        texts.Add(new LabelText(label.Barcode, MarginMm, digitsTop, innerWidth, DigitsFontMm, false, LabelAlign.Center));
-
-        var priceTop = spec.HeightMm - 5.4;
-        texts.Add(new LabelText(label.PriceText, MarginMm, priceTop, innerWidth, PriceFontMm, true, LabelAlign.Center));
-
-        return new BarcodeLabelLayout(BarsTopMm, barHeight, moduleWidth, bars, texts);
+        return new BarcodeLabelLayout(boxes, texts, bars, barTop, barHeight, moduleWidth);
     }
 
-    /// <summary>How many characters of a line fit, allowing for the average glyph of the bundled face.</summary>
+    /// <summary>
+    /// One line in a box: the font starts from the box's height and shrinks until the text is inside the
+    /// box's width, so a long company or item name cannot reach into the field beside it.
+    /// </summary>
+    private static LabelText Fit(LabelField field, string? text, LabelBox box, double yMm, double heightMm,
+        double startFontMm, bool bold, LabelAlign align)
+    {
+        var value = text ?? string.Empty;
+        var font = Math.Max(0.5, startFontMm);
+
+        if (value.Length > 0)
+        {
+            var estimated = value.Length * font * AverageGlyphWidth;
+            if (estimated > 0)
+            {
+                font = Math.Max(0.5, Math.Min(font, font * box.Width * FitSafety / estimated));
+            }
+        }
+
+        return new LabelText(value, box.X, yMm, box.Width, heightMm, font, bold, align);
+    }
+
+    /// <summary>The estimated width of a line at a font size, in millimetres. Used to fit and to test.</summary>
+    public static double EstimatedWidth(string? text, double fontMm) =>
+        (text?.Length ?? 0) * fontMm * AverageGlyphWidth;
+
+    /// <summary>How many characters of a line fit, allowing for the average glyph of the face.</summary>
     public static int CharactersPerLine(double widthMm, double fontMm) =>
         Math.Max(1, (int)Math.Floor(widthMm / (fontMm * AverageGlyphWidth)));
-
-    /// <summary>Greedy word wrap; a word too long for a line is cut with an ellipsis on the last line.</summary>
-    public static IReadOnlyList<string> Wrap(string? text, int charactersPerLine, int maxLines)
-    {
-        var lines = new List<string>();
-        var words = (text ?? string.Empty).Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        var current = string.Empty;
-
-        foreach (var word in words)
-        {
-            var candidate = current.Length == 0 ? word : current + " " + word;
-            if (candidate.Length <= charactersPerLine)
-            {
-                current = candidate;
-                continue;
-            }
-
-            if (current.Length > 0)
-            {
-                lines.Add(current);
-                current = string.Empty;
-            }
-
-            if (lines.Count == maxLines)
-            {
-                break;
-            }
-
-            current = word.Length <= charactersPerLine ? word : word[..charactersPerLine];
-        }
-
-        if (current.Length > 0 && lines.Count < maxLines)
-        {
-            lines.Add(current);
-        }
-
-        if (lines.Count == 0)
-        {
-            return lines;
-        }
-
-        var consumed = string.Join(" ", lines).Length;
-        var total = string.Join(" ", words).Length;
-        if (total > consumed && lines.Count == maxLines)
-        {
-            var last = lines[^1];
-            lines[^1] = last.Length >= charactersPerLine
-                ? last[..(charactersPerLine - 1)] + "…"
-                : last + "…";
-        }
-
-        return lines;
-    }
 }

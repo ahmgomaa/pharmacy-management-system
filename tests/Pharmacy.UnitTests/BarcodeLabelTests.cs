@@ -64,61 +64,122 @@ public sealed class BarcodeLabelTests
         Assert.Throws<ArgumentException>(() => InternalBarcode.CheckDigit("123"));
     }
 
+    private static BarcodeLabel Sample(string name = "Panadol Extra 24 tabs", string company = "Al Nour Pharmacy",
+        string expire = "2027-08-31") =>
+        new(Guid.NewGuid(), "MED-0001", name, 12.5m, "5901234123457", "EGP 12.50", company, expire);
+
     [Fact]
-    public void A_label_carries_the_name_the_price_and_the_bars()
+    public void The_label_is_the_reference_layout()
     {
-        var label = new BarcodeLabel(Guid.NewGuid(), "MED-0001", "Panadol Extra 24 tabs", 12.5m,
-            "5901234123457", "EGP 12.50");
+        var boxes = BarcodeLabelLayout.ReferenceBoxes;
 
-        var layout = BarcodeLabelLayout.Build(label, new LabelSpec());
+        Assert.Equal(
+            new[]
+            {
+                LabelField.CompanyName, LabelField.Barcode, LabelField.ItemCode, LabelField.ExpireDate,
+                LabelField.Price, LabelField.ItemName
+            },
+            boxes.Select(box => box.Field));
 
-        Assert.Equal("Panadol Extra 24 tabs", layout.Texts[0].Text);
-        Assert.Contains(layout.Texts, text => text.Text == "EGP 12.50" && text.Bold);
-        Assert.Contains(layout.Texts, text => text.Text == "5901234123457");
+        Assert.Equal(new LabelBox(LabelField.CompanyName, 60, 10, 3680, 200), boxes[0]);
+        Assert.Equal(new LabelBox(LabelField.Barcode, 60, 220, 3680, 300), boxes[1]);
+        Assert.Equal(new LabelBox(LabelField.ItemCode, 60, 540, 950, 240), boxes[2]);
+        Assert.Equal(new LabelBox(LabelField.ExpireDate, 1050, 540, 1300, 240), boxes[3]);
+        Assert.Equal(new LabelBox(LabelField.Price, 2400, 540, 1340, 240), boxes[4]);
+        Assert.Equal(new LabelBox(LabelField.ItemName, 60, 800, 3680, 240), boxes[5]);
+    }
+
+    [Theory]
+    [InlineData(50, 30)]
+    [InlineData(76, 22)]
+    [InlineData(40, 30)]
+    [InlineData(100, 50)]
+    [InlineData(38, 25)]
+    public void No_two_fields_overlap_and_none_leaves_the_label(double widthMm, double heightMm)
+    {
+        var layout = BarcodeLabelLayout.Build(Sample(), new LabelSpec(widthMm, heightMm));
+
+        foreach (var box in layout.Boxes)
+        {
+            Assert.True(box.X >= 0 && box.Y >= 0, $"{box.Field} starts outside the label");
+            Assert.True(box.X + box.Width <= widthMm + 0.0001, $"{box.Field} runs off the right edge");
+            Assert.True(box.Y + box.Height <= heightMm + 0.0001, $"{box.Field} runs off the bottom edge");
+        }
+
+        for (var first = 0; first < layout.Boxes.Count; first++)
+        {
+            for (var second = first + 1; second < layout.Boxes.Count; second++)
+            {
+                var a = layout.Boxes[first];
+                var b = layout.Boxes[second];
+                var overlaps = a.X < b.X + b.Width && b.X < a.X + a.Width &&
+                               a.Y < b.Y + b.Height && b.Y < a.Y + a.Height;
+                Assert.False(overlaps, $"{a.Field} overlaps {b.Field} at {widthMm} x {heightMm} mm");
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(50, 30)]
+    [InlineData(76, 22)]
+    public void The_bars_and_the_digits_stay_inside_the_barcode_box(double widthMm, double heightMm)
+    {
+        var layout = BarcodeLabelLayout.Build(Sample(), new LabelSpec(widthMm, heightMm));
+        var box = layout.Boxes.Single(candidate => candidate.Field == LabelField.Barcode);
+
         Assert.NotEmpty(layout.Bars);
-        Assert.All(layout.Bars, bar => Assert.True(bar.XMm >= BarcodeLabelLayout.QuietZoneMm));
-        Assert.All(layout.Bars, bar => Assert.True(bar.WidthMm > 0));
-        Assert.True(layout.Bars[^1].XMm + layout.Bars[^1].WidthMm <= 50 - BarcodeLabelLayout.QuietZoneMm + 0.0001);
+        Assert.All(layout.Bars, bar => Assert.True(bar.XMm >= box.X - 0.0001));
+        Assert.All(layout.Bars, bar => Assert.True(bar.XMm + bar.WidthMm <= box.X + box.Width + 0.0001));
+        Assert.True(layout.BarTopMm >= box.Y - 0.0001);
+        Assert.True(layout.BarTopMm + layout.BarHeightMm <= box.Y + box.Height + 0.0001);
+
+        var digits = layout.Texts.Single(text => text.Text == "5901234123457");
+        Assert.True(digits.YMm >= box.Y);
+        Assert.True(digits.YMm + digits.HeightMm <= box.Y + box.Height + 0.0001);
     }
 
     [Fact]
-    public void A_long_name_is_wrapped_and_then_cut_with_an_ellipsis()
+    public void A_long_name_is_shrunk_into_its_box_instead_of_running_into_the_next_field()
     {
-        var label = new BarcodeLabel(Guid.NewGuid(), "MED-0002",
-            "Augmentin 1g film coated tablets twenty one tablets per pack extra strength", 64.75m,
-            "4006381333931", "EGP 64.75");
+        var label = Sample(
+            name: "Augmentin 1g film coated tablets twenty one tablets per pack extra strength",
+            company: "Al Nour Pharmacy and Medical Supplies, Giza branch, second floor");
 
         var layout = BarcodeLabelLayout.Build(label, new LabelSpec());
 
-        var nameLines = layout.Texts.Where(text => text.FontSizeMm == layout.Texts[0].FontSizeMm).ToList();
-        Assert.Equal(2, nameLines.Count);
-        Assert.EndsWith("…", nameLines[1].Text);
-        Assert.All(nameLines, line => Assert.True(line.Text.Length <= 50));
+        foreach (var text in layout.Texts)
+        {
+            Assert.True(text.FontSizeMm > 0);
+            Assert.True(BarcodeLabelLayout.EstimatedWidth(text.Text, text.FontSizeMm) <= text.WidthMm + 0.001,
+                $"{text.Text} is wider than its box");
+            Assert.True(text.FontSizeMm <= text.HeightMm, $"{text.Text} is taller than its box");
+        }
     }
 
     [Fact]
-    public void The_bars_sit_inside_the_label_and_scale_with_its_width()
+    public void Every_field_prints_what_it_is_named_for()
     {
-        var label = new BarcodeLabel(Guid.NewGuid(), "MED-0003", "Congestal", 1.8m, "9780306406157", "EGP 1.80");
+        var layout = BarcodeLabelLayout.Build(Sample(), new LabelSpec());
 
-        var narrow = BarcodeLabelLayout.Build(label, new LabelSpec(40, 25));
-        var wide = BarcodeLabelLayout.Build(label, new LabelSpec(60, 40));
-
-        Assert.True(narrow.ModuleWidthMm < wide.ModuleWidthMm);
-        Assert.Equal((40 - (BarcodeLabelLayout.QuietZoneMm * 2)) / BarcodeSymbol.ModuleCount, narrow.ModuleWidthMm, 6);
-        Assert.True(narrow.BarTopMm + narrow.BarHeightMm < 25);
-        Assert.True(wide.BarTopMm + wide.BarHeightMm < 40);
+        Assert.Contains(layout.Texts, text => text.Text == "Al Nour Pharmacy" && text.Bold);
+        Assert.Contains(layout.Texts, text => text.Text == "MED-0001");
+        Assert.Contains(layout.Texts, text => text.Text == "2027-08-31");
+        Assert.Contains(layout.Texts, text => text.Text == "EGP 12.50" && text.Bold);
+        Assert.Contains(layout.Texts, text => text.Text == "Panadol Extra 24 tabs");
+        Assert.Contains(layout.Texts, text => text.Text == "5901234123457");
     }
 
     [Fact]
-    public void A_label_for_an_item_without_a_barcode_still_prints_its_code()
+    public void An_item_without_a_scannable_code_still_prints_its_fields()
     {
-        var label = new BarcodeLabel(Guid.NewGuid(), "MED-0004", "Zinc 50mg", 9m, "CODE128-ABC", "EGP 9.00");
+        var label = new BarcodeLabel(Guid.NewGuid(), "MED-0004", "Zinc 50mg", 9m, "CODE128-ABC", "EGP 9.00",
+            "Al Nour Pharmacy", "2028-01-31");
 
         var layout = BarcodeLabelLayout.Build(label, new LabelSpec());
 
         Assert.Empty(layout.Bars);
         Assert.Contains(layout.Texts, text => text.Text == "CODE128-ABC");
+        Assert.Contains(layout.Texts, text => text.Text == "Zinc 50mg");
     }
 
     [Fact]
@@ -131,6 +192,8 @@ public sealed class BarcodeLabelTests
         loc.SetLanguage(false);
         Assert.Equal("Panadol Extra", BarcodeLabelFactory.From(product, loc).Name);
         Assert.Equal("EGP 12.50", BarcodeLabelFactory.From(product, loc).PriceText);
+        Assert.Equal("Al Nour Pharmacy", BarcodeLabelFactory.From(product, loc).CompanyName);
+        Assert.Equal("2027-08-31", BarcodeLabelFactory.From(product, loc, "2027-08-31").ExpireDate);
 
         loc.SetLanguage(true);
         Assert.Equal("بنادول إكسترا", BarcodeLabelFactory.From(product, loc).Name);
