@@ -130,7 +130,22 @@ public sealed class FirstRunWindow : Window
 
             Report(_loc.IsArabic ? "إنشاء حساب الأدمن" : "creating the administrator account");
             Environment.SetEnvironmentVariable("PMS_ADMIN_PASSWORD", password);
-            var seeded = await Pharmacy.Seeding.Seeder.RunAsync(Array.Empty<string>());
+
+            // The seeder builds its own connection when nothing tells it otherwise, and its fallback is the
+            // built-in default port. On a copy that carries its own engine the database is somewhere else, so
+            // it is told, and the variable is put back afterwards so the next launch still finds the engine.
+            var previousConnection = Environment.GetEnvironmentVariable("ConnectionStrings__Pms");
+            Environment.SetEnvironmentVariable("ConnectionStrings__Pms", connectionString);
+            int seeded;
+            try
+            {
+                seeded = await Pharmacy.Seeding.Seeder.RunAsync(Array.Empty<string>());
+            }
+            finally
+            {
+                Environment.SetEnvironmentVariable("ConnectionStrings__Pms", previousConnection);
+            }
+
             if (seeded != 0)
             {
                 throw new InvalidOperationException(_loc.IsArabic
