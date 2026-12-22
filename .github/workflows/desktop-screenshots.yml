@@ -179,6 +179,10 @@ jobs:
           FROM batches b WHERE b.batch_number = 'SEED-NEAR'
           ON CONFLICT (branch_id, batch_id) DO NOTHING;
 
+          -- One item whose minimum is above what is on the shelf, so the reorder screen has a line with a
+          -- suggestion instead of an empty grid and "no item is below its minimum stock".
+          UPDATE medicines SET minimum_stock = 150 WHERE sku = 'SEED-2';
+
           INSERT INTO purchase_orders (id, order_number, supplier_id, branch_id, order_date, expected_date, status, created_by, created_at, updated_at)
           SELECT gen_random_uuid(), 'PO-SEED-1',
                  (SELECT id FROM suppliers WHERE is_active ORDER BY name LIMIT 1),
