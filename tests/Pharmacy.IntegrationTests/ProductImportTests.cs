@@ -94,7 +94,7 @@ public sealed class ProductImportTests(ApiFactory factory) : IClassFixture<ApiFa
         var csv = string.Join('\n',
             Header,
             Row("1", "New item one " + tag, "HIKMA " + tag, "40.0", "BC-NEW-1-" + tag),
-            Row("2", "Already here " + tag, "HIKMA " + tag, "40.0", "BC-EXIST-" + tag),
+            Row("IMP-EXIST-" + tag, "Already here " + tag, "HIKMA " + tag, "40.0", "BC-EXIST-" + tag),
             Row("3", "No price item " + tag, "HIKMA " + tag, "", "BC-NEW-3-" + tag),
             Row("4", "Shared barcode " + tag, "HIKMA " + tag, "12.0", "BC-SHARED-" + tag),
             Row("5", "Shared barcode again " + tag, "HIKMA " + tag, "12.0", "BC-SHARED-" + tag));
@@ -132,7 +132,7 @@ public sealed class ProductImportTests(ApiFactory factory) : IClassFixture<ApiFa
         var csv = string.Join('\n',
             Header,
             Row("11" + tag, "Import me one " + tag, "NOVARTIS " + tag, "15.5", "BC-IMP-1-" + tag),
-            Row("12" + tag, "Second existing " + tag, "NOVARTIS " + tag, "15.5", "BC-EXIST2-" + tag),
+            Row("IMP-EXIST2-" + tag, "Second existing " + tag, "NOVARTIS " + tag, "15.5", "BC-EXIST2-" + tag),
             Row("13" + tag, "Import me two " + tag, "NOVARTIS " + tag, "20.0", "BC-IMP-2-" + tag));
 
         var response = await client.PostAsync("/products/import", FileContent(csv));

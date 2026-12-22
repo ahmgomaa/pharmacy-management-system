@@ -33,12 +33,13 @@ public sealed class ItemImportWriterTests
     /// A row whose name carries no digit: the pack size is read from a count in the name, so a numbered name
     /// would quietly give every item a box and the unit count would stop meaning what this test checks.
     /// </summary>
-    private static ImportRow Row(string prefix, int number, string? sku = null, string? name = null) =>
+    private static ImportRow Row(string prefix, int number, string? sku = null, string? name = null,
+        string? barcode = null) =>
         new(Header,
             [
                 name ?? $"{prefix} item {Letters(number)}",
                 sku ?? $"{prefix}-{number:D5}",
-                $"{prefix}-BC-{number:D5}",
+                barcode ?? $"{prefix}-BC-{number:D5}",
                 $"{prefix} company",
                 $"{prefix} category",
                 "12.50"
@@ -112,6 +113,12 @@ public sealed class ItemImportWriterTests
     {
         var prefix = NewPrefix("IMPF");
         var takenSku = $"{prefix}-TAKEN";
+        var failingName = $"{prefix} barcode too long";
+
+        // The barcode column is VARCHAR(100): a longer one is a row the classifier calls new and the database
+        // refuses on its barcode insert, after the medicine row has already gone in. That is the shape of
+        // failure the savepoint exists for - a row that throws halfway through its own inserts.
+        var longBarcode = new string('9', 150);
 
         try
         {
@@ -123,27 +130,32 @@ public sealed class ItemImportWriterTests
                 ItemClassifier.BarcodeStore);
             Assert.Equal(1, first.Added);
 
-            // The second row of the batch carries that sku under a name of its own, so the classifier calls it
-            // new and the unique sku refuses it inside its savepoint.
+            // The same item sent again is a duplicate now that the item's own code is its identity, so it is
+            // skipped rather than written a second time.
+            var again = await writer.WriteBatchAsync([Row(prefix, 1, takenSku, $"{prefix} taken item")], 0, 1,
+                ItemClassifier.BarcodeStore);
+            Assert.Equal(0, again.Added);
+            Assert.Equal(1, again.Skipped);
+
             var rows = Enumerable.Range(2, 20).Select(number => Row(prefix, number)).ToList();
-            rows[1] = Row(prefix, 3, takenSku, $"{prefix} duplicate sku row");
+            rows[1] = Row(prefix, 3, name: failingName, barcode: longBarcode);
 
             var batch = await writer.WriteBatchAsync(rows, 0, 10, ItemClassifier.BarcodeStore);
 
             Assert.Equal(10, batch.Processed);
             Assert.Equal(9, batch.Added);
             Assert.Equal(1, batch.Failed);
+            Assert.Equal(0, batch.Skipped);
             Assert.Equal(10, batch.Next);
             Assert.True(batch.HasMore);
             Assert.Equal(rows[1].RowNumber, Assert.Single(batch.Failures).RowNumber);
 
-            // The failed row left nothing behind: no second item on that sku, no item under its own name, and
-            // the item that was already there still carries only its own unit.
-            Assert.Equal(1, await ScalarAsync(db,
-                "SELECT count(*)::int AS \"Value\" FROM medicines WHERE sku = {0}", takenSku));
+            // The failed row left nothing behind: no item under its name, no barcode row for its code, and the
+            // item that was already there still carries only its own unit.
             Assert.Equal(0, await ScalarAsync(db,
-                "SELECT count(*)::int AS \"Value\" FROM medicines WHERE name_en = {0}",
-                $"{prefix} duplicate sku row"));
+                "SELECT count(*)::int AS \"Value\" FROM medicines WHERE name_en = {0}", failingName));
+            Assert.Equal(0, await ScalarAsync(db,
+                "SELECT count(*)::int AS \"Value\" FROM medicine_barcodes WHERE barcode = {0}", longBarcode));
             Assert.Equal(1, await ScalarAsync(db, """
                 SELECT count(*)::int AS "Value" FROM medicine_units u JOIN medicines m ON m.id = u.medicine_id
                 WHERE m.sku = {0}
