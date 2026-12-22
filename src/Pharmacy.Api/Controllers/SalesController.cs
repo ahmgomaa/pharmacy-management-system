@@ -330,6 +330,7 @@ public sealed class SalesController(PmsDbContext db, ICurrentRequestContext requ
     public async Task<IActionResult> List(
         [FromQuery] string? receiptNo = null,
         [FromQuery] Guid? posId = null,
+        [FromQuery] Guid? customerId = null,
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = 25,
         CancellationToken cancellationToken = default)
@@ -351,8 +352,12 @@ public sealed class SalesController(PmsDbContext db, ICurrentRequestContext requ
                    s.cash_session_id AS "ShiftId", s.register_id AS "RegisterId"
             FROM sales s
             WHERE s.branch_id = {branchId}
-              AND ({receiptNo} = '' OR s.invoice_number = {receiptNo})
+              -- A null receipt number used to compare NULL = '' and match nothing, so asking for a branch's
+              -- sales with no receipt returned an empty list rather than the sales. Both null and empty mean
+              -- "no filter", which is what every caller without a receipt in hand actually wants.
+              AND (CAST({receiptNo} AS text) IS NULL OR {receiptNo} = '' OR s.invoice_number = {receiptNo})
               AND (CAST({posId} AS uuid) IS NULL OR s.register_id = CAST({posId} AS uuid))
+              AND (CAST({customerId} AS uuid) IS NULL OR s.customer_id = CAST({customerId} AS uuid))
             ORDER BY s.sale_date DESC
             LIMIT {pageSize} OFFSET {offset}
             """).ToListAsync(cancellationToken);

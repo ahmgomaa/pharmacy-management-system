@@ -99,6 +99,22 @@ public sealed class EfSaleRepository(PmsDbContext db) : ISaleRepository
         return opened;
     }
 
+    public async Task<IReadOnlyList<SaleSummary>> SearchSalesAsync(Guid branchId, string? receiptNo, Guid? customerId,
+        int limit, CancellationToken cancellationToken = default)
+    {
+        var receipt = string.IsNullOrWhiteSpace(receiptNo) ? null : receiptNo.Trim();
+        return await db.Database.SqlQuery<SaleSummary>($"""
+            SELECT s.id AS "Id", s.invoice_number AS "InvoiceNumber", s.sale_date AS "SaleDate",
+                   s.total_amount AS "TotalAmount", s.status AS "Status"
+            FROM sales s
+            WHERE s.branch_id = {branchId}
+              AND (CAST({receipt} AS text) IS NULL OR s.invoice_number = {receipt})
+              AND (CAST({customerId} AS uuid) IS NULL OR s.customer_id = CAST({customerId} AS uuid))
+            ORDER BY s.sale_date DESC
+            LIMIT {Math.Clamp(limit, 1, 200)}
+            """).ToListAsync(cancellationToken);
+    }
+
     public async Task<IReadOnlyList<SaleCatalogueItem>> SearchAsync(string? term, Guid branchId, int limit = 20,
         CancellationToken cancellationToken = default)
     {
