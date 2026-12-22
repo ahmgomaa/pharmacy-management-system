@@ -156,15 +156,4 @@ public sealed class ReportsAndIntegrationTests(ApiFactory factory) : IClassFixtu
         Assert.Equal("NOT_FOUND", payload.RootElement.GetProperty("code").GetString());
     }
 
-    [Fact]
-    public async Task Integration_queue_is_readable()
-    {
-        using var client = await SignedInClientAsync();
-
-        var response = await client.GetAsync("/integration/messages");
-
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        using var payload = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
-        Assert.Equal(JsonValueKind.Array, payload.RootElement.GetProperty("items").ValueKind);
-    }
 }

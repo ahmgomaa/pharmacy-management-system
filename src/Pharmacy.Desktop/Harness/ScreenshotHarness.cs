@@ -9,7 +9,6 @@ using Pharmacy.Desktop.Core.Modules.Catalog;
 using Pharmacy.Desktop.Core.Modules.Login;
 using Pharmacy.Desktop.Core.Modules.Customers;
 using Pharmacy.Desktop.Core.Modules.Dashboard;
-using Pharmacy.Desktop.Core.Modules.Compliance;
 using Pharmacy.Desktop.Core.Modules.Prescriptions;
 using Pharmacy.Desktop.Core.Modules.Products;
 using Pharmacy.Desktop.Core.Modules.Purchasing;
@@ -219,6 +218,35 @@ public static class ScreenshotHarness
         var dialog = new CustomerDialog { DataContext = dialogEditor };
         Render(dialog, 640, 430, Path.Combine(directory, "10-customer-dialog-en.png"));
 
+        var ordersNavigation = new NavigationService();
+        ModuleRegistry.Register(ordersNavigation, apiClient, loc);
+        var ordersShellViewModel = new ShellViewModel(AppConfig.FromEnvironment(), session, ordersNavigation, loc, new DemoApiClient());
+        var ordersWindow = new ShellWindow { DataContext = ordersShellViewModel };
+
+        await RenderAsync(ordersWindow, 1280, 760, Path.Combine(directory, "12-orders-en.png"), async () =>
+        {
+            ordersNavigation.Select("purchases.orders");
+            if (ordersNavigation.CurrentContent is OrdersView { DataContext: OrdersViewModel orders })
+            {
+                await orders.LoadAsync();
+                orders.SelectedOrder = orders.Orders.FirstOrDefault(order => order.Status == "PARTIALLY_RECEIVED")
+                                       ?? orders.Orders.FirstOrDefault();
+                await orders.LoadSelectedOrderAsync();
+                if (orders.ReceiveLines.Count > 0)
+                {
+                    orders.ReceiveLines[0].BatchNumber = "B2612";
+                    orders.ReceiveLines[0].BonusQuantity = 2;
+                    orders.ReceiveLines[0].ShelfLocation = "A-03";
+                }
+
+                orders.SupplierInvoiceNumber = "INV-8891";
+                orders.SupplierInvoiceDateText = "2026-12-21";
+                orders.SelectedTab = 1;
+                await Task.Delay(100);
+            }
+        });
+        ordersShellViewModel.Dispose();
+
         var productNavigation = new NavigationService();
         ModuleRegistry.Register(productNavigation, apiClient, loc);
         var productShellViewModel = new ShellViewModel(AppConfig.FromEnvironment(), session, productNavigation, loc, new DemoApiClient());
@@ -267,6 +295,29 @@ public static class ScreenshotHarness
             }
         });
         stockShellViewModel.Dispose();
+
+        // The parked state: a count that found differences waits for the person named to approve it.
+        var approvalNavigation = new NavigationService();
+        ModuleRegistry.Register(approvalNavigation, apiClient, loc);
+        var approvalShellViewModel = new ShellViewModel(AppConfig.FromEnvironment(), session, approvalNavigation, loc, new DemoApiClient());
+        var approvalWindow = new ShellWindow { DataContext = approvalShellViewModel };
+
+        await RenderAsync(approvalWindow, 1280, 760, Path.Combine(directory, "14-stockcount-approval-en.png"), async () =>
+        {
+            approvalNavigation.Select("inventory.count");
+            if (approvalNavigation.CurrentContent is StockCountView { DataContext: StockCountViewModel stock })
+            {
+                stock.Scope = "Front shelf, antibiotics";
+                stock.SearchText = "Panadol";
+                await stock.SearchAsync();
+                stock.Lines[0].CountedQuantity = stock.Lines[0].SystemQuantity - 3;
+                await stock.StartAsync();
+                await stock.LoadApproversAsync();
+                stock.SelectedApprover = stock.Approvers.FirstOrDefault(approver => approver.Username != "admin");
+                await stock.PostAsync();
+            }
+        });
+        approvalShellViewModel.Dispose();
         var dashboardNavigation = new NavigationService();
         ModuleRegistry.Register(dashboardNavigation, apiClient, loc);
         var dashboardShellViewModel = new ShellViewModel(AppConfig.FromEnvironment(), session, dashboardNavigation, loc, new DemoApiClient());
@@ -328,24 +379,6 @@ public static class ScreenshotHarness
             await Task.Delay(150);
         });
         itemsShellViewModel.Dispose();
-        var ordersNavigation = new NavigationService();
-        ModuleRegistry.Register(ordersNavigation, apiClient, loc);
-        var ordersShellViewModel = new ShellViewModel(AppConfig.FromEnvironment(), session, ordersNavigation, loc, new DemoApiClient());
-        var ordersWindow = new ShellWindow { DataContext = ordersShellViewModel };
-
-        await RenderAsync(ordersWindow, 1280, 760, Path.Combine(directory, "12-orders-en.png"), async () =>
-        {
-            ordersNavigation.Select("purchases.orders");
-            if (ordersNavigation.CurrentContent is OrdersView { DataContext: OrdersViewModel orders })
-            {
-                await orders.LoadAsync();
-                orders.SelectedOrder = orders.Orders.FirstOrDefault(order => order.Status == "PARTIALLY_RECEIVED")
-                                       ?? orders.Orders.FirstOrDefault();
-                await orders.LoadSelectedOrderAsync();
-                orders.SelectedTab = 1;
-            }
-        });
-        ordersShellViewModel.Dispose();
         var prescriptionNavigation = new NavigationService();
         ModuleRegistry.Register(prescriptionNavigation, apiClient, loc);
         var prescriptionShell = new ShellViewModel(AppConfig.FromEnvironment(), session, prescriptionNavigation, loc, new DemoApiClient());
@@ -388,41 +421,6 @@ public static class ScreenshotHarness
             }
         });
         registerShell.Dispose();
-
-        var taxNavigation = new NavigationService();
-        ModuleRegistry.Register(taxNavigation, apiClient, loc);
-        var taxShell = new ShellViewModel(AppConfig.FromEnvironment(), session, taxNavigation, loc, new DemoApiClient());
-        var taxWindow = new ShellWindow { DataContext = taxShell };
-
-        await RenderAsync(taxWindow, 1280, 760, Path.Combine(directory, "14-tax-documents-en.png"), async () =>
-        {
-            taxNavigation.Select("compliance.eta");
-            if (taxNavigation.CurrentContent is TaxDocumentsView { DataContext: TaxDocumentsViewModel tax })
-            {
-                await tax.LoadAsync();
-                await tax.LoadSettingsAsync();
-                tax.Selected = tax.Documents.FirstOrDefault(document => document.Status == "REJECTED")
-                               ?? tax.Documents.FirstOrDefault();
-            }
-        });
-        taxShell.Dispose();
-
-        var traceNavigation = new NavigationService();
-        ModuleRegistry.Register(traceNavigation, apiClient, loc);
-        var traceShell = new ShellViewModel(AppConfig.FromEnvironment(), session, traceNavigation, loc, new DemoApiClient());
-        var traceWindow = new ShellWindow { DataContext = traceShell };
-
-        await RenderAsync(traceWindow, 1280, 760, Path.Combine(directory, "15-track-and-trace-en.png"), async () =>
-        {
-            traceNavigation.Select("compliance.trace");
-            if (traceNavigation.CurrentContent is TrackAndTraceView { DataContext: TrackAndTraceViewModel trace })
-            {
-                await trace.LoadAsync();
-                trace.Selected = trace.Events.FirstOrDefault(traceEvent => traceEvent.SubmittedStatus == "REJECTED")
-                                 ?? trace.Events.FirstOrDefault();
-            }
-        });
-        traceShell.Dispose();
 
         var englishNavigation = new NavigationService();
         ModuleRegistry.Register(englishNavigation, apiClient, loc);

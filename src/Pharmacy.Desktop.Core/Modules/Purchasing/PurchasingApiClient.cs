@@ -102,52 +102,46 @@ public sealed class PurchasingApiClient(HttpClient httpClient, SessionStore sess
         return ApiResult<PurchaseOrderDto>.Ok(ReadOrder(document.RootElement), (int)response.StatusCode);
     }
 
-    public async Task<ApiResult<ReceiveReceiptDto>> ReceiveOrderAsync(Guid id, IReadOnlyList<ReceiveLineInput> lines,
+    public async Task<ApiResult<PurchaseReceiptResultDto>> PostGoodsReceiptAsync(PurchaseReceiptInput input,
         CancellationToken cancellationToken)
     {
         var body = new
         {
-            lines = lines.Select(line => new
+            supplierId = input.SupplierId,
+            purchaseOrderNumber = input.PurchaseOrderNumber,
+            supplierInvoiceNumber = input.SupplierInvoiceNumber,
+            supplierInvoiceDate = input.SupplierInvoiceDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+            lines = input.Lines.Select(line => new
             {
-                lineId = line.LineId,
+                productId = line.ProductId,
                 batchNumber = line.BatchNumber,
-                expiry = line.Expiry.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                expiryDate = line.Expiry.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
                 quantity = line.Quantity,
                 unitCost = line.UnitCost,
+                bonusQuantity = line.BonusQuantity,
+                locationCode = line.LocationCode,
                 expiryPrecision = line.ExpiryPrecision
             })
         };
 
-        using var response = await SendAsync(HttpMethod.Post, "/purchase-orders/" + id + "/receive", body, cancellationToken);
+        using var response = await SendAsync(HttpMethod.Post, "/goods-receipts", body, cancellationToken);
         if (!response.IsSuccessStatusCode)
         {
-            return ApiResult<ReceiveReceiptDto>.Fail(await ReadErrorAsync(response, cancellationToken),
+            return ApiResult<PurchaseReceiptResultDto>.Fail(await ReadErrorAsync(response, cancellationToken),
                 (int)response.StatusCode);
         }
 
         using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
         var root = document.RootElement;
-        var received = new List<ReceivedLineDto>();
-        if (TryGetProperty(root, "lines") is { ValueKind: JsonValueKind.Array } accepted)
-        {
-            foreach (var line in accepted.EnumerateArray())
-            {
-                received.Add(new ReceivedLineDto(
-                    ReadGuid(line, "lineId") ?? Guid.Empty,
-                    ReadGuid(line, "productId") ?? Guid.Empty,
-                    ReadDecimal(line, "quantity") ?? 0m,
-                    ReadDecimal(line, "unitCost") ?? 0m));
-            }
-        }
+        var batchCount = TryGetProperty(root, "batches") is { ValueKind: JsonValueKind.Array } batches
+            ? batches.GetArrayLength()
+            : input.Lines.Count;
 
-        return ApiResult<ReceiveReceiptDto>.Ok(new ReceiveReceiptDto(
+        return ApiResult<PurchaseReceiptResultDto>.Ok(new PurchaseReceiptResultDto(
             ReadGuid(root, "id") ?? Guid.Empty,
             ReadString(root, "receiptNumber") ?? string.Empty,
-            ReadGuid(root, "purchaseOrderId") ?? id,
             ReadString(root, "status") ?? "POSTED",
-            ReadString(root, "purchaseOrderStatus") ?? string.Empty,
-            ReadDecimal(root, "outstandingQuantity") ?? 0m,
-            received), (int)response.StatusCode);
+            batchCount), (int)response.StatusCode);
     }
 
     public async Task<ApiResult<IReadOnlyList<SupplierReturnDto>>> GetReturnsAsync(OrderFilter filter,
