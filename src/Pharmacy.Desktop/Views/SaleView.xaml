@@ -236,6 +236,7 @@
                         <DataGrid x:Name="CartGrid" Grid.Row="1" AutoGenerateColumns="False" IsReadOnly="False"
                                   CanUserAddRows="False" CanUserDeleteRows="False"
                                   ItemsSource="{Binding Rows}" SelectionUnit="CellOrRowHeader"
+                                  VerticalScrollBarVisibility="Hidden"
                                   PreviewKeyDown="OnGridKeyDown" CurrentCellChanged="OnCurrentCellChanged">
                             <DataGrid.Columns>
                                 <DataGridTemplateColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.barcode]}" Width="120">
@@ -322,7 +323,7 @@
                                     <TextBox x:Name="TenderedBox" Width="70" Text="{Binding Tendered, UpdateSourceTrigger=PropertyChanged}" />
                                     <TextBlock Style="{StaticResource Caption}" Margin="8,0,4,0"
                                                Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[sale.change]}" />
-                                    <TextBlock Style="{StaticResource StripValue}" Text="{Binding ChangeLabel}" />
+                                    <TextBlock Style="{StaticResource StripValue}" Margin="0,0,12,0" Text="{Binding ChangeLabel}" />
                                 </StackPanel>
                             </Grid>
                         </Border>

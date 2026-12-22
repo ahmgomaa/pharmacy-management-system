@@ -295,9 +295,10 @@ public sealed class SaleViewModel : ObservableObject
         }
     }
 
+    /// <summary>The available quantity of the line under the cursor, nothing else: the tile is sized for a number.</summary>
     public string AvailableQuantityLabel => _selectedLine is null
         ? _loc["sale.availableNone"]
-        : _selectedLine.NameEn + " — " + _selectedLine.OnHand.ToString("0.###");
+        : _selectedLine.OnHand.ToString("0.###");
 
     public string Notes
     {

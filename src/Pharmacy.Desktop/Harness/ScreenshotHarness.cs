@@ -837,6 +837,49 @@ public static class ScreenshotHarness
         }
     }
 
+
+    /// <summary>
+    /// A screen can render without throwing and still be empty: the body is one flat colour under the
+    /// header and footer. Count the colours the picture actually uses and fail the run when it is blank.
+    /// </summary>
+    private static void EnsureNotBlank(string path)
+    {
+        try
+        {
+            using var stream = File.OpenRead(path);
+            var decoder = new PngBitmapDecoder(stream, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
+            var frame = decoder.Frames[0];
+            var stride = frame.PixelWidth * 4;
+            var pixels = new byte[stride * frame.PixelHeight];
+            frame.CopyPixels(pixels, stride, 0);
+
+            // Skip the shell header and footer bands; the body is what has to carry content.
+            var top = frame.PixelHeight / 6;
+            var bottom = frame.PixelHeight - frame.PixelHeight / 12;
+            var colours = new HashSet<int>();
+            for (var y = top; y < bottom; y++)
+            {
+                for (var x = 0; x < frame.PixelWidth; x += 4)
+                {
+                    var index = (y * stride) + (x * 4);
+                    colours.Add((pixels[index] << 16) | (pixels[index + 1] << 8) | pixels[index + 2]);
+                    if (colours.Count > 8)
+                    {
+                        return;
+                    }
+                }
+            }
+
+            RecordFailure(Path.ChangeExtension(path, ".blank.txt"),
+                new InvalidOperationException(
+                    $"The screen rendered blank: {colours.Count} distinct colours in the body of {Path.GetFileName(path)}."));
+        }
+        catch (Exception exception)
+        {
+            RecordFailure(Path.ChangeExtension(path, ".blank.txt"), exception);
+        }
+    }
+
     private static void RenderElement(FrameworkElement element, int width, int height, string path, Brush? background = null)
     {
         element.Width = double.NaN;
@@ -865,7 +908,11 @@ public static class ScreenshotHarness
 
         var encoder = new PngBitmapEncoder();
         encoder.Frames.Add(BitmapFrame.Create(bitmap));
-        using var stream = File.Create(path);
-        encoder.Save(stream);
+        using (var stream = File.Create(path))
+        {
+            encoder.Save(stream);
+        }
+
+        EnsureNotBlank(path);
     }
 }
