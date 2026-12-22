@@ -1,5 +1,6 @@
 using Pharmacy.Desktop.Core.Infrastructure;
 using Pharmacy.Desktop.Core.Localization;
+using Pharmacy.Desktop.Core.Modules.Admin;
 using Pharmacy.Desktop.Core.Modules.Catalog;
 using Pharmacy.Desktop.Core.Modules.Customers;
 using Pharmacy.Desktop.Core.Modules.Dashboard;
@@ -51,7 +52,10 @@ public static class ModuleRegistry
             () => new DashboardView { DataContext = new DashboardViewModel(apiClient, loc) }));
         navigation.Register(new ScreenDefinition("reports.center", "menu.reports",
             () => new ReportsView { DataContext = new ReportsViewModel(apiClient, loc) }));
-        navigation.Register(new ScreenDefinition("settings.general", "menu.settings", () => new PlaceholderView()));
+        navigation.Register(new ScreenDefinition("settings.general", "menu.settings",
+            () => new AdminView { DataContext = new AdminViewModel(apiClient, loc, AppHost.Config.ApiBaseUrl) }));
+        navigation.Register(new ScreenDefinition("system.integration", "menu.integration",
+            () => new IntegrationQueueView { DataContext = new IntegrationQueueViewModel(apiClient, loc) }));
         navigation.Register(new ScreenDefinition("inventory.count", "menu.stockcount",
             () => new StockCountView { DataContext = new StockCountViewModel(apiClient, loc) }));
         navigation.Register(new ScreenDefinition("help.about", "menu.about", () => new PlaceholderView()));

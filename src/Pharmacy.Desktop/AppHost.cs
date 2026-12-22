@@ -1,6 +1,7 @@
 using System.Net.Http;
 using Pharmacy.Desktop.Core.Infrastructure;
 using Pharmacy.Desktop.Core.Localization;
+using Pharmacy.Desktop.Core.Modules.Admin;
 using Pharmacy.Desktop.Core.Modules.Login;
 using Pharmacy.Desktop.Core.Modules.Shell;
 using Pharmacy.Desktop.Core.Navigation;
@@ -17,10 +18,20 @@ public static class AppHost
 
     public static void Initialize()
     {
+        // The administration screen keeps the terminal's address and printer in a local file; the
+        // environment variable still wins when one is set, which is how CI and the screenshots run.
+        var terminal = new ClientSettingsStore().Load();
+        if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("PMS_API_URL"))
+            && !string.IsNullOrWhiteSpace(terminal.ApiBaseUrl))
+        {
+            Config = new AppConfig { ApiBaseUrl = terminal.ApiBaseUrl };
+        }
+
+        var timeoutSeconds = terminal.TimeoutSeconds is >= 5 and <= 300 ? terminal.TimeoutSeconds : 30;
         var httpClient = new HttpClient
         {
             BaseAddress = new Uri(Config.ApiBaseUrl.TrimEnd('/') + "/"),
-            Timeout = TimeSpan.FromSeconds(30)
+            Timeout = TimeSpan.FromSeconds(timeoutSeconds)
         };
 
         ApiClient = new ApiClient(httpClient, Sessions);
