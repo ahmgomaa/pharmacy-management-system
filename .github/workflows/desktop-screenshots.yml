@@ -94,6 +94,14 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw "grants failed: $($_.Name)" }
           }
 
+      - name: Build solution
+        timeout-minutes: 5
+        run: dotnet build Pharmacy.sln -c Release
+
+      - name: Run unit tests
+        timeout-minutes: 3
+        run: dotnet test tests/Pharmacy.UnitTests/Pharmacy.UnitTests.csproj -c Release --no-build
+
       - name: Seed the database
         timeout-minutes: 4
         env:
@@ -185,14 +193,6 @@ jobs:
           $sql | psql -h 127.0.0.1 -p 55432 -U postgres -d pms -v ON_ERROR_STOP=1
           if ($LASTEXITCODE -ne 0) { throw "register setup failed" }
           psql -h 127.0.0.1 -p 55432 -U postgres -d pms -c "SELECT r.register_code, c.container_type FROM registers r LEFT JOIN cash_containers c ON c.register_id = r.id"
-
-      - name: Build solution
-        timeout-minutes: 5
-        run: dotnet build Pharmacy.sln -c Release
-
-      - name: Run unit tests
-        timeout-minutes: 3
-        run: dotnet test tests/Pharmacy.UnitTests/Pharmacy.UnitTests.csproj -c Release --no-build
 
       - name: Capture screenshots
         timeout-minutes: 8
