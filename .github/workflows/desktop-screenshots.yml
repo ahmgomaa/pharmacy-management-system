@@ -167,6 +167,18 @@ jobs:
 
           -- Two purchase orders, one approved and one part received: without them the orders screen is
           -- photographed with no order at all, and nothing on it - the batch box included - is proved.
+          -- One batch that expires inside the ninety days the expiry screen reports on, so that screen
+          -- shows a row and its window, instead of three empty tables and a zero at the top.
+          INSERT INTO batches (medicine_id, batch_number, expiration_date, expiry_precision, effective_unit_cost, status)
+          SELECT m.id, 'SEED-NEAR', CURRENT_DATE + 21, 'DAY', 9, 'ACTIVE'
+          FROM medicines m WHERE m.sku = 'SEED-1'
+          ON CONFLICT DO NOTHING;
+
+          INSERT INTO stock_balances (branch_id, batch_id, on_hand, reserved)
+          SELECT (SELECT id FROM branches WHERE is_active ORDER BY name_en LIMIT 1), b.id, 40, 0
+          FROM batches b WHERE b.batch_number = 'SEED-NEAR'
+          ON CONFLICT (branch_id, batch_id) DO NOTHING;
+
           INSERT INTO purchase_orders (id, order_number, supplier_id, branch_id, order_date, expected_date, status, created_by, created_at, updated_at)
           SELECT gen_random_uuid(), 'PO-SEED-1',
                  (SELECT id FROM suppliers WHERE is_active ORDER BY name LIMIT 1),
