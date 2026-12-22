@@ -51,4 +51,10 @@ public sealed class SaleLineItem(Guid productId, string nameAr, string nameEn, G
     public decimal DiscountPercent => 0m;
 
     public decimal DiscountValue => 0m;
+
+    public decimal ExtraCostValue => 0m;
+
+    public decimal BonusCostValue => 0m;
+
+    public string MinimumStockLabel => string.Empty;
 }

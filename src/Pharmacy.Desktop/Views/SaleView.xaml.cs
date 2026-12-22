@@ -103,6 +103,43 @@ public partial class SaleView : UserControl
 
     private async void OnSaveClick(object sender, RoutedEventArgs e) => await PayAsync();
 
+    private void OnCashType(object sender, RoutedEventArgs e)
+    {
+        if (ViewModel is { } viewModel)
+        {
+            viewModel.InvoiceType = "cash";
+        }
+    }
+
+    private void OnCardType(object sender, RoutedEventArgs e)
+    {
+        if (ViewModel is { } viewModel)
+        {
+            viewModel.InvoiceType = "card";
+        }
+    }
+
+    private void OnRailNew(object sender, RoutedEventArgs e)
+    {
+        ViewModel?.ClearCart();
+        SearchBox.Focus();
+    }
+
+    private void OnRailRemove(object sender, RoutedEventArgs e)
+    {
+        if (ViewModel is { } viewModel)
+        {
+            if (CartGrid.SelectedItem is SaleLineItem line)
+            {
+                viewModel.RemoveLine(line);
+            }
+            else
+            {
+                viewModel.RemoveLastLine();
+            }
+        }
+    }
+
     private void OnCartSelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (ViewModel is { } viewModel)

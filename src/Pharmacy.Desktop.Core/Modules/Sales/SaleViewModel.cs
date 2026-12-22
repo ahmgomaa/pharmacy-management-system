@@ -168,6 +168,44 @@ public sealed class SaleViewModel : ObservableObject
 
     public string BoxLabel => _loc["sale.boxValue"];
 
+    public string MachineLabel => Environment.MachineName;
+
+    public string EditorLabel => "1";
+
+    public string PharmacyLabel => _loc["sale.pharmacyValue"];
+
+    private string _invoiceType = "cash";
+
+    public string InvoiceType
+    {
+        get => _invoiceType;
+        set
+        {
+            if (SetProperty(ref _invoiceType, value))
+            {
+                PaymentMethod = value switch
+                {
+                    "card" => "CARD",
+                    _ => "CASH"
+                };
+                OnPropertyChanged(nameof(IsCredit));
+                OnPropertyChanged(nameof(IsDelivery));
+            }
+        }
+    }
+
+    public bool IsCredit => _invoiceType == "credit";
+
+    public bool IsDelivery => _invoiceType == "delivery";
+
+    public int TotalUnits => (int)Math.Round(Cart.Sum(line => line.Units), MidpointRounding.AwayFromZero);
+
+    public string TotalUnitsLabel => TotalUnits.ToString();
+
+    public string RoundingLabel => _loc.FormatMoney(0m);
+
+    public string ShiftDateLabel => DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
+
     public string ReceiverLabel { get; }
 
     public string UserLabel { get; }
@@ -492,6 +530,8 @@ public sealed class SaleViewModel : ObservableObject
         OnPropertyChanged(nameof(Change));
         OnPropertyChanged(nameof(ChangeLabel));
         OnPropertyChanged(nameof(DiscPercentLabel));
+        OnPropertyChanged(nameof(TotalUnits));
+        OnPropertyChanged(nameof(TotalUnitsLabel));
         OnPropertyChanged(nameof(DiscLabel));
         OnPropertyChanged(nameof(NetLabel));
         PayCommand.RaiseCanExecuteChanged();

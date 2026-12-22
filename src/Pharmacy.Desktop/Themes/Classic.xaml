@@ -11,8 +11,8 @@
     -->
 
     <!-- Palette -->
-    <SolidColorBrush x:Key="AppBackgroundBrush" Color="#D4D0C8" />
-    <SolidColorBrush x:Key="PanelBrush" Color="#D4D0C8" />
+    <SolidColorBrush x:Key="AppBackgroundBrush" Color="#D4D0C7" />
+    <SolidColorBrush x:Key="PanelBrush" Color="#D4D0C7" />
     <SolidColorBrush x:Key="PanelFaceBrush" Color="#D4D0C8" />
     <SolidColorBrush x:Key="FieldBackgroundBrush" Color="#FFFFFF" />
     <SolidColorBrush x:Key="FieldDisabledBrush" Color="#EDEBE7" />
@@ -21,7 +21,8 @@
     <SolidColorBrush x:Key="BevelDeepBrush" Color="#404040" />
     <SolidColorBrush x:Key="GridLineBrush" Color="#A0A0A0" />
     <SolidColorBrush x:Key="GridHeaderBrush" Color="#D4D0C8" />
-    <SolidColorBrush x:Key="SelectionBrush" Color="#000080" />
+    <SolidColorBrush x:Key="SelectionBrush" Color="#082666" />
+    <SolidColorBrush x:Key="RailBrush" Color="#E9E8E4" />
     <SolidColorBrush x:Key="TextBrush" Color="#000000" />
     <SolidColorBrush x:Key="MutedTextBrush" Color="#4A4A4A" />
     <SolidColorBrush x:Key="MenuBarBrush" Color="#D4D0C8" />
