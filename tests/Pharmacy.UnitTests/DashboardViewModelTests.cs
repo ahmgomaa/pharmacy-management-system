@@ -45,30 +45,60 @@ public sealed class DashboardViewModelTests
     }
 
     [Fact]
-    public async Task Todays_figures_come_from_the_row_for_today()
+    public async Task Todays_figures_come_from_the_calendar_month()
     {
         var viewModel = Create(Today);
 
         await viewModel.LoadAsync();
 
-        var todayRow = viewModel.SalesDays.Single(row => row.Day == Today);
-        Assert.Equal(todayRow.Receipts.ToString(CultureInfo.InvariantCulture), viewModel.TodayReceiptsLabel);
+        var todayRow = viewModel.Calendar.RowFor(Today);
+        Assert.NotNull(todayRow);
+        Assert.Equal(todayRow!.Receipts.ToString(CultureInfo.InvariantCulture), viewModel.TodayReceiptsLabel);
         Assert.Equal("EGP " + todayRow.Total.ToString("0.00", CultureInfo.InvariantCulture), viewModel.TodayTotalLabel);
-        Assert.Equal(7, viewModel.SalesDays.Count);
     }
 
     [Fact]
-    public async Task Failed_messages_are_the_rejected_and_dead_lettered_ones_newest_first()
+    public async Task The_calendar_is_a_month_of_whole_weeks_and_marks_today()
     {
         var viewModel = Create(Today);
 
         await viewModel.LoadAsync();
 
-        Assert.NotEmpty(viewModel.FailedMessages);
-        Assert.All(viewModel.FailedMessages, message => Assert.Contains(message.Status, new[] { "REJECTED", "DEAD_LETTER" }));
-        var created = viewModel.FailedMessages.Select(message => message.CreatedAt).ToList();
-        Assert.Equal(created.OrderByDescending(value => value).ToList(), created);
-        Assert.Equal(viewModel.FailedMessages.Count, viewModel.FailedCount);
+        Assert.Equal(0, viewModel.Calendar.Cells.Count % 7);
+        Assert.Contains(viewModel.Calendar.Cells, cell => cell.IsToday && cell.HasSales);
+        Assert.All(viewModel.Calendar.Cells.Where(cell => !cell.HasSales),
+            cell => Assert.Equal(string.Empty, cell.FiguresLabel));
+        Assert.Equal(Today.ToString("yyyy-MM", CultureInfo.InvariantCulture), viewModel.Calendar.MonthLabel);
+    }
+
+    [Fact]
+    public async Task Picking_a_day_loads_that_days_receipts()
+    {
+        var viewModel = Create(Today);
+        await viewModel.LoadAsync();
+        var cell = viewModel.Calendar.Cells.First(candidate => candidate.IsToday);
+
+        await viewModel.Calendar.SelectDayAsync(cell);
+
+        Assert.True(viewModel.Calendar.HasSelectedDay);
+        Assert.True(cell.IsSelected);
+        Assert.NotEmpty(viewModel.Calendar.DayReceipts);
+        Assert.Contains(Today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), viewModel.Calendar.SelectedDayLabel);
+    }
+
+    [Fact]
+    public async Task The_cash_panel_reads_the_shift_the_server_reports()
+    {
+        var viewModel = Create(Today);
+
+        await viewModel.LoadAsync();
+
+        Assert.True(viewModel.HasShift);
+        Assert.Equal("OPEN", viewModel.ShiftStatusLabel);
+        Assert.Equal("EGP 200.00", viewModel.OpeningFloatLabel);
+        Assert.Equal("EGP 65.00", viewModel.MovementsLabel);
+        Assert.Equal("EGP 265.00", viewModel.ExpectedCashLabel);
+        Assert.Equal("\u2014", viewModel.VarianceLabel);
     }
 
     [Fact]

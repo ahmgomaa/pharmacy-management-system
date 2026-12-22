@@ -1,6 +1,7 @@
 using Pharmacy.Desktop.Core.Infrastructure;
 using Pharmacy.Desktop.Core.Localization;
 using Pharmacy.Desktop.Core.Modules.Catalog;
+using Pharmacy.Desktop.Core.Modules.Compliance;
 using Pharmacy.Desktop.Core.Modules.Customers;
 using Pharmacy.Desktop.Core.Modules.Dashboard;
 using Pharmacy.Desktop.Core.Modules.Prescriptions;
@@ -45,10 +46,26 @@ public static class ModuleRegistry
             () => new CustomersView { DataContext = new CustomersViewModel(apiClient, loc) }));
         navigation.Register(new ScreenDefinition("clinical.prescriptions", "prescription.title",
             () => new PrescriptionsView { DataContext = new PrescriptionsViewModel(apiClient, loc) }));
+        navigation.Register(new ScreenDefinition("compliance.eta", "compliance.title",
+            () => new TaxDocumentsView { DataContext = new TaxDocumentsViewModel(apiClient, loc) }));
+        navigation.Register(new ScreenDefinition("compliance.trace", "compliance.trace.title",
+            () => new TrackAndTraceView { DataContext = new TrackAndTraceViewModel(apiClient, loc) }));
         navigation.Register(new ScreenDefinition("suppliers.master", "menu.suppliers", () => new PlaceholderView()));
         navigation.Register(new ScreenDefinition("finance.cash", "menu.finance", () => new PlaceholderView()));
-        navigation.Register(new ScreenDefinition("dashboard.home", "menu.dashboard",
-            () => new DashboardView { DataContext = new DashboardViewModel(apiClient, loc) }));
+        navigation.Register(new ScreenDefinition("dashboard.home", "menu.dashboard", () =>
+        {
+            var dashboard = new DashboardViewModel(apiClient, loc);
+            dashboard.OpenDayRequested = day =>
+            {
+                if (navigation.Select("reports.center") &&
+                    navigation.CurrentContent is ReportsView { DataContext: ReportsViewModel reports })
+                {
+                    _ = reports.ShowCalendarAsync(day);
+                }
+            };
+
+            return new DashboardView { DataContext = dashboard };
+        }));
         navigation.Register(new ScreenDefinition("reports.center", "menu.reports",
             () => new ReportsView { DataContext = new ReportsViewModel(apiClient, loc) }));
         navigation.Register(new ScreenDefinition("settings.general", "menu.settings", () => new PlaceholderView()));

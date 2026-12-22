@@ -19,6 +19,8 @@ public sealed class SaleViewModel : ObservableObject
     private ShiftDto? _shift;
     private string? _lastReceipt;
     private List<SaleLineItem>? _held;
+    private string _prescriptionQuery = string.Empty;
+    private PrescriptionDto? _prescription;
 
     public SaleViewModel(IApiClient apiClient, Loc loc, string userName = "")
     {
@@ -37,6 +39,7 @@ public sealed class SaleViewModel : ObservableObject
         HoldCommand = new RelayCommand(Hold, () => Cart.Count > 0);
         ResumeCommand = new RelayCommand(Resume, () => _held is not null);
         ClearCommand = new RelayCommand(ClearCart, () => Cart.Count > 0);
+        FindPrescriptionCommand = new AsyncRelayCommand(FindPrescriptionAsync);
 
         Cart.CollectionChanged += (_, _) =>
         {
@@ -63,6 +66,23 @@ public sealed class SaleViewModel : ObservableObject
     public RelayCommand HoldCommand { get; }
     public RelayCommand ResumeCommand { get; }
     public RelayCommand ClearCommand { get; }
+
+    public AsyncRelayCommand FindPrescriptionCommand { get; }
+
+    /// <summary>The prescription attached to this invoice, if any. Sent with the sale and dispensed after it.</summary>
+    public Guid? PrescriptionId => _prescription?.Id;
+
+    public bool HasPrescription => _prescription is not null;
+
+    public string PrescriptionQuery
+    {
+        get => _prescriptionQuery;
+        set => SetProperty(ref _prescriptionQuery, value);
+    }
+
+    public string PrescriptionLabel => _prescription is null
+        ? _loc["sale.noPrescription"]
+        : _prescription.PrescriptionNumber + " · " + _prescription.PatientName;
 
     public string SearchText
     {
@@ -246,7 +266,6 @@ public sealed class SaleViewModel : ObservableObject
 
     public string UserLabel { get; }
 
-    public string SupplierLabel => string.Empty;
 
     private string? _lastInvoiceNumber;
 
@@ -503,10 +522,28 @@ public sealed class SaleViewModel : ObservableObject
             var lines = snapshot.Select(line => new SaleLineInput(line.BatchId, line.Units)).ToList();
             var payments = new List<SalePaymentInput> { new(PaymentMethod, Math.Max(Tendered, Total)) };
 
-            var result = await _apiClient.CreateSaleAsync(_shift.Id, lines, payments, CancellationToken.None);
+            // The pre-check runs before the money is taken, so a cart that does not fit the prescription is
+            // refused here instead of after the receipt exists.
+            if (_prescription is { } attached)
+            {
+                var cartLines = snapshot
+                    .GroupBy(line => line.ProductId)
+                    .Select(group => new PrescriptionCartLineInput(group.Key, group.Sum(line => line.Units)))
+                    .ToList();
+                var check = await _apiClient.ValidatePrescriptionAsync(attached.Id, cartLines, CancellationToken.None);
+                if (!check.IsSuccess)
+                {
+                    StatusMessage = _loc["sale.prescriptionCheckFailed"] + " " + DescribeError(check.Error);
+                    return false;
+                }
+            }
+
+            var result = await _apiClient.CreateSaleAsync(_shift.Id, lines, payments, PrescriptionId, CancellationToken.None);
             if (!result.IsSuccess || result.Value is null)
             {
-                StatusMessage = DescribeError(result.Error);
+                StatusMessage = result.Error?.Code == "PRESCRIPTION_REQUIRED"
+                    ? _loc["sale.prescriptionRequired"]
+                    : DescribeError(result.Error);
                 return false;
             }
 
@@ -515,6 +552,16 @@ public sealed class SaleViewModel : ObservableObject
             LastReceipt = BuildReceipt(result.Value, snapshot);
             StatusMessage = _loc["sale.saved"] + " " + result.Value.InvoiceNumber;
             ClearCart();
+
+            if (_prescription is { } dispensed)
+            {
+                var dispense = await _apiClient.DispensePrescriptionAsync(dispensed.Id, result.Value.Id, CancellationToken.None);
+                StatusMessage = dispense.IsSuccess
+                    ? StatusMessage + " · " + _loc["sale.prescriptionAttached"] + " " + dispensed.PrescriptionNumber
+                    : StatusMessage + " · " + _loc["sale.dispenseFailed"] + " " + DescribeError(dispense.Error);
+                ClearPrescription();
+            }
+
             await RefreshBalancesAsync();
             return true;
         }
@@ -683,6 +730,64 @@ public sealed class SaleViewModel : ObservableObject
         PayCommand.RaiseCanExecuteChanged();
         HoldCommand.RaiseCanExecuteChanged();
         ClearCommand.RaiseCanExecuteChanged();
+    }
+
+    /// <summary>
+    /// Looks a prescription up by number, patient, prescriber or customer and attaches the first dispensable
+    /// match to the invoice. An expired or exhausted prescription is refused with the reason, not attached.
+    /// </summary>
+    public async Task<bool> FindPrescriptionAsync()
+    {
+        var term = PrescriptionQuery.Trim();
+        if (term.Length == 0)
+        {
+            ClearPrescription();
+            return false;
+        }
+
+        var found = await _apiClient.GetPrescriptionsAsync(term, null, CancellationToken.None);
+        if (!found.IsSuccess || found.Value is null)
+        {
+            StatusMessage = DescribeError(found.Error);
+            return false;
+        }
+
+        var match = found.Value.FirstOrDefault(prescription => prescription.IsDispensable);
+        if (match is null)
+        {
+            StatusMessage = found.Value.Count == 0
+                ? _loc["sale.prescriptionNotFound"]
+                : _loc["sale.prescriptionNotDispensable"];
+            return false;
+        }
+
+        AttachPrescription(match);
+        return true;
+    }
+
+    public void AttachPrescription(PrescriptionDto prescription)
+    {
+        _prescription = prescription;
+        PrescriptionQuery = prescription.PrescriptionNumber;
+        StatusMessage = _loc["sale.prescriptionAttached"] + " " + prescription.PrescriptionNumber +
+                        " · " + prescription.PatientName;
+        OnPropertyChanged(nameof(PrescriptionId));
+        OnPropertyChanged(nameof(HasPrescription));
+        OnPropertyChanged(nameof(PrescriptionLabel));
+    }
+
+    public void ClearPrescription()
+    {
+        if (_prescription is null)
+        {
+            return;
+        }
+
+        _prescription = null;
+        PrescriptionQuery = string.Empty;
+        OnPropertyChanged(nameof(PrescriptionId));
+        OnPropertyChanged(nameof(HasPrescription));
+        OnPropertyChanged(nameof(PrescriptionLabel));
     }
 
     private string DescribeError(ApiErrorBody? error)

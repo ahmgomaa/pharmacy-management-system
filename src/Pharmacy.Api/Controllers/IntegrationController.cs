@@ -20,7 +20,7 @@ public sealed class IntegrationController(PmsDbContext db) : ControllerBase
                    o.status AS "Status", o.retry_count AS "RetryCount", o.last_error AS "LastError",
                    o.created_at AS "CreatedAt"
             FROM integration_outbox o
-            WHERE ({status} = '' OR o.status = {status})
+            WHERE (coalesce({status}, '') = '' OR o.status = coalesce({status}, ''))
             ORDER BY o.created_at DESC
             LIMIT 200
             """).ToListAsync(cancellationToken);

@@ -19,6 +19,19 @@ public sealed record ProfitRowDto(DateOnly Day, int Receipts, decimal Revenue, d
 /// <summary>One batch that runs out inside the expiry window, with the stock left in it.</summary>
 public sealed record ExpiryAlertDto(string Sku, string NameAr, string NameEn, string BatchNumber, DateOnly ExpiryDate, decimal OnHand);
 
+/// <summary>One item's sales over a range: units sold, what they were worth, and its share of the range.</summary>
+public sealed record ItemSalesRowDto(Guid MedicineId, string Sku, string NameEn, string NameAr, decimal Quantity, decimal Value);
+
+/// <summary>One line of an item's own sales: which day, which receipt, how many and how much.</summary>
+public sealed record ItemSaleLineDto(DateOnly Day, string InvoiceNumber, decimal Quantity, decimal Value);
+
+/// <summary>One movement of stock: when, what moved, the document behind it, in or out, and the balance after it.</summary>
+public sealed record StockMovementRowDto(DateOnly Day, DateTimeOffset At, string Sku, string NameEn, string DocumentType,
+    string DocumentNumber, decimal In, decimal Out, decimal Balance);
+
+/// <summary>One receipt of a chosen day: its number, when it was rung up, what it took and how it was paid.</summary>
+public sealed record DayReceiptDto(string InvoiceNumber, DateTimeOffset SoldAt, decimal Total, string PaymentStatus);
+
 /// <summary>One row of the integration queue: what was sent where, how it went and why it failed.</summary>
 public sealed record IntegrationMessageDto(Guid Id, string TargetSystem, string EventType, string Status, int RetryCount,
     string? LastError, DateTimeOffset CreatedAt);

@@ -59,6 +59,20 @@ Conventions:
 | POST | `/prescriptions/{id}/dispense` | `prescriptions.validate` | Dispense a receipt against a prescription: link the sale, move the dispensed quantities, write the controlled register entries. Idempotent on the sale | `{ saleId }` | 200 with `{ header, items }` | `NOT_FOUND`, `PRESCRIPTION_MISMATCH`, `OVER_DISPENSED`, `PRESCRIPTION_EXPIRED`, `PRESCRIPTION_REJECTED`, `PRESCRIPTION_EXHAUSTED` |
 | GET | `/controlled-register` | `clinical.view_controlled` | The append-only MED-014 register, filterable by text and date range | - | 200 with `{ items, page, pageSize, totalCount }` | `NOT_ALLOWED` |
 
+## Compliance: ETA documents and EDA track and trace
+
+| Method | Path | Permission | Purpose | Request body | Success | Error codes |
+| --- | --- | --- | --- | --- | --- | --- |
+| GET | `/tax-documents` | `finance.view` | The e-invoice and e-receipt documents with their state, searchable by invoice, authority UUID or error | - | 200 with `{ items, page, pageSize, totalCount }` | `NOT_ALLOWED` |
+| POST | `/tax-documents/{id}/retry` | `settings.manage` | Put a refused document back to PENDING and queue it again in the outbox | - | 200 with `{ id, status, queued }` | `NOT_FOUND`, `ALREADY_PENDING`, `ALREADY_ACCEPTED` |
+| GET | `/tax-settings` | `settings.manage` | The taxpayer registration and the environment | - | 200 with `{ taxpayerRegistration, environment, environments, ready }` | `NOT_ALLOWED` |
+| PUT | `/tax-settings` | `settings.manage` | Save the taxpayer registration and the environment | `{ taxpayerRegistration, environment }` | 200 with the saved settings | `INVALID_REQUEST` |
+| GET | `/traceability/events` | `inventory.view` | The DataMatrix reporting events with serial, batch, medicine and reported state | - | 200 with `{ items, page, pageSize, totalCount }` | `NOT_ALLOWED` |
+| POST | `/traceability/events/{id}/retry` | `settings.manage` | Queue a refused reporting event again | - | 200 with `{ id, submittedStatus, queued }` | `NOT_FOUND`, `ALREADY_PENDING` |
+| POST | `/traceability/batches/{id}/quarantine` | `inventory.adjust` | Block a batch the authority will not accept: quarantine the batch and its serials, take its stock off the shelf | `{ reason }` | 200 with `{ id, batchNumber, status, quarantined, reason }` | `NOT_FOUND`, `BATCH_BLOCKED` |
+
+A retry is never a state the sender cannot see: it puts the document or event back to PENDING and inserts a row in `integration_outbox` for `ETA` or `EDA_DTTS`, which is the queue the sender reads. An accepted document is refused a retry, because the authority has already registered it.
+
 `GET /reports/stock-on-hand` answers one row per active medicine with `sku`, `nameAr`, `nameEn`, `onHand`,
 `available`, `quarantined`, `expired` and `minimumStock`, plus a `definition` string. `onHand` is every unit on
 the shelf whatever state its batch is in; `available` is what can be sold, meaning active batches that are not
@@ -84,7 +98,7 @@ These are the places where the implementation knowingly differs from the documen
 | Errors from the pre-existing controllers | One RFC 9457 format everywhere | The routes in this reference return RFC 9457 with a `code` extension; the older controllers (users, roles, settings, audit logs, auth) still return their original envelope | Those controllers belong to the previous phase and are unchanged so nothing already working breaks. They are scheduled for the same format. |
 | Shift expected cash | Not specified | Opening float plus cash sales, plus pay-ins, minus pay-outs and expenses | The cash movements belong to the shift, so a drawer that is short because of an expense must not look short by that amount. The screen and the close response use this figure. |
 | Rounding | Not specified | Sale line totals round half away from zero at two decimals, and the sale total is the sum of the lines | Matches what the cash drawer expects and what the reconciliation query checks. |
-| Sale screen fields with no model behind them | The reference layout has Box and Supplier on the sale header, and Package and Kobon buttons | Box shows the register's cash drawer name, Supplier stays empty, and Package and Kobon are visible but disabled with a "not available yet" tooltip | A sale has no supplier and no coupon in this schema, and the unit is the base unit. Showing an empty or disabled control is honest; inventing a value would not be. |
+| Sale screen fields with no model behind them | The reference layout has Box and Supplier on the sale header, and Package and Kobon buttons | Box shows the register's cash drawer name; Supplier, Package and Kobon are gone | A sale has no supplier, no coupon and no pack concept in this schema, and the unit is the base unit. A disabled button where the hand lands is worse than no button: the till commits with one control, Pay (F9). |
 | Line discounts | The reference layout has Dis % and Dis Value per line | The columns are shown and read as zero, and the invoice-level discount is display only until the API accepts it | POST /sales has no discount field yet; the next slice adds it so the discount changes the total the server stores, not just the screen. |
 | Prescriptions | A sale can reference a prescription | `prescriptionId` is accepted and required for prescription-only products and for every controlled medicine; the prescription screen exists and dispenses a receipt against a prescription | The register is written by the dispense call, not by the sale, so a controlled sale without a prescription is refused at the sale and the register entry is never missing. |
 | Patient national ID in the register | The register records the patient's national ID | The column exists (`patient_national_id_encrypted`) and stays empty until a screen collects it with PDPL consent | Collecting an encrypted national ID needs the consent flow, which is not built. |

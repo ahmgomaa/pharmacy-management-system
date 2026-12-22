@@ -19,6 +19,8 @@ public sealed class ReportsController(PmsDbContext db, ICurrentRequestContext re
         [FromQuery] DateOnly? from = null,
         [FromQuery] DateOnly? to = null,
         [FromQuery] int? days = null,
+        [FromQuery] Guid? item = null,
+        [FromQuery] string? q = null,
         CancellationToken cancellationToken = default)
     {
         if (requestContext.BranchId is null)
@@ -151,6 +153,124 @@ public sealed class ReportsController(PmsDbContext db, ICurrentRequestContext re
                 });
             }
 
+            case "day-receipts":
+            {
+                var day = from ?? DateOnly.FromDateTime(DateTime.UtcNow);
+                var rows = await db.Database.SqlQuery<DayReceiptRow>($"""
+                    SELECT s.invoice_number AS "InvoiceNumber",
+                           s.sale_date AS "SoldAt",
+                           s.total_amount AS "Total",
+                           s.payment_status AS "PaymentStatus"
+                    FROM sales s
+                    WHERE s.branch_id = {branchId}
+                      AND s.status = 'COMPLETED'
+                      AND (s.sale_date AT TIME ZONE 'Africa/Cairo')::date = {day}
+                    ORDER BY s.sale_date
+                    LIMIT 500
+                    """).ToListAsync(cancellationToken);
+
+                return Ok(new { report = "day-receipts", date = day, rows });
+            }
+
+            case "item-sales":
+            {
+                var rows = await db.Database.SqlQuery<ItemSalesRow>($"""
+                    SELECT m.id AS "MedicineId", m.sku AS "Sku", m.name_en AS "NameEn", m.name_ar AS "NameAr",
+                           sum(si.quantity)::numeric AS "Quantity",
+                           sum(si.line_total)::numeric AS "Value"
+                    FROM sales s
+                    JOIN sale_items si ON si.sale_id = s.id
+                    JOIN medicines m ON m.id = si.medicine_id
+                    WHERE s.branch_id = {branchId}
+                      AND s.status = 'COMPLETED'
+                      AND s.sale_date BETWEEN {start} AND {end}
+                    GROUP BY m.id, m.sku, m.name_en, m.name_ar
+                    ORDER BY 4 DESC
+                    LIMIT 500
+                    """).ToListAsync(cancellationToken);
+
+                return Ok(new
+                {
+                    report = "item-sales",
+                    from = DateOnly.FromDateTime(start),
+                    to = DateOnly.FromDateTime(end),
+                    rows
+                });
+            }
+
+            case "item-sales-detail":
+            {
+                if (item is null)
+                {
+                    return this.ProblemWithCode(StatusCodes.Status400BadRequest, "INVALID_REQUEST", "An item is required.");
+                }
+
+                var rows = await db.Database.SqlQuery<ItemSaleLineRow>($"""
+                    SELECT (s.sale_date AT TIME ZONE 'Africa/Cairo')::date AS "Day",
+                           s.invoice_number AS "InvoiceNumber",
+                           sum(si.quantity)::numeric AS "Quantity",
+                           sum(si.line_total)::numeric AS "Value"
+                    FROM sales s
+                    JOIN sale_items si ON si.sale_id = s.id
+                    WHERE s.branch_id = {branchId}
+                      AND s.status = 'COMPLETED'
+                      AND si.medicine_id = {item}
+                      AND s.sale_date BETWEEN {start} AND {end}
+                    GROUP BY 1, s.invoice_number, s.sale_date
+                    ORDER BY s.sale_date
+                    LIMIT 500
+                    """).ToListAsync(cancellationToken);
+
+                return Ok(new { report = "item-sales-detail", item, rows });
+            }
+
+            case "item-movement":
+            {
+                var code = (q ?? string.Empty).Trim();
+                var rows = await db.Database.SqlQuery<StockMovementRow>($"""
+                    WITH movements AS (
+                        SELECT m.sku AS "Sku", m.name_en AS "NameEn",
+                               sm.created_at AS "At",
+                               (sm.created_at AT TIME ZONE 'Africa/Cairo')::date AS "Day",
+                               sm.movement_type AS "DocumentType",
+                               coalesce(s.invoice_number, '') AS "DocumentNumber",
+                               CASE WHEN sm.quantity_change > 0 THEN sm.quantity_change ELSE 0 END AS "In",
+                               CASE WHEN sm.quantity_change < 0 THEN -sm.quantity_change ELSE 0 END AS "Out",
+                               sum(sm.quantity_change) OVER (PARTITION BY m.id ORDER BY sm.created_at, sm.id
+                                                             ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS "Balance"
+                        FROM stock_movements sm
+                        JOIN batches b ON b.id = sm.batch_id
+                        JOIN medicines m ON m.id = b.medicine_id
+                        LEFT JOIN sales s ON sm.reference_type = 'SALE' AND s.id = sm.reference_id
+                        WHERE sm.branch_id = {branchId}
+                          AND sm.created_at BETWEEN {start} AND {end}
+                          AND ({code} = '' OR m.sku ILIKE '%' || {code} || '%')
+                    )
+                    SELECT "Sku", "NameEn", "At", "Day", "DocumentType", "DocumentNumber", "In", "Out", "Balance"
+                    FROM movements
+                    ORDER BY "At", "Sku"
+                    LIMIT 500
+                    """).ToListAsync(cancellationToken);
+
+                var opening = 0m;
+                if (code.Length > 0)
+                {
+                    opening = await db.Database
+                        .SqlQuery<decimal>($"""
+                            SELECT coalesce(sum(sm.quantity_change), 0)::numeric AS "Value"
+                            FROM stock_movements sm
+                            JOIN batches b ON b.id = sm.batch_id
+                            JOIN medicines m ON m.id = b.medicine_id
+                            WHERE sm.branch_id = {branchId}
+                              AND sm.created_at < {start}
+                              AND m.sku ILIKE '%' || {code} || '%'
+                            """)
+                        .SingleAsync(cancellationToken);
+                }
+
+                return Ok(new { report = "item-movement", from = DateOnly.FromDateTime(start), to = DateOnly.FromDateTime(end), opening, rows });
+            }
+
             default:
                 return this.ProblemWithCode(StatusCodes.Status404NotFound, "NOT_FOUND", $"There is no report called '{name}'.");
         }
@@ -163,5 +283,14 @@ public sealed record StockRow(string Sku, string NameAr, string NameEn, decimal 
     decimal Quarantined, decimal Expired, decimal MinimumStock);
 
 public sealed record ExpiryRow(string Sku, string NameAr, string NameEn, string BatchNumber, DateOnly ExpiryDate, decimal OnHand);
+
+public sealed record StockMovementRow(string Sku, string NameEn, DateTimeOffset At, DateOnly Day, string DocumentType,
+    string DocumentNumber, decimal In, decimal Out, decimal Balance);
+
+public sealed record ItemSalesRow(Guid MedicineId, string Sku, string NameEn, string NameAr, decimal Quantity, decimal Value);
+
+public sealed record ItemSaleLineRow(DateOnly Day, string InvoiceNumber, decimal Quantity, decimal Value);
+
+public sealed record DayReceiptRow(string InvoiceNumber, DateTimeOffset SoldAt, decimal Total, string PaymentStatus);
 
 public sealed record ProfitRow(DateOnly Day, int Receipts, decimal Revenue, decimal Cost, decimal Refunds, decimal Profit);

@@ -95,4 +95,60 @@ public sealed class ReportsViewModelTests
         Assert.True(viewModel.HasStatus);
         Assert.Empty(viewModel.SalesRows);
     }
+
+    [Fact]
+    public async Task The_calendar_tab_opens_on_the_day_it_is_given()
+    {
+        var viewModel = Create(Today);
+        await viewModel.LoadAsync();
+
+        await viewModel.ShowCalendarAsync(Today.AddDays(-3));
+
+        Assert.Equal(5, viewModel.SelectedTab);
+        Assert.Equal(Today.AddDays(-3).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), viewModel.Calendar.SelectedDayLabel);
+        Assert.NotEmpty(viewModel.Calendar.DayReceipts);
+    }
+
+    [Fact]
+    public async Task The_quick_range_buttons_set_the_dates_and_reload()
+    {
+        var viewModel = Create(Today);
+
+        viewModel.SetRangeCommand.Execute("today");
+        await viewModel.LoadAsync();
+
+        Assert.Equal(Today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), viewModel.FromText);
+        Assert.Equal(Today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), viewModel.ToText);
+        Assert.Null(viewModel.StatusMessage);
+        Assert.NotEmpty(viewModel.SalesRows);
+    }
+
+    [Fact]
+    public async Task The_item_sales_tab_carries_units_value_and_share()
+    {
+        var viewModel = Create(Today);
+
+        await viewModel.LoadAsync();
+
+        Assert.NotEmpty(viewModel.ItemRows);
+        var quantities = viewModel.ItemRows.Select(row => row.Quantity).ToList();
+        Assert.Equal(quantities.OrderByDescending(value => value).ToList(), quantities);
+        Assert.All(viewModel.ItemRows, row => Assert.EndsWith("%", row.ShareLabel));
+    }
+
+    [Fact]
+    public async Task The_movement_tab_lists_movements_and_can_narrow_to_one_item()
+    {
+        var viewModel = Create(Today);
+
+        await viewModel.LoadAsync();
+        Assert.NotEmpty(viewModel.MovementRows);
+
+        viewModel.MovementFilter = viewModel.MovementRows[0].Sku;
+        await viewModel.LoadMovementsAsync();
+
+        Assert.NotEmpty(viewModel.MovementRows);
+        Assert.All(viewModel.MovementRows, row => Assert.Equal(viewModel.MovementRows[0].Sku, row.Sku));
+        Assert.True(viewModel.HasOpeningBalance);
+    }
 }

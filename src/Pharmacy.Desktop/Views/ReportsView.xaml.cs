@@ -34,6 +34,15 @@ public partial class ReportsView : UserControl
         }
     }
 
+    private async void OnMovementKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter && ViewModel is { } viewModel)
+        {
+            e.Handled = true;
+            await viewModel.LoadMovementsAsync();
+        }
+    }
+
     private async void OnDateKeyDown(object sender, KeyEventArgs e)
     {
         if (e.Key == Key.Enter && ViewModel is { } viewModel)

@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
 using Pharmacy.Desktop.Core.Infrastructure;
+using Pharmacy.Desktop.Core.Modules.Calendar;
 using Pharmacy.Desktop.Core.Localization;
 
 namespace Pharmacy.Desktop.Core.Modules.Reports;
@@ -18,6 +19,10 @@ public sealed class ReportsViewModel : ObservableObject
     private string _toText;
     private string? _statusMessage;
     private bool _isBusy;
+    private int _selectedTab;
+    private ItemSalesViewRow? _selectedItem;
+    private string _movementFilter = string.Empty;
+    private decimal _openingBalance;
 
     public ReportsViewModel(IApiClient apiClient, Loc loc, Func<DateOnly>? today = null)
     {
@@ -32,6 +37,12 @@ public sealed class ReportsViewModel : ObservableObject
         SalesRows = new ObservableCollection<SalesSummaryRowDto>();
         StockRows = new ObservableCollection<StockOnHandRowDto>();
         ProfitRows = new ObservableCollection<ProfitRowDto>();
+        Calendar = new SalesCalendar(apiClient, loc, _today, todayValue);
+        ItemRows = new ObservableCollection<ItemSalesViewRow>();
+        ItemLines = new ObservableCollection<ItemSaleLineDto>();
+        MovementRows = new ObservableCollection<StockMovementRowDto>();
+        SetRangeCommand = new AsyncRelayCommand<string>(range => { ApplyRange(range); return LoadAsync(); });
+        MovementFilterCommand = new AsyncRelayCommand(LoadMovementsAsync, () => !IsBusy);
         RunCommand = new AsyncRelayCommand(LoadAsync, () => !IsBusy);
     }
 
@@ -41,7 +52,63 @@ public sealed class ReportsViewModel : ObservableObject
 
     public ObservableCollection<ProfitRowDto> ProfitRows { get; }
 
+    public SalesCalendar Calendar { get; }
+
+    public ObservableCollection<ItemSalesViewRow> ItemRows { get; }
+
+    public ObservableCollection<ItemSaleLineDto> ItemLines { get; }
+
+    public ItemSalesViewRow? SelectedItem
+    {
+        get => _selectedItem;
+        set
+        {
+            if (SetProperty(ref _selectedItem, value))
+            {
+                _ = LoadItemLinesAsync();
+            }
+        }
+    }
+
+    public string ItemCountLabel => ItemRows.Count.ToString(CultureInfo.InvariantCulture);
+
+    public string ItemQuantityLabel => ItemRows.Sum(row => row.Quantity).ToString("0.###", CultureInfo.InvariantCulture);
+
+    public string ItemValueLabel => _loc.FormatMoney(ItemRows.Sum(row => row.Value));
+
+    public string ItemLinesTitle => _selectedItem is null ? string.Empty : _selectedItem.NameEn;
+
+    public string ItemLinesTotalLabel => _loc.FormatMoney(ItemLines.Sum(line => line.Value));
+
+    public int SelectedTab
+    {
+        get => _selectedTab;
+        set => SetProperty(ref _selectedTab, value);
+    }
+
     public AsyncRelayCommand RunCommand { get; }
+
+    public AsyncRelayCommand<string> SetRangeCommand { get; }
+
+    public AsyncRelayCommand MovementFilterCommand { get; }
+
+    public ObservableCollection<StockMovementRowDto> MovementRows { get; }
+
+    public string MovementFilter
+    {
+        get => _movementFilter;
+        set => SetProperty(ref _movementFilter, value);
+    }
+
+    public string OpeningBalanceLabel => _loc.FormatMoney(_openingBalance);
+
+    public bool HasOpeningBalance => !string.IsNullOrWhiteSpace(MovementFilter);
+
+    public string MovementInLabel => MovementRows.Sum(row => row.In).ToString("0.###", CultureInfo.InvariantCulture);
+
+    public string MovementOutLabel => MovementRows.Sum(row => row.Out).ToString("0.###", CultureInfo.InvariantCulture);
+
+    public string MovementCountLabel => MovementRows.Count.ToString(CultureInfo.InvariantCulture);
 
     public string FromText
     {
@@ -165,12 +232,124 @@ public sealed class ReportsViewModel : ObservableObject
                 failures++;
             }
 
+            var items = await _apiClient.GetItemSalesAsync(from, to, CancellationToken.None);
+            ItemRows.Clear();
+            ItemLines.Clear();
+            _selectedItem = null;
+            OnPropertyChanged(nameof(SelectedItem));
+            OnPropertyChanged(nameof(ItemLinesTitle));
+            if (items.IsSuccess && items.Value is not null)
+            {
+                var total = items.Value.Sum(row => row.Value);
+                foreach (var row in items.Value.OrderByDescending(row => row.Quantity).ThenBy(row => row.NameEn))
+                {
+                    var share = total <= 0m ? 0m : Math.Round(row.Value * 100m / total, 1, MidpointRounding.AwayFromZero);
+                    ItemRows.Add(new ItemSalesViewRow(row, share));
+                }
+            }
+            else
+            {
+                failures++;
+            }
+
+            await LoadMovementsAsync();
+            await Calendar.ShowMonthAsync(to);
+
             StatusMessage = failures > 0 ? _loc["reports.failed"] : null;
             RaiseTotals();
         }
         finally
         {
             IsBusy = false;
+        }
+    }
+
+    private void ApplyRange(string? range)
+    {
+        var today = _today();
+        var (start, end) = (range ?? string.Empty).ToLowerInvariant() switch
+        {
+            "today" => (today, today),
+            "week" => (today.AddDays(-(((int)today.DayOfWeek + 1) % 7)), today),
+            "month" => (new DateOnly(today.Year, today.Month, 1), today),
+            _ => (today.AddDays(-30), today)
+        };
+
+        FromText = FormatDate(start);
+        ToText = FormatDate(end);
+    }
+
+    public async Task LoadMovementsAsync()
+    {
+        if (!TryReadRange(out var from, out var to))
+        {
+            return;
+        }
+
+        var movements = await _apiClient.GetStockMovementsAsync(MovementFilter, from, to, CancellationToken.None);
+        MovementRows.Clear();
+        _openingBalance = 0m;
+        if (movements.IsSuccess && movements.Value is not null)
+        {
+            foreach (var row in movements.Value)
+            {
+                MovementRows.Add(row);
+            }
+
+            if (!string.IsNullOrWhiteSpace(MovementFilter))
+            {
+                // The first row of a filtered view carries the balance the item started the range with.
+                var first = movements.Value.FirstOrDefault();
+                if (first is not null)
+                {
+                    _openingBalance = first.Balance - first.In + first.Out;
+                }
+            }
+        }
+
+        OnPropertyChanged(nameof(OpeningBalanceLabel));
+        OnPropertyChanged(nameof(HasOpeningBalance));
+        OnPropertyChanged(nameof(MovementInLabel));
+        OnPropertyChanged(nameof(MovementOutLabel));
+        OnPropertyChanged(nameof(MovementCountLabel));
+    }
+
+    public async Task LoadItemLinesAsync()
+    {
+        ItemLines.Clear();
+        OnPropertyChanged(nameof(ItemLinesTitle));
+        if (_selectedItem is null)
+        {
+            OnPropertyChanged(nameof(ItemLinesTotalLabel));
+            return;
+        }
+
+        if (!TryReadRange(out var from, out var to))
+        {
+            return;
+        }
+
+        var lines = await _apiClient.GetItemSaleLinesAsync(_selectedItem.MedicineId, from, to, CancellationToken.None);
+        if (lines.IsSuccess && lines.Value is not null)
+        {
+            foreach (var line in lines.Value.OrderBy(line => line.Day))
+            {
+                ItemLines.Add(line);
+            }
+        }
+
+        OnPropertyChanged(nameof(ItemLinesTotalLabel));
+    }
+
+    /// <summary>Opens the calendar tab on a given day with that day's receipts, for a day picked elsewhere.</summary>
+    public async Task ShowCalendarAsync(DateOnly day)
+    {
+        SelectedTab = 5;
+        await Calendar.ShowMonthAsync(day);
+        var cell = Calendar.Cells.FirstOrDefault(candidate => !candidate.IsEmpty && candidate.Date == day);
+        if (cell is not null)
+        {
+            await Calendar.SelectDayAsync(cell);
         }
     }
 
@@ -189,6 +368,9 @@ public sealed class ReportsViewModel : ObservableObject
 
     private void RaiseTotals()
     {
+        OnPropertyChanged(nameof(ItemCountLabel));
+        OnPropertyChanged(nameof(ItemQuantityLabel));
+        OnPropertyChanged(nameof(ItemValueLabel));
         OnPropertyChanged(nameof(SalesReceiptsLabel));
         OnPropertyChanged(nameof(SalesTotalLabel));
         OnPropertyChanged(nameof(StockItemCountLabel));

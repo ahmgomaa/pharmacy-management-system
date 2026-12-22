@@ -16,6 +16,50 @@
             <Setter Property="FlowDirection" Value="LeftToRight" />
             <Setter Property="HorizontalAlignment" Value="Right" />
         </Style>
+        <Style x:Key="NameCell" TargetType="TextBlock">
+            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+        </Style>
+        <Style x:Key="CalendarDay" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="FontWeight" Value="Medium" />
+        </Style>
+        <Style x:Key="CalendarFigures" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="Foreground" Value="{StaticResource OnSurfaceVariantBrush}" />
+            <Setter Property="FlowDirection" Value="LeftToRight" />
+        </Style>
+        <Style x:Key="CalendarHeader" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="Foreground" Value="{StaticResource OnSurfaceVariantBrush}" />
+            <Setter Property="HorizontalAlignment" Value="Center" />
+        </Style>
+        <Style x:Key="CalendarCellButton" TargetType="Button">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Padding" Value="3,1" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Face" Background="{TemplateBinding Background}"
+                                BorderBrush="{StaticResource OutlineVariantBrush}" BorderThickness="0,0,1,1"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Left" VerticalAlignment="Top" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                                <Setter TargetName="Face" Property="Background" Value="{StaticResource PrimaryContainerBrush}" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding IsToday}" Value="True">
+                                <Setter TargetName="Face" Property="BorderBrush" Value="{StaticResource PrimaryBrush}" />
+                                <Setter TargetName="Face" Property="BorderThickness" Value="1" />
+                            </DataTrigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Face" Property="Background" Value="{StaticResource HoverRowBrush}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
         <Style x:Key="StripCell" TargetType="Border">
             <Setter Property="Background" Value="{StaticResource PanelBrush}" />
             <Setter Property="BorderBrush" Value="{StaticResource OutlineVariantBrush}" />
@@ -82,7 +126,7 @@
                     <DataGrid Grid.Row="1" AutoGenerateColumns="False" IsReadOnly="True" ItemsSource="{Binding Expiring}">
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.sku]}" Binding="{Binding Sku}" Width="70" MinWidth="70" />
-                            <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.product]}" Binding="{Binding NameEn}" Width="*" MinWidth="110" />
+                            <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.product]}" Binding="{Binding NameEn}" Width="*" MinWidth="160" ElementStyle="{StaticResource NameCell}" />
                             <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.batch]}" Binding="{Binding BatchNumber}" Width="60" MinWidth="60" />
                             <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.expiry]}" Binding="{Binding ExpiryDate, StringFormat={}{0:yyyy-MM-dd}}" Width="70" MinWidth="70" />
                             <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.daysLeft]}" Binding="{Binding DaysLeft}" Width="52" MinWidth="52" ElementStyle="{StaticResource NumCell}" />
@@ -103,7 +147,7 @@
                     <DataGrid Grid.Row="1" AutoGenerateColumns="False" IsReadOnly="True" ItemsSource="{Binding LowStock}">
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.sku]}" Binding="{Binding Sku}" Width="70" MinWidth="70" />
-                            <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.product]}" Binding="{Binding NameEn}" Width="*" MinWidth="110" />
+                            <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.product]}" Binding="{Binding NameEn}" Width="*" MinWidth="160" ElementStyle="{StaticResource NameCell}" />
                             <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.available]}" Binding="{Binding Available, StringFormat={}{0:0.###}}" Width="60" MinWidth="60" ElementStyle="{StaticResource NumCell}" />
                             <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.minimum]}" Binding="{Binding MinimumStock, StringFormat={}{0:0.###}}" Width="62" MinWidth="62" ElementStyle="{StaticResource NumCell}" />
                             <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.shortfall]}" Binding="{Binding Shortfall, StringFormat={}{0:0.###}}" Width="60" MinWidth="60" ElementStyle="{StaticResource NumCell}" />
@@ -116,17 +160,54 @@
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" />
                     </Grid.RowDefinitions>
-                    <TextBlock Grid.Row="0" Style="{StaticResource PanelTitle}"
-                               Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[dashboard.sales]}" />
-                    <DataGrid Grid.Row="1" AutoGenerateColumns="False" IsReadOnly="True" ItemsSource="{Binding SalesDays}">
-                        <DataGrid.Columns>
-                            <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.day]}" Binding="{Binding Day, StringFormat={}{0:yyyy-MM-dd}}" Width="90" MinWidth="90" />
-                            <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.receipts]}" Binding="{Binding Receipts}" Width="62" MinWidth="62" ElementStyle="{StaticResource NumCell}" />
-                            <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.total]}" Binding="{Binding Total, StringFormat={}{0:0.00}}" Width="*" MinWidth="90" ElementStyle="{StaticResource NumCell}" />
-                        </DataGrid.Columns>
-                    </DataGrid>
+                    <Grid Grid.Row="0" Margin="0,0,0,2">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <Button Grid.Column="0" Style="{StaticResource TextButton}" Padding="6,0" Content="&#x2039;"
+                                Command="{Binding Calendar.PreviousMonthCommand}"
+                                ToolTip="{Binding Source={x:Static loc:Loc.Instance}, Path=[dashboard.calendar.previous]}" />
+                        <TextBlock Grid.Column="1" Style="{StaticResource PanelTitle}" Margin="0" HorizontalAlignment="Center"
+                                   Text="{Binding Calendar.MonthLabel}" />
+                        <Button Grid.Column="2" Style="{StaticResource TextButton}" Padding="6,0" Content="&#x203a;"
+                                Command="{Binding Calendar.NextMonthCommand}"
+                                ToolTip="{Binding Source={x:Static loc:Loc.Instance}, Path=[dashboard.calendar.next]}" />
+                    </Grid>
+                    <ItemsControl Grid.Row="1" ItemsSource="{Binding Calendar.WeekdayLabels}">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <UniformGrid Rows="1" Columns="7" />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <TextBlock Style="{StaticResource CalendarHeader}" Text="{Binding}" />
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <ItemsControl Grid.Row="2" ItemsSource="{Binding Calendar.Cells}">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <UniformGrid Rows="6" Columns="7" />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Button Style="{StaticResource CalendarCellButton}" CommandParameter="{Binding}"
+                                        Command="{Binding DataContext.Calendar.SelectDayCommand, RelativeSource={RelativeSource AncestorType=UserControl}}">
+                                    <StackPanel>
+                                        <TextBlock Style="{StaticResource CalendarDay}" Text="{Binding DayLabel}" />
+                                        <TextBlock Style="{StaticResource CalendarFigures}" Text="{Binding FiguresLabel}" />
+                                    </StackPanel>
+                                </Button>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
                 </Grid>
             </Border>
 
@@ -137,16 +218,34 @@
                         <RowDefinition Height="*" />
                     </Grid.RowDefinitions>
                     <TextBlock Grid.Row="0" Style="{StaticResource PanelTitle}"
-                               Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[dashboard.failed]}" />
-                    <DataGrid Grid.Row="1" AutoGenerateColumns="False" IsReadOnly="True" ItemsSource="{Binding FailedMessages}">
-                        <DataGrid.Columns>
-                            <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.target]}" Binding="{Binding TargetSystem}" Width="66" MinWidth="66" />
-                            <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.event]}" Binding="{Binding EventType}" Width="*" MinWidth="110" />
-                            <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.status]}" Binding="{Binding Status}" Width="84" MinWidth="84" />
-                            <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.retries]}" Binding="{Binding RetryCount}" Width="50" MinWidth="50" ElementStyle="{StaticResource NumCell}" />
-                            <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.error]}" Binding="{Binding LastError}" Width="*" MinWidth="120" />
-                        </DataGrid.Columns>
-                    </DataGrid>
+                               Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[dashboard.cash.title]}" />
+                    <Grid Grid.Row="1">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="24" />
+                            <RowDefinition Height="24" />
+                            <RowDefinition Height="24" />
+                            <RowDefinition Height="24" />
+                            <RowDefinition Height="24" />
+                            <RowDefinition Height="24" />
+                        </Grid.RowDefinitions>
+
+                        <TextBlock Grid.Row="0" Grid.Column="0" Style="{StaticResource Caption}" Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[dashboard.cash.status]}" />
+                        <TextBlock Grid.Row="0" Grid.Column="1" Style="{StaticResource HeaderValue}" HorizontalAlignment="Right" Text="{Binding ShiftStatusLabel}" />
+                        <TextBlock Grid.Row="1" Grid.Column="0" Style="{StaticResource Caption}" Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[dashboard.cash.opened]}" />
+                        <TextBlock Grid.Row="1" Grid.Column="1" Style="{StaticResource HeaderValue}" HorizontalAlignment="Right" Text="{Binding ShiftOpenedLabel}" />
+                        <TextBlock Grid.Row="2" Grid.Column="0" Style="{StaticResource Caption}" Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[dashboard.cash.float]}" />
+                        <TextBlock Grid.Row="2" Grid.Column="1" Style="{StaticResource HeaderValue}" HorizontalAlignment="Right" Text="{Binding OpeningFloatLabel}" />
+                        <TextBlock Grid.Row="3" Grid.Column="0" Style="{StaticResource Caption}" Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[dashboard.cash.movements]}" />
+                        <TextBlock Grid.Row="3" Grid.Column="1" Style="{StaticResource HeaderValue}" HorizontalAlignment="Right" Text="{Binding MovementsLabel}" />
+                        <TextBlock Grid.Row="4" Grid.Column="0" Style="{StaticResource Caption}" Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[dashboard.cash.expected]}" />
+                        <TextBlock Grid.Row="4" Grid.Column="1" Style="{StaticResource NetValue}" Text="{Binding ExpectedCashLabel}" />
+                        <TextBlock Grid.Row="5" Grid.Column="0" Style="{StaticResource Caption}" Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[dashboard.cash.variance]}" />
+                        <TextBlock Grid.Row="5" Grid.Column="1" Style="{StaticResource HeaderValue}" HorizontalAlignment="Right" Text="{Binding VarianceLabel}" />
+                    </Grid>
                 </Grid>
             </Border>
         </Grid>
@@ -180,8 +279,8 @@
                 </Border>
                 <Border Style="{StaticResource StripCell}">
                     <StackPanel Orientation="Horizontal">
-                        <TextBlock Style="{StaticResource StripLabel}" Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[dashboard.failedCount]}" />
-                        <TextBlock Style="{StaticResource StripValue}" Margin="8,0,0,0" Text="{Binding FailedCountLabel}" />
+                        <TextBlock Style="{StaticResource StripLabel}" Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[dashboard.expectedCash]}" />
+                        <TextBlock Style="{StaticResource StripValue}" Margin="8,0,0,0" Text="{Binding ExpectedCashLabel}" />
                     </StackPanel>
                 </Border>
             </StackPanel>

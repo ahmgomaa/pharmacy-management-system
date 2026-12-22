@@ -7,7 +7,17 @@ namespace Pharmacy.Desktop.Views;
 
 public partial class ReceivingView : UserControl
 {
-    public ReceivingView() => InitializeComponent();
+    public ReceivingView()
+    {
+        InitializeComponent();
+        Loaded += async (_, _) =>
+        {
+            if (DataContext is ReceivingViewModel viewModel && viewModel.Suppliers.Count == 0)
+            {
+                await viewModel.LoadSuppliersAsync();
+            }
+        };
+    }
 
     private ReceivingViewModel? ViewModel => DataContext as ReceivingViewModel;
 

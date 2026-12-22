@@ -19,6 +19,8 @@ The fifteen screens of section 11 of the design document, and where each one sta
 | 13 | Reports | Built | Three tabs over `GET /reports/{name}`: the sales summary by day, stock on hand with the minimum stock, and the profit report (revenue, cost of the batches sold, refunds, profit). One date range drives the two dated reports; each tab carries its own totals strip; F5 runs them again. Reached from the Reports menu. |
 | 14 | Integration queue | Not built | Pending and rejected messages with retry. The APIs are done. |
 | 15 | Admin | Not built | Users, counters, printers and backup. User, role and setting APIs exist from the previous phase. |
+| 16 | Tax invoices and receipts (ETA) | Built | The e-invoice and e-receipt documents with their state: pending, sent, accepted, and refused with the authority's reason. A document the authority refused is resent (F9) back into the queue. The settings tab holds the taxpayer registration and the environment (TEST or PRODUCTION) the documents are sent under. |
+| 17 | Track and trace (EDA) | Built | The DataMatrix reporting events with the serial, batch, medicine, location and reported state, a resend for a refused event (F9), and the quarantine (F7) that takes a batch the authority will not accept off the shelf with its serials and stock. |
 
 Screenshots come from the desktop workflow run on Windows: login, the shell with the catalogue in Arabic and English, the Sale screen, the Return, Shift, Goods receiving, Customers, Products, Dashboard and Reports screens, and the customer dialog.
 

@@ -1,14 +1,15 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
 using Pharmacy.Desktop.Core.Infrastructure;
+using Pharmacy.Desktop.Core.Modules.Calendar;
 using Pharmacy.Desktop.Core.Localization;
 
 namespace Pharmacy.Desktop.Core.Modules.Dashboard;
 
 /// <summary>
 /// The counter's first screen: what is about to expire, what has fallen under its minimum stock,
-/// what the day has sold so far and which integration messages the server rejected.
-/// It reads the report endpoints the API already exposes and adds nothing of its own.
+/// what the day has sold so far and where the drawer stands against the server's expected cash.
+/// It reads the report and shift endpoints the API already exposes and adds nothing of its own.
 /// </summary>
 public sealed class DashboardViewModel : ObservableObject
 {
@@ -22,6 +23,13 @@ public sealed class DashboardViewModel : ObservableObject
     private int _todayReceipts;
     private decimal _todayTotal;
     private string _updatedLabel = string.Empty;
+    private bool _hasShift;
+    private string _shiftStatusLabel = string.Empty;
+    private string _shiftOpenedLabel = string.Empty;
+    private string _openingFloatLabel = string.Empty;
+    private string _movementsLabel = string.Empty;
+    private string _expectedCashLabel = string.Empty;
+    private string _varianceLabel = string.Empty;
 
     public DashboardViewModel(IApiClient apiClient, Loc loc, Func<DateOnly>? today = null)
     {
@@ -31,18 +39,22 @@ public sealed class DashboardViewModel : ObservableObject
 
         Expiring = new ObservableCollection<ExpiryAlertRow>();
         LowStock = new ObservableCollection<LowStockRow>();
-        SalesDays = new ObservableCollection<SalesSummaryRowDto>();
-        FailedMessages = new ObservableCollection<IntegrationMessageDto>();
+        Calendar = new SalesCalendar(apiClient, loc, _today)
+        {
+            DayOpened = day => OpenDayRequested?.Invoke(day)
+        };
         RefreshCommand = new AsyncRelayCommand(LoadAsync, () => !IsBusy);
+        ClearShift();
     }
 
     public ObservableCollection<ExpiryAlertRow> Expiring { get; }
 
     public ObservableCollection<LowStockRow> LowStock { get; }
 
-    public ObservableCollection<SalesSummaryRowDto> SalesDays { get; }
+    public SalesCalendar Calendar { get; }
 
-    public ObservableCollection<IntegrationMessageDto> FailedMessages { get; }
+    /// <summary>Set by the shell wiring so a day picked on the dashboard opens that day's receipts.</summary>
+    public Action<DateOnly>? OpenDayRequested { get; set; }
 
     public AsyncRelayCommand RefreshCommand { get; }
 
@@ -78,13 +90,11 @@ public sealed class DashboardViewModel : ObservableObject
         private set => SetProperty(ref _updatedLabel, value);
     }
 
+    public string TodayLabel => _loc.FormatDate(_today().ToDateTime(TimeOnly.MinValue));
+
     public int ExpiringCount => Expiring.Count;
 
     public int LowStockCount => LowStock.Count;
-
-    public int FailedCount => FailedMessages.Count;
-
-    public string TodayLabel => _loc.FormatDate(_today().ToDateTime(TimeOnly.MinValue));
 
     public string TodayReceiptsLabel => _todayReceipts.ToString(CultureInfo.InvariantCulture);
 
@@ -94,7 +104,47 @@ public sealed class DashboardViewModel : ObservableObject
 
     public string LowStockCountLabel => LowStockCount.ToString(CultureInfo.InvariantCulture);
 
-    public string FailedCountLabel => FailedCount.ToString(CultureInfo.InvariantCulture);
+    public bool HasShift
+    {
+        get => _hasShift;
+        private set => SetProperty(ref _hasShift, value);
+    }
+
+    public string ShiftStatusLabel
+    {
+        get => _shiftStatusLabel;
+        private set => SetProperty(ref _shiftStatusLabel, value);
+    }
+
+    public string ShiftOpenedLabel
+    {
+        get => _shiftOpenedLabel;
+        private set => SetProperty(ref _shiftOpenedLabel, value);
+    }
+
+    public string OpeningFloatLabel
+    {
+        get => _openingFloatLabel;
+        private set => SetProperty(ref _openingFloatLabel, value);
+    }
+
+    public string MovementsLabel
+    {
+        get => _movementsLabel;
+        private set => SetProperty(ref _movementsLabel, value);
+    }
+
+    public string ExpectedCashLabel
+    {
+        get => _expectedCashLabel;
+        private set => SetProperty(ref _expectedCashLabel, value);
+    }
+
+    public string VarianceLabel
+    {
+        get => _varianceLabel;
+        private set => SetProperty(ref _varianceLabel, value);
+    }
 
     public async Task LoadAsync()
     {
@@ -131,7 +181,7 @@ public sealed class DashboardViewModel : ObservableObject
             if (stock.IsSuccess && stock.Value is not null)
             {
                 var rows = stock.Value
-                    .Where(row => row.IsBelowMinimum)
+                    .Where(row => row.MinimumStock > 0 && row.Available <= row.MinimumStock)
                     .Select(row => new LowStockRow(row))
                     .OrderByDescending(row => row.Shortfall)
                     .ThenBy(row => row.NameEn)
@@ -147,55 +197,12 @@ public sealed class DashboardViewModel : ObservableObject
                 failures++;
             }
 
-            var sales = await _apiClient.GetSalesSummaryAsync(today.AddDays(-6), today, CancellationToken.None);
-            SalesDays.Clear();
-            _todayReceipts = 0;
-            _todayTotal = 0m;
-            if (sales.IsSuccess && sales.Value is not null)
-            {
-                foreach (var row in sales.Value.OrderBy(row => row.Day))
-                {
-                    SalesDays.Add(row);
-                }
+            await Calendar.LoadAsync();
+            var todayRow = Calendar.RowFor(today);
+            _todayReceipts = todayRow?.Receipts ?? 0;
+            _todayTotal = todayRow?.Total ?? 0m;
 
-                var todayRow = sales.Value.FirstOrDefault(row => row.Day == today);
-                if (todayRow is not null)
-                {
-                    _todayReceipts = todayRow.Receipts;
-                    _todayTotal = todayRow.Total;
-                }
-            }
-            else
-            {
-                failures++;
-            }
-
-            var rejected = await _apiClient.GetIntegrationMessagesAsync("REJECTED", CancellationToken.None);
-            var deadLettered = await _apiClient.GetIntegrationMessagesAsync("DEAD_LETTER", CancellationToken.None);
-            FailedMessages.Clear();
-            var messages = new List<IntegrationMessageDto>();
-            if (rejected.IsSuccess && rejected.Value is not null)
-            {
-                messages.AddRange(rejected.Value);
-            }
-            else
-            {
-                failures++;
-            }
-
-            if (deadLettered.IsSuccess && deadLettered.Value is not null)
-            {
-                messages.AddRange(deadLettered.Value);
-            }
-            else
-            {
-                failures++;
-            }
-
-            foreach (var message in messages.OrderByDescending(message => message.CreatedAt).Take(50))
-            {
-                FailedMessages.Add(message);
-            }
+            await LoadShiftAsync();
 
             StatusMessage = failures > 0 ? _loc["dashboard.failedLoad"] : null;
             var now = DateTime.Now;
@@ -208,15 +215,55 @@ public sealed class DashboardViewModel : ObservableObject
         }
     }
 
+    private async Task LoadShiftAsync()
+    {
+        var shift = await _apiClient.GetCurrentShiftDetailAsync(CancellationToken.None);
+        if (!shift.IsSuccess || shift.Value is null)
+        {
+            // No open shift is an ordinary answer, not a failure: the drawer has nothing to show yet.
+            ClearShift();
+            return;
+        }
+
+        var detail = shift.Value;
+        var movements = await _apiClient.GetCashMovementsAsync(CancellationToken.None);
+        var net = movements.IsSuccess && movements.Value is not null
+            ? Math.Round(movements.Value.Where(movement => movement.ShiftId == detail.Id).Sum(movement => movement.Amount), 2,
+                MidpointRounding.AwayFromZero)
+            : 0m;
+
+        HasShift = true;
+        ShiftStatusLabel = detail.Status;
+        ShiftOpenedLabel = detail.OpenedAt.ToLocalTime().ToString("HH:mm", CultureInfo.InvariantCulture);
+        OpeningFloatLabel = _loc.FormatMoney(detail.OpeningAmount);
+        MovementsLabel = _loc.FormatMoney(net);
+        ExpectedCashLabel = detail.ExpectedClosingAmount is { } expected
+            ? _loc.FormatMoney(expected)
+            : _loc["shift.notClosed"];
+        VarianceLabel = detail.Variance is { } variance
+            ? _loc.FormatMoney(variance)
+            : _loc["shift.notClosed"];
+    }
+
+    private void ClearShift()
+    {
+        HasShift = false;
+        ShiftStatusLabel = _loc["shift.none"];
+        ShiftOpenedLabel = _loc["shift.notClosed"];
+        OpeningFloatLabel = _loc.FormatMoney(0m);
+        MovementsLabel = _loc.FormatMoney(0m);
+        ExpectedCashLabel = _loc["shift.notClosed"];
+        VarianceLabel = _loc["shift.notClosed"];
+    }
+
     private void RaiseTotals()
     {
         OnPropertyChanged(nameof(ExpiringCount));
         OnPropertyChanged(nameof(LowStockCount));
-        OnPropertyChanged(nameof(FailedCount));
         OnPropertyChanged(nameof(ExpiringCountLabel));
         OnPropertyChanged(nameof(LowStockCountLabel));
-        OnPropertyChanged(nameof(FailedCountLabel));
         OnPropertyChanged(nameof(TodayReceiptsLabel));
         OnPropertyChanged(nameof(TodayTotalLabel));
+        OnPropertyChanged(nameof(ExpectedCashLabel));
     }
 }

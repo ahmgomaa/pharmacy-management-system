@@ -20,6 +20,50 @@
         </Style>
         <Style x:Key="StripLabel" TargetType="TextBlock" BasedOn="{StaticResource TotalsLabel}" />
         <Style x:Key="StripValue" TargetType="TextBlock" BasedOn="{StaticResource TotalsValue}" />
+        <Style x:Key="NameCell" TargetType="TextBlock">
+            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+        </Style>
+        <Style x:Key="CalendarDay" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="FontWeight" Value="Medium" />
+        </Style>
+        <Style x:Key="CalendarFigures" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="Foreground" Value="{StaticResource OnSurfaceVariantBrush}" />
+            <Setter Property="FlowDirection" Value="LeftToRight" />
+        </Style>
+        <Style x:Key="CalendarHeader" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="Foreground" Value="{StaticResource OnSurfaceVariantBrush}" />
+            <Setter Property="HorizontalAlignment" Value="Center" />
+        </Style>
+        <Style x:Key="CalendarCellButton" TargetType="Button">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Padding" Value="3,1" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Face" Background="{TemplateBinding Background}"
+                                BorderBrush="{StaticResource OutlineVariantBrush}" BorderThickness="0,0,1,1"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Left" VerticalAlignment="Top" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                                <Setter TargetName="Face" Property="Background" Value="{StaticResource PrimaryContainerBrush}" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding IsToday}" Value="True">
+                                <Setter TargetName="Face" Property="BorderBrush" Value="{StaticResource PrimaryBrush}" />
+                                <Setter TargetName="Face" Property="BorderThickness" Value="1" />
+                            </DataTrigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Face" Property="Background" Value="{StaticResource HoverRowBrush}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
     </UserControl.Resources>
 
     <Grid Background="{StaticResource AppBackgroundBrush}" Margin="4">
@@ -48,6 +92,12 @@
                                Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[reports.to]}" />
                     <TextBox x:Name="ToBox" Width="110" FlowDirection="LeftToRight"
                              Text="{Binding ToText, UpdateSourceTrigger=PropertyChanged}" KeyDown="OnDateKeyDown" />
+                    <Button MinWidth="60" Margin="12,0,0,0" Command="{Binding SetRangeCommand}" CommandParameter="today"
+                            Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[reports.range.today]}" />
+                    <Button MinWidth="80" Margin="4,0,0,0" Command="{Binding SetRangeCommand}" CommandParameter="week"
+                            Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[reports.range.week]}" />
+                    <Button MinWidth="80" Margin="4,0,0,0" Command="{Binding SetRangeCommand}" CommandParameter="month"
+                            Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[reports.range.month]}" />
                 </StackPanel>
                 <Button Grid.Column="2" Style="{StaticResource PrimaryButton}" MinWidth="110"
                         Command="{Binding RunCommand}"
@@ -57,7 +107,7 @@
 
         <!-- One tab per report, each with its own grid and totals strip -->
         <Border Grid.Row="1" Style="{StaticResource SunkenFrame}">
-            <TabControl>
+            <TabControl SelectedIndex="{Binding SelectedTab}">
                 <TabItem Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[reports.tab.sales]}">
                     <Grid>
                         <Grid.RowDefinitions>
@@ -83,6 +133,135 @@
                                     <StackPanel Orientation="Horizontal">
                                         <TextBlock Style="{StaticResource StripLabel}" Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.total]}" />
                                         <TextBlock Style="{StaticResource NetValue}" Margin="8,0,0,0" Text="{Binding SalesTotalLabel}" />
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+                </TabItem>
+
+                <TabItem Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[reports.tab.items]}">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="3*" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="2*" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+
+                        <DataGrid Grid.Row="0" AutoGenerateColumns="False" IsReadOnly="True"
+                                  ItemsSource="{Binding ItemRows}" SelectedItem="{Binding SelectedItem}">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.sku]}" Binding="{Binding Sku}" Width="100" MinWidth="100" />
+                                <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.product]}" Binding="{Binding NameEn}" Width="*" MinWidth="160" ElementStyle="{StaticResource NameCell}" />
+                                <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.quantity]}" Binding="{Binding Quantity, StringFormat={}{0:0.###}}" Width="70" MinWidth="70" ElementStyle="{StaticResource NumCell}" />
+                                <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.total]}" Binding="{Binding Value, StringFormat={}{0:0.00}}" Width="90" MinWidth="90" ElementStyle="{StaticResource NumCell}" />
+                                <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.share]}" Binding="{Binding ShareLabel}" Width="64" MinWidth="64" ElementStyle="{StaticResource NumCell}" />
+                            </DataGrid.Columns>
+                        </DataGrid>
+
+                        <Border Grid.Row="1" Style="{StaticResource GroupFrame}" Margin="0,4,0,0">
+                            <StackPanel Orientation="Horizontal">
+                                <Border Style="{StaticResource StripCell}">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Style="{StaticResource StripLabel}" Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[reports.items]}" />
+                                        <TextBlock Style="{StaticResource StripValue}" Margin="8,0,0,0" Text="{Binding ItemCountLabel}" />
+                                    </StackPanel>
+                                </Border>
+                                <Border Style="{StaticResource StripCell}">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Style="{StaticResource StripLabel}" Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.quantity]}" />
+                                        <TextBlock Style="{StaticResource StripValue}" Margin="8,0,0,0" Text="{Binding ItemQuantityLabel}" />
+                                    </StackPanel>
+                                </Border>
+                                <Border Style="{StaticResource StripCell}">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Style="{StaticResource StripLabel}" Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.total]}" />
+                                        <TextBlock Style="{StaticResource NetValue}" Margin="8,0,0,0" Text="{Binding ItemValueLabel}" />
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                        </Border>
+
+                        <TextBlock Grid.Row="2" FontSize="14" FontWeight="Medium" Margin="0,6,0,4"
+                                   Text="{Binding ItemLinesTitle}" />
+
+                        <DataGrid Grid.Row="3" AutoGenerateColumns="False" IsReadOnly="True"
+                                  ItemsSource="{Binding ItemLines}">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.day]}" Binding="{Binding Day, StringFormat={}{0:yyyy-MM-dd}}" Width="100" MinWidth="100" />
+                                <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[sale.invoice]}" Binding="{Binding InvoiceNumber}" Width="*" MinWidth="140" ElementStyle="{StaticResource NameCell}" />
+                                <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.quantity]}" Binding="{Binding Quantity, StringFormat={}{0:0.###}}" Width="80" MinWidth="80" ElementStyle="{StaticResource NumCell}" />
+                                <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.total]}" Binding="{Binding Value, StringFormat={}{0:0.00}}" Width="90" MinWidth="90" ElementStyle="{StaticResource NumCell}" />
+                            </DataGrid.Columns>
+                        </DataGrid>
+
+                        <Border Grid.Row="4" Style="{StaticResource GroupFrame}" Margin="0,4,0,0">
+                            <StackPanel Orientation="Horizontal">
+                                <Border Style="{StaticResource StripCell}">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Style="{StaticResource StripLabel}" Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.total]}" />
+                                        <TextBlock Style="{StaticResource NetValue}" Margin="8,0,0,0" Text="{Binding ItemLinesTotalLabel}" />
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+                </TabItem>
+
+                <TabItem Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[reports.tab.movement]}">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+
+                        <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="6,6,6,4">
+                            <TextBlock Style="{StaticResource Caption}" Margin="0,0,4,0"
+                                       Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[reports.movement.search]}" />
+                            <TextBox x:Name="MovementBox" Width="180"
+                                     Text="{Binding MovementFilter, UpdateSourceTrigger=PropertyChanged}"
+                                     KeyDown="OnMovementKeyDown" />
+                            <Button MinWidth="70" Margin="4,0,0,0" Command="{Binding MovementFilterCommand}"
+                                    Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[medicines.searchAction]}" />
+                            <TextBlock Style="{StaticResource Caption}" Margin="16,0,4,0"
+                                       Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[reports.movement.opening]}" />
+                            <TextBlock Style="{StaticResource TotalsValue}" Text="{Binding OpeningBalanceLabel}" />
+                        </StackPanel>
+
+                        <DataGrid Grid.Row="1" AutoGenerateColumns="False" IsReadOnly="True" ItemsSource="{Binding MovementRows}">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.day]}" Binding="{Binding Day, StringFormat={}{0:yyyy-MM-dd}}" Width="92" MinWidth="92" />
+                                <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.sku]}" Binding="{Binding Sku}" Width="96" MinWidth="96" />
+                                <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.product]}" Binding="{Binding NameEn}" Width="*" MinWidth="160" ElementStyle="{StaticResource NameCell}" />
+                                <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[reports.movement.type]}" Binding="{Binding DocumentType}" Width="150" MinWidth="150" />
+                                <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[reports.movement.document]}" Binding="{Binding DocumentNumber}" Width="150" MinWidth="150" ElementStyle="{StaticResource NameCell}" />
+                                <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[reports.movement.in]}" Binding="{Binding In, StringFormat={}{0:0.###}}" Width="60" MinWidth="60" ElementStyle="{StaticResource NumCell}" />
+                                <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[reports.movement.out]}" Binding="{Binding Out, StringFormat={}{0:0.###}}" Width="60" MinWidth="60" ElementStyle="{StaticResource NumCell}" />
+                                <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[reports.movement.balance]}" Binding="{Binding Balance, StringFormat={}{0:0.###}}" Width="80" MinWidth="80" ElementStyle="{StaticResource NumCell}" />
+                            </DataGrid.Columns>
+                        </DataGrid>
+
+                        <Border Grid.Row="2" Style="{StaticResource GroupFrame}" Margin="0,4,0,0">
+                            <StackPanel Orientation="Horizontal">
+                                <Border Style="{StaticResource StripCell}">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Style="{StaticResource StripLabel}" Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[reports.movement.in]}" />
+                                        <TextBlock Style="{StaticResource StripValue}" Margin="8,0,0,0" Text="{Binding MovementInLabel}" />
+                                    </StackPanel>
+                                </Border>
+                                <Border Style="{StaticResource StripCell}">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Style="{StaticResource StripLabel}" Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[reports.movement.out]}" />
+                                        <TextBlock Style="{StaticResource StripValue}" Margin="8,0,0,0" Text="{Binding MovementOutLabel}" />
+                                    </StackPanel>
+                                </Border>
+                                <Border Style="{StaticResource StripCell}">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Style="{StaticResource StripLabel}" Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[reports.items]}" />
+                                        <TextBlock Style="{StaticResource StripValue}" Margin="8,0,0,0" Text="{Binding MovementCountLabel}" />
                                     </StackPanel>
                                 </Border>
                             </StackPanel>
@@ -171,6 +350,97 @@
                                 </Border>
                             </StackPanel>
                         </Border>
+                    </Grid>
+                </TabItem>
+
+                <TabItem Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[reports.tab.calendar]}">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="3*" />
+                            <ColumnDefinition Width="2*" />
+                        </Grid.ColumnDefinitions>
+
+                        <Grid Grid.Column="0" Margin="6">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="*" />
+                            </Grid.RowDefinitions>
+                            <Grid Grid.Row="0" Margin="0,0,0,2">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <Button Grid.Column="0" Style="{StaticResource TextButton}" Padding="6,0" Content="&#x2039;"
+                                        Command="{Binding Calendar.PreviousMonthCommand}"
+                                        ToolTip="{Binding Source={x:Static loc:Loc.Instance}, Path=[dashboard.calendar.previous]}" />
+                                <TextBlock Grid.Column="1" FontSize="14" FontWeight="Medium" HorizontalAlignment="Center"
+                                           Text="{Binding Calendar.MonthLabel}" />
+                                <Button Grid.Column="2" Style="{StaticResource TextButton}" Padding="6,0" Content="&#x203a;"
+                                        Command="{Binding Calendar.NextMonthCommand}"
+                                        ToolTip="{Binding Source={x:Static loc:Loc.Instance}, Path=[dashboard.calendar.next]}" />
+                            </Grid>
+                            <ItemsControl Grid.Row="1" ItemsSource="{Binding Calendar.WeekdayLabels}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <UniformGrid Rows="1" Columns="7" />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Style="{StaticResource CalendarHeader}" Text="{Binding}" />
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <ItemsControl Grid.Row="2" ItemsSource="{Binding Calendar.Cells}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <UniformGrid Rows="6" Columns="7" />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Button Style="{StaticResource CalendarCellButton}" CommandParameter="{Binding}"
+                                                Command="{Binding DataContext.Calendar.SelectDayCommand, RelativeSource={RelativeSource AncestorType=UserControl}}">
+                                            <StackPanel>
+                                                <TextBlock Style="{StaticResource CalendarDay}" Text="{Binding DayLabel}" />
+                                                <TextBlock Style="{StaticResource CalendarFigures}" Text="{Binding FiguresLabel}" />
+                                            </StackPanel>
+                                        </Button>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </Grid>
+
+                        <Grid Grid.Column="1" Margin="0,6,6,6">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="*" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+                            <TextBlock Grid.Row="0" FontSize="14" FontWeight="Medium" Margin="0,0,0,4"
+                                       Text="{Binding Calendar.SelectedDayLabel}" />
+                            <DataGrid Grid.Row="1" AutoGenerateColumns="False" IsReadOnly="True"
+                                      ItemsSource="{Binding Calendar.DayReceipts}">
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[sale.invoice]}" Binding="{Binding InvoiceNumber}" Width="*" MinWidth="120" ElementStyle="{StaticResource NameCell}" />
+                                    <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.time]}" Binding="{Binding SoldAt, StringFormat={}{0:HH:mm}}" Width="60" MinWidth="60" ElementStyle="{StaticResource NumCell}" />
+                                    <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.total]}" Binding="{Binding Total, StringFormat={}{0:0.00}}" Width="80" MinWidth="80" ElementStyle="{StaticResource NumCell}" />
+                                    <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.status]}" Binding="{Binding PaymentStatus}" Width="70" MinWidth="70" />
+                                </DataGrid.Columns>
+                            </DataGrid>
+                            <Border Grid.Row="2" Style="{StaticResource GroupFrame}" Margin="0,4,0,0">
+                                <StackPanel Orientation="Horizontal">
+                                    <Border Style="{StaticResource StripCell}">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Style="{StaticResource StripLabel}" Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.total]}" />
+                                            <TextBlock Style="{StaticResource NetValue}" Margin="8,0,0,0" Text="{Binding Calendar.SelectedDayTotalLabel}" />
+                                        </StackPanel>
+                                    </Border>
+                                </StackPanel>
+                            </Border>
+                        </Grid>
                     </Grid>
                 </TabItem>
             </TabControl>
