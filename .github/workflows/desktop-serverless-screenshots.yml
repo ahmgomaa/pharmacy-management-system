@@ -152,6 +152,11 @@ jobs:
           SELECT (SELECT id FROM branches WHERE is_active ORDER BY name_en LIMIT 1), b.id, 100, 0
           FROM batches b WHERE b.batch_number = 'SEED-1'
           ON CONFLICT (branch_id, batch_id) DO NOTHING;
+
+          -- One item whose minimum is above what is on the shelf, so the reorder and shortage
+          -- screens have a line with a suggestion instead of an empty grid. The server-side
+          -- workflow seeds this and this one did not, so the harness refused both frames.
+          UPDATE medicines SET minimum_stock = 150 WHERE sku = 'SEED-2';
           '@
           $sql | psql -h 127.0.0.1 -p 55432 -U postgres -d pms -v ON_ERROR_STOP=1
           if ($LASTEXITCODE -ne 0) { throw "catalogue failed" }
