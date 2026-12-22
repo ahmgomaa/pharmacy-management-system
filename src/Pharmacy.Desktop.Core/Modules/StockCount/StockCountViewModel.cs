@@ -230,7 +230,7 @@ public sealed class StockCountViewModel : ObservableObject
 
     public string DifferenceTotalSign => DifferenceTotal < 0 ? "short" : DifferenceTotal > 0 ? "over" : "even";
 
-    public string VarianceLabel => VarianceCount + " " + _loc["stockcount.variances"];
+    public string VarianceLabel => VarianceCount.ToString(CultureInfo.InvariantCulture);
 
     /// <summary>
     /// F9 on the screen and the primary button both come through here: start the count when it has
