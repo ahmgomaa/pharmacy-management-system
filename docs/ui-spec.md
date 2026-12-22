@@ -153,6 +153,8 @@ User, role and setting APIs exist from the previous phase.
 
 The grid is dense on purpose: 22px rows, thin separators, no vertical lines, no zebra striping, no card-per-row, no generous padding. It is a till: a cashier reads forty rows at a glance and works at keyboard speed. Do not "fix" it into a roomy Material list. The same applies to the totals strip, which is a single line of small cells rather than Material chips, and to the icon rail, which is a fixed narrow column rather than a navigation drawer.
 
+## 6. Sale screen: entry grid and colour
+
 ### Invoice type: segmented button group
 
 The four invoice types (Cash, Credit, Visa, Delivery) render as one Material 3 segmented
