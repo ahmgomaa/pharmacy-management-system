@@ -246,7 +246,13 @@ public sealed class ReceivingViewModel : ObservableObject
         }
     }
 
-    public void AddProduct(MedicineDto product)
+    public void AddProduct(MedicineDto product) => _ = AddProductAsync(product);
+
+    /// <summary>
+    /// Adds the item and waits for its units, so a caller that renders the line afterwards shows the unit
+    /// rather than an empty box.
+    /// </summary>
+    public async Task AddProductAsync(MedicineDto product)
     {
         var existing = Lines.FirstOrDefault(line => line.ProductId == product.Id);
         if (existing is not null)
@@ -262,7 +268,7 @@ public sealed class ReceivingViewModel : ObservableObject
             }
 
             Lines.Add(line);
-            _ = FillUnitsAsync(line);
+            await FillUnitsAsync(line);
         }
 
         StatusMessage = null;

@@ -674,7 +674,7 @@ public static class ScreenshotHarness
                     await receiving.SearchAsync();
                     foreach (var product in receiving.Results.Take(2).ToList())
                     {
-                        receiving.AddProduct(product);
+                        await receiving.AddProductAsync(product);
                     }
 
                     if (receiving.Lines.Count > 0)
