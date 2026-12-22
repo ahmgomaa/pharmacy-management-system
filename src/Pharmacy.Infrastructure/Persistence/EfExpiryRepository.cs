@@ -32,7 +32,7 @@ public sealed class EfExpiryRepository(PmsDbContext db) : IExpiryRepository
                    m.id AS "ProductId", b.id AS "BatchId", b.batch_number AS "BatchNumber",
                    b.expiration_date AS "ExpiryDate", b.effective_unit_cost AS "UnitCost", b.status AS "Status",
                    (b.expiration_date - CURRENT_DATE) AS "DaysLeft",
-                   sum(sb.on_hand)::numeric AS "OnHand"
+                   sum(sb.on_hand)::numeric AS "OnHand", b.source_document AS "SourceDocument"
             FROM batches b
             JOIN medicines m ON m.id = b.medicine_id
             JOIN stock_balances sb ON sb.batch_id = b.id AND sb.branch_id = {branchId}
