@@ -542,13 +542,13 @@
                                         <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.itemName]}"
                                                             Binding="{Binding Name}" Width="*" MinWidth="120" IsReadOnly="True" />
                                         <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.onHand]}"
-                                                            Binding="{Binding Available, StringFormat={}{0:0.###}}" Width="48" MinWidth="48" IsReadOnly="True" />
+                                                            Binding="{Binding Available, StringFormat={}{0:0.###}}" Width="64" MinWidth="64" IsReadOnly="True" />
                                         <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.minimum]}"
                                                             Binding="{Binding MinimumStock, StringFormat={}{0:0.###}}" Width="40" MinWidth="40" IsReadOnly="True" />
                                         <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.perDay]}"
                                                             Binding="{Binding DailyRate, StringFormat={}{0:0.###}}" Width="48" MinWidth="48" IsReadOnly="True" />
                                         <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.daysLeft]}"
-                                                            Binding="{Binding DaysLeftLabel}" Width="40" MinWidth="40" IsReadOnly="True" />
+                                                            Binding="{Binding DaysLeftLabel}" Width="46" MinWidth="46" IsReadOnly="True" />
                                         <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.suggested]}"
                                                             Binding="{Binding Quantity, UpdateSourceTrigger=PropertyChanged, StringFormat={}{0:0.###}}" Width="52" MinWidth="52" />
                                         <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.pack]}"
