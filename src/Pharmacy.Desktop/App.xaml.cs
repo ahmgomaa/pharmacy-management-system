@@ -1,5 +1,6 @@
 using System.IO;
 using System.Windows;
+using Pharmacy.Desktop.Core.Infrastructure;
 using Pharmacy.Desktop.Harness;
 
 namespace Pharmacy.Desktop;
@@ -16,6 +17,21 @@ public partial class App : System.Windows.Application
     {
         base.OnStartup(e);
         DispatcherUnhandledException += OnDispatcherUnhandledException;
+
+        // Three doors, one file. An exception on the dispatcher is the one that closes the window; the other
+        // two are a thread that dies and a task nobody awaited, and both used to vanish without a trace.
+        AppDomain.CurrentDomain.UnhandledException += (_, args) =>
+        {
+            if (args.ExceptionObject is Exception exception)
+            {
+                CrashLog.Write(exception, "background thread");
+            }
+        };
+        TaskScheduler.UnobservedTaskException += (_, args) =>
+        {
+            CrashLog.Write(args.Exception, "unobserved task");
+            args.SetObserved();
+        };
 
         // The portable copy carries its own database engine and has to have it running before any screen asks
         // the database anything. Everything after that is the same program: the harness, or the sign-in screen.
@@ -119,7 +135,20 @@ public partial class App : System.Windows.Application
             }
 
             e.Handled = true;
+            return;
         }
+
+        // A person's session: write it down, show them where it is, and keep the program open. Closing silently
+        // in front of a pharmacist is the worst of the options - they lose the till, and we lose the reason.
+        var logPath = CrashLog.Write(e.Exception, AppHost.Navigation.CurrentId ?? "shell");
+        var message = e.Exception.GetBaseException().Message;
+        var heading = AppHost.Loc.IsArabic ? "حدث خطأ" : "Something went wrong";
+        var body = AppHost.Loc.IsArabic
+            ? $"يمكنك متابعة العمل. تم حفظ التفاصيل في:\n{logPath}"
+            : $"You can carry on working. The details were saved to:\n{logPath}";
+
+        MessageBox.Show($"{message}\n\n{body}", heading, MessageBoxButton.OK, MessageBoxImage.Warning);
+        e.Handled = true;
     }
 
     /// <summary>
