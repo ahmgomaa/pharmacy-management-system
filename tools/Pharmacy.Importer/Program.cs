@@ -290,6 +290,10 @@ static async Task<Guid?> MainBranchAsync(PmsDbContext db) =>
 
 static async Task AddAsync(PmsDbContext db, ImportRow row, Guid taxRateId, Guid? branchId)
 {
+    // One row, one transaction. A row writes the medicine, its units, its barcode, its ingredients and
+    // its opening batch; if the last of those fails after the medicine is in, a retry would see the
+    // name and barcode already there, call the row a duplicate and leave a half-made item behind.
+    await using var transaction = await db.Database.BeginTransactionAsync();
     var sku = row.Code!.Trim();
     short? unitsPerPack = row.PiecesPerPack is > 1 ? (short)row.PiecesPerPack.Value : null;
     var manufacturerId = await ResolveManufacturerAsync(db, row.Company);
@@ -372,6 +376,8 @@ static async Task AddAsync(PmsDbContext db, ImportRow row, Guid taxRateId, Guid?
             ON CONFLICT (branch_id, batch_id) DO NOTHING
             """);
     }
+
+    await transaction.CommitAsync();
 }
 
 static async Task<Guid?> ResolveManufacturerAsync(PmsDbContext db, string? value)
