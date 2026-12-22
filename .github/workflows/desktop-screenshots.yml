@@ -116,7 +116,9 @@ jobs:
         env:
           ConnectionStrings__Pms: Host=127.0.0.1;Port=55432;Database=pms;Username=postgres;Password=postgres
           Jwt__Key: ci-only-signing-key-0123456789abcdef0123456789
-        run: dotnet run --project tools/Pharmacy.Seeder -c Release --no-build
+        # --ci: this database is disposable and thrown away with the run, so the fixed admin password is
+        # allowed here and nowhere else.
+        run: dotnet run --project tools/Pharmacy.Seeder -c Release --no-build -- --ci
 
       # A catalogue of our own, not the demo seed: that file runs in a transaction, aborts on one
       # foreign key and reports success while inserting nothing, which is how an empty database

@@ -5,6 +5,7 @@ using System.Net.Http;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using Pharmacy.Desktop.Core.Data;
 using Pharmacy.Desktop.Core.Infrastructure;
 using Pharmacy.Desktop.Core.Localization;
 using Pharmacy.Desktop.Core.Modules.Backup;
@@ -187,6 +188,8 @@ public static class ScreenshotHarness
             : "admin";
         var loginWindow = new LoginWindow { DataContext = loginViewModel };
         Render(loginWindow, 520, 640, Path.Combine(directory, "01-login-en.png"));
+
+        await CaptureFirstSignInAsync(loc, directory);
 
         var adminPassword = Environment.GetEnvironmentVariable("PMS_ADMIN_PASSWORD");
         UserSession session;
@@ -1460,6 +1463,75 @@ public static class ScreenshotHarness
         {
             viewModel.Dispose();
         }
+    }
+
+    /// <summary>
+    /// The first thing a pharmacist sees on a new install: the seeded password does not get them past the
+    /// change-password screen. Captured from the real sign-in against the real database, and the capture
+    /// records whether a wrong current password leaves the shell shut - a picture of the screen alone would
+    /// not show that the program actually stops there.
+    /// </summary>
+    private static async Task CaptureFirstSignInAsync(Loc loc, string directory)
+    {
+        var timings = Path.Combine(directory, "timings.log");
+        var password = Environment.GetEnvironmentVariable("PMS_PHARMACIST_PASSWORD") is { Length: > 0 } given
+            ? given
+            : "Pharmacist#2026";
+
+        Pharmacy.Application.Modules.Identity.LoginResult signedIn;
+        try
+        {
+            signedIn = await new LocalSignIn(() => AppHost.Database.CreateContext())
+                .SignInAsync("pharmacist", password, CancellationToken.None);
+        }
+        catch (Exception exception)
+        {
+            File.AppendAllText(timings, $"01b-change-password-en.png\tnot captured: {exception.GetBaseException().Message}{Environment.NewLine}");
+            return;
+        }
+
+        if (signedIn.Response is not { } response)
+        {
+            File.AppendAllText(timings,
+                $"01b-change-password-en.png\tnot captured: the pharmacist sign-in returned {signedIn.Status}{Environment.NewLine}");
+            return;
+        }
+
+        var session = new UserSession
+        {
+            Token = response.Token,
+            UserId = response.User.Id,
+            Username = response.User.Username,
+            FullName = response.User.FullName,
+            Permissions = response.Permissions,
+            DefaultBranchId = response.DefaultBranchId,
+            ExpiresAt = response.ExpiresAt,
+            MustChangePassword = response.MustChangePassword
+        };
+
+        if (!session.MustChangePassword)
+        {
+            File.AppendAllText(timings,
+                $"01b-change-password-en.png\tnot captured: the seeded pharmacist carries no must-change flag{Environment.NewLine}");
+            return;
+        }
+
+        var change = AppHost.CreateChangePasswordViewModel(session);
+        var window = new ChangePasswordWindow { DataContext = change };
+        await RenderAsync(window, 520, 600, Path.Combine(directory, "01b-change-password-en.png"), keepOpen: true);
+
+        // A wrong current password, typed the way a person would: the screen has to keep them here.
+        var shellOpened = false;
+        change.Changed += (_, _) => shellOpened = true;
+        change.CurrentPassword = "not-the-seeded-password";
+        change.NewPassword = "Chosen#2026";
+        change.ConfirmPassword = "Chosen#2026";
+        var accepted = await change.SubmitAsync();
+        await RenderAsync(window, 520, 600, Path.Combine(directory, "01c-change-password-refused-en.png"));
+
+        File.AppendAllText(timings,
+            $"01b-change-password-en.png\tseeded pharmacist: must-change flag {session.MustChangePassword}, " +
+            $"wrong current password accepted {accepted}, shell would open {shellOpened}{Environment.NewLine}");
     }
 
     private static async Task<IApiClient?> TryCreateLiveClientAsync()
