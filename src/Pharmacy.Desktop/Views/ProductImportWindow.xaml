@@ -143,9 +143,16 @@
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" />
                     </Grid.RowDefinitions>
-                    <TextBlock Grid.Row="0" Margin="0,0,0,4" FontSize="{StaticResource LabelSmall}"
-                               Foreground="{StaticResource OnSurfaceVariantBrush}" Text="{Binding SampleNote}"
-                               Visibility="{Binding HasSampleNote, Converter={StaticResource BoolToVisibility}}" />
+                    <StackPanel Grid.Row="0" Margin="0,0,0,4">
+                        <TextBlock FontSize="{StaticResource LabelSmall}"
+                                   Foreground="{StaticResource OnSurfaceVariantBrush}" Text="{Binding SampleNote}"
+                                   Visibility="{Binding HasSampleNote, Converter={StaticResource BoolToVisibility}}" />
+                        <!-- The rule behind the two pack figures, said once, so nobody has to wonder why a
+                             cream in twelve sachets is counted as twelve pieces. -->
+                        <TextBlock FontSize="{StaticResource LabelSmall}" TextWrapping="Wrap"
+                                   Foreground="{StaticResource OnSurfaceVariantBrush}"
+                                   Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[import.packRule]}" />
+                    </StackPanel>
                     <DataGrid x:Name="PreviewGrid" Grid.Row="1" AutoGenerateColumns="False" IsReadOnly="True"
                           SelectionMode="Single" CanUserAddRows="False" CanUserDeleteRows="False"
                           ItemsSource="{Binding Rows}">
