@@ -124,6 +124,13 @@ jobs:
           FROM medicines m WHERE m.sku LIKE 'SEED-%'
           ON CONFLICT DO NOTHING;
 
+          -- A real pack of 20. Without it every frame shows the unusual case - a pharmacy that
+          -- sells only loose pieces - and hides the one a cashier actually meets at the counter.
+          INSERT INTO medicine_units (medicine_id, unit_name_en, unit_name_ar, conversion_to_base, is_base_unit, is_default_sale_unit)
+          SELECT m.id, 'Box', 'علبة', 20, FALSE, FALSE
+          FROM medicines m WHERE m.sku LIKE 'SEED-%'
+          ON CONFLICT DO NOTHING;
+
           INSERT INTO batches (medicine_id, batch_number, expiration_date, expiry_precision, effective_unit_cost, status)
           SELECT m.id, 'SEED-1', DATE '2028-01-01', 'DAY', 10, 'ACTIVE'
           FROM medicines m WHERE m.sku LIKE 'SEED-%'
@@ -209,7 +216,8 @@ jobs:
           psql -h 127.0.0.1 -p 55432 -U postgres -d pms -c "SELECT count(*) AS sales FROM sales"
           psql -h 127.0.0.1 -p 55432 -U postgres -d pms -c "SELECT invoice_number, total_amount, payment_status FROM sales ORDER BY sale_date DESC LIMIT 3"
           psql -h 127.0.0.1 -p 55432 -U postgres -d pms -c "SELECT payment_method, amount FROM sale_payments ORDER BY 1 LIMIT 5"
-          psql -h 127.0.0.1 -p 55432 -U postgres -d pms -c "SELECT b.batch_number, sb.on_hand FROM stock_balances sb JOIN batches b ON b.id = sb.batch_id ORDER BY b.batch_number LIMIT 5"
+          psql -h 127.0.0.1 -p 55432 -U postgres -d pms -c "SELECT m.sku, sb.on_hand FROM stock_balances sb JOIN batches b ON b.id = sb.batch_id JOIN medicines m ON m.id = b.medicine_id WHERE sb.on_hand <> 100 ORDER BY m.sku"
+          psql -h 127.0.0.1 -p 55432 -U postgres -d pms -c "SELECT m.sku, sm.movement_type, sm.quantity_change FROM stock_movements sm JOIN batches b ON b.id = sm.batch_id JOIN medicines m ON m.id = b.medicine_id ORDER BY m.sku"
           psql -h 127.0.0.1 -p 55432 -U postgres -d pms -c "SELECT count(*) AS movements FROM stock_movements"
 
       - uses: actions/upload-artifact@v4
