@@ -5,6 +5,7 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Pharmacy.Desktop.Core.Infrastructure;
 using Pharmacy.Desktop.Core.Localization;
+using Pharmacy.Desktop.Core.Modules.BasicData;
 using Pharmacy.Desktop.Core.Modules.Catalog;
 using Pharmacy.Desktop.Core.Modules.Login;
 using Pharmacy.Desktop.Core.Modules.Customers;
@@ -439,6 +440,32 @@ public static class ScreenshotHarness
         });
         registerShell.Dispose();
 
+        var basicDataScreens = new[]
+        {
+            ("basicdata.companies", "18-companies-en.png"),
+            ("basicdata.categories", "19-categories-en.png"),
+            ("basicdata.locations", "20-shelves-en.png"),
+            ("basicdata.doctors", "21-doctors-en.png"),
+            ("basicdata.couriers", "22-couriers-en.png"),
+            ("basicdata.accounts", "23-banks-en.png")
+        };
+
+        foreach (var (screenId, file) in basicDataScreens)
+        {
+            var basicNavigation = new NavigationService();
+            ModuleRegistry.Register(basicNavigation, apiClient, loc);
+            var basicShell = new ShellViewModel(AppConfig.FromEnvironment(), session, basicNavigation, loc, new DemoApiClient());
+            var basicWindow = new ShellWindow { DataContext = basicShell };
+
+            await RenderAsync(basicWindow, 1280, 760, Path.Combine(directory, file), async () =>
+            {
+                basicNavigation.Select(screenId);
+                await LoadBasicDataAsync(basicNavigation.CurrentContent);
+                await Task.Delay(100);
+            });
+            basicShell.Dispose();
+        }
+
         var englishNavigation = new NavigationService();
         ModuleRegistry.Register(englishNavigation, apiClient, loc);
         var englishViewModel = new ShellViewModel(AppConfig.FromEnvironment(), session, englishNavigation, loc, new DemoApiClient());
@@ -452,6 +479,38 @@ public static class ScreenshotHarness
 
         Render(englishWindow, 1280, 760, Path.Combine(directory, "03-shell-catalogue-en.png"));
         englishViewModel.Dispose();
+    }
+
+
+    private static async Task LoadBasicDataAsync(object? content)
+    {
+        switch (content)
+        {
+            case CompaniesView { DataContext: CompaniesViewModel companies }:
+                await companies.LoadAsync();
+                companies.Selected = companies.Rows.FirstOrDefault();
+                await Task.Delay(60);
+                break;
+            case CategoriesView { DataContext: CategoriesViewModel categories }:
+                await categories.LoadAsync();
+                categories.Selected = categories.Rows.FirstOrDefault();
+                break;
+            case StorageLocationsView { DataContext: StorageLocationsViewModel locations }:
+                await locations.LoadAsync();
+                locations.Selected = locations.Rows.FirstOrDefault();
+                break;
+            case DoctorsView { DataContext: DoctorsViewModel doctors }:
+                await doctors.LoadAsync();
+                doctors.Selected = doctors.Rows.FirstOrDefault();
+                await Task.Delay(60);
+                break;
+            case CouriersView { DataContext: CouriersViewModel couriers }:
+                await couriers.LoadAsync();
+                break;
+            case PaymentAccountsView { DataContext: PaymentAccountsViewModel accounts }:
+                await accounts.LoadAsync();
+                break;
+        }
     }
 
     private static void CaptureMenuBar(Loc loc, UserSession session, IApiClient apiClient, string directory)
