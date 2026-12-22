@@ -137,6 +137,16 @@ public sealed class ReturnLineItem : ObservableObject
         _selectedBatch = Batches.FirstOrDefault();
     }
 
+    public ReturnLineItem(string sku, string productName, BatchDto batch, decimal quantity)
+    {
+        ProductId = batch.ProductId;
+        Sku = sku;
+        ProductName = productName;
+        Batches = new ObservableCollection<BatchDto> { batch };
+        _selectedBatch = batch;
+        _quantity = quantity < 0 ? 0 : quantity;
+    }
+
     public Guid ProductId { get; }
 
     public string Sku { get; }

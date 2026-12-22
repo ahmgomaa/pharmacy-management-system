@@ -1,5 +1,6 @@
 using Pharmacy.Desktop.Core.Infrastructure;
 using Pharmacy.Desktop.Core.Localization;
+using Pharmacy.Desktop.Core.Modules.Admin;
 using Pharmacy.Desktop.Core.Modules.Catalog;
 using Pharmacy.Desktop.Core.Modules.Customers;
 using Pharmacy.Desktop.Core.Modules.Dashboard;
@@ -15,6 +16,10 @@ using Pharmacy.Desktop.Core.Modules.Expiry;
 using Pharmacy.Desktop.Core.Modules.StockCount;
 using Pharmacy.Desktop.Core.Navigation;
 using Pharmacy.Desktop.Views;
+
+using Pharmacy.Desktop.Core.Modules.Receivables;
+
+using Pharmacy.Desktop.Core.Modules.Delivery;
 
 namespace Pharmacy.Desktop;
 
@@ -44,6 +49,12 @@ public static class ModuleRegistry
         navigation.Register(new ScreenDefinition("inventory.shortages", "menu.shortages", () => new PlaceholderView()));
         navigation.Register(new ScreenDefinition("customers.master", "menu.customers",
             () => new CustomersView { DataContext = new CustomersViewModel(apiClient, loc) }));
+
+        navigation.Register(new ScreenDefinition("customers.receivables", "menu.receivables",
+            () => new ReceivablesView { DataContext = new ReceivablesViewModel(apiClient, loc) }));
+
+        navigation.Register(new ScreenDefinition("delivery.orders", "menu.delivery",
+            () => new DeliveryOrdersView { DataContext = new DeliveryOrdersViewModel(apiClient, loc) }));
         navigation.Register(new ScreenDefinition("clinical.prescriptions", "prescription.title",
             () => new PrescriptionsView { DataContext = new PrescriptionsViewModel(apiClient, loc) }));
         navigation.Register(new ScreenDefinition("suppliers.master", "menu.suppliers", () => new PlaceholderView()));
@@ -52,7 +63,8 @@ public static class ModuleRegistry
             () => new DashboardView { DataContext = new DashboardViewModel(apiClient, loc) }));
         navigation.Register(new ScreenDefinition("reports.center", "menu.reports",
             () => new ReportsView { DataContext = new ReportsViewModel(apiClient, loc) }));
-        navigation.Register(new ScreenDefinition("settings.general", "menu.settings", () => new PlaceholderView()));
+        navigation.Register(new ScreenDefinition("settings.general", "menu.settings",
+            () => new AdminView { DataContext = new AdminViewModel(apiClient, loc, AppHost.Config.ApiBaseUrl, AppHost.Config.Version) }));
         navigation.Register(new ScreenDefinition("inventory.count", "menu.stockcount",
             () => new StockCountView { DataContext = new StockCountViewModel(apiClient, loc) }));
         navigation.Register(new ScreenDefinition("inventory.expiry", "menu.expiry",

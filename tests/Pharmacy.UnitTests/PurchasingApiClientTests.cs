@@ -185,6 +185,78 @@ public sealed class PurchasingApiClientTests
     }
 
     [Fact]
+    public async Task A_return_draft_reads_the_header_and_lines_envelope()
+    {
+        var body = $$"""
+        {"header":{"id":"5d4e6f70-5555-4e6f-9e70-4b5c6d7e8f90","number":"PRET-20261221-5C4D10",
+                   "returnType":"STANDARD","supplierId":"{{SupplierId}}","supplierName":"MultiCare",
+                   "returnDate":"2026-12-21","status":"DRAFT","reason":"Short dated","totalCredit":89.00},
+         "lines":[{"id":"6e5f7081-6666-4f70-8f81-5c6d7e8f9012","batchId":"{{LineId}}",
+                   "batchNumber":"B2604","productId":"11111111-1111-1111-1111-111111111113",
+                   "productName":"Ventolin Inhaler","sku":"MED-0004","quantity":2,"credit":89.00}]}
+        """;
+
+        var (client, _) = Create(HttpStatusCode.OK, body);
+        var result = await client.GetReturnAsync(Guid.Parse("5d4e6f70-5555-4e6f-9e70-4b5c6d7e8f90"), CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        Assert.True(result.Value!.IsDraft);
+        Assert.Equal("Draft", result.Value.StatusLabel);
+        Assert.Equal("Short dated", result.Value.Reason);
+        Assert.Equal("MultiCare", result.Value.SupplierName);
+        var line = Assert.Single(result.Value.Lines);
+        Assert.Equal("Ventolin Inhaler", line.ProductName);
+        Assert.Equal("MED-0004", line.Sku);
+        Assert.Equal(2m, line.Quantity);
+    }
+
+    [Fact]
+    public async Task Updating_a_draft_puts_the_reason_and_lines()
+    {
+        var body = $$"""
+        {"header":{"id":"5d4e6f70-5555-4e6f-9e70-4b5c6d7e8f90","number":"PRET-20261221-5C4D10",
+                   "returnType":"STANDARD","supplierId":"{{SupplierId}}","supplierName":"MultiCare",
+                   "returnDate":"2026-12-21","status":"DRAFT","reason":"Damaged carton","totalCredit":44.50},
+         "lines":[]}
+        """;
+
+        var (client, handler) = Create(HttpStatusCode.OK, body);
+        var result = await client.UpdateReturnAsync(Guid.Parse("5d4e6f70-5555-4e6f-9e70-4b5c6d7e8f90"),
+            "Damaged carton", [new SupplierReturnLineInput(LineId, 1m)], CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal("Damaged carton", result.Value!.Reason);
+
+        using var sent = JsonDocument.Parse(handler.LastRequestBody!);
+        Assert.Equal("Damaged carton", sent.RootElement.GetProperty("reason").GetString());
+        Assert.Equal(LineId, sent.RootElement.GetProperty("lines")[0].GetProperty("batchId").GetGuid());
+        Assert.Equal(1m, sent.RootElement.GetProperty("lines")[0].GetProperty("quantity").GetDecimal());
+    }
+
+    [Fact]
+    public async Task Saving_a_draft_sends_the_draft_flag()
+    {
+        var body = $$"""
+        {"id":"5d4e6f70-5555-4e6f-9e70-4b5c6d7e8f90","number":"PRET-20261221-5C4D10","returnType":"STANDARD",
+         "supplierId":"{{SupplierId}}","supplierName":"MultiCare","returnDate":"2026-12-21","status":"DRAFT",
+         "totalCredit":44.50,"lines":[]}
+        """;
+
+        var (client, handler) = Create(HttpStatusCode.OK, body);
+        var result = await client.CreateReturnAsync(
+            new SupplierReturnInput(SupplierId, "Damaged carton", "STANDARD",
+                [new SupplierReturnLineInput(LineId, 1m)], true),
+            CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        Assert.True(result.Value!.IsDraft);
+
+        using var sent = JsonDocument.Parse(handler.LastRequestBody!);
+        Assert.True(sent.RootElement.GetProperty("draft").GetBoolean());
+        Assert.Equal("Damaged carton", sent.RootElement.GetProperty("reason").GetString());
+    }
+
+    [Fact]
     public async Task Creating_an_order_posts_its_lines_and_reads_the_created_number()
     {
         var body = $$"""
