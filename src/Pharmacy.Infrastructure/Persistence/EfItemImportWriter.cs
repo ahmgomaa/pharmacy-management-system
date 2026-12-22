@@ -59,6 +59,7 @@ public sealed class EfItemImportWriter(PmsDbContext db) : IItemImportWriter
         var failed = 0;
         var withPackSize = 0;
         var needsPackSize = 0;
+        var singleContainers = 0;
         var packRows = new List<ImportPackRow>();
         var needsRows = new List<ImportNeedsRow>();
         var taxRateId = await DefaultTaxRateAsync(cancellationToken);
@@ -106,6 +107,10 @@ public sealed class EfItemImportWriter(PmsDbContext db) : IItemImportWriter
                 await db.Database.ExecuteSqlRawAsync($"RELEASE SAVEPOINT {savepoint}", cancellationToken);
                 added++;
                 ItemClassifier.CountPack(row, ref withPackSize, ref needsPackSize, packRows, needsRows);
+                if (row.IsSingleContainer)
+                {
+                    singleContainers++;
+                }
             }
             catch (Exception exception) when (exception is not OperationCanceledException)
             {
@@ -122,7 +127,7 @@ public sealed class EfItemImportWriter(PmsDbContext db) : IItemImportWriter
 
         var next = from + inBatch;
         return new ItemImportBatch(from, inBatch, next, next < rows.Count, added, skipped, failed,
-            failures.Take(200).ToList(), conflicts.Count, conflicts, withPackSize, needsPackSize,
+            failures.Take(200).ToList(), conflicts.Count, conflicts, withPackSize, needsPackSize, singleContainers,
             packRows.Take(200).ToList(), needsRows.Take(200).ToList());
     }
 

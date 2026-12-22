@@ -89,6 +89,10 @@ jobs:
           createdb -h 127.0.0.1 -p 55432 -U postgres pms
           psql -h 127.0.0.1 -p 55432 -U postgres -d pms -v ON_ERROR_STOP=1 -f database/02_Database_Schema_PostgreSQL.sql
           if ($LASTEXITCODE -ne 0) { throw "schema failed" }
+          Get-ChildItem database/migrations/*.sql -ErrorAction SilentlyContinue | Sort-Object Name | ForEach-Object {
+            psql -h 127.0.0.1 -p 55432 -U postgres -d pms -v ON_ERROR_STOP=1 -f $_.FullName
+            if ($LASTEXITCODE -ne 0) { throw "migration failed: $($_.Name)" }
+          }
           Get-ChildItem database/security/*.sql | ForEach-Object {
             psql -h 127.0.0.1 -p 55432 -U postgres -d pms -v ON_ERROR_STOP=1 -f $_.FullName
             if ($LASTEXITCODE -ne 0) { throw "grants failed: $($_.Name)" }

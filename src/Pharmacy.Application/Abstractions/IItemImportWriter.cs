@@ -27,5 +27,5 @@ public interface IItemImportWriter
 /// <summary>What a batch did, in the shape the import screen shows and the next call resumes from.</summary>
 public sealed record ItemImportBatch(int From, int Processed, int Next, bool HasMore, int Added, int Skipped, int Failed,
     IReadOnlyList<ImportFailure> Failures, int ConflictCount, IReadOnlyList<ImportConflict> Conflicts,
-    int WithPackSize, int NeedsPackSize, IReadOnlyList<ImportPackRow> PackSamples,
+    int WithPackSize, int NeedsPackSize, int SingleContainers, IReadOnlyList<ImportPackRow> PackSamples,
     IReadOnlyList<ImportNeedsRow> NeedsSamples);

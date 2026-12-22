@@ -61,6 +61,17 @@ jobs:
           PGPASSWORD: postgres
         run: psql -h localhost -U postgres -d pms -v ON_ERROR_STOP=1 -f database/02_Database_Schema_PostgreSQL.sql
 
+      # Migrations run after the schema, in filename order, on every database that is created here. A fresh
+      # install gets them too: they are idempotent, so running one on a database that already has it is a no-op.
+      - name: Apply database migrations
+        env:
+          PGPASSWORD: postgres
+        run: |
+          for file in $(ls database/migrations/*.sql 2>/dev/null | sort); do
+            echo "applying $file"
+            psql -h localhost -U postgres -d pms -v ON_ERROR_STOP=1 -f "$file"
+          done
+
       - name: Verify schema table count
         env:
           PGPASSWORD: postgres
