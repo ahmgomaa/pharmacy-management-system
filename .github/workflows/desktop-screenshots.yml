@@ -6,17 +6,11 @@ on:
   workflow_dispatch:
   push:
     paths:
-      - 'src/Pharmacy.Desktop/Views/**'
-      - 'src/Pharmacy.Desktop/Themes/**'
-      - 'src/Pharmacy.Desktop/Controls/**'
-      - 'src/Pharmacy.Desktop/Assets/**'
-      - 'src/Pharmacy.Desktop/Harness/**'
-      - 'src/Pharmacy.Desktop/App.xaml'
-      - 'src/Pharmacy.Desktop/App.xaml.cs'
-      # A locale or view-model change moves text on a screen without touching a view file, and the
-      # captures then show the old words. Those paths belong here for the same reason the views do.
-      - 'src/Pharmacy.Desktop.Core/Modules/**'
-      - 'src/Pharmacy.Desktop.Core/Localization/**'
+      # The whole desktop, not a list of its folders. A shell change, a window at the project root, a
+      # navigation service - each moves what every screen looks like, and each has slipped past a list
+      # like this before: the tab change on 1023a0d touched NavigationService and this workflow never ran.
+      - 'src/Pharmacy.Desktop/**'
+      - 'src/Pharmacy.Desktop.Core/**'
       # The screen is only as good as what it reads through. A column dropped from a projection, a
       # query that stops returning a field, a schema or a seed that no longer matches the code - none
       # of those touch a view and all of them break a screen. That is exactly how the expiry screen
