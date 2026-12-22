@@ -1,17 +1,26 @@
 name: Desktop screenshots
 
+# Screenshots are slow (Windows runner, real WPF windows), so they only run when a
+# screen, the theme or the capture harness changes, or when someone asks for them.
 on:
   workflow_dispatch:
   push:
     paths:
-      - 'src/Pharmacy.Desktop/**'
-      - 'src/Pharmacy.Desktop.Core/**'
-      - '.github/workflows/desktop-screenshots.yml'
+      - 'src/Pharmacy.Desktop/Views/**'
+      - 'src/Pharmacy.Desktop/Themes/**'
+      - 'src/Pharmacy.Desktop/Controls/**'
+      - 'src/Pharmacy.Desktop/Assets/**'
+      - 'src/Pharmacy.Desktop/App.xaml'
+      - 'src/Pharmacy.Desktop/App.xaml.cs'
+
+concurrency:
+  group: desktop-screenshots
+  cancel-in-progress: true
 
 jobs:
   capture:
     runs-on: windows-latest
-    timeout-minutes: 15
+    timeout-minutes: 10
 
     steps:
       - uses: actions/checkout@v4
@@ -19,24 +28,38 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
+          cache: true
+          cache-dependency-path: |
+            **/*.csproj
+            **/Directory.Packages.props
 
       - name: Build solution
+        timeout-minutes: 5
         run: dotnet build Pharmacy.sln -c Release
 
       - name: Run unit tests
+        timeout-minutes: 3
         run: dotnet test tests/Pharmacy.UnitTests/Pharmacy.UnitTests.csproj -c Release --no-build
 
       - name: Capture screenshots
+        timeout-minutes: 6
         shell: pwsh
         run: |
           $output = Join-Path $PWD "screenshots"
           New-Item -ItemType Directory -Force -Path $output | Out-Null
           $exe = Join-Path $PWD "src\Pharmacy.Desktop\bin\Release\net10.0-windows\Pharmacy.Desktop.exe"
-          Start-Process -FilePath $exe -ArgumentList "--screenshots", $output -Wait
+          $proc = Start-Process -FilePath $exe -ArgumentList "--screenshots", $output -PassThru
+          if (-not $proc.WaitForExit(240000)) {
+            Write-Host "::error::screenshot capture did not finish in 4 minutes; killing it"
+            try { $proc.Kill($true) } catch { }
+            Get-ChildItem $output | Select-Object Name, Length
+            exit 1
+          }
           Get-ChildItem $output | Select-Object Name, Length
-          if (Test-Path "$output\error.txt") { Get-Content "$output\error.txt" }
+          if (Test-Path "$output\error.txt") { Get-Content "$output\error.txt"; exit 1 }
 
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: desktop-screenshots
           path: |

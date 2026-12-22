@@ -34,6 +34,10 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
+          cache: true
+          cache-dependency-path: |
+            **/*.csproj
+            **/Directory.Packages.props
 
       - name: Apply database schema
         env:
@@ -54,7 +58,7 @@ jobs:
         run: psql -h localhost -U postgres -d pms -v ON_ERROR_STOP=1 -f database/security/apply_pms_app_grants.sql
 
       - name: Restore
-        run: dotnet restore Pharmacy.sln
+        run: dotnet restore Pharmacy.sln --locked-mode || dotnet restore Pharmacy.sln
 
       - name: Build
         run: dotnet build Pharmacy.sln -c Release --no-restore
