@@ -302,8 +302,9 @@ public static class ScreenshotHarness
             RenderElement((FrameworkElement)window.Content, width, height, path, window.Background);
             window.Close();
         }
-        catch (Exception)
+        catch (Exception exception)
         {
+            File.WriteAllText(Path.ChangeExtension(path, ".txt"), exception.ToString());
             var content = (FrameworkElement)window.Content;
             window.Content = null;
             RenderElement(content, width, height, path, window.Background);
