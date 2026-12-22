@@ -427,6 +427,25 @@ public static class ScreenshotHarness
             await Task.Delay(150);
         });
         itemsShellViewModel.Dispose();
+
+        var invoiceNavigation = new NavigationService();
+        ModuleRegistry.Register(invoiceNavigation, apiClient, loc);
+        var invoiceShellViewModel = new ShellViewModel(AppConfig.FromEnvironment(), session, invoiceNavigation, loc, new DemoApiClient());
+        var invoiceWindow = new ShellWindow { DataContext = invoiceShellViewModel };
+
+        await RenderAsync(invoiceWindow, 1280, 760, Path.Combine(directory, "18-reports-invoices-en.png"), async () =>
+        {
+            invoiceNavigation.Select("reports.center");
+            await Task.Delay(600);
+            if (invoiceNavigation.CurrentContent is ReportsView { DataContext: ReportsViewModel invoices })
+            {
+                invoices.SelectedTab = 1;
+            }
+
+            await Task.Delay(200);
+        });
+        invoiceShellViewModel.Dispose();
+
         var prescriptionNavigation = new NavigationService();
         ModuleRegistry.Register(prescriptionNavigation, apiClient, loc);
         var prescriptionShell = new ShellViewModel(AppConfig.FromEnvironment(), session, prescriptionNavigation, loc, new DemoApiClient());
