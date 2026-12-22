@@ -132,7 +132,8 @@ Purpose: what needs attention before the counter opens. Regions: header with the
 The customers API (list, get, create, update with row-version check) exists; the list screen and the edit dialog with its tab strip are next.
 ### 13. Reports: built
 Purpose: read the named reports. Regions: header with the date range (yyyy-MM-dd, `from` and `to`) and Run, a tab strip with one tab per report (sales summary, stock on hand, profit), a grid and its own totals strip inside each tab, and the action row. Stock on hand is a snapshot and ignores the range. The profit tab's net figure uses the Net cell style.
-### 14. Integration queue: not built
+### 14. Integration queue: dropped
+The application is fully local: nothing is queued or sent to an authority.
 APIs exist.
 ### 15. Admin: not built
 User, role and setting APIs exist from the previous phase.
