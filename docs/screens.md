@@ -13,14 +13,14 @@ The fifteen screens of section 11 of the design document, and where each one sta
 | 7 | Orders and suppliers | Not built | Purchase orders, supplier returns and balances. The APIs are done. |
 | 8 | Products and batches | Built for reading, editing not yet | The grid lists every item with on-hand, units sold in 30 and 90 days, consumption per day and the last sale date, sortable by consumption (F3). Selecting an item shows its batches with expiry, on-hand and cost. Creating and editing products is still API-only. |
 | 9 | Stock count | Not built | Count and post differences. The APIs are done. |
-| 10 | Dashboard | Not built | Expiry, low stock and failed messages. The report endpoints exist. |
-| 11 | Prescriptions and register | Not built | Record, dispense and review prescriptions, controlled register. |
+| 10 | Dashboard | Built | Four panels on one screen: the batches that run out inside 90 days with the days each has left, the items at or under their minimum stock with the shortfall, the last seven days of sales, and the integration messages the server rejected or dead-lettered. The totals strip carries the four counts and today's receipts and money; F5 refreshes. Reached from the Reports menu. |
+| 11 | Prescriptions and register | Built | Two tabs on one screen. The prescriptions tab records a prescription against a customer and its items in a dialog, lists the prescriptions with their validity and status, shows the selected prescription's items with prescribed, dispensed and remaining quantities, and dispenses a receipt against it (F9) with the receipt number in the action row. The controlled register tab lists the append-only MED-014 entries: sequence, date and time, medicine, class, quantity, batch, patient, prescriber and licence, pharmacist, prescription and invoice. |
 | 12 | Customers and delivery | List and edit dialog built | The customer list searches by name, code or mobile, and the edit dialog is a tabbed card (general, discounts, contracts, extra data) saving through the customers API with a row-version guard. Delivery status and the remaining tabs are not built. |
-| 13 | Reports | Not built | Sales, profit, stock and audit reports. `GET /reports/{name}` is done. |
+| 13 | Reports | Built | Three tabs over `GET /reports/{name}`: the sales summary by day, stock on hand with the minimum stock, and the profit report (revenue, cost of the batches sold, refunds, profit). One date range drives the two dated reports; each tab carries its own totals strip; F5 runs them again. Reached from the Reports menu. |
 | 14 | Integration queue | Not built | Pending and rejected messages with retry. The APIs are done. |
 | 15 | Admin | Not built | Users, counters, printers and backup. User, role and setting APIs exist from the previous phase. |
 
-Screenshots come from the desktop workflow run on Windows: login, the shell with the catalogue in Arabic and English, and the Sale screen.
+Screenshots come from the desktop workflow run on Windows: login, the shell with the catalogue in Arabic and English, the Sale screen, the Return, Shift, Goods receiving, Customers, Products, Dashboard and Reports screens, and the customer dialog.
 
 ## Shell
 

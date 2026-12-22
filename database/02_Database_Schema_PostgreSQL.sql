@@ -874,6 +874,7 @@ CREATE TABLE sales (
     sale_date TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     subtotal NUMERIC(18,2) NOT NULL,          -- tax-exclusive sum
     discount_amount NUMERIC(18,2) NOT NULL DEFAULT 0, -- tax-exclusive sum
+    discount_percent NUMERIC(7,4) NOT NULL DEFAULT 0, -- invoice-level discount, applied to the subtotal
     discount_reason VARCHAR(200),
     discount_approved_by UUID REFERENCES users(id),
     tax_amount NUMERIC(18,2) NOT NULL DEFAULT 0,
@@ -889,6 +890,7 @@ CREATE TABLE sales (
     FOREIGN KEY (register_id, branch_id) REFERENCES registers(id, branch_id),
     FOREIGN KEY (cash_session_id, branch_id) REFERENCES cash_sessions(id, branch_id),
     CHECK (subtotal >= 0 AND discount_amount >= 0 AND tax_amount >= 0 AND total_amount >= 0),
+    CHECK (discount_percent >= 0 AND discount_percent <= 100),
     CHECK (amount_due >= 0 AND amount_due <= total_amount),
     CHECK (cash_rounded_total IS NULL OR cash_rounded_total >= 0),
     CHECK (total_amount = subtotal - discount_amount + tax_amount + rounding_amount),

@@ -124,14 +124,14 @@ The catalogue grid lists products with prices and flags. Creating and editing pr
 ### 9. Stock count: not built
 Purpose: count and post differences. APIs exist.
 
-### 10. Dashboard: not built
-Purpose: expiry, low stock, failed messages. Report endpoints exist.
+### 10. Dashboard: built
+Purpose: what needs attention before the counter opens. Regions: header with the working date and the last refresh, a 2x2 block of panels (batches expiring inside 90 days with days left, items at or under minimum stock with the shortfall, the last seven days of sales, rejected and dead-lettered integration messages), the totals strip (expiring, below minimum, today's receipts, today's money, failed messages) and the action row. F5 refreshes every panel; a panel that fails says so in the action row and leaves the others on screen.
 
 ### 11. Prescriptions and register: not built
 ### 12. Customers and delivery: API only
 The customers API (list, get, create, update with row-version check) exists; the list screen and the edit dialog with its tab strip are next.
-### 13. Reports: not built
-`GET /reports/{name}` and `GET /products/consumption` exist.
+### 13. Reports: built
+Purpose: read the named reports. Regions: header with the date range (yyyy-MM-dd, `from` and `to`) and Run, a tab strip with one tab per report (sales summary, stock on hand, profit), a grid and its own totals strip inside each tab, and the action row. Stock on hand is a snapshot and ignores the range. The profit tab's net figure uses the Net cell style.
 ### 14. Integration queue: not built
 APIs exist.
 ### 15. Admin: not built

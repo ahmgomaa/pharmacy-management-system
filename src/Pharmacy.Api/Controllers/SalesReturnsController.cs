@@ -129,6 +129,37 @@ public sealed class SalesReturnsController(PmsDbContext db, ICurrentRequestConte
             WHERE s.id = {sale.ShiftId}
             """, cancellationToken);
 
+        // A credit sale gave the customer a receivable; the return has to take it back down.
+        var creditPaid = await db.Database.SqlQuery<decimal>($"""
+            SELECT coalesce(sum(amount), 0)::numeric AS "Value"
+            FROM sale_payments WHERE sale_id = {id} AND payment_method = 'CREDIT'
+            """).SingleAsync(cancellationToken);
+
+        if (creditPaid > 0m)
+        {
+            var customerId = await db.Database.SqlQuery<Guid>($"""
+                SELECT customer_id AS "Value" FROM sales WHERE id = {id} AND customer_id IS NOT NULL
+                """).FirstOrDefaultAsync(cancellationToken);
+
+            if (customerId != Guid.Empty)
+            {
+                await db.Database.SqlQuery<Guid>($"""
+                    SELECT c.id AS "Value" FROM customers c WHERE c.id = {customerId} FOR UPDATE
+                    """).SingleAsync(cancellationToken);
+
+                var balanceNow = await db.Database.SqlQuery<decimal>($"""
+                    SELECT coalesce(sum(debit - credit), 0)::numeric AS "Value"
+                    FROM customer_ledger WHERE customer_id = {customerId}
+                    """).SingleAsync(cancellationToken);
+
+                var creditBack = Math.Min(totalRefund, creditPaid);
+                await db.Database.ExecuteSqlInterpolatedAsync($"""
+                    INSERT INTO customer_ledger (customer_id, branch_id, document_type, document_id, debit, credit, balance_after)
+                    VALUES ({customerId}, {branchId}, 'SALE_RETURN', {returnId}, 0, {creditBack}, {balanceNow - creditBack})
+                    """, cancellationToken);
+            }
+        }
+
         await transaction.CommitAsync(cancellationToken);
 
         return Ok(new
