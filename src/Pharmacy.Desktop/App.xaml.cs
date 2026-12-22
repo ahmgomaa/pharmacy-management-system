@@ -53,6 +53,16 @@ public partial class App : System.Windows.Application
                 setup.Close();
 
                 AppHost.Initialize(connectionString);
+
+                // The engine chose its port at this first run, and the terminal has to remember it: anything that
+                // reads the settings file instead of the running configuration would otherwise look for a
+                // database on the built-in default port, where there is nothing to answer.
+                var settings = new Core.Modules.Admin.ClientSettingsStore();
+                var terminal = settings.Load();
+                if (!string.Equals(terminal.DatabaseConnectionString, connectionString, StringComparison.Ordinal))
+                {
+                    settings.TrySave(terminal with { DatabaseConnectionString = connectionString }, out _);
+                }
             }
             else
             {
@@ -64,6 +74,22 @@ public partial class App : System.Windows.Application
             // A first run that cannot finish says what stopped it, in the program's own words, and leaves the
             // folders it made in place: the next launch carries on from there instead of starting again.
             var reason = exception.GetBaseException().ToString();
+            if (engine is not null)
+            {
+                // A connection that was refused says nothing about why: whether the engine was up, and on which
+                // port, is the difference between a wrong address and an engine that stopped.
+                var target = AppHost.Config.DatabaseConnectionString;
+                if (!string.IsNullOrWhiteSpace(engine.Settings.SuperuserPassword))
+                {
+                    target = target.Replace("Password=" + engine.Settings.SuperuserPassword, "Password=[redacted]",
+                        StringComparison.Ordinal);
+                }
+
+                reason = $"engine port {engine.Settings.Port}, provisioned {engine.Settings.Provisioned}, "
+                    + $"answering {await engine.IsAnsweringAsync(CancellationToken.None)}, "
+                    + $"the screens use {target}"
+                    + Environment.NewLine + reason;
+            }
             var logDirectory = AppHost.Engine?.LogDir ?? AppContext.BaseDirectory;
             try
             {
