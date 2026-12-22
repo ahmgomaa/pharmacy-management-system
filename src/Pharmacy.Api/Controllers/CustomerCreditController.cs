@@ -100,8 +100,14 @@ public sealed class CustomerCreditController(PmsDbContext db, ICurrentRequestCon
             }
 
             var first = group.First();
+            // Whole days, because the buckets are 0-30, 31-60, 61-90 and 90+: a fractional age of 30.5 days used
+            // to fall in no bucket at all and the bucket totals came out below the balance.
             decimal Bucket(int minDays, int maxDays) => outstanding
-                .Where(x => (today - x.Date).TotalDays >= minDays && (today - x.Date).TotalDays <= maxDays)
+                .Where(x =>
+                {
+                    var age = (int)(today - x.Date).TotalDays;
+                    return age >= minDays && age <= maxDays;
+                })
                 .Sum(x => x.Remaining);
 
             customers.Add(new ReceivableRow(first.CustomerId, first.CustomerCode, first.FullName, first.Phone,
@@ -143,6 +149,17 @@ public sealed class CustomerCreditController(PmsDbContext db, ICurrentRequestCon
         }
 
         var branchId = requestContext.BranchId.Value;
+        var paymentId = Guid.NewGuid();
+
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+
+        // Everything that decides the receipt is read inside the transaction with the rows locked: two
+        // cashiers taking a payment for the same customer must not both pass the balance check, and a shift
+        // that closes while the payment is being written must not still receive it.
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            SELECT 1 FROM customers WHERE id = {id} FOR UPDATE
+            """, cancellationToken);
+
         var balance = await db.Database.SqlQuery<decimal>($"""
             SELECT COALESCE(SUM(l.debit - l.credit), 0)::numeric AS "Value"
             FROM customer_ledger l
@@ -151,11 +168,13 @@ public sealed class CustomerCreditController(PmsDbContext db, ICurrentRequestCon
 
         if (balance <= 0)
         {
+            await transaction.RollbackAsync(cancellationToken);
             return this.ProblemWithCode(StatusCodes.Status409Conflict, "NOTHING_OUTSTANDING", "This customer owes nothing.");
         }
 
         if (request.Amount > balance)
         {
+            await transaction.RollbackAsync(cancellationToken);
             return this.ProblemWithCode(StatusCodes.Status409Conflict, "AMOUNT_EXCEEDS_BALANCE",
                 $"The customer owes {balance:0.00}; the payment is larger than that.");
         }
@@ -169,18 +188,17 @@ public sealed class CustomerCreditController(PmsDbContext db, ICurrentRequestCon
                 WHERE s.branch_id = {branchId} AND s.status = 'OPEN'
                 ORDER BY s.opened_at DESC
                 LIMIT 1
+                FOR UPDATE
                 """).FirstOrDefaultAsync(cancellationToken);
 
             if (shift is null)
             {
+                await transaction.RollbackAsync(cancellationToken);
                 return this.ProblemWithCode(StatusCodes.Status409Conflict, "NO_OPEN_SHIFT", "No shift is open for this branch.");
             }
         }
 
-        var paymentId = Guid.NewGuid();
         var balanceAfter = balance - request.Amount;
-
-        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
 
         var periodKey = DateTime.UtcNow.Year.ToString();
         await db.Database.ExecuteSqlInterpolatedAsync($"""
@@ -196,7 +214,13 @@ public sealed class CustomerCreditController(PmsDbContext db, ICurrentRequestCon
             WHERE document_type = 'CUSTOMER_RECEIPT' AND branch_id = {branchId} AND period_key = {periodKey}
             """).SingleAsync(cancellationToken);
 
-        var paymentNumber = $"RCP-{DateTime.UtcNow.Year}-{sequence:D6}";
+        // payments.payment_number is globally unique, so the branch code belongs in the number: two branches
+        // reaching the same yearly sequence used to hand out the same receipt number.
+        var branchCode = await db.Database.SqlQuery<string>($"""
+            SELECT code AS "Value" FROM branches WHERE id = {branchId}
+            """).SingleAsync(cancellationToken);
+
+        var paymentNumber = $"RCP-{branchCode}-{DateTime.UtcNow.Year}-{sequence:D6}";
 
         await db.Database.ExecuteSqlInterpolatedAsync($"""
             INSERT INTO payments (id, branch_id, payment_number, payment_direction, customer_id, amount,
