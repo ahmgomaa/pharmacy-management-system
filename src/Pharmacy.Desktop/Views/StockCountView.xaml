@@ -288,23 +288,19 @@
                     <StackPanel Grid.Column="1" Orientation="Horizontal">
                         <Button MinWidth="130" Style="{StaticResource PrimaryButton}" Command="{Binding StartCommand}"
                                 Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[stockcount.start]}" />
-                        <TextBlock Style="{StaticResource Caption}" Margin="10,0,4,0" VerticalAlignment="Center"
-                                   Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[stockcount.approver]}" />
-                        <ComboBox Width="170" VerticalAlignment="Center" ItemsSource="{Binding Approvers}"
-                                  DisplayMemberPath="Label" SelectedItem="{Binding SelectedApprover, Mode=TwoWay}" />
-                        <Button MinWidth="120" Margin="6,0,0,0" Command="{Binding PostCommand}"
+                        <Button MinWidth="110" Margin="4,0,0,0" Command="{Binding PostCommand}"
                                 ToolTip="{Binding Source={x:Static loc:Loc.Instance}, Path=[stockcount.approverHint]}"
                                 Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[stockcount.post]}" />
-                        <Button MinWidth="130" Margin="4,0,0,0" Command="{Binding ApproveCommand}"
+                        <Button MinWidth="110" Margin="4,0,0,0" Command="{Binding ApproveCommand}"
                                 ToolTip="{Binding Source={x:Static loc:Loc.Instance}, Path=[stockcount.approverHint]}"
                                 Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[stockcount.approve]}" />
-                        <Button MinWidth="120" Margin="4,0,0,0" Command="{Binding RecountCommand}"
+                        <Button MinWidth="90" Margin="4,0,0,0" Command="{Binding RecountCommand}"
                                 Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[stockcount.recount]}" />
                         <Button MinWidth="90" Margin="4,0,0,0" Command="{Binding ClearCommand}"
                                 Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[stockcount.clear]}" />
-                        <Button MinWidth="110" Margin="4,0,0,0" Command="{Binding RefreshCommand}"
+                        <Button MinWidth="100" Margin="4,0,0,0" Command="{Binding RefreshCommand}"
                                 Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[stockcount.refresh]}" />
-                        <Button MinWidth="70" Margin="10,0,0,0" Style="{StaticResource TextButton}" Click="OnExitClick"
+                        <Button MinWidth="60" Margin="8,0,0,0" Style="{StaticResource TextButton}" Click="OnExitClick"
                                 Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[sale.exit]}" />
                     </StackPanel>
                 </Grid>

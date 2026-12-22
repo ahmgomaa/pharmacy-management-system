@@ -427,7 +427,7 @@ public sealed class Loc : ObservableObject
         ["stockcount.locked"] = ("الجرد بدأ؛ ابدأ جرداً جديداً للتعديل.", "The count has started; begin a new one to change it."),
         ["stockcount.negative"] = ("الكمية المعدودة لا يمكن أن تكون سالبة.", "A counted quantity cannot be negative."),
         ["stockcount.emptySheet"] = ("أضف صنفاً واحداً على الأقل قبل بدء الجرد.", "Add at least one item before starting the count."),
-        ["stockcount.hint"] = ("F2 بحث · Enter إضافة · F9 بدء أو ترحيل · F5 تحديث · Esc حذف سطر", "F2 search · Enter add · F9 start or post · F5 refresh · Esc remove line"),
+        ["stockcount.hint"] = ("F2 بحث · Enter إضافة · F9 بدء أو ترحيل أو اعتماد", "F2 search · Enter add · F9 start, post or approve"),
         ["column.systemQty"] = ("رصيد النظام", "System qty"),
         ["column.countedQty"] = ("الكمية المعدودة", "Counted"),
         ["column.difference"] = ("الفرق", "Difference"),
