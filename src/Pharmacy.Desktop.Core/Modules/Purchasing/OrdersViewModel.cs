@@ -139,6 +139,7 @@ public sealed class OrdersViewModel : ObservableObject
                 OnPropertyChanged(nameof(IsTabBalances));
                 OnPropertyChanged(nameof(IsTabReorder));
                 OnPropertyChanged(nameof(IsSectionsVisible));
+                OnPropertyChanged(nameof(IsOrdersListVisible));
                 OnPropertyChanged(nameof(OrderTotalLabel));
                 OnPropertyChanged(nameof(LineCountLabel));
                 OnPropertyChanged(nameof(PrimaryActionLabel));
@@ -189,6 +190,9 @@ public sealed class OrdersViewModel : ObservableObject
 
     /// <summary>The order list and the four sections share the width; the reorder section takes all of it.</summary>
     public bool IsSectionsVisible => _selectedTab != 4;
+
+    public bool IsOrdersListVisible => _selectedTab != 2 && _selectedTab != 4;
+
 
     public bool IsTabReorder
     {
@@ -296,7 +300,8 @@ public sealed class OrdersViewModel : ObservableObject
 
     public string ReturnEditorTitle => _editingReturnId is null
         ? _loc["orders.newReturn"]
-        : _loc["orders.editingDraft"] + " " + (SelectedReturn?.Number ?? string.Empty);
+        : _loc["orders.editingDraft"] + " " + (SelectedReturn?.Number ?? string.Empty)
+          + (string.IsNullOrWhiteSpace(SelectedReturn?.SupplierName) ? string.Empty : " · " + SelectedReturn!.SupplierName);
 
     public string ReturnEditorHint => _editingReturnId is null
         ? _loc["orders.newReturnHint"]
@@ -1016,7 +1021,14 @@ public sealed class OrdersViewModel : ObservableObject
 
         ReturnReason = header.Reason;
         ReturnType = string.Equals(header.ReturnType, "EXPIRY", StringComparison.OrdinalIgnoreCase) ? "EXPIRY" : "STANDARD";
-        _selectedReturnSupplier = Suppliers.FirstOrDefault(supplier => supplier.Id == header.SupplierId);
+        var supplier = Suppliers.FirstOrDefault(candidate => candidate.Id == header.SupplierId);
+        if (supplier is null && header.SupplierId != Guid.Empty)
+        {
+            supplier = new SupplierDto(header.SupplierId, string.Empty, header.SupplierName, null, null, 0m, 0m);
+            Suppliers.Insert(0, supplier);
+        }
+
+        _selectedReturnSupplier = supplier;
         OnPropertyChanged(nameof(SelectedReturnSupplier));
         _editingReturnId = header.Id;
         OnPropertyChanged(nameof(IsEditingDraft));

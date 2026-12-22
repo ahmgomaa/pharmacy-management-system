@@ -114,11 +114,12 @@
                     <Grid Grid.Row="1">
                         <Grid Visibility="{Binding IsSectionsVisible, Converter={StaticResource BoolToVisibility}}">
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="1.5*" />
+                                <ColumnDefinition x:Name="OrdersColumn" Width="1.5*" />
                                 <ColumnDefinition Width="2*" />
                             </Grid.ColumnDefinitions>
 
                             <DataGrid x:Name="OrdersGrid" Grid.Column="0" Margin="4" AutoGenerateColumns="False" IsReadOnly="True"
+                              Visibility="{Binding IsOrdersListVisible, Converter={StaticResource BoolToVisibility}}"
                               ItemsSource="{Binding VisibleOrders}" SelectedItem="{Binding SelectedOrder}">
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.number]}"
@@ -347,15 +348,15 @@
                                           SelectedItem="{Binding SelectedReturn, Mode=TwoWay}">
                                     <DataGrid.Columns>
                                         <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.number]}"
-                                                            Binding="{Binding Number}" Width="112" MinWidth="112" />
+                                                            Binding="{Binding Number}" Width="106" MinWidth="106" />
                                         <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.status]}"
-                                                            Binding="{Binding StatusLabel}" Width="62" MinWidth="62" />
+                                                            Binding="{Binding StatusLabel}" Width="56" MinWidth="56" />
                                         <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.type]}"
-                                                            Binding="{Binding TypeLabel}" Width="62" MinWidth="62" />
+                                                            Binding="{Binding TypeLabel}" Width="54" MinWidth="54" />
                                         <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.date]}"
-                                                            Binding="{Binding ReturnDate, StringFormat={}{0:yyyy-MM-dd}}" Width="80" MinWidth="80" />
+                                                            Binding="{Binding ReturnDate, StringFormat={}{0:yyyy-MM-dd}}" Width="76" MinWidth="76" />
                                         <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.credit]}"
-                                                            Binding="{Binding TotalCredit, StringFormat={}{0:0.00}}" Width="70" MinWidth="70">
+                                                            Binding="{Binding TotalCredit, StringFormat={}{0:0.00}}" Width="66" MinWidth="66">
                                             <DataGridTextColumn.ElementStyle>
                                                 <Style TargetType="TextBlock">
                                                     <Setter Property="FlowDirection" Value="LeftToRight" />
@@ -386,7 +387,7 @@
                                     <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,0,0,4">
                                         <TextBlock Style="{StaticResource Caption}" Margin="0,0,4,0"
                                                    Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[purchase.supplier]}" />
-                                        <ComboBox Width="190" MinWidth="190" ItemsSource="{Binding Suppliers}" DisplayMemberPath="Name"
+                                        <ComboBox Width="150" MinWidth="150" ItemsSource="{Binding Suppliers}" DisplayMemberPath="Name"
                                                   SelectedItem="{Binding SelectedReturnSupplier}" />
                                         <ToggleButton Style="{StaticResource SegmentedFirst}" Margin="10,0,0,0"
                                                       IsChecked="{Binding IsStandardReturn, Mode=TwoWay}"
@@ -398,10 +399,10 @@
                                     <StackPanel Grid.Row="2" Orientation="Horizontal" Margin="0,0,0,4">
                                         <TextBlock Style="{StaticResource Caption}" Margin="0,0,4,0"
                                                    Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[return.reason]}" />
-                                        <TextBox Width="200" MinWidth="200" Text="{Binding ReturnReason, UpdateSourceTrigger=PropertyChanged}" />
+                                        <TextBox Width="150" MinWidth="150" Text="{Binding ReturnReason, UpdateSourceTrigger=PropertyChanged}" />
                                         <TextBlock Style="{StaticResource Caption}" Margin="10,0,4,0"
                                                    Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.addItem]}" />
-                                        <TextBox x:Name="ReturnSearchBox" Width="170" MinWidth="170"
+                                        <TextBox x:Name="ReturnSearchBox" Width="120" MinWidth="120"
                                                  ToolTip="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.productSearch]}"
                                                  Text="{Binding ReturnSearchText, UpdateSourceTrigger=PropertyChanged}"
                                                  KeyDown="OnReturnSearchKeyDown" />
@@ -421,13 +422,13 @@
                                     </DataGrid>
 
                                     <StackPanel Grid.Row="4" Orientation="Horizontal" Margin="0,2,0,4">
-                                        <Button MinWidth="96" Command="{Binding NewReturnCommand}"
+                                        <Button MinWidth="86" Command="{Binding NewReturnCommand}"
                                                 Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.newReturnButton]}" />
-                                        <Button MinWidth="96" Margin="6,0,0,0" Command="{Binding SaveDraftCommand}"
+                                        <Button MinWidth="86" Margin="6,0,0,0" Command="{Binding SaveDraftCommand}"
                                                 Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.saveDraft]}" />
-                                        <Button MinWidth="96" Margin="6,0,0,0" Command="{Binding PostReturnCommand}"
+                                        <Button MinWidth="86" Margin="6,0,0,0" Command="{Binding PostReturnCommand}"
                                                 Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.postReturn]}" />
-                                        <Button MinWidth="96" Margin="6,0,0,0" Command="{Binding DeleteDraftCommand}"
+                                        <Button MinWidth="86" Margin="6,0,0,0" Command="{Binding DeleteDraftCommand}"
                                                 Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.deleteDraft]}" />
                                     </StackPanel>
 
