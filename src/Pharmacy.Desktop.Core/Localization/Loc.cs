@@ -409,6 +409,7 @@ public sealed class Loc : ObservableObject
         ["returns.list.items"] = ("الأصناف", "Items"),
         ["returns.list.reason"] = ("السبب", "Reason"),
         ["returns.list.method"] = ("طريقة الاسترداد", "Refund method"),
+        ["returns.list.refund"] = ("الاسترداد", "Refund"),
         ["returns.list.count"] = ("عدد المرتجعات", "Returns"),
         ["returns.list.total"] = ("إجمالي المسترد", "Total refunded"),
         ["returns.list.empty"] = ("لا توجد مرتجعات في هذه الفترة.", "No returns in this range."),

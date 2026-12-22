@@ -148,9 +148,12 @@
                             <DataGridTextColumn Width="*" MinWidth="160"
                                                 Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[returns.list.reason]}"
                                                 Binding="{Binding Reason}" />
-                            <DataGridTextColumn Width="110" MinWidth="90"
-                                                Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[returns.list.method]}"
-                                                Binding="{Binding Method}" />
+                            <DataGridTextColumn Width="110" MinWidth="90" Binding="{Binding Method}">
+                                <DataGridTextColumn.Header>
+                                    <TextBlock Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[returns.list.refund]}"
+                                               ToolTip="{Binding Source={x:Static loc:Loc.Instance}, Path=[returns.list.method]}" />
+                                </DataGridTextColumn.Header>
+                            </DataGridTextColumn>
                             <DataGridTextColumn Width="140" MinWidth="110"
                                                 Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.user]}"
                                                 Binding="{Binding CreatedByName}" />
