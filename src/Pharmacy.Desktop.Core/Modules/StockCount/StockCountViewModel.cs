@@ -528,7 +528,9 @@ public sealed class StockCountViewModel : ObservableObject
                 .ToList();
             var scope = string.IsNullOrWhiteSpace(Scope) ? null : Scope.Trim();
 
-            var result = await _apiClient.CreateStockCountAsync(inputs, scope, _parentCountId, CancellationToken.None);
+            var result = await (_gateway is null
+                ? _apiClient.CreateStockCountAsync(inputs, scope, _parentCountId, CancellationToken.None)
+                : _gateway.CreateAsync(inputs, scope, _parentCountId, CancellationToken.None));
             if (!result.IsSuccess || result.Value is null)
             {
                 StatusMessage = DescribeError(result.Error, _loc["stockcount.startFailed"]);
@@ -585,7 +587,9 @@ public sealed class StockCountViewModel : ObservableObject
         IsBusy = true;
         try
         {
-            var result = await _apiClient.PostStockCountAsync(countId, SelectedApprover?.Id, CancellationToken.None);
+            var result = await (_gateway is null
+                ? _apiClient.PostStockCountAsync(countId, SelectedApprover?.Id, CancellationToken.None)
+                : _gateway.PostAsync(countId, SelectedApprover?.Id, CancellationToken.None));
             if (!result.IsSuccess || result.Value is null)
             {
                 StatusMessage = DescribeError(result.Error, _loc["stockcount.postFailed"]);
@@ -622,7 +626,9 @@ public sealed class StockCountViewModel : ObservableObject
         IsBusy = true;
         try
         {
-            var result = await _apiClient.ApproveStockCountAsync(countId, CancellationToken.None);
+            var result = await (_gateway is null
+                ? _apiClient.ApproveStockCountAsync(countId, CancellationToken.None)
+                : _gateway.ApproveAsync(countId, CancellationToken.None));
             if (!result.IsSuccess || result.Value is null)
             {
                 StatusMessage = DescribeError(result.Error, _loc["stockcount.approveFailed"]);
@@ -816,7 +822,9 @@ public sealed class StockCountViewModel : ObservableObject
         IsBusy = true;
         try
         {
-            var result = await _apiClient.GetStockCountAsync(row.Row.Id, CancellationToken.None);
+            var result = await (_gateway is null
+                ? _apiClient.GetStockCountAsync(row.Row.Id, CancellationToken.None)
+                : _gateway.GetAsync(row.Row.Id, CancellationToken.None));
             if (!result.IsSuccess || result.Value is null)
             {
                 StatusMessage = DescribeError(result.Error, _loc["stockcount.historyOpenFailed"]);
@@ -866,7 +874,9 @@ public sealed class StockCountViewModel : ObservableObject
         IsBusy = true;
         try
         {
-            var result = await _apiClient.GetStockCountAsync(countId, CancellationToken.None);
+            var result = await (_gateway is null
+                ? _apiClient.GetStockCountAsync(countId, CancellationToken.None)
+                : _gateway.GetAsync(countId, CancellationToken.None));
             if (!result.IsSuccess || result.Value is null)
             {
                 StatusMessage = DescribeError(result.Error, _loc["stockcount.refreshFailed"]);

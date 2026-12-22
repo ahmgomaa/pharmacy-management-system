@@ -87,4 +87,124 @@ public sealed class StockCountGateway(IApiClient apiClient, Func<IStockCountWrit
                 new ApiErrorBody("DATABASE_ERROR", exception.GetBaseException().Message, null), 503);
         }
     }
+
+    public async Task<ApiResult<StockCountDetailDto>> CreateAsync(IReadOnlyList<StockCountLineInput> lines, string? scope,
+        Guid? parentCountId, CancellationToken cancellationToken)
+    {
+        if (countFactory is null || session.BranchId is not { } branchId || session.UserId is not { } userId)
+        {
+            return await apiClient.CreateStockCountAsync(lines, scope, parentCountId, cancellationToken);
+        }
+
+        try
+        {
+            var repository = countFactory();
+            if (!await AvailableAsync(repository, cancellationToken))
+            {
+                return await apiClient.CreateStockCountAsync(lines, scope, parentCountId, cancellationToken);
+            }
+
+            var request = new StockCountWriteRequest(branchId, userId,
+                lines.Select(line => new StockCountWriteLine(line.BatchId, line.CountedQuantity, line.Reason)).ToList(),
+                scope, parentCountId);
+            var result = await repository.CreateAsync(request, cancellationToken);
+            return Map(result);
+        }
+        catch (Exception exception)
+        {
+            return ApiResult<StockCountDetailDto>.Fail(
+                new ApiErrorBody("DATABASE_ERROR", exception.GetBaseException().Message, null), 503);
+        }
+    }
+
+    public async Task<ApiResult<StockCountDetailDto>> PostAsync(Guid countId, Guid? approverId,
+        CancellationToken cancellationToken)
+    {
+        if (countFactory is null || session.BranchId is not { } branchId || session.UserId is not { } userId)
+        {
+            return await apiClient.PostStockCountAsync(countId, approverId, cancellationToken);
+        }
+
+        try
+        {
+            var repository = countFactory();
+            if (!await AvailableAsync(repository, cancellationToken))
+            {
+                return await apiClient.PostStockCountAsync(countId, approverId, cancellationToken);
+            }
+
+            var result = await repository.PostAsync(countId, approverId, userId, branchId, cancellationToken);
+            return Map(result);
+        }
+        catch (Exception exception)
+        {
+            return ApiResult<StockCountDetailDto>.Fail(
+                new ApiErrorBody("DATABASE_ERROR", exception.GetBaseException().Message, null), 503);
+        }
+    }
+
+    public async Task<ApiResult<StockCountDetailDto>> ApproveAsync(Guid countId, CancellationToken cancellationToken)
+    {
+        if (countFactory is null || session.BranchId is not { } branchId || session.UserId is not { } userId)
+        {
+            return await apiClient.ApproveStockCountAsync(countId, cancellationToken);
+        }
+
+        try
+        {
+            var repository = countFactory();
+            if (!await AvailableAsync(repository, cancellationToken))
+            {
+                return await apiClient.ApproveStockCountAsync(countId, cancellationToken);
+            }
+
+            var result = await repository.ApproveAsync(countId, userId, branchId, cancellationToken);
+            return Map(result);
+        }
+        catch (Exception exception)
+        {
+            return ApiResult<StockCountDetailDto>.Fail(
+                new ApiErrorBody("DATABASE_ERROR", exception.GetBaseException().Message, null), 503);
+        }
+    }
+
+    public async Task<ApiResult<StockCountDetailDto>> GetAsync(Guid countId, CancellationToken cancellationToken)
+    {
+        if (countFactory is null)
+        {
+            return await apiClient.GetStockCountAsync(countId, cancellationToken);
+        }
+
+        try
+        {
+            var repository = countFactory();
+            if (!await AvailableAsync(repository, cancellationToken))
+            {
+                return await apiClient.GetStockCountAsync(countId, cancellationToken);
+            }
+
+            var detail = await repository.GetAsync(countId, cancellationToken);
+            return detail is null
+                ? ApiResult<StockCountDetailDto>.Fail(new ApiErrorBody("NOT_FOUND", "No stock count exists with that identifier.", null), 404)
+                : ApiResult<StockCountDetailDto>.Ok(Map(detail), 200);
+        }
+        catch (Exception exception)
+        {
+            return ApiResult<StockCountDetailDto>.Fail(
+                new ApiErrorBody("DATABASE_ERROR", exception.GetBaseException().Message, null), 503);
+        }
+    }
+
+    private static ApiResult<StockCountDetailDto> Map(StockCountWriteResult result) =>
+        result.Success && result.Count is { } count
+            ? ApiResult<StockCountDetailDto>.Ok(Map(count), 200)
+            : ApiResult<StockCountDetailDto>.Fail(
+                new ApiErrorBody(result.ErrorCode ?? "INVALID_REQUEST", result.ErrorMessage ?? "The count was refused.", null),
+                result.StatusCode);
+
+    private static StockCountDetailDto Map(StockCountDetail count) =>
+        new(count.Id, count.CountNumber, count.Status, count.Scope, count.CreatedAt, count.ParentCountId,
+            count.ParentCountNumber, count.CountedByUserId,
+            count.Lines.Select(line => new StockCountLineDto(line.BatchId, line.SnapshotQuantity, line.CountedQuantity ?? 0m,
+                line.Difference ?? 0m, line.Sku, line.NameAr, line.NameEn, line.BatchNumber, line.ExpiryDate, line.Reason)).ToList());
 }
