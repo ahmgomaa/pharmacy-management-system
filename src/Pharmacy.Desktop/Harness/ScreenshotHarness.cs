@@ -102,8 +102,8 @@ public static class ScreenshotHarness
                 }
 
                 sale.CustomerName = "أحمد جمال";
-                sale.Discount = 5;
-                sale.Tendered = 200;
+                sale.Discount = 0.50m;
+                sale.Tendered = 10;
             }
         });
         saleShellViewModel.Dispose();
