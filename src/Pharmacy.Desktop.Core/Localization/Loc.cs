@@ -635,7 +635,7 @@ public sealed class Loc : ObservableObject
         ["compliance.trace.notRetryable"] = ("هذا الحدث لا يقبل إعادة الإرسال: مقبول أو في الانتظار.",
                                               "This event cannot be resent: it is accepted or already queued."),
         ["compliance.trace.retried"] = ("أعيد إرسال الحدث", "Resent"),
-        ["compliance.trace.quarantine"] = ("حجر التشغيلة", "Quarantine batch"),
+        ["compliance.trace.quarantine"] = ("حجر التشغيلة F7", "Quarantine batch F7"),
         ["compliance.trace.quarantined"] = ("تم حجر التشغيلة", "Quarantined batch"),
         ["compliance.trace.quarantineReason"] = ("رفض تقرير DataMatrix من هيئة الدواء",
                                                   "DataMatrix reporting rejected by the EDA"),
