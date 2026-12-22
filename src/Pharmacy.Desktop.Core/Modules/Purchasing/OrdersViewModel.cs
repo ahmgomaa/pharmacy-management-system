@@ -22,6 +22,8 @@ public sealed class OrdersViewModel : ObservableObject
     private SupplierDto? _selectedNewSupplier;
     private SupplierOption? _selectedSupplierFilter;
     private SupplierDto? _selectedReturnSupplier;
+    private SupplierReturnDto? _selectedReturn;
+    private Guid? _editingReturnId;
     private string? _statusMessage;
     private bool _isBusy;
     private int _selectedTab;
@@ -55,6 +57,7 @@ public sealed class OrdersViewModel : ObservableObject
         ReturnLines = new ObservableCollection<ReturnLineItem>();
         ProductResults = new ObservableCollection<MedicineDto>();
         ReturnProductResults = new ObservableCollection<MedicineDto>();
+        ReorderGroups = new ObservableCollection<ReorderGroup>();
 
         SupplierFilterOptions.Add(new SupplierOption(null, _loc["orders.allSuppliers"]));
 
@@ -68,9 +71,15 @@ public sealed class OrdersViewModel : ObservableObject
         PostOrderCommand = new AsyncRelayCommand(PostOrderAsync, () => !IsBusy && NewOrderLines.Count > 0);
         ReceiveCommand = new AsyncRelayCommand(ReceiveAsync, () => !IsBusy && SelectedOrder?.CanReceive == true);
         PostReturnCommand = new AsyncRelayCommand(PostReturnAsync, () => !IsBusy && ReturnLines.Count > 0);
+        SaveDraftCommand = new AsyncRelayCommand(SaveDraftAsync, () => !IsBusy && ReturnLines.Count > 0);
+        DeleteDraftCommand = new AsyncRelayCommand(DeleteDraftAsync, () => !IsBusy && SelectedReturn?.IsDraft == true);
+        NewReturnCommand = new RelayCommand(ClearReturnEditor);
         NewOrderCommand = new RelayCommand(StartNewOrder);
         ClearCommand = new RelayCommand(ClearDraft);
         ApplyFiltersCommand = new AsyncRelayCommand(ApplyFiltersAsync, () => !IsBusy);
+        LoadReorderCommand = new AsyncRelayCommand(LoadReorderAsync, () => !IsBusy);
+        CreateReorderOrderCommand = new AsyncRelayCommand(CreateReorderOrderAsync,
+            () => !IsBusy && SelectedReorderGroup is { LineCount: > 0 });
         SelectStatusCommand = new RelayCommand<string>(SelectStatus);
         SelectReturnTypeCommand = new RelayCommand<string>(SelectReturnType);
 
@@ -92,6 +101,7 @@ public sealed class OrdersViewModel : ObservableObject
     public ObservableCollection<ReturnLineItem> ReturnLines { get; }
     public ObservableCollection<MedicineDto> ProductResults { get; }
     public ObservableCollection<MedicineDto> ReturnProductResults { get; }
+    public ObservableCollection<ReorderGroup> ReorderGroups { get; }
 
     public AsyncRelayCommand RefreshCommand { get; }
     public AsyncRelayCommand SearchProductsCommand { get; }
@@ -103,9 +113,14 @@ public sealed class OrdersViewModel : ObservableObject
     public AsyncRelayCommand PostOrderCommand { get; }
     public AsyncRelayCommand ReceiveCommand { get; }
     public AsyncRelayCommand PostReturnCommand { get; }
+    public AsyncRelayCommand SaveDraftCommand { get; }
+    public AsyncRelayCommand DeleteDraftCommand { get; }
+    public RelayCommand NewReturnCommand { get; }
     public RelayCommand NewOrderCommand { get; }
     public RelayCommand ClearCommand { get; }
     public AsyncRelayCommand ApplyFiltersCommand { get; }
+    public AsyncRelayCommand LoadReorderCommand { get; }
+    public AsyncRelayCommand CreateReorderOrderCommand { get; }
     public RelayCommand<string> SelectStatusCommand { get; }
     public RelayCommand<string> SelectReturnTypeCommand { get; }
 
@@ -122,9 +137,17 @@ public sealed class OrdersViewModel : ObservableObject
                 OnPropertyChanged(nameof(IsTabOrder));
                 OnPropertyChanged(nameof(IsTabReturns));
                 OnPropertyChanged(nameof(IsTabBalances));
+                OnPropertyChanged(nameof(IsTabReorder));
+                OnPropertyChanged(nameof(IsSectionsVisible));
+                OnPropertyChanged(nameof(IsOrdersListVisible));
                 OnPropertyChanged(nameof(OrderTotalLabel));
                 OnPropertyChanged(nameof(LineCountLabel));
                 OnPropertyChanged(nameof(PrimaryActionLabel));
+
+                if (value == 4 && ReorderGroups.Count == 0 && !IsBusy)
+                {
+                    _ = LoadReorderAsync();
+                }
             }
         }
     }
@@ -165,6 +188,24 @@ public sealed class OrdersViewModel : ObservableObject
         }
     }
 
+    /// <summary>The order list and the four sections share the width; the reorder section takes all of it.</summary>
+    public bool IsSectionsVisible => _selectedTab != 4;
+
+    public bool IsOrdersListVisible => _selectedTab != 2 && _selectedTab != 4;
+
+
+    public bool IsTabReorder
+    {
+        get => _selectedTab == 4;
+        set
+        {
+            if (value)
+            {
+                SelectedTab = 4;
+            }
+        }
+    }
+
     public bool IsTabBalances
     {
         get => _selectedTab == 3;
@@ -181,6 +222,7 @@ public sealed class OrdersViewModel : ObservableObject
     {
         1 => _loc["orders.receive"],
         2 => _loc["orders.postReturn"],
+        4 => _loc["orders.createFromSuggestions"],
         _ => _loc["orders.postOrder"]
     };
 
@@ -234,6 +276,36 @@ public sealed class OrdersViewModel : ObservableObject
         get => _selectedReturnSupplier;
         set => SetProperty(ref _selectedReturnSupplier, value);
     }
+
+    public SupplierReturnDto? SelectedReturn
+    {
+        get => _selectedReturn;
+        set
+        {
+            if (SetProperty(ref _selectedReturn, value))
+            {
+                OnPropertyChanged(nameof(IsEditingDraft));
+                OnPropertyChanged(nameof(ReturnEditorTitle));
+                OnPropertyChanged(nameof(ReturnEditorHint));
+                DeleteDraftCommand.RaiseCanExecuteChanged();
+                if (value is { IsDraft: true })
+                {
+                    _ = LoadReturnEditorAsync(value);
+                }
+            }
+        }
+    }
+
+    public bool IsEditingDraft => _editingReturnId is not null;
+
+    public string ReturnEditorTitle => _editingReturnId is null
+        ? _loc["orders.newReturn"]
+        : _loc["orders.editingDraft"] + " " + (SelectedReturn?.Number ?? string.Empty)
+          + (string.IsNullOrWhiteSpace(SelectedReturn?.SupplierName) ? string.Empty : " · " + SelectedReturn!.SupplierName);
+
+    public string ReturnEditorHint => _editingReturnId is null
+        ? _loc["orders.newReturnHint"]
+        : _loc["orders.editingDraftHint"];
 
     public string SearchText
     {
@@ -421,6 +493,8 @@ public sealed class OrdersViewModel : ObservableObject
                 PostOrderCommand.RaiseCanExecuteChanged();
                 ReceiveCommand.RaiseCanExecuteChanged();
                 PostReturnCommand.RaiseCanExecuteChanged();
+                SaveDraftCommand.RaiseCanExecuteChanged();
+                DeleteDraftCommand.RaiseCanExecuteChanged();
                 SearchProductsCommand.RaiseCanExecuteChanged();
                 SearchReturnProductsCommand.RaiseCanExecuteChanged();
             }
@@ -465,6 +539,11 @@ public sealed class OrdersViewModel : ObservableObject
             await LoadSuppliersAsync();
             await LoadOrdersAsync();
             await LoadReturnsAsync();
+            if (SelectedTab == 4)
+            {
+                await FetchReorderAsync();
+            }
+
             StatusMessage = null;
         }
         finally
@@ -873,6 +952,31 @@ public sealed class OrdersViewModel : ObservableObject
             return false;
         }
 
+        if (_editingReturnId is { } draftId)
+        {
+            IsBusy = true;
+            try
+            {
+                var posted = await _gateway.PostReturnDraftAsync(draftId, CancellationToken.None);
+                if (!posted.IsSuccess || posted.Value is null)
+                {
+                    StatusMessage = DescribeError(posted.Error, _loc["orders.failed"]);
+                    return false;
+                }
+
+                var postedRow = ComposeCreatedReturn(posted.Value, new SupplierReturnInput(
+                    _selectedReturnSupplier?.Id, ReturnReason.Trim(), _returnType, [])) with { Status = "POSTED" };
+                ReplaceReturn(postedRow);
+                StatusMessage = _loc["orders.returned"] + " " + postedRow.Number + " · " + _loc.FormatMoney(postedRow.TotalCredit);
+                ClearReturnEditor();
+                return true;
+            }
+            finally
+            {
+                IsBusy = false;
+            }
+        }
+
         IsBusy = true;
         try
         {
@@ -902,11 +1006,183 @@ public sealed class OrdersViewModel : ObservableObject
         }
     }
 
+    public async Task LoadReturnEditorAsync(SupplierReturnDto draft)
+    {
+        var result = await _gateway.GetReturnAsync(draft.Id, CancellationToken.None);
+        var header = result.IsSuccess && result.Value is not null ? result.Value : draft;
+
+        ReturnLines.Clear();
+        foreach (var line in header.Lines)
+        {
+            var batch = new BatchDto(line.BatchId, line.ProductId, line.BatchNumber, DateOnly.FromDateTime(DateTime.Today),
+                "ACTIVE", line.Quantity, line.Quantity > 0 ? Math.Round(line.Credit / line.Quantity, 2) : 0m);
+            ReturnLines.Add(new ReturnLineItem(line.Sku, line.ProductName, batch, line.Quantity));
+        }
+
+        ReturnReason = header.Reason;
+        ReturnType = string.Equals(header.ReturnType, "EXPIRY", StringComparison.OrdinalIgnoreCase) ? "EXPIRY" : "STANDARD";
+        var supplier = Suppliers.FirstOrDefault(candidate => candidate.Id == header.SupplierId);
+        if (supplier is null && header.SupplierId != Guid.Empty)
+        {
+            supplier = new SupplierDto(header.SupplierId, string.Empty, header.SupplierName, null, null, 0m, 0m);
+            Suppliers.Insert(0, supplier);
+        }
+
+        _selectedReturnSupplier = supplier;
+        OnPropertyChanged(nameof(SelectedReturnSupplier));
+        _editingReturnId = header.Id;
+        OnPropertyChanged(nameof(IsEditingDraft));
+        OnPropertyChanged(nameof(ReturnEditorTitle));
+        OnPropertyChanged(nameof(ReturnEditorHint));
+        RaiseTotals();
+    }
+
+    public void ClearReturnEditor()
+    {
+        ReturnLines.Clear();
+        ReturnReason = string.Empty;
+        _editingReturnId = null;
+        _selectedReturn = null;
+        OnPropertyChanged(nameof(SelectedReturn));
+        OnPropertyChanged(nameof(IsEditingDraft));
+        OnPropertyChanged(nameof(ReturnEditorTitle));
+        OnPropertyChanged(nameof(ReturnEditorHint));
+        DeleteDraftCommand.RaiseCanExecuteChanged();
+        RaiseTotals();
+    }
+
+    public async Task<bool> SaveDraftAsync()
+    {
+        if (ReturnLines.Count == 0)
+        {
+            StatusMessage = _loc["orders.linesRequired"];
+            return false;
+        }
+
+        var missingBatch = ReturnLines.FirstOrDefault(line => line.SelectedBatch is null);
+        if (missingBatch is not null)
+        {
+            StatusMessage = _loc["orders.batchRequired"];
+            return false;
+        }
+
+        IsBusy = true;
+        try
+        {
+            var lines = ReturnLines.Select(line => new SupplierReturnLineInput(line.SelectedBatch!.Id, line.Quantity)).ToList();
+            var reason = string.IsNullOrWhiteSpace(ReturnReason) ? _loc["orders.draftReason"] : ReturnReason.Trim();
+
+            if (_editingReturnId is { } id)
+            {
+                var updated = await _gateway.UpdateReturnAsync(id, reason, lines, CancellationToken.None);
+                if (!updated.IsSuccess || updated.Value is null)
+                {
+                    StatusMessage = DescribeError(updated.Error, _loc["orders.failed"]);
+                    return false;
+                }
+
+                ReplaceReturn(updated.Value);
+                StatusMessage = _loc["orders.draftSaved"] + " " + updated.Value.Number;
+                return true;
+            }
+
+            var input = new SupplierReturnInput(_selectedReturnSupplier?.Id, reason, _returnType, lines, true);
+            var result = await _gateway.CreateReturnAsync(input, CancellationToken.None);
+            if (!result.IsSuccess || result.Value is null)
+            {
+                StatusMessage = DescribeError(result.Error, _loc["orders.failed"]);
+                return false;
+            }
+
+            var created = ComposeCreatedReturn(result.Value, input) with { Status = "DRAFT" };
+            _loadedReturns.Insert(0, created);
+            Returns.Insert(0, created);
+            _editingReturnId = created.Id;
+            _selectedReturn = created;
+            OnPropertyChanged(nameof(SelectedReturn));
+            OnPropertyChanged(nameof(IsEditingDraft));
+            OnPropertyChanged(nameof(ReturnEditorTitle));
+            OnPropertyChanged(nameof(ReturnEditorHint));
+            DeleteDraftCommand.RaiseCanExecuteChanged();
+            StatusMessage = _loc["orders.draftSaved"] + " " + created.Number;
+            RaiseTotals();
+            return true;
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    public async Task<bool> DeleteDraftAsync()
+    {
+        if (_editingReturnId is not { } id)
+        {
+            StatusMessage = _loc["orders.selectDraft"];
+            return false;
+        }
+
+        IsBusy = true;
+        try
+        {
+            var result = await _gateway.DeleteReturnAsync(id, CancellationToken.None);
+            if (!result.IsSuccess)
+            {
+                StatusMessage = DescribeError(result.Error, _loc["orders.failed"]);
+                return false;
+            }
+
+            var removed = _loadedReturns.FirstOrDefault(item => item.Id == id);
+            _loadedReturns.RemoveAll(item => item.Id == id);
+            var row = Returns.FirstOrDefault(item => item.Id == id);
+            if (row is not null)
+            {
+                Returns.Remove(row);
+            }
+
+            ClearReturnEditor();
+            StatusMessage = _loc["orders.draftDeleted"] + " " + (removed?.Number ?? string.Empty);
+            RaiseTotals();
+            return true;
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    private void ReplaceReturn(SupplierReturnDto updated)
+    {
+        for (var index = 0; index < Returns.Count; index++)
+        {
+            if (Returns[index].Id == updated.Id)
+            {
+                Returns[index] = updated;
+                break;
+            }
+        }
+
+        for (var index = 0; index < _loadedReturns.Count; index++)
+        {
+            if (_loadedReturns[index].Id == updated.Id)
+            {
+                _loadedReturns[index] = updated;
+                break;
+            }
+        }
+
+        _selectedReturn = updated;
+        OnPropertyChanged(nameof(SelectedReturn));
+        DeleteDraftCommand.RaiseCanExecuteChanged();
+        RaiseTotals();
+    }
+
     /// <summary>The F9 action of whichever tab is open, so the key and the button run the same code.</summary>
     public Task<bool> PrimaryActionAsync() => SelectedTab switch
     {
         1 => ReceiveAsync(),
         2 => PostReturnAsync(),
+        4 => CreateReorderOrderAsync(),
         _ => PostOrderAsync()
     };
 
@@ -938,6 +1214,146 @@ public sealed class OrdersViewModel : ObservableObject
 
     public void SelectReturnType(string? returnType) =>
         ReturnType = string.Equals(returnType, "EXPIRY", StringComparison.OrdinalIgnoreCase) ? "EXPIRY" : "STANDARD";
+
+    private ReorderGroup? _selectedReorderGroup;
+
+    public ReorderGroup? SelectedReorderGroup
+    {
+        get => _selectedReorderGroup;
+        set
+        {
+            if (SetProperty(ref _selectedReorderGroup, value))
+            {
+                OnPropertyChanged(nameof(ReorderLines));
+                OnPropertyChanged(nameof(ReorderTotalLabel));
+                CreateReorderOrderCommand.RaiseCanExecuteChanged();
+            }
+        }
+    }
+
+    public IReadOnlyList<ReorderSuggestion> ReorderLines => _selectedReorderGroup?.Lines ?? [];
+
+    public decimal ReorderTotal => _selectedReorderGroup?.Value ?? 0m;
+
+    public string ReorderTotalLabel => _loc.FormatMoney(ReorderTotal);
+
+    public int ReorderItemCount => ReorderGroups.Sum(group => group.LineCount);
+
+    public string ReorderCountLabel => ReorderItemCount.ToString(CultureInfo.InvariantCulture);
+
+    /// <summary>Reads the items under their minimum and groups the suggestions by the supplier who last supplied them.</summary>
+    public async Task LoadReorderAsync()
+    {
+        IsBusy = true;
+        try
+        {
+            await FetchReorderAsync();
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    /// <summary>Reads the suggestions without touching the busy flag, so a reload can run inside another action.</summary>
+    private async Task FetchReorderAsync()
+    {
+        {
+            var result = await _gateway.GetReorderSuggestionsAsync(null, CancellationToken.None);
+            ReorderGroups.Clear();
+            SelectedReorderGroup = null;
+
+            if (!result.IsSuccess || result.Value is null)
+            {
+                StatusMessage = DescribeError(result.Error, _loc["orders.reorderFailed"]);
+                return;
+            }
+
+            foreach (var group in result.Value
+                         .GroupBy(item => (item.LastSupplierId, Name: string.IsNullOrWhiteSpace(item.LastSupplierName)
+                             ? _loc["orders.noSupplier"]
+                             : item.LastSupplierName))
+                         .OrderBy(group => group.Key.Name, StringComparer.CurrentCultureIgnoreCase))
+            {
+                var lines = group.Select(item => new ReorderSuggestion(item)).ToList();
+                ReorderGroups.Add(new ReorderGroup(group.Key.LastSupplierId, group.Key.Name, lines));
+            }
+
+            SelectedReorderGroup = ReorderGroups.FirstOrDefault();
+            StatusMessage = ReorderItemCount == 0 ? _loc["orders.reorderEmpty"] : null;
+            OnPropertyChanged(nameof(ReorderItemCount));
+            OnPropertyChanged(nameof(ReorderCountLabel));
+            OnPropertyChanged(nameof(ReorderLines));
+            OnPropertyChanged(nameof(ReorderTotalLabel));
+        }
+    }
+
+    /// <summary>Turns the selected supplier's suggestions into a purchase order, keeping whatever quantities he left.</summary>
+    public async Task<bool> CreateReorderOrderAsync()
+    {
+        if (_selectedReorderGroup is not { } group || group.LineCount == 0)
+        {
+            StatusMessage = _loc["orders.selectSuggestion"];
+            return false;
+        }
+
+        var lines = group.Lines.Where(line => line.Quantity > 0).ToList();
+        if (lines.Count == 0)
+        {
+            StatusMessage = _loc["orders.linesRequired"];
+            return false;
+        }
+
+        IsBusy = true;
+        try
+        {
+            var input = new PurchaseOrderInput(group.SupplierId, DateOnly.FromDateTime(DateTime.Today.AddDays(3)),
+                _loc["orders.reorderNote"] + " · " + group.SupplierName,
+                lines.Select(line => new PurchaseOrderLineInput(line.ProductId, line.Quantity, line.LastCost)).ToList());
+
+            var result = await _gateway.CreateOrderAsync(input, CancellationToken.None);
+            if (!result.IsSuccess || result.Value is null)
+            {
+                StatusMessage = DescribeError(result.Error, _loc["orders.failed"]);
+                return false;
+            }
+
+            var created = ComposeSuggestionOrder(result.Value, input, group, lines);
+            _loadedOrders.Insert(0, created);
+            Orders.Insert(0, created);
+            OnPropertyChanged(nameof(VisibleOrders));
+
+            // The suggestion list is re-read before the confirmation is written, so the buyer sees the order
+            // number and the group he just ordered is gone from the list instead of inviting a second order.
+            await FetchReorderAsync();
+            StatusMessage = _loc["orders.created"] + " " + created.Number;
+            SelectedTab = 1;
+            SelectedOrder = created;
+            RaiseTotals();
+            return true;
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    private PurchaseOrderDto ComposeSuggestionOrder(PurchaseOrderDto response, PurchaseOrderInput input,
+        ReorderGroup group, IReadOnlyList<ReorderSuggestion> lines)
+    {
+        var supplier = Suppliers.FirstOrDefault(candidate => candidate.Id == group.SupplierId);
+        var mapped = lines.Select(line => new PurchaseOrderLineDto(Guid.NewGuid(), line.ProductId, line.Name,
+            Guid.Empty, line.Quantity, line.LastCost, 0m, line.Quantity)).ToList();
+        var total = Math.Round(mapped.Sum(line => line.LineTotal), 2, MidpointRounding.AwayFromZero);
+
+        return new PurchaseOrderDto(response.Id,
+            string.IsNullOrWhiteSpace(response.Number) ? "-" : response.Number,
+            group.SupplierId ?? supplier?.Id ?? Guid.Empty,
+            supplier?.Name ?? group.SupplierName,
+            DateOnly.FromDateTime(DateTime.Today), input.ExpectedDate,
+            string.IsNullOrWhiteSpace(response.Status) ? "APPROVED" : response.Status,
+            input.Notes, response.Total > 0 ? response.Total : total, 0m, mapped);
+    }
 
     private async Task LoadSuppliersAsync()
     {

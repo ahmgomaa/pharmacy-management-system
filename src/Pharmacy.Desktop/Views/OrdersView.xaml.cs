@@ -8,9 +8,37 @@ namespace Pharmacy.Desktop.Views;
 
 public partial class OrdersView : UserControl
 {
-    public OrdersView() => InitializeComponent();
+    public OrdersView()
+    {
+        InitializeComponent();
+        DataContextChanged += (_, _) =>
+        {
+            UpdateOrdersColumn();
+            if (DataContext is OrdersViewModel model)
+            {
+                model.PropertyChanged += (_, args) =>
+                {
+                    if (args.PropertyName == nameof(OrdersViewModel.IsOrdersListVisible))
+                    {
+                        UpdateOrdersColumn();
+                    }
+                };
+            }
+        };
+        Loaded += (_, _) => UpdateOrdersColumn();
+    }
 
     private OrdersViewModel? ViewModel => DataContext as OrdersViewModel;
+
+    private void UpdateOrdersColumn()
+    {
+        if (OrdersColumn is null)
+        {
+            return;
+        }
+
+        OrdersColumn.Width = ViewModel?.IsOrdersListVisible == false ? new GridLength(0) : new GridLength(1.5, GridUnitType.Star);
+    }
 
     private async void OnPreviewKeyDown(object sender, KeyEventArgs e)
     {
