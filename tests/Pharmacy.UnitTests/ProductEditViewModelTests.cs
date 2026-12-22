@@ -162,4 +162,15 @@ public sealed class ProductEditViewModelTests
 
         Assert.True(cancelled);
     }
+
+    [Fact]
+    public async Task The_default_shelf_is_saved_with_the_product()
+    {
+        var (viewModel, client) = CreateEditing();
+        viewModel.DefaultLocationCode = "Z1-C03-S2-B1";
+
+        Assert.True(await viewModel.SaveAsync(), viewModel.StatusMessage);
+        var saved = (await client.GetProductAsync(ProductId, CancellationToken.None)).Value!;
+        Assert.Equal("Z1-C03-S2-B1", saved.DefaultLocationCode);
+    }
 }

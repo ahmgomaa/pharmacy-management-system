@@ -21,7 +21,8 @@ public sealed record ProductEditDto(
     decimal? LastPrice = null,
     decimal? PreviousPrice = null,
     string? LastPriceReason = null,
-    DateTimeOffset? LastPriceChangedAt = null);
+    DateTimeOffset? LastPriceChangedAt = null,
+    string? DefaultLocationCode = null);
 
 public sealed record ProductWrite(
     Guid? Id,
@@ -36,4 +37,5 @@ public sealed record ProductWrite(
     string? ControlSchedule,
     bool IsActive,
     int RowVersion,
-    string? PriceChangeReason = null);
+    string? PriceChangeReason = null,
+    string? DefaultLocationCode = null);

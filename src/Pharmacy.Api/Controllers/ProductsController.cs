@@ -34,8 +34,10 @@ public sealed class ProductsController(PmsDbContext db, ICurrentRequestContext r
                    m.dosage AS "Dosage", m.pharmaceutical_form AS "DosageForm",
                    m.units_per_pack::int AS "UnitsPerPack", m.selling_price AS "SellingPrice",
                    m.prescription_required AS "RequiresRx", m.controlled_class AS "ControlSchedule",
-                   m.is_active AS "IsActive", m.row_version AS "RowVersion"
+                   m.is_active AS "IsActive", m.row_version AS "RowVersion",
+                   location.location_code AS "DefaultLocationCode"
             FROM medicines m
+            LEFT JOIN storage_locations location ON location.id = m.default_location_id
             WHERE m.is_active
               AND ({term} = ''
                    OR m.name_ar ILIKE '%' || {term} || '%'
@@ -71,8 +73,10 @@ public sealed class ProductsController(PmsDbContext db, ICurrentRequestContext r
                    m.prescription_required AS "RequiresRx", m.controlled_class AS "ControlSchedule",
                    m.is_active AS "IsActive", m.row_version AS "RowVersion",
                    history.selling_price AS "LastPrice", history.previous_price AS "PreviousPrice",
-                   history.reason AS "LastPriceReason", history.effective_from AS "LastPriceChangedAt"
+                   history.reason AS "LastPriceReason", history.effective_from AS "LastPriceChangedAt",
+                   location.location_code AS "DefaultLocationCode"
             FROM medicines m
+            LEFT JOIN storage_locations location ON location.id = m.default_location_id
             LEFT JOIN LATERAL (
                 SELECT selling_price, previous_price, reason, effective_from
                 FROM medicine_price_history
@@ -114,17 +118,18 @@ public sealed class ProductsController(PmsDbContext db, ICurrentRequestContext r
 
         var id = Guid.NewGuid();
         var unitId = Guid.NewGuid();
+        var defaultLocationId = await ResolveLocationAsync(request.DefaultLocationCode, cancellationToken);
 
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
 
         await db.Database.ExecuteSqlInterpolatedAsync($"""
             INSERT INTO medicines (id, sku, name_en, name_ar, generic_name, dosage, pharmaceutical_form, route,
                                    units_per_pack, tax_rate_id, selling_price, prescription_required,
-                                   controlled_class, is_active, created_by)
+                                   controlled_class, is_active, created_by, default_location_id)
             VALUES ({id}, {request.Sku!}, {request.NameEn!}, {request.NameAr!}, {request.GenericName}, {request.Dosage},
                     {request.DosageForm}, {request.Route}, {request.UnitsPerPack}, {taxRateId.Value},
                     {request.SellingPrice}, {request.RequiresRx}, {request.ControlSchedule ?? "NONE"}, TRUE,
-                    {requestContext.UserId})
+                    {requestContext.UserId}, {defaultLocationId})
             """, cancellationToken);
 
         await db.Database.ExecuteSqlInterpolatedAsync($"""
@@ -178,6 +183,8 @@ public sealed class ProductsController(PmsDbContext db, ICurrentRequestContext r
             }
         }
 
+        var defaultLocationId = await ResolveLocationAsync(request.DefaultLocationCode, cancellationToken);
+
         var affected = await db.Database.ExecuteSqlInterpolatedAsync($"""
             UPDATE medicines
             SET name_en = {request.NameEn},
@@ -191,6 +198,7 @@ public sealed class ProductsController(PmsDbContext db, ICurrentRequestContext r
                 selling_price = {request.SellingPrice},
                 prescription_required = {request.RequiresRx},
                 controlled_class = {request.ControlSchedule ?? "NONE"},
+                default_location_id = {defaultLocationId},
                 row_version = row_version + 1,
                 updated_at = NOW(),
                 updated_by = {requestContext.UserId}
@@ -228,10 +236,41 @@ public sealed class ProductsController(PmsDbContext db, ICurrentRequestContext r
                    m.dosage AS "Dosage", m.pharmaceutical_form AS "DosageForm",
                    m.units_per_pack::int AS "UnitsPerPack", m.selling_price AS "SellingPrice",
                    m.prescription_required AS "RequiresRx", m.controlled_class AS "ControlSchedule",
-                   m.is_active AS "IsActive", m.row_version AS "RowVersion"
+                   m.is_active AS "IsActive", m.row_version AS "RowVersion",
+                   location.location_code AS "DefaultLocationCode"
             FROM medicines m
+            LEFT JOIN storage_locations location ON location.id = m.default_location_id
             WHERE m.id = {id}
             """).FirstOrDefaultAsync(cancellationToken);
+
+    /// <summary>
+    /// Turns a shelf code like "Z1-C03-S2-B1" into a storage location. A code typed for the first time is
+    /// created for the branch, the same way the goods receipt screen does it, so the product dialog and the
+    /// receiving grid agree on what a shelf is.
+    /// </summary>
+    private async Task<Guid?> ResolveLocationAsync(string? locationCode, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(locationCode))
+        {
+            return null;
+        }
+
+        var code = locationCode.Trim().ToUpperInvariant();
+        if (requestContext.BranchId is not { } branch)
+        {
+            return null;
+        }
+
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO storage_locations (id, branch_id, location_code, is_active)
+            VALUES ({Guid.NewGuid()}, {branch}, {code}, TRUE)
+            ON CONFLICT (branch_id, location_code) DO UPDATE SET is_active = TRUE
+            """, cancellationToken);
+
+        return await db.Database.SqlQuery<Guid>($"""
+            SELECT id AS "Value" FROM storage_locations WHERE branch_id = {branch} AND location_code = {code}
+            """).SingleAsync(cancellationToken);
+    }
 
     private async Task<Guid?> ResolveTaxRateIdAsync(string? taxCode, CancellationToken cancellationToken)
     {
@@ -270,7 +309,8 @@ public sealed record ProductRow(
     decimal? LastPrice = null,
     decimal? PreviousPrice = null,
     string? LastPriceReason = null,
-    DateTimeOffset? LastPriceChangedAt = null);
+    DateTimeOffset? LastPriceChangedAt = null,
+    string? DefaultLocationCode = null);
 
 public sealed record ProductWriteRequest(
     string? Sku,
@@ -286,4 +326,5 @@ public sealed record ProductWriteRequest(
     string? ControlSchedule = null,
     string? TaxCode = null,
     string? PriceChangeReason = null,
-    int RowVersion = 0);
+    int RowVersion = 0,
+    string? DefaultLocationCode = null);

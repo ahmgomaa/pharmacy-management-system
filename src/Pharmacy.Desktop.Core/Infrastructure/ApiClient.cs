@@ -552,7 +552,8 @@ public sealed class ApiClient(HttpClient httpClient, SessionStore sessionStore) 
             requiresRx = product.RequiresRx,
             controlSchedule = product.ControlSchedule,
             rowVersion = product.RowVersion,
-            priceChangeReason = product.PriceChangeReason
+            priceChangeReason = product.PriceChangeReason,
+            defaultLocationCode = product.DefaultLocationCode
         };
 
         var isNew = product.Id is null;
@@ -584,7 +585,8 @@ public sealed class ApiClient(HttpClient httpClient, SessionStore sessionStore) 
         ReadDecimal(element, "lastPrice"),
         ReadDecimal(element, "previousPrice"),
         ReadString(element, "lastPriceReason"),
-        ReadDateTime(element, "lastPriceChangedAt"));
+        ReadDateTime(element, "lastPriceChangedAt"),
+        ReadString(element, "defaultLocationCode"));
 
     public async Task<ApiResult<IReadOnlyList<ConsumptionDto>>> GetConsumptionAsync(string? query, bool sortByConsumption,
         CancellationToken cancellationToken)
@@ -1166,7 +1168,8 @@ public sealed class ApiClient(HttpClient httpClient, SessionStore sessionStore) 
         ReadDecimal(element, "sellingPrice", "selling_price") ?? 0m,
         ReadBool(element, "requiresRx", "requires_rx", "prescriptionRequired", "prescription_required") ?? false,
         ReadString(element, "controlSchedule", "control_schedule", "controlledClass", "controlled_class") ?? "NONE",
-        ReadBool(element, "isActive", "is_active") ?? true);
+        ReadBool(element, "isActive", "is_active") ?? true,
+        ReadString(element, "defaultLocationCode", "default_location_code"));
 
     private static async Task<ApiErrorBody> ReadErrorAsync(HttpResponseMessage response, CancellationToken cancellationToken)
     {

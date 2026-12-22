@@ -26,6 +26,7 @@ public sealed class ProductEditViewModel : ObservableObject
     private string _sellingPrice = string.Empty;
     private bool _requiresRx;
     private string _controlSchedule = "NONE";
+    private string _defaultLocationCode = string.Empty;
     private bool _isActive = true;
     private string? _statusMessage;
     private string? _skuError;
@@ -53,6 +54,7 @@ public sealed class ProductEditViewModel : ObservableObject
         _requiresRx = product.RequiresRx;
         _controlSchedule = string.IsNullOrWhiteSpace(product.ControlSchedule) ? "NONE" : product.ControlSchedule!;
         _isActive = product.IsActive;
+        _defaultLocationCode = product.DefaultLocationCode ?? string.Empty;
 
         SaveCommand = new AsyncRelayCommand(async () => await SaveAsync(), () => !IsBusy);
         CancelCommand = new RelayCommand(() => Cancelled?.Invoke());
@@ -71,6 +73,13 @@ public sealed class ProductEditViewModel : ObservableObject
     public Guid Id => _id;
 
     public int RowVersion => _rowVersion;
+
+    /// <summary>The shelf this item lives on by default; the receiving grid prefills it from here.</summary>
+    public string DefaultLocationCode
+    {
+        get => _defaultLocationCode;
+        set => SetProperty(ref _defaultLocationCode, value);
+    }
 
     public string Sku
     {
@@ -299,7 +308,8 @@ public sealed class ProductEditViewModel : ObservableObject
                 string.IsNullOrWhiteSpace(ControlSchedule) ? "NONE" : ControlSchedule.Trim(),
                 IsActive,
                 _rowVersion,
-                RequiresPriceReason ? PriceChangeReason.Trim() : null);
+                RequiresPriceReason ? PriceChangeReason.Trim() : null,
+                Blank(DefaultLocationCode));
 
             var result = await _apiClient.SaveProductAsync(write, CancellationToken.None);
             if (!result.IsSuccess || result.Value is null)

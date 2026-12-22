@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:loc="clr-namespace:Pharmacy.Desktop.Core.Localization;assembly=Pharmacy.Desktop.Core"
         Title="{Binding Title}"
-        Width="620" Height="470"
+        Width="620" Height="520"
         WindowStartupLocation="CenterOwner"
         ResizeMode="NoResize"
         Background="{StaticResource SurfaceBrush}"
@@ -80,6 +80,7 @@
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
 
             <StackPanel Grid.Row="0" Grid.Column="0" Margin="0,0,0,8">
@@ -136,7 +137,14 @@
                 <TextBox Text="{Binding ControlSchedule, UpdateSourceTrigger=PropertyChanged}" />
             </StackPanel>
 
-            <StackPanel Grid.Row="4" Grid.Column="0" Grid.ColumnSpan="3" Margin="0,0,0,8"
+            <StackPanel Grid.Row="4" Grid.Column="2" Margin="0,0,0,8">
+                <TextBlock Style="{StaticResource FieldLabel}"
+                           Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[product.shelf]}" />
+                <TextBox Text="{Binding DefaultLocationCode, UpdateSourceTrigger=PropertyChanged}"
+                         ToolTip="{Binding Source={x:Static loc:Loc.Instance}, Path=[product.shelfHint]}" />
+            </StackPanel>
+
+            <StackPanel Grid.Row="5" Grid.Column="0" Grid.ColumnSpan="3" Margin="0,0,0,8"
                         Visibility="{Binding RequiresPriceReason, Converter={StaticResource BoolToVisibility}}">
                 <TextBlock Style="{StaticResource FieldLabel}"
                            Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[product.priceReason]}" />
@@ -146,7 +154,7 @@
                            Visibility="{Binding HasPriceReasonError, Converter={StaticResource BoolToVisibility}}" />
             </StackPanel>
 
-            <StackPanel Grid.Row="5" Grid.Column="0" Grid.ColumnSpan="3" Orientation="Horizontal">
+            <StackPanel Grid.Row="6" Grid.Column="0" Grid.ColumnSpan="3" Orientation="Horizontal">
                 <CheckBox Style="{StaticResource DialogCheckBox}" IsChecked="{Binding RequiresRx}"
                           Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[product.rx]}" />
                 <CheckBox Style="{StaticResource DialogCheckBox}" Margin="24,0,0,0" IsChecked="{Binding IsActive}"

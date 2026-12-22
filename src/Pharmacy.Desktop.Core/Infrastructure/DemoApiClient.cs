@@ -296,6 +296,7 @@ public class DemoApiClient : IApiClient
             RequiresRx = product.RequiresRx,
             ControlSchedule = product.ControlSchedule,
             IsActive = product.IsActive,
+            DefaultLocationCode = product.DefaultLocationCode,
             RowVersion = existing.RowVersion + 1,
             LastPrice = priceMoved ? product.SellingPrice : existing.LastPrice,
             PreviousPrice = priceMoved ? existing.SellingPrice : existing.PreviousPrice,

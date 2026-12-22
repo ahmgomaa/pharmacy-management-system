@@ -78,6 +78,12 @@ price, the new price, the user and the reason. A save that does not move the pri
 `lastPriceReason` and `lastPriceChangedAt` (all null when the price never changed), so a client can show the last
 change without a second call.
 
+A product carries a default shelf as `defaultLocationCode` on `GET /products`, `GET /products/{id}`,
+`POST /products` and `PUT /products/{id}`. It is written to `medicines.default_location_id`; a code that has never
+been used is created as a `storage_locations` row for the user's branch, the same rule the goods receipt route
+applies to a line's `locationCode`. The desktop receiving screen prefills each line from it and the receiver can
+still override the shelf per line, so one delivery can be put away on several shelves.
+
 Consumption is computed from the sale lines and the posted returns every time it is read. It is defined as units sold in the window, minus units returned against those sales in the same window, divided by the days in the window, so returns reduce consumption and no cached counter can drift.
 
 ## Coverage against section 12
