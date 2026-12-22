@@ -142,6 +142,76 @@ jobs:
           if (-not (Test-Path (Join-Path $out '04-sale-en.png'))) { throw 'the launch after the kill did not reach the till' }
           Write-Host 'the program started again after a kill and reached the till'
 
+      # The backup the guide tells a pharmacist to take: with the program closed, copy the data folder.
+      # A sale made after the copy has to be gone once the copy is put back, and the program has to open on it.
+      - name: A backup of the data folder, and a restore that brings the sale back
+        shell: pwsh
+        timeout-minutes: 25
+        run: |
+          $root = "$env:LOCALAPPDATA\PharmacyManagementSystem"
+          $data = Join-Path $root 'data'
+          $pg = 'C:\portable\pgsql\bin'
+          $port = (Get-Content (Join-Path $root 'engine.json') -Raw | ConvertFrom-Json).port
+          $env:PGPASSWORD = (Get-Content (Join-Path $root 'pg-superuser.txt') -Raw).Trim()
+
+          function Start-Cluster {
+            & "$pg\pg_ctl.exe" -D $data -o "-p $port" -l (Join-Path $root 'logs\proof-postgres.log') -w start | Write-Host
+            if ($LASTEXITCODE -ne 0) { throw "the engine would not start for the count ($LASTEXITCODE)" }
+          }
+          function Stop-Cluster {
+            & "$pg\pg_ctl.exe" -D $data -m fast -w stop | Write-Host
+          }
+          function Get-SaleCount {
+            $count = & "$pg\psql.exe" -h 127.0.0.1 -p $port -U postgres -d pms -tAc 'select count(*) from sales'
+            if ($LASTEXITCODE -ne 0) { throw "the sale count could not be read ($LASTEXITCODE)" }
+            return [int]$count
+          }
+
+          Start-Cluster
+          $before = Get-SaleCount
+          Stop-Cluster
+          Write-Host "sales in the database before the backup: $before"
+          if ($before -lt 1) { throw 'there was no sale to back up' }
+
+          $backup = Join-Path $PWD 'backup-of-data'
+          if (Test-Path $backup) { Remove-Item $backup -Recurse -Force }
+          New-Item -ItemType Directory -Force -Path $backup | Out-Null
+          Copy-Item (Join-Path $data '*') $backup -Recurse -Force
+          Copy-Item (Join-Path $root 'engine.json') $backup -Force
+          Copy-Item (Join-Path $root 'pg-superuser.txt') $backup -Force
+          $size = [math]::Round(((Get-ChildItem $backup -Recurse -File | Measure-Object Length -Sum).Sum / 1MB), 1)
+          Write-Host "the backup is $size MB in $((Get-ChildItem $backup -Recurse -File).Count) files"
+
+          # One more sale, so the restore has something to undo.
+          $out = Join-Path $PWD 'shots-4'
+          New-Item -ItemType Directory -Force -Path $out | Out-Null
+          & 'C:\portable\Pharmacy.Desktop.exe' --screenshots $out
+          if ($LASTEXITCODE -ne 0) { throw "the sale before the restore exited with $LASTEXITCODE" }
+          if (-not (Test-Path (Join-Path $out '04-sale-en.png'))) { throw 'the sale before the restore never reached the till' }
+
+          Start-Cluster
+          $afterSale = Get-SaleCount
+          Stop-Cluster
+          Write-Host "sales after the sale that the backup does not have: $afterSale"
+          if ($afterSale -le $before) { throw "the sale never reached the database: $before before, $afterSale after" }
+
+          # The restore, the way the guide says: program closed, put the copied folder back.
+          Remove-Item $data -Recurse -Force
+          Copy-Item (Join-Path $backup '*') $root -Recurse -Force
+
+          Start-Cluster
+          $restored = Get-SaleCount
+          Stop-Cluster
+          Write-Host "sales after the restore: $restored"
+          if ($restored -ne $before) { throw "the restore did not bring the database back: $before expected, $restored found" }
+
+          $out = Join-Path $PWD 'shots-5'
+          New-Item -ItemType Directory -Force -Path $out | Out-Null
+          & 'C:\portable\Pharmacy.Desktop.exe' --screenshots $out
+          if ($LASTEXITCODE -ne 0) { throw "the program after the restore exited with $LASTEXITCODE" }
+          if (-not (Test-Path (Join-Path $out '04-sale-en.png'))) { throw 'the program after the restore did not reach the till' }
+          Write-Host 'the backup came back, the sale made after it is gone, and the program opens on it'
+
       # Whatever happened, the frames and the reason are kept: a red run with no evidence costs another run.
       - uses: actions/upload-artifact@v4
         if: always()
