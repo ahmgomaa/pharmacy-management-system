@@ -169,4 +169,5 @@ restored: 13 medicine(s), 4 sale(s)
 
 الإثبات إن الدليل ده شغال: الووركفلو `.github/workflows/windows-clean-install.yml` بيشغّل نفس
 السكربتات على جهاز ويندوز فاضي، ويستورد ملف أصناف، ويفتح البرنامج، ويصوّر شاشة الكاشير وفيها
-الأصناف. الصور بتنزل كـ artifact اسمه `windows-clean-install`.
+الأصناف. الصور بتنزل كـ artifact اسمه `windows-clean-install`، وصورة الكاشير محفوظة كمان في
+`docs/install-proof/04-sale-en.png`.
