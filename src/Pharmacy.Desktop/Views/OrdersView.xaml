@@ -132,8 +132,10 @@
                                           Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.tab.order]}" />
                             <ToggleButton Style="{StaticResource SegmentedMiddle}" IsChecked="{Binding IsTabReturns, Mode=TwoWay}"
                                           Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.tab.returns]}" />
-                            <ToggleButton Style="{StaticResource SegmentedLast}" IsChecked="{Binding IsTabBalances, Mode=TwoWay}"
+                            <ToggleButton Style="{StaticResource SegmentedMiddle}" IsChecked="{Binding IsTabBalances, Mode=TwoWay}"
                                           Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.tab.balances]}" />
+                            <ToggleButton Style="{StaticResource SegmentedLast}" IsChecked="{Binding IsTabReorder, Mode=TwoWay}"
+                                          Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.tab.reorder]}" />
                         </StackPanel>
 
                         <Grid Grid.Row="1">
@@ -441,6 +443,64 @@
                                         </DataGrid.Columns>
                                     </DataGrid>
                                 </Grid>
+                            </Grid>
+                        </Grid>
+
+                        <Grid Visibility="{Binding IsTabReorder, Converter={StaticResource BoolToVisibility}}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="1*" MinWidth="260" />
+                                <ColumnDefinition Width="2.2*" />
+                            </Grid.ColumnDefinitions>
+
+                            <DataGrid Grid.Column="0" Margin="6,6,3,6" AutoGenerateColumns="False" IsReadOnly="True"
+                                      ItemsSource="{Binding ReorderGroups}" SelectedItem="{Binding SelectedReorderGroup}">
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.supplier]}"
+                                                        Binding="{Binding SupplierName}" Width="*" MinWidth="120" />
+                                    <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.supplierItems]}"
+                                                        Binding="{Binding LineCount}" Width="54" MinWidth="54" />
+                                    <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.units]}"
+                                                        Binding="{Binding Units, StringFormat={}{0:0.###}}" Width="60" MinWidth="60" />
+                                    <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.value]}"
+                                                        Binding="{Binding ValueLabel}" Width="88" MinWidth="88" />
+                                </DataGrid.Columns>
+                            </DataGrid>
+
+                            <Grid Grid.Column="1" Margin="3,6,6,6">
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="*" />
+                                </Grid.RowDefinitions>
+
+                                <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,4">
+                                    <TextBlock FontWeight="SemiBold" VerticalAlignment="Center"
+                                               Text="{Binding SelectedReorderGroup.SupplierName}" />
+                                    <TextBlock Style="{StaticResource Caption}" Margin="10,0,0,0"
+                                               Text="{Binding ReorderTotalLabel}" />
+                                </StackPanel>
+
+                                <DataGrid Grid.Row="1" AutoGenerateColumns="False" ItemsSource="{Binding ReorderLines}">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.itemName]}"
+                                                            Binding="{Binding Name}" Width="*" MinWidth="150" IsReadOnly="True" />
+                                        <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.onHand]}"
+                                                            Binding="{Binding Available, StringFormat={}{0:0.###}}" Width="58" MinWidth="58" IsReadOnly="True" />
+                                        <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.minimum]}"
+                                                            Binding="{Binding MinimumStock, StringFormat={}{0:0.###}}" Width="58" MinWidth="58" IsReadOnly="True" />
+                                        <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.perDay]}"
+                                                            Binding="{Binding DailyRate, StringFormat={}{0:0.###}}" Width="54" MinWidth="54" IsReadOnly="True" />
+                                        <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.daysLeft]}"
+                                                            Binding="{Binding DaysLeftLabel}" Width="56" MinWidth="56" IsReadOnly="True" />
+                                        <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.suggested]}"
+                                                            Binding="{Binding Quantity, UpdateSourceTrigger=PropertyChanged, StringFormat={}{0:0.###}}" Width="62" MinWidth="62" />
+                                        <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.pack]}"
+                                                            Binding="{Binding PackSize}" Width="44" MinWidth="44" IsReadOnly="True" />
+                                        <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.lastCost]}"
+                                                            Binding="{Binding LastCost, StringFormat={}{0:0.00}}" Width="64" MinWidth="64" IsReadOnly="True" />
+                                        <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.reason]}"
+                                                            Binding="{Binding Reason}" Width="190" MinWidth="190" IsReadOnly="True" />
+                                    </DataGrid.Columns>
+                                </DataGrid>
                             </Grid>
                         </Grid>
                         <Grid Visibility="{Binding IsTabBalances, Converter={StaticResource BoolToVisibility}}">

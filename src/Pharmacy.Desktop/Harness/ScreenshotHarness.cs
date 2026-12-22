@@ -266,6 +266,23 @@ public static class ScreenshotHarness
         });
         ordersShellViewModel.Dispose();
 
+        var reorderNavigation = new NavigationService();
+        ModuleRegistry.Register(reorderNavigation, apiClient, loc);
+        var reorderShellViewModel = new ShellViewModel(AppConfig.FromEnvironment(), session, reorderNavigation, loc, new DemoApiClient());
+        var reorderWindow = new ShellWindow { DataContext = reorderShellViewModel };
+
+        await RenderAsync(reorderWindow, 1280, 760, Path.Combine(directory, "12-orders-reorder-en.png"), async () =>
+        {
+            reorderNavigation.Select("purchases.orders");
+            if (reorderNavigation.CurrentContent is OrdersView { DataContext: OrdersViewModel orders })
+            {
+                await orders.LoadReorderAsync();
+                orders.SelectedTab = 4;
+                await Task.Delay(100);
+            }
+        });
+        reorderShellViewModel.Dispose();
+
         var productNavigation = new NavigationService();
         ModuleRegistry.Register(productNavigation, apiClient, loc);
         var productShellViewModel = new ShellViewModel(AppConfig.FromEnvironment(), session, productNavigation, loc, new DemoApiClient());

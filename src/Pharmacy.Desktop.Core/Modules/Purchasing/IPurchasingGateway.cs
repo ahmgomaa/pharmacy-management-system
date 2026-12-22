@@ -22,4 +22,6 @@ public interface IPurchasingGateway
     Task<ApiResult<IReadOnlyList<SupplierReturnDto>>> GetReturnsAsync(OrderFilter filter, CancellationToken cancellationToken);
 
     Task<ApiResult<SupplierReturnDto>> CreateReturnAsync(SupplierReturnInput input, CancellationToken cancellationToken);
+
+    Task<ApiResult<IReadOnlyList<ReorderItemDto>>> GetReorderSuggestionsAsync(string? query, CancellationToken cancellationToken);
 }

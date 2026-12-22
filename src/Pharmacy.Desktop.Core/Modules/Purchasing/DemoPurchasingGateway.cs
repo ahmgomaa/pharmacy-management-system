@@ -214,4 +214,30 @@ public sealed class DemoPurchasingGateway : IPurchasingGateway
         lines.Select(line => new SupplierReturnLineDto(Guid.NewGuid(),
             Guid.NewGuid(), line.BatchNumber, line.Name, line.Quantity,
             Math.Round(line.Quantity * line.UnitCost, 2, MidpointRounding.AwayFromZero))).ToList();
+    private readonly List<ReorderItemDto> _reorder =
+    [
+        new(Cataflam, "MED-0001", "كاتافلام 50 مجم 20 قرص", "Cataflam 50mg 20 tabs", 30m, 6m, 42m, 126m, 1.4m, 1.4m, 20, 63.40m, Ibnsina,
+            "ابن سينا فارما / Ibnsina Pharma"),
+        new(Panadol, "MED-0003", "بنادول إكسترا 24 قرص", "Panadol Extra 24 tabs", 48m, 18m, 96m, 240m, 3.2m, 2.667m, 24, 31.00m, Ibnsina,
+            "ابن سينا فارما / Ibnsina Pharma"),
+        new(Congestal, "MED-0004", "كونجستال 20 قرص", "Congestal 20 tabs", 36m, 12m, 30m, 84m, 1m, 0.933m, 20, 25.60m, Ibnsina,
+            "ابن سينا فارما / Ibnsina Pharma"),
+        new(Augmentin, "MED-0002", "أوغمنتين 1 جم 14 قرص", "Augmentin 1g 14 tabs", 24m, 8m, 18m, 66m, 0.6m, 0.733m, 14, 44.50m, Ucp,
+            "يونايتد للأدوية / UCP"),
+        new(Zyrtec, "MED-0007", "زيرتك 10 مجم 10 قرص", "Zyrtec 10mg 10 tabs", 30m, 4m, 0m, 30m, 0m, 0.333m, 10, 27.80m, Ucp,
+            "يونايتد للأدوية / UCP"),
+        new(Ventolin, "MED-0011", "فنتولين بخاخ 100 ميكروجرام", "Ventolin inhaler 100mcg", 12m, 3m, 6m, 12m, 0.2m, 0.133m, 1, 41.90m, Multicare,
+            "مالتي كير / MultiCare")
+    ];
+
+    public Task<ApiResult<IReadOnlyList<ReorderItemDto>>> GetReorderSuggestionsAsync(string? query, CancellationToken cancellationToken)
+    {
+        var matches = string.IsNullOrWhiteSpace(query)
+            ? _reorder
+            : _reorder.Where(item => item.NameEn.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+                                     item.NameAr.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+                                     item.Sku.Contains(query, StringComparison.OrdinalIgnoreCase)).ToList();
+
+        return Task.FromResult(ApiResult<IReadOnlyList<ReorderItemDto>>.Ok(matches, 200));
+    }
 }

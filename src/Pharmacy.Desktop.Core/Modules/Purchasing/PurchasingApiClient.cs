@@ -197,6 +197,37 @@ public sealed class PurchasingApiClient(HttpClient httpClient, SessionStore sess
         return ApiResult<SupplierReturnDto>.Ok(ReadReturn(document.RootElement), (int)response.StatusCode);
     }
 
+    public async Task<ApiResult<IReadOnlyList<ReorderItemDto>>> GetReorderSuggestionsAsync(string? query,
+        CancellationToken cancellationToken)
+    {
+        var path = "/reorder-suggestions?page=1&pageSize=200&q=" + Uri.EscapeDataString(query ?? string.Empty);
+        using var response = await SendAsync(HttpMethod.Get, path, null, cancellationToken);
+        if (!response.IsSuccessStatusCode)
+        {
+            return ApiResult<IReadOnlyList<ReorderItemDto>>.Fail(await ReadErrorAsync(response, cancellationToken),
+                (int)response.StatusCode);
+        }
+
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
+        var items = Items(document.RootElement).Select(element => new ReorderItemDto(
+            ReadGuid(element, "productId") ?? Guid.Empty,
+            ReadString(element, "sku") ?? string.Empty,
+            ReadString(element, "nameAr") ?? string.Empty,
+            ReadString(element, "nameEn") ?? string.Empty,
+            ReadDecimal(element, "minimumStock") ?? 0m,
+            ReadDecimal(element, "available") ?? 0m,
+            ReadDecimal(element, "units30") ?? 0m,
+            ReadDecimal(element, "units90") ?? 0m,
+            ReadDecimal(element, "perDay30") ?? 0m,
+            ReadDecimal(element, "perDay90") ?? 0m,
+            (int)(ReadDecimal(element, "packSize") ?? 1m),
+            ReadDecimal(element, "lastCost") ?? 0m,
+            ReadGuid(element, "lastSupplierId"),
+            ReadString(element, "lastSupplierName"))).ToList();
+
+        return ApiResult<IReadOnlyList<ReorderItemDto>>.Ok(items, 200);
+    }
+
     private static SupplierDto ReadSupplier(JsonElement element) =>
         new(ReadGuid(element, "id") ?? Guid.Empty,
             ReadString(element, "supplierCode") ?? string.Empty,
