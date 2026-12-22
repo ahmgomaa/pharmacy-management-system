@@ -76,8 +76,9 @@ public sealed class SaleViewModel : ObservableObject
     /// <summary>True while a posted invoice is open in the till for correction.</summary>
     public bool IsEditing => _editingSaleId is not null;
 
+    /// <summary>Short badge in the status line; the longer explanation stays in the status message.</summary>
     public string EditBanner => IsEditing
-        ? string.Format(CultureInfo.InvariantCulture, _loc["sale.editing"], _editingInvoice)
+        ? string.Format(CultureInfo.InvariantCulture, _loc["sale.editingBadge"], _editingInvoice)
         : string.Empty;
 
     public string PayLabel => IsEditing ? _loc["sale.saveChanges"] : _loc["sale.pay"];
