@@ -260,18 +260,24 @@ jobs:
           $pg = 'C:\portable\pgsql\bin'
           $port = (Get-Content (Join-Path $root 'engine.json') -Raw | ConvertFrom-Json).port
           $env:PGPASSWORD = (Get-Content (Join-Path $root 'pg-superuser.txt') -Raw).Trim()
+          # A proof that can wait on a prompt waits forever. psql is told to fail instead of asking, and to give
+          # up on a connection rather than sit on one.
+          $env:PGCONNECT_TIMEOUT = '10'
 
           function Start-Cluster {
             & "$pg\pg_ctl.exe" -D $data -o "-p $port" -l (Join-Path $root 'logs\proof-postgres.log') -w start | Write-Host
             if ($LASTEXITCODE -ne 0) { throw "the engine would not start for the count ($LASTEXITCODE)" }
+            Write-Host "the engine is up on port $port"
           }
           function Stop-Cluster {
             & "$pg\pg_ctl.exe" -D $data -m fast -w stop | Write-Host
+            Write-Host 'the engine is stopped'
           }
           function Get-SaleCount {
-            $count = & "$pg\psql.exe" -h 127.0.0.1 -p $port -U postgres -d pms -tAc 'select count(*) from sales'
-            if ($LASTEXITCODE -ne 0) { throw "the sale count could not be read ($LASTEXITCODE)" }
-            return [int]$count
+            $count = & "$pg\psql.exe" -w -h 127.0.0.1 -p $port -U postgres -d pms -tAc 'select count(*) from sales' 2>&1
+            if ($LASTEXITCODE -ne 0) { throw "the sale count could not be read: $count" }
+            Write-Host "the count came back: $count"
+            return [int]($count | Select-Object -Last 1)
           }
 
           Start-Cluster
