@@ -80,9 +80,17 @@ public static class ScreenshotHarness
 
         Render(shellWindow, 1280, 760, Path.Combine(directory, "02-shell-medicines-ar.png"));
 
-        if (navigation.Select("sales.pos") && navigation.CurrentContent is SaleView { DataContext: SaleViewModel sale })
+        shellViewModel.Dispose();
+
+        var saleNavigation = new NavigationService();
+        ModuleRegistry.Register(saleNavigation, apiClient, loc);
+        var saleShellViewModel = new ShellViewModel(AppConfig.FromEnvironment(), session, saleNavigation, loc, new DemoApiClient());
+        var saleWindow = new ShellWindow { DataContext = saleShellViewModel };
+        saleShellViewModel.Start();
+        SaleView.PrintingEnabled = false;
+
+        if (saleNavigation.Select("sales.pos") && saleNavigation.CurrentContent is SaleView { DataContext: SaleViewModel sale })
         {
-            SaleView.PrintingEnabled = false;
             await sale.EnsureShiftAsync();
             sale.SearchText = "para";
             await sale.SearchAsync();
@@ -94,10 +102,10 @@ public static class ScreenshotHarness
             sale.CustomerName = "أحمد جمال";
             sale.Discount = 5;
             sale.Tendered = 200;
-            Render(shellWindow, 1280, 760, Path.Combine(directory, "04-sale-ar.png"));
         }
 
-        shellViewModel.Dispose();
+        Render(saleWindow, 1280, 760, Path.Combine(directory, "04-sale-ar.png"));
+        saleShellViewModel.Dispose();
 
         loc.SetLanguage(false);
         var englishNavigation = new NavigationService();
