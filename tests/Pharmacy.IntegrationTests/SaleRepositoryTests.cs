@@ -133,6 +133,14 @@ public sealed class SaleRepositoryTests(ApiFactory factory) : IClassFixture<ApiF
             VALUES ({branchId}, {batchId}, 7, 0)
             """);
 
+        // The balance needs its movement, or the reconciliation step reports drift this fixture created.
+        var userId = await db.Database.SqlQuery<Guid>($"SELECT id AS \"Value\" FROM users ORDER BY id LIMIT 1").SingleAsync();
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO stock_movements (branch_id, batch_id, movement_type, quantity_change, reference_type,
+                                         reference_id, created_by)
+            VALUES ({branchId}, {batchId}, 'OPENING_BALANCE', 7, 'TEST', {batchId}, {userId})
+            """);
+
         var batches = await repository.GetBatchesAsync(withStock, branchId);
         Assert.NotEmpty(batches);
         Assert.All(batches, batch => Assert.True(batch.OnHand > 0));
