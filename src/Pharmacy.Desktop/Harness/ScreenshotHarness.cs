@@ -568,7 +568,7 @@ public static class ScreenshotHarness
         editor.RefillsAllowed = 2;
         var editorDialog = new PrescriptionDialog { DataContext = editor };
 
-        await RenderAsync(editorDialog, 980, 580, Path.Combine(directory, "18-prescription-entry-en.png"), async () =>
+        await RenderAsync(editorDialog, 1280, 760, Path.Combine(directory, "18-prescription-entry-en.png"), async () =>
         {
             editor.MedicineQuery = "Panadol";
             await editor.AddMedicineAsync();

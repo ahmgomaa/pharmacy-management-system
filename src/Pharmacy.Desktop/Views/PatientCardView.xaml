@@ -2,9 +2,11 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:loc="clr-namespace:Pharmacy.Desktop.Core.Localization;assembly=Pharmacy.Desktop.Core"
+             xmlns:conv="clr-namespace:Pharmacy.Desktop.Converters"
              PreviewKeyDown="OnPreviewKeyDown">
     <UserControl.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
+        <conv:ClinicalLabelConverter x:Key="ClinicalLabel" />
         <Style x:Key="Caption" TargetType="TextBlock" BasedOn="{StaticResource HeaderLabel}" />
         <Style x:Key="Num" TargetType="TextBlock">
             <Setter Property="FlowDirection" Value="LeftToRight" />
@@ -112,7 +114,7 @@
                             <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[prescription.refills]}"
                                                 Binding="{Binding Refills}" Width="70" />
                             <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.rxStatus]}"
-                                                Binding="{Binding Status}" Width="100" />
+                                                Binding="{Binding Status, Converter={StaticResource ClinicalLabel}, ConverterParameter=status}" Width="100" />
                         </DataGrid.Columns>
                     </DataGrid>
                 </TabItem>
@@ -154,7 +156,7 @@
                             <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.nameEn]}"
                                                 Binding="{Binding MedicineName}" Width="*" MinWidth="180" />
                             <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.rxClass]}"
-                                                Binding="{Binding ControlledClass}" Width="110" />
+                                                Binding="{Binding ControlledClass, Converter={StaticResource ClinicalLabel}, ConverterParameter=class}" Width="110" />
                             <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.qty]}"
                                                 Binding="{Binding QuantityDispensed, StringFormat={}{0:0.###}}" Width="70">
                                 <DataGridTextColumn.ElementStyle>

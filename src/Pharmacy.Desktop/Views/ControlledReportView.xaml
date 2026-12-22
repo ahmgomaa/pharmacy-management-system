@@ -2,9 +2,11 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:loc="clr-namespace:Pharmacy.Desktop.Core.Localization;assembly=Pharmacy.Desktop.Core"
+             xmlns:conv="clr-namespace:Pharmacy.Desktop.Converters"
              PreviewKeyDown="OnPreviewKeyDown">
     <UserControl.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
+        <conv:ClinicalLabelConverter x:Key="ClinicalLabel" />
         <Style x:Key="Caption" TargetType="TextBlock" BasedOn="{StaticResource HeaderLabel}" />
         <Style x:Key="StripCell" TargetType="Border">
             <Setter Property="Background" Value="{StaticResource FieldBackgroundBrush}" />
@@ -76,7 +78,7 @@
                     <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.nameEn]}"
                                         Binding="{Binding MedicineName}" Width="*" MinWidth="150" />
                     <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.rxClass]}"
-                                        Binding="{Binding ControlledClass}" Width="95" />
+                                        Binding="{Binding ControlledClass, Converter={StaticResource ClinicalLabel}, ConverterParameter=class}" Width="95" />
                     <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.qty]}"
                                         Binding="{Binding QuantityDispensed, StringFormat={}{0:0.###}}" Width="56">
                         <DataGridTextColumn.ElementStyle>
