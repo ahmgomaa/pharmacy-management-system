@@ -1,0 +1,57 @@
+# API reference
+The API is an ASP.NET Core service over PostgreSQL. This page lists every route that is implemented today and marks each one against section 12 of the design document, so the gap between the spec and the code is visible in one place.
+Conventions:
+- Every route except `POST /auth/login` and `GET /health` needs a bearer token from login, and the server checks the permission named below. Hiding a button is not security.
+- Branch-scoped routes read the branch from the token, or from the `X-Branch-Id` header when a user works in more than one branch.
+- Errors are RFC 9457 problem details with a `code` extension, for example `{"type":...,"title":...,"status":409,"code":"OUT_OF_STOCK","detail":"..."}`. The older controllers that predate this alignment still return their original envelope.
+- Amounts are decimal EGP values; dates are ISO 8601; identifiers are UUIDs.
+
+## Implemented routes
+| Spec section 12 request | Method | Path | Permission | Purpose | Request body | Success | Error codes |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `POST /auth/login` | POST | `/auth/login` | `-` | Sign in and receive the token | `LoginRequest` | 200 with token, user, permissions, default branch | `INVALID_REQUEST`, `NOT_ALLOWED` |
+| `GET /health` | GET | `/health` | `-` | Liveness for monitoring | - | 200 when the API and database answer | - |
+| `GET /batches` | GET | `/batches` | `inventory.view` | Batches with on-hand quantity and expiry for one product | - | 200 with the rows, or `{ items: [...] }` for lists | `INVALID_REQUEST` |
+| `POST /cash-movements` | POST | `/cash-movements` | `finance.manage_payments` | Pay-in, pay-out or expense against the open shift | `CashMovementRequest` | 201 with the created record, or 200 for actions | `INVALID_REQUEST`, `NOT_ALLOWED`, `NO_OPEN_SHIFT` |
+| `GET /cash-movements` | GET | `/cash-movements` | `finance.view` | Cash movements, newest first | - | 200 with the rows, or `{ items: [...] }` for lists | `NOT_ALLOWED` |
+| `POST /goods-receipts` | POST | `/goods-receipts` | `purchases.receive` | Receive stock from a supplier invoice, creating batches | `GoodsReceiptRequest` | 201 with the created record, or 200 for actions | `INVALID_REQUEST`, `NOT_ALLOWED`, `NOT_FOUND` |
+| `GET /integration/messages` | GET | `/integration/messages` | `settings.manage` | Pending and rejected integration messages | - | 200 with the rows, or `{ items: [...] }` for lists | - |
+| `POST /integration/messages/{id:guid}/retry` | POST | `/integration/messages/{id:guid}/retry` | `settings.manage` | Queue a rejected message again | - | 201 with the created record, or 200 for actions | `ALREADY_PENDING`, `NOT_FOUND` |
+| `GET /products` | GET | `/products` | `medicines.view` | Search the catalogue by name, code or generic | - | 200 with the rows, or `{ items: [...] }` for lists | `INVALID_REQUEST` |
+| `GET /products/{id:guid}` | GET | `/products/{id:guid}` | `medicines.view` | One product with its pricing and flags | - | 200 with the rows, or `{ items: [...] }` for lists | `NOT_FOUND` |
+| `POST /products` | POST | `/products` | `medicines.create` | Create a product | `ProductWriteRequest` | 201 with the created record, or 200 for actions | `DUPLICATE_SKU`, `INVALID_REQUEST` |
+| `PUT /products/{id:guid}` | PUT | `/products/{id:guid}` | `medicines.edit` | Update a product | `ProductWriteRequest` | 200 with the updated record | `INVALID_REQUEST`, `NOT_FOUND`, `ROW_VERSION_CONFLICT` |
+| `POST /purchase-orders` | POST | `/purchase-orders` | `purchases.create` | Raise a purchase order with lines | `PurchaseOrderRequest` | 201 with the created record, or 200 for actions | `INVALID_REQUEST`, `NOT_ALLOWED`, `NOT_FOUND` |
+| `POST /supplier-returns` | POST | `/supplier-returns` | `purchases.create` | Return stock to a supplier | `SupplierReturnRequest` | 201 with the created record, or 200 for actions | `INVALID_REQUEST`, `NOT_ALLOWED`, `OUT_OF_STOCK` |
+| `POST /batches/{id:guid}/recall` | POST | `/batches/{id:guid}/recall` | `inventory.adjust` | Recall a batch and block it from sale | `RecallRequest` | 201 with the created record, or 200 for actions | `ALREADY_RECALLED`, `NOT_ALLOWED`, `NOT_FOUND` |
+| `GET /products/{id:guid}/alternatives` | GET | `/products/{id:guid}/alternatives` | `medicines.view` | Same-ingredient alternatives with stock | - | 200 with the rows, or `{ items: [...] }` for lists | `NOT_ALLOWED`, `NOT_FOUND` |
+| `GET /reports/{name}` | GET | `/reports/{name}` | `sales.view` | Named report (sales-day, stock, expiry, audit) | - | 200 with the rows, or `{ items: [...] }` for lists | `NOT_ALLOWED`, `NOT_FOUND` |
+| `POST /sales` | POST | `/sales` | `sales.create` | Create a sale and take payment | `SaleRequest` | 201 with the created record, or 200 for actions | `BATCH_EXPIRED`, `INVALID_REQUEST`, `NOT_ALLOWED`, `NOT_FOUND`, `OUT_OF_STOCK`, `PRESCRIPTION_REQUIRED`, `SHIFT_CLOSED` |
+| `GET /sales` | GET | `/sales` | `sales.view` | Find sales by register or receipt number | - | 200 with the rows, or `{ items: [...] }` for lists | `NOT_ALLOWED` |
+| `GET /sales/{id:guid}` | GET | `/sales/{id:guid}` | `sales.view` | One sale with its lines and payments | - | 200 with the rows, or `{ items: [...] }` for lists | `NOT_FOUND` |
+| `POST /sales/{id:guid}/returns` | POST | `/sales/{id:guid}/returns` | `sales.refund` | Return items against a receipt | `SalesReturnRequest` | 201 with the created record, or 200 for actions | `INVALID_REQUEST`, `NOT_ALLOWED`, `NOT_FOUND`, `RETURN_EXCEEDS_SOLD` |
+| `POST /shifts/open` | POST | `/shifts/open` | `sales.create` | Open a shift on a register | `OpenShiftRequest` | 201 with the created record, or 200 for actions | `INVALID_REQUEST`, `NOT_ALLOWED`, `NO_CASH_CONTAINER`, `NO_REGISTER`, `SHIFT_ALREADY_OPEN` |
+| `POST /shifts/{id:guid}/close` | POST | `/shifts/{id:guid}/close` | `sales.create` | Close a shift and record the counted cash | `CloseShiftRequest` | 201 with the created record, or 200 for actions | `INVALID_REQUEST`, `NOT_ALLOWED`, `NOT_FOUND`, `SHIFT_ALREADY_CLOSED` |
+| `GET /shifts/current` | GET | `/shifts/current` | `sales.view` | The signed-in user's open shift | - | 200 with the rows, or `{ items: [...] }` for lists | `NOT_ALLOWED`, `NO_OPEN_SHIFT` |
+| `POST /stock-adjustments` | POST | `/stock-adjustments` | `inventory.adjust` | Adjust or destroy stock with a reason | `StockAdjustmentRequest` | 201 with the created record, or 200 for actions | `INVALID_REQUEST`, `NOT_ALLOWED` |
+| `POST /stock-counts` | POST | `/stock-counts` | `inventory.adjust` | Start a stock count with counted quantities | `StockCountRequest` | 201 with the created record, or 200 for actions | `INVALID_REQUEST`, `NOT_ALLOWED` |
+| `POST /stock-counts/{id:guid}/post` | POST | `/stock-counts/{id:guid}/post` | `inventory.adjust` | Post the differences of a count | - | 201 with the created record, or 200 for actions | `COUNT_ALREADY_POSTED`, `NOT_ALLOWED`, `NOT_FOUND` |
+| `GET /stock-counts/{id:guid}` | GET | `/stock-counts/{id:guid}` | `inventory.view` | One count with its differences | - | 200 with the rows, or `{ items: [...] }` for lists | `NOT_FOUND` |
+
+## Coverage against section 12
+
+Every request listed in section 12 of the design document now has a route: login, product search, alternatives, product create and update, batch stock, goods receipts, sales create and lookup, sales returns, shift open and close, cash movements, stock adjustments, stock counts and posting, purchase orders, supplier returns, batch recall, reports, the integration queue and health.
+
+## Deliberate deviations from the spec
+
+These are the places where the implementation knowingly differs from the document. Everything else follows section 12.
+
+| Area | Spec says | We do | Why |
+| --- | --- | --- | --- |
+| Identifiers | Integer keys in the example payloads | UUID keys everywhere | The shipped schema (`database/02_Database_Schema_PostgreSQL.sql`) uses UUID primary keys on all 90 tables. Changing the key type is a destructive migration and is waiting on the owner's decision. |
+| Sale request `shiftId` | `12` (an integer) | A shift UUID | Same reason as above: `cash_sessions.id` is a UUID. |
+| Payment method | `"cash"` | `"CASH"`, `"CARD"`, `"INSURANCE"` in upper case | The column is upper case throughout the database and reports compare against it. The API accepts either case and stores the upper-case form. |
+| Errors from the pre-existing controllers | One RFC 9457 format everywhere | The routes in this reference return RFC 9457 with a `code` extension; the older controllers (users, roles, settings, audit logs, auth) still return their original envelope | Those controllers belong to the previous phase and are unchanged so nothing already working breaks. They are scheduled for the same format. |
+| Rounding | Not specified | Sale line totals round half away from zero at two decimals, and the sale total is the sum of the lines | Matches what the cash drawer expects and what the reconciliation query checks. |
+| Prescriptions | A sale can reference a prescription | `prescriptionId` is accepted and required for prescription-only products, but there is no prescription screen yet | Section 11 lists the prescription screen as its own screen, not built yet. |
+| The 46 tables the spec does not model | The spec models a subset of the schema | The extra tables stay in place as extensions | Deleting them is a destructive change and is waiting on the owner's decision. |

@@ -1,0 +1,23 @@
+# Screen status
+
+The fifteen screens of section 11 of the design document, and where each one stands. A screen is only marked built when it is wired into the shell and has a screenshot from the Windows run.
+
+| # | Screen | Status | What it does |
+| --- | --- | --- | --- |
+| 1 | Login and lock | Built | Sign in against the API, keeps the token for the session, shows the server address and reports an unreachable server. The quick-PIN unlock is not built yet. |
+| 2 | Sale | Built | F2 search, F3 customer, F4 discount, F6 alternatives, F8 hold, F9 pay, Esc remove line. Picks the earliest-expiring sellable batch, shows the running total, takes cash, card or insurance with tendered and change, and prints the receipt. |
+| 3 | Product search | Built, inside the Sale screen | The F2 search panel of the Sale screen searches name, code and generic and adds a line with its batch. It is not a separate window. |
+| 4 | Return | Not built | Return items against a receipt. The API (`POST /sales/{id}/returns`) is done. |
+| 5 | Shift | Not built as a screen | The Sale screen opens a shift automatically when none is open. Opening with a counted float, cash movements and closing with the counted amount are API-only today. |
+| 6 | Goods receiving | Not built | Add stock from a supplier invoice. The API (`POST /goods-receipts`) is done. |
+| 7 | Orders and suppliers | Not built | Purchase orders, supplier returns and balances. The APIs are done. |
+| 8 | Products and batches | Partly built | The catalogue grid lists products with prices and flags; creating and editing products and the batch/expiry view are API-only. |
+| 9 | Stock count | Not built | Count and post differences. The APIs are done. |
+| 10 | Dashboard | Not built | Expiry, low stock and failed messages. The report endpoints exist. |
+| 11 | Prescriptions and register | Not built | Record, dispense and review prescriptions, controlled register. |
+| 12 | Customers and delivery | Not built | Profiles, credit and delivery status. |
+| 13 | Reports | Not built | Sales, profit, stock and audit reports. `GET /reports/{name}` is done. |
+| 14 | Integration queue | Not built | Pending and rejected messages with retry. The APIs are done. |
+| 15 | Admin | Not built | Users, counters, printers and backup. User, role and setting APIs exist from the previous phase. |
+
+Screenshots come from the desktop workflow run on Windows: login, the shell with the catalogue in Arabic and English, and the Sale screen.
