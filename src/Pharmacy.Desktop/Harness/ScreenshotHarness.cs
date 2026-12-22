@@ -6,6 +6,7 @@ using System.Windows.Media.Imaging;
 using Pharmacy.Desktop.Core.Infrastructure;
 using Pharmacy.Desktop.Core.Localization;
 using Pharmacy.Desktop.Core.Modules.Catalog;
+using Pharmacy.Desktop.Core.Modules.Labels;
 using Pharmacy.Desktop.Core.Modules.Login;
 using Pharmacy.Desktop.Core.Modules.Customers;
 using Pharmacy.Desktop.Core.Modules.Dashboard;
@@ -19,7 +20,9 @@ using Pharmacy.Desktop.Core.Modules.Sales;
 using Pharmacy.Desktop.Core.Modules.Shifts;
 using Pharmacy.Desktop.Core.Modules.StockCount;
 using Pharmacy.Desktop.Core.Modules.Shell;
+using Pharmacy.Desktop.Core.Printing;
 using Pharmacy.Desktop.Core.Navigation;
+using Pharmacy.Desktop.Printing;
 using Pharmacy.Desktop.Views;
 
 namespace Pharmacy.Desktop.Harness;
@@ -283,6 +286,23 @@ public static class ScreenshotHarness
             }
         });
         productShellViewModel.Dispose();
+
+        // The label window, with three items from the catalogue and one of them on three copies.
+        BarcodeLabelWindow.PrintingEnabled = false;
+        var labelCatalogue = await new DemoApiClient().GetPageAsync(null, 1, 3, CancellationToken.None);
+        var labelDtos = (labelCatalogue.Value?.Items ?? [])
+            .Take(3)
+            .Select(product => new LabelProductDto(product.Id, product.Sku, product.NameEn, product.NameAr,
+                product.SellingPrice, DemoApiClient.DemoBarcode(product.Id), "INTERNAL", true))
+            .ToList();
+        var labelViewModel = new LabelPrintViewModel(labelDtos.Select(dto => BarcodeLabelFactory.From(dto, loc)),
+            new LabelSpec(), loc);
+        if (labelViewModel.Items.Count > 0)
+        {
+            labelViewModel.Items[0].Quantity = 3;
+        }
+
+        Render(new BarcodeLabelWindow(labelViewModel), 820, 560, Path.Combine(directory, "15-labels-en.png"));
 
         var stockNavigation = new NavigationService();
         ModuleRegistry.Register(stockNavigation, apiClient, loc);

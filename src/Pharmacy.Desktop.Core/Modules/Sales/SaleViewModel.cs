@@ -694,6 +694,21 @@ public sealed class SaleViewModel : ObservableObject
             return false;
         }
 
+        // A scanner types the code and then Enter, which is exactly what a cashier does, so a scanned
+        // label takes this same path. The code is looked up as a barcode first, because that is what the
+        // label carries, and only then as a catalogue search.
+        var scanned = await _apiClient.GetByBarcodeAsync(code, CancellationToken.None);
+        if (scanned.IsSuccess && scanned.Value is not null)
+        {
+            var addedFromBarcode = await AddProductAsync(scanned.Value);
+            if (!addedFromBarcode)
+            {
+                row.Error = StatusMessage ?? _loc["sale.noStock"];
+            }
+
+            return addedFromBarcode;
+        }
+
         var found = await _apiClient.GetPageAsync(code, 1, 5, CancellationToken.None);
         var product = found.IsSuccess && found.Value is not null
             ? found.Value.Items.FirstOrDefault(item =>

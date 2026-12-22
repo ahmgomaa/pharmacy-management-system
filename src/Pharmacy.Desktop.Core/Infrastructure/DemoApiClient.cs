@@ -1,3 +1,5 @@
+using Pharmacy.Domain.Rules;
+
 namespace Pharmacy.Desktop.Core.Infrastructure;
 
 public class DemoApiClient : IApiClient
@@ -20,6 +22,43 @@ public class DemoApiClient : IApiClient
 
     public Task<ApiResult<MedicinePage>> GetPageAsync(string? query, int page, int pageSize, CancellationToken cancellationToken) =>
         _medicines.GetPageAsync(query, page, pageSize, cancellationToken);
+
+    /// <summary>The demo catalogue carries one real EAN-13 per item, so a scanned label resolves here too.</summary>
+    public async Task<ApiResult<MedicineDto>> GetByBarcodeAsync(string code, CancellationToken cancellationToken)
+    {
+        var page = await _medicines.GetPageAsync(null, 1, 200, cancellationToken);
+        var match = page.Value?.Items.FirstOrDefault(item =>
+            string.Equals(DemoBarcode(item.Id), code.Trim(), StringComparison.Ordinal));
+        return match is null
+            ? ApiResult<MedicineDto>.Fail(new ApiErrorBody("NOT_FOUND", "No item carries this barcode.", null), 404)
+            : ApiResult<MedicineDto>.Ok(match, 200);
+    }
+
+    public async Task<ApiResult<IReadOnlyList<LabelProductDto>>> GetLabelProductsAsync(
+        IReadOnlyList<Guid> productIds, CancellationToken cancellationToken)
+    {
+        var page = await _medicines.GetPageAsync(null, 1, 200, cancellationToken);
+        var catalogue = page.Value?.Items ?? [];
+        var items = new List<LabelProductDto>();
+        foreach (var id in productIds)
+        {
+            var product = catalogue.FirstOrDefault(candidate => candidate.Id == id);
+            if (product is null)
+            {
+                continue;
+            }
+
+            items.Add(new LabelProductDto(product.Id, product.Sku, product.NameEn, product.NameAr,
+                product.SellingPrice, DemoBarcode(product.Id), "INTERNAL", false));
+        }
+
+        return items.Count == 0
+            ? ApiResult<IReadOnlyList<LabelProductDto>>.Fail(new ApiErrorBody("NOT_FOUND", "None of these items exists.", null), 404)
+            : ApiResult<IReadOnlyList<LabelProductDto>>.Ok(items, 200);
+    }
+
+    /// <summary>A stable EAN-13 for a demo item, derived from its id so it never changes between runs.</summary>
+    public static string DemoBarcode(Guid productId) => InternalBarcode.Create(productId);
 
     public virtual Task<ApiResult<IReadOnlyList<BatchDto>>> GetBatchesAsync(Guid productId, CancellationToken cancellationToken)
     {

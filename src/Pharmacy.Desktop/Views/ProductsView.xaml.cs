@@ -1,6 +1,12 @@
+using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using Pharmacy.Desktop.Core.Infrastructure;
+using Pharmacy.Desktop.Core.Localization;
+using Pharmacy.Desktop.Core.Modules.Labels;
 using Pharmacy.Desktop.Core.Modules.Products;
+using Pharmacy.Desktop.Core.Printing;
+using Pharmacy.Desktop.Printing;
 
 namespace Pharmacy.Desktop.Views;
 
@@ -38,6 +44,10 @@ public partial class ProductsView : UserControl
                 e.Handled = true;
                 viewModel.SortCommand.Execute(null);
                 break;
+            case Key.F7:
+                e.Handled = true;
+                await PrintLabelsAsync();
+                break;
         }
     }
 
@@ -52,9 +62,49 @@ public partial class ProductsView : UserControl
 
     private void OnSelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (ViewModel is { } viewModel && ProductsGrid.SelectedItem is Pharmacy.Desktop.Core.Infrastructure.ConsumptionDto product)
+        if (ViewModel is not { } viewModel)
+        {
+            return;
+        }
+
+        if (ProductsGrid.SelectedItem is ConsumptionDto product)
         {
             viewModel.Selected = product;
         }
+
+        viewModel.SetSelection(ProductsGrid.SelectedItems.OfType<ConsumptionDto>());
+    }
+
+    private async void OnPrintLabelClick(object sender, RoutedEventArgs e) => await PrintLabelsAsync();
+
+    private async void OnPrintSelectionClick(object sender, RoutedEventArgs e) => await PrintLabelsAsync();
+
+    /// <summary>
+    /// The picked rows, or the item card's item when nothing is picked. The server supplies each label's
+    /// barcode and keeps an internal one it has to make, so printing the same item again prints the same code.
+    /// </summary>
+    private async Task PrintLabelsAsync()
+    {
+        if (ViewModel is not { } viewModel)
+        {
+            return;
+        }
+
+        var products = viewModel.SelectedProducts.Count > 0
+            ? viewModel.SelectedProducts.ToList()
+            : viewModel.Selected is { } selected ? new List<ConsumptionDto> { selected } : new List<ConsumptionDto>();
+
+        var labels = await viewModel.PrepareLabelsAsync(products);
+        if (labels.Count == 0)
+        {
+            return;
+        }
+
+        var window = new BarcodeLabelWindow(new LabelPrintViewModel(labels, new LabelSpec(), Loc.Instance))
+        {
+            Owner = Window.GetWindow(this)
+        };
+
+        window.ShowDialog();
     }
 }

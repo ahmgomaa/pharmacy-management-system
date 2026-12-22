@@ -66,6 +66,49 @@ public sealed class ApiClient(HttpClient httpClient, SessionStore sessionStore) 
         return ApiResult<MedicinePage>.Ok(ParsePage(body, page, pageSize), 200);
     }
 
+    public async Task<ApiResult<MedicineDto>> GetByBarcodeAsync(string code, CancellationToken cancellationToken)
+    {
+        var response = await SendAsync(HttpMethod.Get, "/barcodes/" + Uri.EscapeDataString(code.Trim()), null, cancellationToken);
+        if (!response.IsSuccessStatusCode)
+        {
+            return ApiResult<MedicineDto>.Fail(await ReadErrorAsync(response, cancellationToken), (int)response.StatusCode);
+        }
+
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
+        return ApiResult<MedicineDto>.Ok(ReadMedicine(document.RootElement), 200);
+    }
+
+    public async Task<ApiResult<IReadOnlyList<LabelProductDto>>> GetLabelProductsAsync(
+        IReadOnlyList<Guid> productIds, CancellationToken cancellationToken)
+    {
+        var response = await SendAsync(HttpMethod.Post, "/labels/products", new { productIds }, cancellationToken);
+        if (!response.IsSuccessStatusCode)
+        {
+            return ApiResult<IReadOnlyList<LabelProductDto>>.Fail(await ReadErrorAsync(response, cancellationToken),
+                (int)response.StatusCode);
+        }
+
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
+        var items = new List<LabelProductDto>();
+        if (TryGetProperty(document.RootElement, "items") is { ValueKind: JsonValueKind.Array } array)
+        {
+            foreach (var element in array.EnumerateArray())
+            {
+                items.Add(new LabelProductDto(
+                    ReadGuid(element, "productId") ?? Guid.Empty,
+                    ReadString(element, "sku") ?? string.Empty,
+                    ReadString(element, "nameEn") ?? string.Empty,
+                    ReadString(element, "nameAr") ?? string.Empty,
+                    ReadDecimal(element, "sellingPrice") ?? 0m,
+                    ReadString(element, "barcode") ?? string.Empty,
+                    ReadString(element, "barcodeType") ?? string.Empty,
+                    ReadBool(element, "isNew") ?? false));
+            }
+        }
+
+        return ApiResult<IReadOnlyList<LabelProductDto>>.Ok(items, 200);
+    }
+
     public async Task<ApiResult<IReadOnlyList<BatchDto>>> GetBatchesAsync(Guid productId, CancellationToken cancellationToken)
     {
         var response = await SendAsync(HttpMethod.Get, $"/batches?productId={productId}&includeEmpty=false", null, cancellationToken);
