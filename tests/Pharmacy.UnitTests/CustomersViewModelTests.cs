@@ -222,4 +222,54 @@ public sealed class CustomersViewModelTests
         Assert.Equal("نعم", viewModel.Customers[0].ActiveLabel);
         Assert.Equal("لا يوجد عملاء مطابقون لهذا البحث.", viewModel.EmptyMessage);
     }
+
+    [Fact]
+    public async Task The_statement_loads_the_entries_and_its_balances()
+    {
+        var client = new DemoApiClient();
+        var loc = new Loc();
+        loc.SetLanguage(false);
+        var existing = (await client.GetCustomersAsync(null, CancellationToken.None)).Value![0];
+        var editor = new CustomerEditViewModel(client, loc, existing);
+
+        await editor.LoadStatementAsync();
+
+        Assert.True(editor.HasStatement);
+        Assert.Equal(3, editor.StatementLines.Count);
+        Assert.Equal("EGP 0.00", editor.OpeningLabel);
+        Assert.Equal("EGP 380.00", editor.ClosingLabel);
+        Assert.Equal("EGP 500.00", editor.DebitTotalLabel);
+        Assert.Equal("EGP 120.00", editor.CreditTotalLabel);
+        Assert.False(editor.HasStatementError);
+        Assert.Equal("INV-2026-000031", editor.StatementLines[0].DocumentLabel);
+        Assert.Equal(string.Empty, editor.StatementLines[0].CreditLabel);
+        Assert.Equal("EGP 320.00", editor.StatementLines[0].DebitLabel);
+    }
+
+    [Fact]
+    public async Task A_statement_range_written_in_another_format_is_refused()
+    {
+        var client = new DemoApiClient();
+        var loc = new Loc();
+        loc.SetLanguage(false);
+        var existing = (await client.GetCustomersAsync(null, CancellationToken.None)).Value![0];
+        var editor = new CustomerEditViewModel(client, loc, existing) { FromText = "31/12/2026" };
+
+        await editor.LoadStatementAsync();
+
+        Assert.True(editor.HasStatementError);
+        Assert.Equal("Write the dates as yyyy-MM-dd.", editor.StatementError);
+        Assert.False(editor.HasStatement);
+    }
+
+    [Fact]
+    public async Task A_new_customer_has_no_statement_until_it_is_saved()
+    {
+        var editor = CreateEditor();
+
+        await editor.LoadStatementAsync();
+
+        Assert.True(editor.HasStatementError);
+        Assert.Equal("Save the customer first to see a statement.", editor.StatementError);
+    }
 }
