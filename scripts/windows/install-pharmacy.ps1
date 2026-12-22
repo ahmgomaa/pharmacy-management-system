@@ -101,20 +101,45 @@ if (-not $BackupDirectory) { $BackupDirectory = Join-Path $InstallRoot 'backups'
 
 # ---------------------------------------------------------------- output
 
+# Everything this script says also goes to a file. A step that dies half way through can lose what it
+# printed to the console - the runner showed exactly that - and then there is nothing to diagnose with.
+# The file is uploaded with the run.
+$script:LogFile = Join-Path $LogDirectory 'install.log'
+
+function Add-LogLine([string]$Text) {
+    try {
+        New-Item -ItemType Directory -Force -Path $LogDirectory | Out-Null
+        Add-Content -Path $script:LogFile -Value ("{0:HH:mm:ss} {1}" -f (Get-Date), $Text) -Encoding UTF8
+    }
+    catch {
+        # A log that cannot be written must never be the reason the install stops.
+    }
+}
+
+# A terminating error prints here before it ends the script, and lands in the file as well.
+trap {
+    $message = "ERROR: $($_.Exception.Message)`r`n$($_.ScriptStackTrace)"
+    Write-Host $message -ForegroundColor Red
+    Add-LogLine $message
+    exit 1
+}
+
 function Write-Step([string]$Text) {
     $script:StepNumber++
     Write-Host ''
     Write-Host ("[{0}/{1}] {2}" -f $script:StepNumber, $script:StepTotal, $Text) -ForegroundColor Cyan
+    Add-LogLine ("[{0}/{1}] {2}" -f $script:StepNumber, $script:StepTotal, $Text)
 }
 
-function Write-Done([string]$Text) { Write-Host "      ok  $Text" -ForegroundColor Green }
-function Write-Note([string]$Text) { Write-Host "      ..  $Text" -ForegroundColor Gray }
-function Write-Skip([string]$Text) { Write-Host "      --  $Text (already done)" -ForegroundColor DarkGray }
-function Write-Warn([string]$Text) { Write-Host "      !!  $Text" -ForegroundColor Yellow }
+function Write-Done([string]$Text) { Write-Host "      ok  $Text" -ForegroundColor Green; Add-LogLine "ok   $Text" }
+function Write-Note([string]$Text) { Write-Host "      ..  $Text" -ForegroundColor Gray; Add-LogLine "..   $Text" }
+function Write-Skip([string]$Text) { Write-Host "      --  $Text (already done)" -ForegroundColor DarkGray; Add-LogLine "--   $Text (already done)" }
+function Write-Warn([string]$Text) { Write-Host "      !!  $Text" -ForegroundColor Yellow; Add-LogLine "!!   $Text" }
 
 function Stop-WithError([string]$Text) {
     Write-Host ''
     Write-Host "STOPPED: $Text" -ForegroundColor Red
+    Add-LogLine "STOPPED: $Text"
     Write-Host 'Nothing further was changed. Fix the problem above and run the script again; it carries on from where it stopped.'
     exit 1
 }
@@ -724,10 +749,13 @@ if ($Restore) {
 
 Write-Host ''
 Write-Host 'Pharmacy management system - install' -ForegroundColor Cyan
+Write-Host "  powershell     : $($PSVersionTable.PSVersion)"
 Write-Host "  install folder : $InstallRoot"
 Write-Host "  database port  : $PostgresPort"
 Write-Host "  administrator  : $AdminUser"
+Write-Host "  log            : $script:LogFile"
 Write-Host ''
+Add-LogLine "install started: powershell $($PSVersionTable.PSVersion), folder $InstallRoot, port $PostgresPort"
 
 $script:Dotnet = Ensure-Dotnet
 $script:SourcePath = Ensure-Source
