@@ -264,15 +264,24 @@ jobs:
           # up on a connection rather than sit on one.
           $env:PGCONNECT_TIMEOUT = '10'
 
+          # pg_ctl hands its pipes to the postgres it starts, and that process keeps them open, so anything
+          # that waits on that stream waits forever. It is started as a process with its arguments already
+          # quoted, waited on with a limit, and its exit code is the answer.
           function Start-Cluster {
-            & "$pg\pg_ctl.exe" -D $data -o "-p $port" -l (Join-Path $root 'logs\proof-postgres.log') -w start | Write-Host
-            if ($LASTEXITCODE -ne 0) { throw "the engine would not start for the count ($LASTEXITCODE)" }
+            $ctl = Start-Process -FilePath "$pg\pg_ctl.exe" -NoNewWindow -PassThru `
+              -ArgumentList "-D `"$data`" -o `"-p $port`" -l `"$root\logs\proof-postgres.log`" -w start"
+            if (-not $ctl.WaitForExit(90000)) { throw 'pg_ctl did not finish starting the engine in 90 seconds' }
+            if ($ctl.ExitCode -ne 0) { throw "the engine would not start for the count ($($ctl.ExitCode))" }
             Write-Host "the engine is up on port $port"
           }
           function Stop-Cluster {
-            & "$pg\pg_ctl.exe" -D $data -m fast -w stop | Write-Host
+            $ctl = Start-Process -FilePath "$pg\pg_ctl.exe" -NoNewWindow -PassThru `
+              -ArgumentList "-D `"$data`" -m fast -w stop"
+            if (-not $ctl.WaitForExit(90000)) { throw 'pg_ctl did not finish stopping the engine in 90 seconds' }
+            if ($ctl.ExitCode -ne 0) { throw "the engine would not stop ($($ctl.ExitCode))" }
             Write-Host 'the engine is stopped'
           }
+
           function Get-SaleCount {
             $count = & "$pg\psql.exe" -w -h 127.0.0.1 -p $port -U postgres -d pms -tAc 'select count(*) from sales' 2>&1
             if ($LASTEXITCODE -ne 0) { throw "the sale count could not be read: $count" }
