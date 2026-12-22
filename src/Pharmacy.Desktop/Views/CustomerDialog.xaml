@@ -7,28 +7,102 @@
         WindowStartupLocation="CenterOwner"
         ResizeMode="NoResize"
         Background="{StaticResource SurfaceBrush}"
-        ShowInTaskbar="False">
+        ShowInTaskbar="False"
+        PreviewKeyDown="OnPreviewKeyDown">
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
-        <Style x:Key="Caption" TargetType="TextBlock" BasedOn="{StaticResource HeaderLabel}" />
+
+        <Style x:Key="FieldLabel" TargetType="TextBlock" BasedOn="{StaticResource HeaderLabel}">
+            <Setter Property="Margin" Value="0,0,0,2" />
+        </Style>
+
+        <Style x:Key="FieldError" TargetType="TextBlock">
+            <Setter Property="FontFamily" Value="{StaticResource AppFontFamily}" />
+            <Setter Property="FontSize" Value="{StaticResource LabelSmall}" />
+            <Setter Property="Foreground" Value="{StaticResource ErrorBrush}" />
+            <Setter Property="Margin" Value="0,2,0,0" />
+        </Style>
+
+        <Style x:Key="DialogTab" TargetType="TabItem" BasedOn="{StaticResource {x:Type TabItem}}">
+            <Setter Property="Height" Value="32" />
+            <Setter Property="Padding" Value="12,0" />
+        </Style>
+
+        <Style x:Key="DialogCheckBox" TargetType="CheckBox">
+            <Setter Property="FontFamily" Value="{StaticResource AppFontFamily}" />
+            <Setter Property="FontSize" Value="{StaticResource BodySmall}" />
+            <Setter Property="Foreground" Value="{StaticResource OnSurfaceBrush}" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="CheckBox">
+                        <StackPanel Orientation="Horizontal" Background="Transparent">
+                            <Border x:Name="Box" Width="18" Height="18" VerticalAlignment="Center"
+                                    Background="{StaticResource PanelBrush}"
+                                    BorderBrush="{StaticResource OutlineBrush}" BorderThickness="2"
+                                    CornerRadius="{StaticResource ShapeExtraSmall}">
+                                <Path x:Name="Tick" Data="M 0 4 L 3 7 L 8 0" Stroke="{StaticResource OnPrimaryBrush}"
+                                      StrokeThickness="1.8" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                      Visibility="Collapsed" />
+                            </Border>
+                            <ContentPresenter Margin="8,0,0,0" VerticalAlignment="Center" />
+                        </StackPanel>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Box" Property="Background" Value="{StaticResource PrimaryBrush}" />
+                                <Setter TargetName="Box" Property="BorderBrush" Value="{StaticResource PrimaryBrush}" />
+                                <Setter TargetName="Tick" Property="Visibility" Value="Visible" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.4" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="NameField" TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="TextBox">
+                        <Border x:Name="Field" Background="{TemplateBinding Background}"
+                                BorderBrush="{StaticResource FieldBorderBrush}" BorderThickness="1"
+                                CornerRadius="{StaticResource ShapeSmall}" SnapsToDevicePixels="True">
+                            <ScrollViewer x:Name="PART_ContentHost" Margin="0" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Field" Property="BorderBrush" Value="{StaticResource PrimaryBrush}" />
+                                <Setter TargetName="Field" Property="BorderThickness" Value="2" />
+                            </Trigger>
+                            <DataTrigger Binding="{Binding HasNameError}" Value="True">
+                                <Setter TargetName="Field" Property="BorderBrush" Value="{StaticResource ErrorBrush}" />
+                            </DataTrigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
     </Window.Resources>
 
-    <Grid Margin="16">
+    <Grid Margin="24">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <TextBlock Grid.Row="0" FontSize="20" FontWeight="Medium" Margin="0,0,0,10" Text="{Binding Title}" />
+        <TextBlock Grid.Row="0" FontSize="{StaticResource HeadlineSmall}" FontWeight="Medium" Margin="0,0,0,12"
+                   Text="{Binding Title}" />
 
-        <TabControl Grid.Row="1" Background="{StaticResource PanelBrush}">
-            <TabItem Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[customer.tab.general]}">
-                <Grid Margin="16">
+        <TabControl Grid.Row="1" SelectedIndex="{Binding TabIndex, Mode=TwoWay}">
+            <TabItem Style="{StaticResource DialogTab}"
+                     Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[customer.tab.general]}">
+                <Grid Margin="12,10,12,10">
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="12" />
                         <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
                     <Grid.RowDefinitions>
@@ -36,55 +110,79 @@
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
 
-                    <TextBlock Grid.Row="0" Grid.Column="0" Style="{StaticResource Caption}" Margin="0,0,8,8" Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[customer.code]}" />
-                    <TextBox Grid.Row="0" Grid.Column="1" Margin="0,0,16,8" Text="{Binding Code, UpdateSourceTrigger=PropertyChanged}" />
-                    <TextBlock Grid.Row="0" Grid.Column="2" Style="{StaticResource Caption}" Margin="0,0,8,8" Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[customer.phone]}" />
-                    <TextBox Grid.Row="0" Grid.Column="3" Margin="0,0,0,8" Text="{Binding Phone, UpdateSourceTrigger=PropertyChanged}" />
+                    <StackPanel Grid.Row="0" Grid.Column="0" Margin="0,0,0,8">
+                        <TextBlock Style="{StaticResource FieldLabel}"
+                                   Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[customer.code]}" />
+                        <TextBox Text="{Binding Code, UpdateSourceTrigger=PropertyChanged}" />
+                    </StackPanel>
+                    <StackPanel Grid.Row="0" Grid.Column="2" Margin="0,0,0,8">
+                        <TextBlock Style="{StaticResource FieldLabel}"
+                                   Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[customer.phone]}" />
+                        <TextBox Text="{Binding Phone, UpdateSourceTrigger=PropertyChanged}" />
+                    </StackPanel>
 
-                    <TextBlock Grid.Row="1" Grid.Column="0" Style="{StaticResource Caption}" Margin="0,0,8,8" Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[customer.name]}" />
-                    <TextBox Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="3" Margin="0,0,0,8" Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" />
+                    <StackPanel Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="3" Margin="0,0,0,8">
+                        <TextBlock Style="{StaticResource FieldLabel}"
+                                   Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[customer.name]}" />
+                        <TextBox Style="{StaticResource NameField}" Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" />
+                        <TextBlock Style="{StaticResource FieldError}" Text="{Binding NameError}"
+                                   Visibility="{Binding HasNameError, Converter={StaticResource BoolToVisibility}}" />
+                    </StackPanel>
 
-                    <TextBlock Grid.Row="2" Grid.Column="0" Style="{StaticResource Caption}" Margin="0,0,8,8" Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[customer.address]}" />
-                    <TextBox Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="3" Margin="0,0,0,8" Text="{Binding Address, UpdateSourceTrigger=PropertyChanged}" />
+                    <StackPanel Grid.Row="2" Grid.Column="0" Grid.ColumnSpan="3" Margin="0,0,0,8">
+                        <TextBlock Style="{StaticResource FieldLabel}"
+                                   Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[customer.address]}" />
+                        <TextBox Text="{Binding Address, UpdateSourceTrigger=PropertyChanged}" />
+                    </StackPanel>
 
-                    <TextBlock Grid.Row="3" Grid.Column="0" Style="{StaticResource Caption}" Margin="0,0,8,0" Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[customer.creditLimit]}" />
-                    <TextBox Grid.Row="3" Grid.Column="1" Margin="0,0,16,0" Text="{Binding CreditLimit, UpdateSourceTrigger=PropertyChanged}" />
-                    <CheckBox Grid.Row="3" Grid.Column="3" VerticalAlignment="Center" IsChecked="{Binding IsActive}"
+                    <StackPanel Grid.Row="3" Grid.Column="0">
+                        <TextBlock Style="{StaticResource FieldLabel}"
+                                   Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[customer.creditLimit]}" />
+                        <TextBox Text="{Binding CreditLimit, UpdateSourceTrigger=PropertyChanged}" />
+                    </StackPanel>
+                    <CheckBox Grid.Row="3" Grid.Column="2" Style="{StaticResource DialogCheckBox}" Margin="0,17,0,0"
+                              VerticalAlignment="Center" IsChecked="{Binding IsActive}"
                               Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[customer.active]}" />
                 </Grid>
             </TabItem>
 
-            <TabItem Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[customer.tab.discounts]}">
-                <TextBlock Margin="12" Foreground="{StaticResource MutedTextBrush}"
+            <TabItem Style="{StaticResource DialogTab}"
+                     Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[customer.tab.discounts]}">
+                <TextBlock Margin="12,10,12,10" FontSize="{StaticResource LabelSmall}"
+                           Foreground="{StaticResource OnSurfaceVariantBrush}"
                            Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[customer.tab.empty]}" />
             </TabItem>
-            <TabItem Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[customer.tab.contracts]}">
-                <TextBlock Margin="12" Foreground="{StaticResource MutedTextBrush}"
+            <TabItem Style="{StaticResource DialogTab}"
+                     Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[customer.tab.contracts]}">
+                <TextBlock Margin="12,10,12,10" FontSize="{StaticResource LabelSmall}"
+                           Foreground="{StaticResource OnSurfaceVariantBrush}"
                            Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[customer.tab.empty]}" />
             </TabItem>
-            <TabItem Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[customer.tab.extra]}">
-                <TextBlock Margin="12" Foreground="{StaticResource MutedTextBrush}"
+            <TabItem Style="{StaticResource DialogTab}"
+                     Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[customer.tab.extra]}">
+                <TextBlock Margin="12,10,12,10" FontSize="{StaticResource LabelSmall}"
+                           Foreground="{StaticResource OnSurfaceVariantBrush}"
                            Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[customer.tab.empty]}" />
             </TabItem>
         </TabControl>
 
-        <Grid Grid.Row="2" Margin="0,10,0,0">
+        <Grid Grid.Row="2" Margin="0,12,0,0">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
-            <TextBlock Grid.Column="0" VerticalAlignment="Center" Foreground="{StaticResource ErrorBrush}"
+            <TextBlock Grid.Column="0" VerticalAlignment="Center" FontSize="{StaticResource LabelSmall}"
+                       Foreground="{StaticResource ErrorBrush}" TextTrimming="CharacterEllipsis"
                        Text="{Binding StatusMessage}"
                        Visibility="{Binding HasStatus, Converter={StaticResource BoolToVisibility}}" />
             <StackPanel Grid.Column="1" Orientation="Horizontal">
-                <Button MinWidth="100" Command="{Binding CancelCommand}" Click="OnCancelClick"
-                        Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[customer.cancel]}" />
-                <Button MinWidth="100" Margin="8,0,0,0" Style="{StaticResource PrimaryButton}"
-                        Command="{Binding SaveCommand}" Click="OnSaveClick"
-                        Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[customer.save]}" />
+                <Button Style="{StaticResource TextButton}" Command="{Binding CancelCommand}" Click="OnCancelClick"
+                        Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[customer.cancelKey]}" />
+                <Button Style="{StaticResource PrimaryButton}" Margin="8,0,0,0" Command="{Binding SaveCommand}"
+                        Click="OnSaveClick"
+                        Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[customer.saveKey]}" />
             </StackPanel>
         </Grid>
     </Grid>

@@ -28,7 +28,36 @@ public sealed class CustomersViewModelTests
         await viewModel.LoadAsync();
 
         Assert.Equal(3, viewModel.Customers.Count);
-        Assert.Contains("3", viewModel.CountLabel);
+        Assert.Equal("3", viewModel.CountLabel);
+        Assert.False(viewModel.IsEmpty);
+    }
+
+    [Fact]
+    public async Task The_totals_strip_adds_up_the_active_customers_and_their_credit_limits()
+    {
+        var viewModel = Create();
+
+        await viewModel.LoadAsync();
+
+        Assert.Equal(3, viewModel.ActiveCount);
+        Assert.Equal("3", viewModel.ActiveLabel);
+        Assert.Equal(2000m, viewModel.CreditTotal);
+        Assert.Equal("EGP 2000.00", viewModel.CreditTotalLabel);
+    }
+
+    [Fact]
+    public async Task A_customer_row_shows_its_credit_limit_as_money_and_its_state_as_yes_or_no()
+    {
+        var viewModel = Create();
+
+        await viewModel.LoadAsync();
+
+        var row = viewModel.Customers[0];
+        Assert.Equal("Ahmed Gamal", row.Name);
+        Assert.Equal("CUS-00001", row.Code);
+        Assert.Equal("01001234567", row.Mobile);
+        Assert.Equal("EGP 500.00", row.CreditLabel);
+        Assert.Equal("Yes", row.ActiveLabel);
     }
 
     [Fact]
@@ -41,7 +70,24 @@ public sealed class CustomersViewModelTests
         await viewModel.LoadAsync();
 
         var customer = Assert.Single(viewModel.Customers);
-        Assert.Equal("Mona Salah", customer.FullName);
+        Assert.Equal("Mona Salah", customer.Name);
+        Assert.Equal("1", viewModel.CountLabel);
+        Assert.Equal("EGP 0.00", viewModel.CreditTotalLabel);
+    }
+
+    [Fact]
+    public async Task A_search_with_no_matches_reports_the_empty_state()
+    {
+        var viewModel = Create();
+        await viewModel.LoadAsync();
+
+        viewModel.SearchText = "nobody";
+        await viewModel.LoadAsync();
+
+        Assert.True(viewModel.IsEmpty);
+        Assert.Equal("0", viewModel.CountLabel);
+        Assert.Equal("No customers match this search.", viewModel.EmptyMessage);
+        Assert.Null(viewModel.StatusMessage);
     }
 
     [Fact]
@@ -54,6 +100,7 @@ public sealed class CustomersViewModelTests
 
         viewModel.Selected = viewModel.Customers[0];
         Assert.True(viewModel.EditCommand.CanExecute(null));
+        Assert.True(viewModel.HasSelection);
     }
 
     [Fact]
@@ -68,8 +115,23 @@ public sealed class CustomersViewModelTests
         viewModel.EditSelected();
 
         Assert.NotNull(editor);
-        Assert.Equal(viewModel.Customers[0].FullName, editor!.Name);
-        Assert.Equal(viewModel.Customers[0].CustomerCode, editor.Code);
+        Assert.Equal(viewModel.Customers[0].Name, editor!.Name);
+        Assert.Equal(viewModel.Customers[0].Code, editor.Code);
+    }
+
+    [Fact]
+    public void Opening_the_editor_for_a_new_customer_starts_empty_on_the_first_tab()
+    {
+        var viewModel = Create();
+        CustomerEditViewModel? editor = null;
+        viewModel.EditRequested += requested => editor = requested;
+
+        viewModel.NewCustomer();
+
+        Assert.NotNull(editor);
+        Assert.Equal(string.Empty, editor!.Name);
+        Assert.Equal(0, editor.TabIndex);
+        Assert.Equal("New customer", editor.Title);
     }
 
     [Fact]
@@ -79,7 +141,34 @@ public sealed class CustomersViewModelTests
 
         Assert.False(await editor.SaveAsync());
         Assert.Equal("A customer name is required.", editor.StatusMessage);
+        Assert.Equal("A customer name is required.", editor.NameError);
+        Assert.True(editor.HasNameError);
         Assert.Equal("general", editor.SelectedTab);
+        Assert.Equal(0, editor.TabIndex);
+    }
+
+    [Fact]
+    public async Task Typing_a_name_clears_the_field_error()
+    {
+        var editor = CreateEditor();
+
+        Assert.False(await editor.SaveAsync());
+        Assert.True(editor.HasNameError);
+
+        editor.Name = "Nour";
+        Assert.False(editor.HasNameError);
+    }
+
+    [Fact]
+    public void The_tab_strip_and_the_selected_tab_name_stay_in_step()
+    {
+        var editor = CreateEditor();
+
+        editor.TabIndex = 2;
+        Assert.Equal("contracts", editor.SelectedTab);
+
+        editor.SelectedTab = "discounts";
+        Assert.Equal(1, editor.TabIndex);
     }
 
     [Fact]
@@ -92,6 +181,7 @@ public sealed class CustomersViewModelTests
         Assert.True(await editor.SaveAsync());
         Assert.False(string.IsNullOrWhiteSpace(editor.Code));
         Assert.Equal("The customer was saved.", editor.StatusMessage);
+        Assert.False(editor.HasNameError);
     }
 
     [Fact]
@@ -120,5 +210,16 @@ public sealed class CustomersViewModelTests
         editor.CreditLimit = -50m;
 
         Assert.Equal(0m, editor.CreditLimit);
+    }
+
+    [Fact]
+    public async Task The_arabic_list_says_yes_in_arabic_and_carries_the_arabic_empty_message()
+    {
+        var viewModel = Create(arabic: true);
+
+        await viewModel.LoadAsync();
+
+        Assert.Equal("نعم", viewModel.Customers[0].ActiveLabel);
+        Assert.Equal("لا يوجد عملاء مطابقون لهذا البحث.", viewModel.EmptyMessage);
     }
 }
