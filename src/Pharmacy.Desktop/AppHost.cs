@@ -1,4 +1,5 @@
 using System.Net.Http;
+using Pharmacy.Desktop.Core.Data;
 using Pharmacy.Desktop.Core.Infrastructure;
 using Pharmacy.Desktop.Core.Localization;
 using Pharmacy.Desktop.Core.Modules.Admin;
@@ -16,6 +17,15 @@ public static class AppHost
     public static NavigationService Navigation { get; } = new();
     public static IApiClient ApiClient { get; private set; } = default!;
 
+    /// <summary>
+    /// The database the screens read and write themselves. One instance for the process; every unit of
+    /// work asks it for a fresh context, so a screen never shares a context with another one.
+    /// </summary>
+    public static PharmacyDatabase Database { get; private set; } = new(Pharmacy.Desktop.Core.Data.DatabaseConnection.Default);
+
+    /// <summary>Who is at the till, which branch and which shift: filled at sign-in, read by every repository call.</summary>
+    public static Pharmacy.Desktop.Core.Data.SessionContext Session { get; } = new();
+
     public static void Initialize()
     {
         // The administration screen keeps the terminal's address and printer in a local file; the
@@ -26,6 +36,14 @@ public static class AppHost
         {
             Config = new AppConfig { ApiBaseUrl = terminal.ApiBaseUrl };
         }
+
+        Config = new AppConfig
+        {
+            ApiBaseUrl = Config.ApiBaseUrl,
+            DatabaseConnectionString = Pharmacy.Desktop.Core.Data.DatabaseConnection.Resolve(
+                Environment.GetEnvironmentVariable("ConnectionStrings__Pms"), terminal.DatabaseConnectionString)
+        };
+        Database = new PharmacyDatabase(Config.DatabaseConnectionString);
 
         var timeoutSeconds = terminal.TimeoutSeconds is >= 5 and <= 300 ? terminal.TimeoutSeconds : 30;
         var httpClient = new HttpClient
