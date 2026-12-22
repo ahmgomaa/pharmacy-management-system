@@ -473,12 +473,15 @@ public static class ScreenshotHarness
             line.Instructions = line.IsControlled ? "عند اللزوم" : "بعد الأكل";
         }
 
-        editorDialog.UpdateLayout();
+        // The capture desktop is smaller than the app window, so the window is clamped. Its content is sized
+        // and rendered on its own at the full size while it is still attached, so the grid keeps its rows.
         var editorContent = (FrameworkElement)editorDialog.Content;
-        editorDialog.Content = null;
-        editorDialog.Close();
+        editorContent.Width = 1280;
+        editorContent.Height = 760;
+        editorDialog.UpdateLayout();
         RenderElement(editorContent, 1280, 760, Path.Combine(directory, "18-prescription-entry-en.png"),
-            editorDialog.Background);
+            editorDialog.Background, resetSize: false);
+        editorDialog.Close();
 
         var englishNavigation = new NavigationService();
         ModuleRegistry.Register(englishNavigation, apiClient, loc);
@@ -605,10 +608,15 @@ public static class ScreenshotHarness
         }
     }
 
-    private static void RenderElement(FrameworkElement element, int width, int height, string path, Brush? background = null)
+    private static void RenderElement(FrameworkElement element, int width, int height, string path,
+        Brush? background = null, bool resetSize = true)
     {
-        element.Width = double.NaN;
-        element.Height = double.NaN;
+        if (resetSize)
+        {
+            element.Width = double.NaN;
+            element.Height = double.NaN;
+        }
+
         element.Measure(new Size(width, height));
         element.Arrange(new Rect(0, 0, width, height));
         element.UpdateLayout();
