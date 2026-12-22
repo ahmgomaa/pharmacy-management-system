@@ -360,9 +360,16 @@ public static class ScreenshotHarness
         await RenderAsync(itemsWindow, 1280, 760, Path.Combine(directory, "16-reports-items-en.png"), async () =>
         {
             itemsNavigation.Select("reports.center");
+            // The view loads itself when it is shown; let that finish before opening a group, or the
+            // rebuild that follows the load closes it again.
+            await Task.Delay(600);
             if (itemsNavigation.CurrentContent is ReportsView { DataContext: ReportsViewModel items })
             {
-                await items.LoadAsync();
+                while (items.IsBusy)
+                {
+                    await Task.Delay(50);
+                }
+
                 items.SelectedTab = 2;
                 items.ItemGroupBy = "category";
                 var group = items.ItemRows.FirstOrDefault(row => row.IsGroup);
