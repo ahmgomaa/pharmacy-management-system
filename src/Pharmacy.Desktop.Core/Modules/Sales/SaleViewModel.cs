@@ -230,7 +230,7 @@ public sealed class SaleViewModel : ObservableObject
 
     public string AvailableQuantityLabel => _selectedLine is null
         ? _loc["sale.availableNone"]
-        : _selectedLine.NameAr + " — " + _selectedLine.OnHand.ToString("0.###");
+        : _selectedLine.NameEn + " — " + _selectedLine.OnHand.ToString("0.###");
 
     public string Notes
     {

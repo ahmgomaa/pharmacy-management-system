@@ -166,7 +166,7 @@ public sealed class Loc : ObservableObject
         ["sale.save"] = ("حفظ", "Save"),
         ["sale.clearAll"] = ("مسح الكل", "Clear all"),
         ["sale.available"] = ("المتاح", "Available"),
-        ["sale.availableNone"] = ("اختر سطراً لعرض المتاح.", "Highlight a line to see what is available."),
+        ["sale.availableNone"] = ("—", "—"),
         ["sale.disc"] = ("خصم", "Disc"),
         ["sale.net"] = ("الصافي", "Net"),
         ["sale.notImplemented"] = ("غير متاح بعد", "Not available yet"),
