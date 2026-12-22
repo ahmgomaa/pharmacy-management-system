@@ -10,15 +10,21 @@ the table count still matches what CI asserts.
 
 ## 1. The .NET SDK
 
-The box may not have one. Install it under a directory you can write:
+The box may not have one. Put it under `/tmp`, not under the workspace: the workspace is a network volume
+and extracting there runs past the per-command limit, while `/tmp` takes a few seconds.
 
 ```bash
-curl -sSL https://dot.net/v1/dotnet-install.sh -o /tmp/dotnet-install.sh
-bash /tmp/dotnet-install.sh --channel 10.0 --install-dir "$HOME/.dotnet" --no-path
-export DOTNET_ROOT="$HOME/.dotnet"
+cd /tmp
+curl -sSL https://builds.dotnet.microsoft.com/dotnet/Sdk/10.0.405/dotnet-sdk-10.0.405-linux-x64.tar.gz -o dotnet-sdk.tar.gz
+tar xzf dotnet-sdk.tar.gz --transform 's,^,dotnet/,' -C /tmp   # or: mkdir -p /tmp/dotnet && tar xzf dotnet-sdk.tar.gz -C /tmp/dotnet --strip-components=0
+export DOTNET_ROOT=/tmp/dotnet
 export PATH="$DOTNET_ROOT:$PATH"
 dotnet --version        # 10.0.x
 ```
+
+`dotnet-install.sh --install-dir /tmp/dotnet` does the same job if you prefer the script; the point is that
+the install directory is on local disk. Take the current SDK version from the `dotnet-version` in
+`.github/workflows/ci.yml` rather than the number above if they differ.
 
 ## 2. PostgreSQL 16, as a Python package
 
@@ -90,7 +96,22 @@ dotnet test tests/Pharmacy.IntegrationTests/Pharmacy.IntegrationTests.csproj -c 
 The socket path is the whole trick: the tests read `ConnectionStrings__Pms`, and Npgsql takes a directory
 as `Host=`. Nothing listens on 5432, so this harness never collides with a real database.
 
-## 6. When the tests have run once
+## 6. The bundled client tools, and why the system ones will not do
+
+`pgserver` ships its own `pg_dump`, `pg_restore` and `psql` next to the server. The system tools on this box
+are PostgreSQL 14, and a 14 `pg_dump` refuses a 16 server outright. Use the bundled ones:
+
+```bash
+PG_BIN=$(python3 -c "import pgserver, pathlib; print(pathlib.Path(pgserver.__file__).parent / 'pginstall' / 'bin')")
+"$PG_BIN/pg_dump" -h /tmp/pgdata2 -U postgres -d pms -Fc -f /tmp/pms.dump
+"$PG_BIN/pg_restore" -h /tmp/pgdata2 -U postgres -d pms_restored /tmp/pms.dump
+"$PG_BIN/psql" -h /tmp/pgdata2 -U postgres -d pms -c "select 1"
+```
+
+Anything else in that directory works the same way, which is handy when a branch needs a backup or a
+restore checked.
+
+## 7. When the tests have run once
 
 The integration tests leave their rows behind. Re-running them against the same database is fine; to start
 clean, drop and recreate it and repeat steps 3 to 5:
@@ -98,6 +119,12 @@ clean, drop and recreate it and repeat steps 3 to 5:
 ```bash
 psql -U postgres -d postgres -c "DROP DATABASE pms;"
 ```
+
+## About the counts
+
+The suite counts move with the branch: main and each feature branch carry a different number of tests, so
+treat "212" or "271" or "88" as what one branch reported on one day, never as a target. What should hold is
+that nothing fails and that the number does not drop unexpectedly against the branch's own previous run.
 
 ## What this does not cover
 
