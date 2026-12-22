@@ -115,7 +115,8 @@ public static class ModuleRegistry
             () => new OrdersView
             {
                 DataContext = new OrdersViewModel(
-                    PurchasingGatewayFactory.Create(AppHost.Sessions, () => AppHost.Database.CreateContext(), AppHost.Session.BranchId),
+                    PurchasingGatewayFactory.Create(AppHost.Sessions, AppHost.Config.ApiBaseUrl,
+                        () => AppHost.Database.CreateContext(), AppHost.Session.BranchId),
                     apiClient,
                     loc) { OpenOnReorder = true }
             }));
