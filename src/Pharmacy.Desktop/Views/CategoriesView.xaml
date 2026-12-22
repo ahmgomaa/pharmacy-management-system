@@ -96,7 +96,7 @@
                     <TextBlock Text="&#x1F50D;" FontSize="13" />
                 </Button>
                 <Button Style="{StaticResource IconButton}" Command="{Binding DeactivateCommand}"
-                        ToolTip="{Binding Source={x:Static loc:Loc.Instance}, Path=[basicdata.deactivate]}">
+                        ToolTip="{Binding ActiveActionText}">
                     <TextBlock Text="&#x2298;" FontSize="14" />
                 </Button>
                 <Button Style="{StaticResource IconButton}" Command="{Binding RefreshCommand}"
@@ -209,7 +209,7 @@
                         <Button Margin="4,0,0,0" Command="{Binding EditCommand}"
                                 Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[basicdata.edit], StringFormat={}{0} (F4)}" />
                         <Button Margin="4,0,0,0" Command="{Binding DeactivateCommand}"
-                                Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[basicdata.deactivate], StringFormat={}{0} (F6)}" />
+                                Content="{Binding ActiveActionText, StringFormat={}{0} (F6)}" />
                         <Button Margin="4,0,0,0" Command="{Binding RefreshCommand}"
                                 Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[basicdata.refresh], StringFormat={}{0} (F5)}" />
                     </StackPanel>

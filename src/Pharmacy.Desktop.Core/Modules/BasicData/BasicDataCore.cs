@@ -321,6 +321,7 @@ public abstract class MasterListViewModel<TRow> : ObservableObject where TRow : 
                 DeactivateCommand.RaiseCanExecuteChanged();
                 OnPropertyChanged(nameof(HasSelection));
                 OnPropertyChanged(nameof(ActiveActionKey));
+                OnPropertyChanged(nameof(ActiveActionText));
                 _ = OnSelectedChangedAsync(value);
             }
         }
@@ -329,6 +330,8 @@ public abstract class MasterListViewModel<TRow> : ObservableObject where TRow : 
     public bool HasSelection => _selected is not null;
 
     public string ActiveActionKey => _selected is { IsActive: true } ? "basicdata.deactivate" : "basicdata.activate";
+
+    public string ActiveActionText => Loc[ActiveActionKey];
 
     public string? StatusMessage
     {

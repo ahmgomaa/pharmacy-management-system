@@ -85,6 +85,19 @@ public sealed class BasicDataViewModelTests
     }
 
     [Fact]
+    public async Task The_action_row_says_activate_when_the_selected_record_is_stopped()
+    {
+        var gateway = new FakeBasicDataGateway();
+        var viewModel = new CompaniesViewModel(gateway, Loc);
+        await viewModel.LoadAsync();
+
+        viewModel.Selected = viewModel.Rows.First(row => !row.IsActive);
+
+        Assert.Equal("basicdata.activate", viewModel.ActiveActionKey);
+        Assert.Equal(Loc["basicdata.activate"], viewModel.ActiveActionText);
+    }
+
+    [Fact]
     public async Task Selecting_a_doctor_lists_the_prescriptions_written_by_them()
     {
         var gateway = new FakeBasicDataGateway();
