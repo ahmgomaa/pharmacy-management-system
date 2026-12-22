@@ -850,19 +850,7 @@ public static class ScreenshotHarness
             if (stockNavigation.CurrentContent is StockCountView { DataContext: StockCountViewModel stock })
             {
                 stock.Scope = "Front shelf, antibiotics";
-                stock.SearchText = "Panadol";
-                await stock.SearchAsync();
-
-                stock.SearchText = "amox";
-                await stock.SearchAsync();
-
-                // A search that finds one item puts it on the sheet by itself; more than one waits for the
-                // operator to pick, so the frame has to pick for it or the sheet stays empty and the frame
-                // shows a screen with nothing on it.
-                if (stock.Lines.Count == 0 && stock.Results.Count > 0)
-                {
-                    await stock.AddProductAsync(stock.Results[0]);
-                }
+                await PutOneItemOnTheSheetAsync(stock);
 
                 if (stock.Lines.Count > 0)
                 {
@@ -894,20 +882,7 @@ public static class ScreenshotHarness
             if (approvalNavigation.CurrentContent is StockCountView { DataContext: StockCountViewModel stock })
             {
                 stock.Scope = "Front shelf, antibiotics";
-                stock.SearchText = "amox";
-                await stock.SearchAsync();
-                if (stock.Lines.Count == 0)
-                {
-                    // This frame is about a parked count, not about the search: if the term matches nothing in
-                    // the scope, show the scope rather than an empty sheet that cannot be started.
-                    stock.SearchText = string.Empty;
-                    await stock.SearchAsync();
-                }
-
-                if (stock.Lines.Count == 0 && stock.Results.Count > 0)
-                {
-                    await stock.AddProductAsync(stock.Results[0]);
-                }
+                await PutOneItemOnTheSheetAsync(stock);
 
                 if (stock.Lines.Count > 0)
                 {
@@ -1346,6 +1321,37 @@ public static class ScreenshotHarness
             }
         });
         backupShell.Dispose();
+    }
+
+    /// <summary>
+    /// Puts a real item on the count sheet from whatever catalogue the database in front of the harness
+    /// holds. The terms are the names and codes the capture's own seed writes - twelve Paracetamol rows
+    /// with SEED-n codes - because a term that matches nothing leaves the frame photographing an empty
+    /// sheet, which is a green job with a useless picture. A search that finds one item adds it by
+    /// itself; more than one waits for the operator to pick, so this picks the first result the way the
+    /// operator would.
+    /// </summary>
+    private static async Task PutOneItemOnTheSheetAsync(StockCountViewModel stock)
+    {
+        foreach (var term in new[] { "Paracetamol", "SEED", "para", "amox" })
+        {
+            stock.SearchText = term;
+            await stock.SearchAsync();
+
+            if (stock.Lines.Count > 0)
+            {
+                return;
+            }
+
+            if (stock.Results.Count > 0)
+            {
+                await stock.AddProductAsync(stock.Results[0]);
+                if (stock.Lines.Count > 0)
+                {
+                    return;
+                }
+            }
+        }
     }
 
     private static async Task LoadBasicDataAsync(object? content)
