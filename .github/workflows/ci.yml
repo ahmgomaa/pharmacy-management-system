@@ -6,6 +6,23 @@ on:
   pull_request:
 
 jobs:
+  conflict-markers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fail on a committed conflict marker
+        run: |
+          # A workflow file or a source file carrying <<<<<<< produces runs with no jobs, or code that
+          # cannot build, while looking like it has signal. This job refuses the merge instead.
+          status=0
+          while IFS= read -r hit; do
+            echo "::error file=${hit%%:*},line=$(echo "$hit" | cut -d: -f2)::conflict marker committed"
+            echo "$hit"
+            status=1
+          done < <(grep -rInE '^(<{7}|={7}|>{7}) ' .github docs src tests 2>/dev/null; grep -InE '^(<{7}|={7}|>{7}) ' *.md *.sln 2>/dev/null)
+          exit $status
   build-and-test:
     runs-on: ubuntu-latest
 
@@ -44,13 +61,27 @@ jobs:
           PGPASSWORD: postgres
         run: psql -h localhost -U postgres -d pms -v ON_ERROR_STOP=1 -f database/02_Database_Schema_PostgreSQL.sql
 
+      # Migrations run after the schema, in filename order, on every database that is created here. A fresh
+      # install gets them too: they are idempotent, so running one on a database that already has it is a no-op.
+      - name: Apply database migrations
+        env:
+          PGPASSWORD: postgres
+        run: |
+          for file in $(ls database/migrations/*.sql 2>/dev/null | sort); do
+            echo "applying $file"
+            psql -h localhost -U postgres -d pms -v ON_ERROR_STOP=1 -f "$file"
+          done
+
       - name: Verify schema table count
         env:
           PGPASSWORD: postgres
         run: |
+          # The schema file is the only place a table is declared: count its CREATE TABLE
+          # statements and hold the live database to that number.
+          expected=$(grep -cE '^[[:space:]]*CREATE TABLE ' database/02_Database_Schema_PostgreSQL.sql)
           count=$(psql -h localhost -U postgres -d pms -tAc "select count(*) from information_schema.tables where table_schema = 'public' and table_type = 'BASE TABLE'")
-          echo "public tables: $count"
-          test "$count" = "89"
+          echo "schema file declares $expected tables; the database has $count"
+          test "$count" = "$expected"
 
       - name: Apply append-only pms_app grants
         env:
@@ -74,4 +105,10 @@ jobs:
           PGPASSWORD: postgres
         run: |
           drift=$(psql -h localhost -U postgres -d pms -v ON_ERROR_STOP=1 -tAf database/verify/reconciliation.sql)
-          test -z "$drift"
+          # Print what drifted before failing: a check that fails silently costs a run every time it trips.
+          if [ -n "$drift" ]; then
+            echo "::error::reconciliation found drift"
+            echo "$drift" | head -50
+            exit 1
+          fi
+          echo "reconciliation: no drift"

@@ -1,5 +1,7 @@
 using System.Windows;
+using System.Text.RegularExpressions;
 using Pharmacy.Desktop.Core.Infrastructure;
+using Pharmacy.Desktop.Core.Localization;
 using Pharmacy.Desktop.Core.Modules.Login;
 
 namespace Pharmacy.Desktop;
@@ -9,12 +11,38 @@ public partial class LoginWindow : Window
     public LoginWindow()
     {
         InitializeComponent();
-        ServerText.Text = AppHost.Config.ApiBaseUrl;
+
+        // What the sign-in screen is actually talking to. An installed terminal has no server, and printing
+        // an address nothing listens on would send whoever is debugging it to the wrong place.
+        if (AppHost.ServerConfigured)
+        {
+            ServerLabel.Text = Loc.Instance["login.server"];
+            ServerText.Text = AppHost.Config.ApiBaseUrl;
+        }
+        else
+        {
+            ServerLabel.Text = Loc.Instance["login.database"];
+            ServerText.Text = DatabaseAddress(AppHost.Config.DatabaseConnectionString);
+        }
+
         DataContextChanged += OnDataContextChanged;
         Loaded += (_, _) => UsernameFocus();
     }
 
     private LoginViewModel? ViewModel => DataContext as LoginViewModel;
+
+    /// <summary>The database as "host:port", which is what a person can check against the service list.</summary>
+    private static string DatabaseAddress(string connectionString)
+    {
+        var host = Regex.Match(connectionString, @"(?:^|;)\s*Host\s*=\s*([^;]+)", RegexOptions.IgnoreCase).Groups[1].Value.Trim();
+        var port = Regex.Match(connectionString, @"(?:^|;)\s*Port\s*=\s*([^;]+)", RegexOptions.IgnoreCase).Groups[1].Value.Trim();
+        if (string.IsNullOrWhiteSpace(host))
+        {
+            return connectionString;
+        }
+
+        return string.IsNullOrWhiteSpace(port) ? host + ":5432" : host + ":" + port;
+    }
 
     private void UsernameFocus()
     {

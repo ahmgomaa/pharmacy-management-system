@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Text;
+using Pharmacy.Desktop.Core.Data;
 using Pharmacy.Desktop.Core.Infrastructure;
 using Pharmacy.Desktop.Core.Localization;
 
@@ -8,12 +9,16 @@ namespace Pharmacy.Desktop.Core.Modules.Sales;
 public sealed class SaleViewModel : ObservableObject
 {
     private readonly IApiClient _apiClient;
+    private readonly SaleGateway _gateway;
     private readonly Loc _loc;
     private string _searchText = string.Empty;
     private string _customerName = string.Empty;
+    private decimal? _creditAvailable;
     private string? _statusMessage;
     private bool _isBusy;
     private decimal _discount;
+    private decimal? _discountPercent;
+    private bool _syncingDiscount;
     private decimal _tendered;
     private string _paymentMethod = "CASH";
     private ShiftDto? _shift;
@@ -22,14 +27,18 @@ public sealed class SaleViewModel : ObservableObject
     private string _prescriptionQuery = string.Empty;
     private PrescriptionDto? _prescription;
 
-    public SaleViewModel(IApiClient apiClient, Loc loc, string userName = "")
+    public SaleViewModel(IApiClient apiClient, Loc loc, string userName = "", SaleGateway? gateway = null)
     {
         _apiClient = apiClient;
+        _gateway = gateway ?? new SaleGateway(apiClient, null, new SessionContext());
         _loc = loc;
         ReceiverLabel = string.IsNullOrWhiteSpace(userName) ? "-" : userName;
         UserLabel = ReceiverLabel;
 
         Results = new ObservableCollection<MedicineDto>();
+        // The results panel is shown from a bool, because a count bound straight to Visibility never
+        // shows it: the converter reads a number, fails, and collapses the panel that carries the list.
+        Results.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasResults));
         Alternatives = new ObservableCollection<MedicineDto>();
         Cart = new ObservableCollection<SaleLineItem>();
 
@@ -57,6 +66,9 @@ public sealed class SaleViewModel : ObservableObject
     public const int VisibleRows = 14;
 
     public ObservableCollection<MedicineDto> Results { get; }
+
+    /// <summary>Whether there are results to list, which is what shows the results panel.</summary>
+    public bool HasResults => Results.Count > 0;
     public ObservableCollection<MedicineDto> Alternatives { get; }
     public ObservableCollection<SaleLineItem> Cart { get; }
 
@@ -104,15 +116,125 @@ public sealed class SaleViewModel : ObservableObject
 
     public string CustomerLabel => string.IsNullOrWhiteSpace(CustomerName) ? _loc["sale.walkIn"] : CustomerName;
 
+    /// <summary>The customer a credit sale is on; null until one is picked.</summary>
+    public Guid? CustomerId { get; private set; }
+
+    /// <summary>The credit the picked customer has left: limit less what is outstanding.</summary>
+    public decimal? CreditAvailable
+    {
+        get => _creditAvailable;
+        private set
+        {
+            if (SetProperty(ref _creditAvailable, value))
+            {
+                OnPropertyChanged(nameof(CreditLabel));
+            }
+        }
+    }
+
+    public string CreditLabel => CreditAvailable is { } left
+        ? _loc["sale.creditAvailable"] + ": " + _loc.FormatMoney(left)
+        : string.Empty;
+
+    public void ApplyCustomer(CustomerDto customer)
+    {
+        CustomerName = customer.FullName;
+        CustomerId = customer.Id;
+        CreditAvailable = customer.CreditLimit;
+        _ = RefreshCreditAsync(customer);
+    }
+
+    private async Task RefreshCreditAsync(CustomerDto customer)
+    {
+        var to = DateOnly.FromDateTime(DateTime.Today);
+        var statement = await _apiClient.GetCustomerStatementAsync(customer.Id, to.AddDays(-365), to, CancellationToken.None);
+        if (statement.IsSuccess && statement.Value is { } value && CustomerId == customer.Id)
+        {
+            CreditAvailable = customer.CreditLimit - value.ClosingBalance;
+        }
+    }
+
+    /// <summary>
+    /// The discount as money. Typing here moves the percent; typing the percent moves this. The two are kept
+    /// in agreement from the rounded amount, so a half percent of 45.00 shows as 0.23 and 0.23 shows as 0.51 -
+    /// never a pair that disagree by a fils.
+    /// </summary>
     public decimal Discount
     {
         get => _discount;
         set
         {
-            if (SetProperty(ref _discount, value < 0 ? 0 : value))
+            var clean = value < 0 ? 0m : Math.Round(value, 2, MidpointRounding.AwayFromZero);
+            if (SetProperty(ref _discount, clean))
             {
+                SyncPercentFromDiscount();
                 RaiseTotals();
             }
+        }
+    }
+
+    /// <summary>
+    /// The discount as a percentage, editable the same way. An empty box is no discount, not a parse failure.
+    /// </summary>
+    public decimal? DiscountPercent
+    {
+        get => _discountPercent;
+        set
+        {
+            var clean = value is null or < 0 ? 0m : Math.Round(value.Value, 2, MidpointRounding.AwayFromZero);
+            if (SetProperty(ref _discountPercent, clean))
+            {
+                SyncDiscountFromPercent();
+                RaiseTotals();
+            }
+        }
+    }
+
+    /// <summary>The percent for the money on screen. Guarded so the pair cannot chase each other.</summary>
+    private void SyncPercentFromDiscount()
+    {
+        if (_syncingDiscount)
+        {
+            return;
+        }
+
+        _syncingDiscount = true;
+        try
+        {
+            var percent = Subtotal <= 0 ? 0m : Math.Round(_discount / Subtotal * 100, 2, MidpointRounding.AwayFromZero);
+            if (SetProperty(ref _discountPercent, percent, nameof(DiscountPercent)))
+            {
+                // The label follows the same number.
+            }
+        }
+        finally
+        {
+            _syncingDiscount = false;
+        }
+    }
+
+    /// <summary>The money for the percent on screen, derived from the rounded amount so the pair agrees.</summary>
+    private void SyncDiscountFromPercent()
+    {
+        if (_syncingDiscount)
+        {
+            return;
+        }
+
+        _syncingDiscount = true;
+        try
+        {
+            var amount = Math.Round(Subtotal * (_discountPercent ?? 0m) / 100m, 2, MidpointRounding.AwayFromZero);
+            if (SetProperty(ref _discount, amount, nameof(Discount)))
+            {
+                // Show the percent the money actually came to, so the two cells never disagree.
+                var shown = Subtotal <= 0 ? 0m : Math.Round(amount / Subtotal * 100, 2, MidpointRounding.AwayFromZero);
+                SetProperty(ref _discountPercent, shown, nameof(DiscountPercent));
+            }
+        }
+        finally
+        {
+            _syncingDiscount = false;
         }
     }
 
@@ -139,7 +261,13 @@ public sealed class SaleViewModel : ObservableObject
 
     public decimal Total => Math.Max(0, Math.Round(Subtotal - Discount, 2, MidpointRounding.AwayFromZero));
 
-    public decimal Change => Math.Max(0, Math.Round(Math.Max(Tendered, Total) - Total, 2, MidpointRounding.AwayFromZero));
+    /// <summary>
+    /// What the customer gets back, and nothing else: a tender below the net is a short sale, so the change
+    /// goes negative and the cashier sees how much is still due. It used to be clamped at zero - "the change
+    /// is the larger of the tender and the total, less the total" - which read 0.00 on a short tender and made
+    /// a sale that had not been paid for look settled.
+    /// </summary>
+    public decimal Change => Math.Round(Tendered - Total, 2, MidpointRounding.AwayFromZero);
 
     public string SubtotalLabel => _loc.FormatMoney(Subtotal);
     public string TotalLabel => _loc.FormatMoney(Total);
@@ -264,7 +392,17 @@ public sealed class SaleViewModel : ObservableObject
         }
     }
 
-    public bool IsCredit => _invoiceType == "credit";
+    public bool IsCredit
+    {
+        get => _invoiceType == "credit";
+        set
+        {
+            if (value)
+            {
+                InvoiceType = "credit";
+            }
+        }
+    }
 
     public int TotalUnits => (int)Math.Round(Cart.Sum(line => line.Units), MidpointRounding.AwayFromZero);
 
@@ -295,9 +433,10 @@ public sealed class SaleViewModel : ObservableObject
         }
     }
 
+    /// <summary>The available quantity of the line under the cursor, nothing else: the tile is sized for a number.</summary>
     public string AvailableQuantityLabel => _selectedLine is null
         ? _loc["sale.availableNone"]
-        : _selectedLine.NameEn + " — " + _selectedLine.OnHand.ToString("0.###");
+        : _selectedLine.OnHand.ToString("0.###");
 
     public string Notes
     {
@@ -321,7 +460,13 @@ public sealed class SaleViewModel : ObservableObject
 
     public async Task EnsureShiftAsync()
     {
-        var current = await _apiClient.GetCurrentShiftAsync(CancellationToken.None);
+        // A terminal that could not reach its database says so instead of quietly working from the server.
+        if (_gateway.UnavailableReason is { } unavailable)
+        {
+            StatusMessage = _loc["sale.databaseUnavailable"] + " " + unavailable;
+        }
+
+        var current = await _gateway.GetCurrentShiftAsync(CancellationToken.None);
         if (current.IsSuccess)
         {
             _shift = current.Value;
@@ -329,7 +474,7 @@ public sealed class SaleViewModel : ObservableObject
             return;
         }
 
-        var opened = await _apiClient.OpenShiftAsync(0m, CancellationToken.None);
+        var opened = await _gateway.OpenShiftAsync(0m, CancellationToken.None);
         if (opened.IsSuccess)
         {
             _shift = opened.Value;
@@ -351,7 +496,7 @@ public sealed class SaleViewModel : ObservableObject
         IsBusy = true;
         try
         {
-            var result = await _apiClient.GetPageAsync(SearchText, 1, 20, CancellationToken.None);
+            var result = await _gateway.GetPageAsync(SearchText, 1, 20, CancellationToken.None);
             Results.Clear();
 
             if (!result.IsSuccess || result.Value is null)
@@ -378,7 +523,7 @@ public sealed class SaleViewModel : ObservableObject
 
     public async Task<bool> AddProductAsync(MedicineDto product)
     {
-        var batches = await _apiClient.GetBatchesAsync(product.Id, CancellationToken.None);
+        var batches = await _gateway.GetBatchesAsync(product.Id, CancellationToken.None);
         if (!batches.IsSuccess || batches.Value is null)
         {
             StatusMessage = DescribeError(batches.Error);
@@ -414,13 +559,13 @@ public sealed class SaleViewModel : ObservableObject
             var line = new SaleLineItem(product.Id, product.NameAr, product.NameEn, batch.Id, batch.BatchNumber,
                 batch.ExpiryDate, unitPrice, 1, packSize) { OnHand = onHandTotal, Sku = product.Sku };
 
-            var units = await _apiClient.GetUnitsAsync(product.Id, CancellationToken.None);
+            var units = await _gateway.GetUnitsAsync(product.Id, CancellationToken.None);
             if (units.IsSuccess && units.Value is { Count: > 0 })
             {
                 line.SetUnits(units.Value
                     .Select(unit => new SaleUnitOption(unit.Id, unit.NameEn, unit.Conversion, unit.IsBaseUnit))
                     .OrderBy(unit => unit.Conversion)
-                    .ToList());
+                    .ToList(), preferPack: true);
             }
 
             Cart.Add(line);
@@ -538,13 +683,49 @@ public sealed class SaleViewModel : ObservableObject
             return false;
         }
 
+        // Read the tender and the money before anything can touch the UI: setting IsBusy re-runs layout,
+        // the segmented control re-asserts Cash, and a credit or wallet sale would post as cash.
+        var tender = PaymentMethod;
+        var tendered = Tendered;
+        var total = Total;
+
+        // Cash is paid with the notes in hand. A tender below the net is a short sale: refused here, before
+        // anything is written, rather than posted with the payment raised to the total behind the cashier's
+        // back - which is what Math.Max(tendered, total) did, so the drawer was credited money nobody took.
+        // Credit is the one tender where the customer owes the rest, and it is checked below.
+        if (!string.Equals(tender, "CREDIT", StringComparison.OrdinalIgnoreCase) && tendered < total)
+        {
+            StatusMessage = _loc["sale.shortTender"] + " " + _loc.FormatMoney(total - tendered);
+            return false;
+        }
+
+        // A credit sale needs a customer to owe it, and it cannot pass the credit they have left.
+        if (tender == "CREDIT")
+        {
+            if (CustomerId is null)
+            {
+                StatusMessage = _loc["sale.creditNeedsCustomer"];
+                return false;
+            }
+
+            if (CreditAvailable is { } left && total > left)
+            {
+                StatusMessage = _loc["sale.creditLimit"] + " " + _loc["sale.creditAvailable"] + ": "
+                    + _loc.FormatMoney(left);
+                return false;
+            }
+        }
+
         IsBusy = true;
         try
         {
             var snapshot = Cart.ToList();
             var lines = snapshot.Select(line => new SaleLineInput(line.BatchId, line.Units,
                 line.SelectedUnit.Id == Guid.Empty ? null : line.SelectedUnit.Id)).ToList();
-            var payments = new List<SalePaymentInput> { new(PaymentMethod, Math.Max(Tendered, Total)) };
+            // What was actually handed over. Credit is the exception: the customer owes the total, and the
+            // tender box is not part of that sale.
+            var paid = string.Equals(tender, "CREDIT", StringComparison.OrdinalIgnoreCase) ? total : tendered;
+            var payments = new List<SalePaymentInput> { new(tender, paid) };
 
             // The pre-check runs before the money is taken, so a cart that does not fit the prescription is
             // refused here instead of after the receipt exists.
@@ -562,7 +743,8 @@ public sealed class SaleViewModel : ObservableObject
                 }
             }
 
-            var result = await _apiClient.CreateSaleAsync(_shift.Id, lines, payments, PrescriptionId, CancellationToken.None);
+            var result = await _gateway.CreateSaleAsync(_shift.Id, lines, payments, PrescriptionId, CustomerId,
+                CancellationToken.None);
             if (!result.IsSuccess || result.Value is null)
             {
                 StatusMessage = result.Error?.Code == "PRESCRIPTION_REQUIRED"
@@ -641,7 +823,7 @@ public sealed class SaleViewModel : ObservableObject
 
         builder.AppendLine(rule);
         builder.AppendLine(total + ": " + sale.TotalAmount.ToString("0.00") + " EGP");
-        builder.AppendLine(paid + ": " + Math.Max(Tendered, sale.TotalAmount).ToString("0.00") + " EGP");
+        builder.AppendLine(paid + ": " + Tendered.ToString("0.00") + " EGP");
         builder.AppendLine(change + ": " + Change.ToString("0.00") + " EGP");
         return builder.ToString();
     }
@@ -694,7 +876,37 @@ public sealed class SaleViewModel : ObservableObject
             return false;
         }
 
-        var found = await _apiClient.GetPageAsync(code, 1, 5, CancellationToken.None);
+        // A scanner types the code and then Enter, which is exactly what a cashier does, so a scanned
+        // label takes this same path. The code is looked up as a barcode first, because that is what the
+        // label carries, and only then as a catalogue search.
+        var matches = await _gateway.GetByBarcodeMatchesAsync(code, CancellationToken.None);
+        if (matches.Count > 1)
+        {
+            // Two products can carry the same supplier barcode. Nothing is added: the till lists them
+            // and the operator says which one was handed over.
+            Results.Clear();
+            foreach (var match in matches)
+            {
+                Results.Add(match);
+            }
+
+            StatusMessage = _loc["sale.barcodeShared"];
+            row.Error = StatusMessage;
+            return false;
+        }
+
+        if (matches.Count == 1)
+        {
+            var addedFromBarcode = await AddProductAsync(matches[0]);
+            if (!addedFromBarcode)
+            {
+                row.Error = StatusMessage ?? _loc["sale.noStock"];
+            }
+
+            return addedFromBarcode;
+        }
+
+        var found = await _gateway.GetPageAsync(code, 1, 5, CancellationToken.None);
         var product = found.IsSuccess && found.Value is not null
             ? found.Value.Items.FirstOrDefault(item =>
                 string.Equals(item.Sku, code, StringComparison.OrdinalIgnoreCase) ||
@@ -740,6 +952,14 @@ public sealed class SaleViewModel : ObservableObject
 
     private void RaiseTotals()
     {
+        // The tender box starts at the exact amount, so pressing Pay without typing is exact cash and the
+        // strip reads a change of zero rather than the whole net as change due. A cashier who types the notes
+        // received overwrites it, and anything below the net is refused at Pay rather than posted short.
+        if (Tendered <= 0 && Total > 0)
+        {
+            Tendered = Total;
+        }
+
         OnPropertyChanged(nameof(Subtotal));
         OnPropertyChanged(nameof(SubtotalLabel));
         OnPropertyChanged(nameof(Total));
@@ -747,6 +967,7 @@ public sealed class SaleViewModel : ObservableObject
         OnPropertyChanged(nameof(Change));
         OnPropertyChanged(nameof(ChangeLabel));
         OnPropertyChanged(nameof(DiscPercentLabel));
+        SyncPercentFromDiscount();
         OnPropertyChanged(nameof(TotalUnits));
         OnPropertyChanged(nameof(TotalUnitsLabel));
         OnPropertyChanged(nameof(DiscLabel));

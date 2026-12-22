@@ -1,0 +1,14 @@
+<Window x:Class="Pharmacy.Desktop.Views.ProductImportWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:loc="clr-namespace:Pharmacy.Desktop.Core.Localization;assembly=Pharmacy.Desktop.Core"
+        xmlns:views="clr-namespace:Pharmacy.Desktop.Views"
+        Title="{Binding Source={x:Static loc:Loc.Instance}, Path=[import.title]}"
+        Width="1240" Height="700"
+        WindowStartupLocation="CenterOwner"
+        Background="{StaticResource SurfaceBrush}"
+        ShowInTaskbar="False">
+    <!-- The screen itself lives in ProductImportView, which is also what Inventory -> Import items from a
+         file opens. This window is the same control for the paths that want it as a dialog. -->
+    <views:ProductImportView x:Name="Import" ShowCloseButton="True" />
+</Window>

@@ -4,11 +4,18 @@ using Pharmacy.Desktop.Harness;
 
 namespace Pharmacy.Desktop;
 
-public partial class App : Application
+public partial class App : System.Windows.Application
 {
+    /// <summary>
+    /// Where the harness is writing, when it is running. Set only in screenshot mode, so the handler
+    /// below knows a crash belongs to a capture that must carry on rather than to a pharmacist's session.
+    /// </summary>
+    private static string? HarnessDirectory { get; set; }
+
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        DispatcherUnhandledException += OnDispatcherUnhandledException;
         AppHost.Initialize();
 
         if (e.Args.Contains("--screenshots", StringComparer.OrdinalIgnoreCase))
@@ -22,6 +29,33 @@ public partial class App : Application
     }
 
     /// <summary>
+    /// Reports a crash that reached the dispatcher, then lets it end the program as it would have.
+    /// The screen is whatever was open; the payload carries the exception type and stack only.
+    /// </summary>
+    private static void OnDispatcherUnhandledException(object sender, System.Windows.Threading.DispatcherUnhandledExceptionEventArgs e)
+    {
+        _ = Core.Modules.Admin.TelemetryReporter.UnhandledException(AppHost.Navigation.CurrentId ?? "shell", e.Exception);
+
+        // In a capture, one screen must never end the run: the exception is written where the workflow
+        // looks for a failed screen, and the harness goes on to the next one. A person's session is
+        // left to end as it would have, because swallowing a crash in front of a pharmacist is worse.
+        if (HarnessDirectory is { } directory)
+        {
+            try
+            {
+                File.AppendAllText(Path.Combine(directory, "error.txt"),
+                    e.Exception.ToString() + Environment.NewLine);
+            }
+            catch (IOException)
+            {
+                // Nothing useful left to do if the file cannot be written; the run still continues.
+            }
+
+            e.Handled = true;
+        }
+    }
+
+    /// <summary>
     /// Runs the screenshot harness and closes the application afterwards. The harness awaits on this
     /// thread, so blocking here on the task would deadlock the first await that really goes
     /// asynchronous and leave the process alive with nothing capturing; the dispatcher keeps pumping
@@ -30,6 +64,7 @@ public partial class App : Application
     /// </summary>
     private void RunScreenshotHarness(string directory)
     {
+        HarnessDirectory = directory;
         var harness = ScreenshotHarness.RunAsync(directory);
 
         var watchdog = new System.Windows.Threading.DispatcherTimer(
@@ -56,6 +91,15 @@ public partial class App : Application
         }
 
         watchdog.Stop();
+
+        // A screen that threw wrote a sidecar and drew a blank frame. That is a red run, not a picture.
+        if (ScreenshotHarness.Failures > 0)
+        {
+            Environment.ExitCode = 1;
+            Shutdown(1);
+            return;
+        }
+
         Shutdown();
     }
 

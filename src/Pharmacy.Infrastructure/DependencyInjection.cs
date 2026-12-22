@@ -20,6 +20,7 @@ public static class DependencyInjection
         services.AddScoped<IAuditWriter, AuditWriter>();
         services.AddScoped<ITokenIssuer, JwtTokenService>();
         services.AddScoped<IIdentityDirectory, UserDirectory>();
+        services.AddScoped<IItemImportWriter, EfItemImportWriter>();
         return services;
     }
 }

@@ -15,6 +15,10 @@ on:
       - 'src/Pharmacy.Desktop/App.xaml'
       - 'src/Pharmacy.Desktop/App.xaml.cs'
       - 'src/Pharmacy.Desktop/Harness/**'
+      # A locale or view-model change moves text on a screen without touching a view file, and the
+      # captures then show the old words. Those paths belong here for the same reason the views do.
+      - 'src/Pharmacy.Desktop.Core/Localization/**'
+      - 'src/Pharmacy.Desktop.Core/Modules/**'
       - '.github/workflows/desktop-screenshots.yml'
 
 # One run per branch: a newer push to the same branch supersedes the older run.
@@ -27,9 +31,9 @@ concurrency:
 jobs:
   capture:
     runs-on: windows-latest
-    # Job ceiling sits above the per-step caps (build 5 + test 3 + capture 6) so the
+    # Job ceiling sits above the per-step caps (build 5 + test 3 + capture 8) so the
     # step caps do the capping and a slow runner does not kill a healthy run.
-    timeout-minutes: 20
+    timeout-minutes: 22
 
     steps:
       - uses: actions/checkout@v4
@@ -42,6 +46,58 @@ jobs:
             **/*.csproj
             **/Directory.Packages.props
 
+      - name: Find or install PostgreSQL
+        timeout-minutes: 15
+        shell: pwsh
+        run: |
+          $root = "C:\Program Files\PostgreSQL"
+          # No installer here on purpose: downloading one burned eight minutes and never reached
+          # the capture. If the image has no usable server, say which versions were found and stop.
+          $found = @()
+          if (Test-Path $root) {
+            $found = Get-ChildItem $root -Directory | Select-Object -ExpandProperty Name
+          }
+          Write-Host "PostgreSQL versions on the image: $($found -join ', ')"
+          if ($found.Count -eq 0) {
+            throw "No PostgreSQL under $root. The runner image no longer carries it; the workflow needs a decision, not an installer."
+          }
+          $bin = Get-ChildItem $root -Directory |
+            Sort-Object { [int]($_.Name -replace '\D', '') } -Descending |
+            Select-Object -First 1 |
+            ForEach-Object { Join-Path $_.FullName "bin" }
+          if (-not (Test-Path (Join-Path $bin "initdb.exe"))) {
+            throw "No initdb.exe in $bin"
+          }
+          Write-Host "Using $bin"
+          $bin | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+
+      - name: Start a cluster and build the schema
+        timeout-minutes: 6
+        shell: pwsh
+        env:
+          PGPASSWORD: postgres
+        run: |
+          $data = Join-Path $PWD "pgdata"
+          $pwfile = Join-Path $PWD "pgpass.txt"
+          Set-Content -Path $pwfile -Value "postgres" -NoNewline
+          # Port 55432: the image's own server may already hold 5432.
+          initdb -D $data -U postgres --pwfile=$pwfile -E UTF8 --no-locale
+          if ($LASTEXITCODE -ne 0) { throw "initdb failed" }
+          pg_ctl -D $data -l "$PWD\pg.log" -o "-p 55432" -w start
+          if ($LASTEXITCODE -ne 0) { throw "pg_ctl failed" }
+          $env:PGPORT = "55432"
+          createdb -h 127.0.0.1 -p 55432 -U postgres pms
+          psql -h 127.0.0.1 -p 55432 -U postgres -d pms -v ON_ERROR_STOP=1 -f database/02_Database_Schema_PostgreSQL.sql
+          if ($LASTEXITCODE -ne 0) { throw "schema failed" }
+          Get-ChildItem database/migrations/*.sql -ErrorAction SilentlyContinue | Sort-Object Name | ForEach-Object {
+            psql -h 127.0.0.1 -p 55432 -U postgres -d pms -v ON_ERROR_STOP=1 -f $_.FullName
+            if ($LASTEXITCODE -ne 0) { throw "migration failed: $($_.Name)" }
+          }
+          Get-ChildItem database/security/*.sql | ForEach-Object {
+            psql -h 127.0.0.1 -p 55432 -U postgres -d pms -v ON_ERROR_STOP=1 -f $_.FullName
+            if ($LASTEXITCODE -ne 0) { throw "grants failed: $($_.Name)" }
+          }
+
       - name: Build solution
         timeout-minutes: 5
         run: dotnet build Pharmacy.sln -c Release
@@ -50,23 +106,133 @@ jobs:
         timeout-minutes: 3
         run: dotnet test tests/Pharmacy.UnitTests/Pharmacy.UnitTests.csproj -c Release --no-build
 
-      - name: Capture screenshots
-        timeout-minutes: 6
+      - name: Seed the database
+        timeout-minutes: 4
+        env:
+          ConnectionStrings__Pms: Host=127.0.0.1;Port=55432;Database=pms;Username=postgres;Password=postgres
+          Jwt__Key: ci-only-signing-key-0123456789abcdef0123456789
+        run: dotnet run --project tools/Pharmacy.Seeder -c Release --no-build
+
+      # A catalogue of our own, not the demo seed: that file runs in a transaction, aborts on one
+      # foreign key and reports success while inserting nothing, which is how an empty database
+      # reaches a capture looking healthy. ON_ERROR_STOP is on everywhere here.
+
+      - name: Load a starter catalogue
+        timeout-minutes: 3
         shell: pwsh
+        env:
+          PGPASSWORD: postgres
+        run: |
+          $sql = @'
+          INSERT INTO tax_rates (tax_code, name_en, name_ar, rate, effective_from)
+          VALUES ('STD14', 'Standard 14%', 'ضريبة 14%', 0.14, DATE '2020-01-01')
+          ON CONFLICT (tax_code, effective_from) DO NOTHING;
+
+          INSERT INTO medicines (sku, name_en, name_ar, units_per_pack, selling_price, tax_rate_id)
+          SELECT 'SEED-' || g, 'Paracetamol ' || g, 'باراسيتامول ' || g, 20, 50 + g, t.id
+          FROM generate_series(1, 12) AS g
+          CROSS JOIN LATERAL (
+              SELECT id FROM tax_rates WHERE tax_code = 'STD14' ORDER BY effective_from DESC LIMIT 1
+          ) t
+          ON CONFLICT (sku) DO NOTHING;
+
+          INSERT INTO medicine_units (medicine_id, unit_name_en, unit_name_ar, conversion_to_base, is_base_unit, is_default_sale_unit)
+          SELECT m.id, 'Piece', 'قطعة', 1, TRUE, TRUE
+          FROM medicines m WHERE m.sku LIKE 'SEED-%'
+          ON CONFLICT DO NOTHING;
+
+          -- A real pack of 20. Without it every frame shows the unusual case - a pharmacy that
+          -- sells only loose pieces - and hides the one a cashier actually meets at the counter.
+          INSERT INTO medicine_units (medicine_id, unit_name_en, unit_name_ar, conversion_to_base, is_base_unit, is_default_sale_unit)
+          SELECT m.id, 'Box', 'علبة', 20, FALSE, FALSE
+          FROM medicines m WHERE m.sku LIKE 'SEED-%'
+          ON CONFLICT DO NOTHING;
+
+          -- One distributor code printed on two different items: the till has to list both and add neither.
+          INSERT INTO medicine_barcodes (id, medicine_id, barcode, barcode_type, source, is_primary)
+          SELECT gen_random_uuid(), m.id, '2000000000017', 'EAN13', 'TEST', FALSE
+          FROM medicines m WHERE m.sku IN ('SEED-1', 'SEED-2')
+          ON CONFLICT DO NOTHING;
+
+          INSERT INTO batches (medicine_id, batch_number, expiration_date, expiry_precision, effective_unit_cost, status)
+          SELECT m.id, 'SEED-1', DATE '2028-01-01', 'DAY', 10, 'ACTIVE'
+          FROM medicines m WHERE m.sku LIKE 'SEED-%'
+          ON CONFLICT DO NOTHING;
+
+          INSERT INTO stock_balances (branch_id, batch_id, on_hand, reserved)
+          SELECT (SELECT id FROM branches WHERE is_active ORDER BY name_en LIMIT 1), b.id, 100, 0
+          FROM batches b WHERE b.batch_number = 'SEED-1'
+          ON CONFLICT (branch_id, batch_id) DO NOTHING;
+          '@
+          $sql | psql -h 127.0.0.1 -p 55432 -U postgres -d pms -v ON_ERROR_STOP=1
+          if ($LASTEXITCODE -ne 0) { throw "catalogue failed" }
+          psql -h 127.0.0.1 -p 55432 -U postgres -d pms -v ON_ERROR_STOP=1 -c "SELECT count(*) AS medicines FROM medicines"
+          psql -h 127.0.0.1 -p 55432 -U postgres -d pms -v ON_ERROR_STOP=1 -c "SELECT count(*) AS balances FROM stock_balances"
+          psql -h 127.0.0.1 -p 55432 -U postgres -d pms -v ON_ERROR_STOP=1 -c "SELECT count(*) AS units FROM medicine_units"
+
+      # The till cannot open a shift without a register and a drawer, and the seeder creates neither.
+      # This is the same state a pharmacy sets up once when the terminal arrives.
+
+      - name: Give the branch a register and a drawer
+        timeout-minutes: 3
+        shell: pwsh
+        env:
+          PGPASSWORD: postgres
+        run: |
+          $sql = @'
+          INSERT INTO registers (branch_id, register_code, register_name)
+          SELECT b.id, 'POS-1', 'Main drawer'
+          FROM branches b
+          WHERE b.is_active
+          ORDER BY b.name_en
+          LIMIT 1
+          ON CONFLICT DO NOTHING;
+
+          INSERT INTO cash_containers (branch_id, register_id, container_type, name_en, name_ar)
+          SELECT r.branch_id, r.id, 'DRAWER', 'Main drawer', 'درج رئيسي'
+          FROM registers r
+          WHERE r.register_code = 'POS-1'
+            AND NOT EXISTS (SELECT 1 FROM cash_containers c WHERE c.register_id = r.id);
+          '@
+          $sql | psql -h 127.0.0.1 -p 55432 -U postgres -d pms -v ON_ERROR_STOP=1
+          if ($LASTEXITCODE -ne 0) { throw "register setup failed" }
+          psql -h 127.0.0.1 -p 55432 -U postgres -d pms -c "SELECT r.register_code, c.container_type FROM registers r LEFT JOIN cash_containers c ON c.register_id = r.id"
+
+      - name: Capture screenshots
+        timeout-minutes: 8
+        shell: pwsh
+        env:
+          ConnectionStrings__Pms: Host=127.0.0.1;Port=55432;Database=pms;Username=postgres;Password=postgres
+          Jwt__Key: ci-only-signing-key-0123456789abcdef0123456789
         run: |
           $output = Join-Path $PWD "screenshots"
           New-Item -ItemType Directory -Force -Path $output | Out-Null
           $exe = Join-Path $PWD "src\Pharmacy.Desktop\bin\Release\net10.0-windows\Pharmacy.Desktop.exe"
           $proc = Start-Process -FilePath $exe -ArgumentList "--screenshots", $output -PassThru
-          if (-not $proc.WaitForExit(240000)) {
-            Write-Host "::error::screenshot capture did not finish in 4 minutes; killing it"
+          if (-not $proc.WaitForExit(330000)) {
+            Write-Host "::error::screenshot capture did not finish in 5.5 minutes; killing it"
             try { $proc.Kill($true) } catch { }
             Get-ChildItem $output | Select-Object Name, Length
             exit 1
           }
           Get-ChildItem $output | Select-Object Name, Length
+          if (Test-Path "$output\timings.log") {
+            Write-Host "Per-screen capture time:"
+            Get-Content "$output\timings.log"
+          }
+          if ($proc.ExitCode -ne 0) { Write-Host "::error::capture exited with $($proc.ExitCode)"; exit 1 }
           if (Test-Path "$output\timeout.txt") { Get-Content "$output\timeout.txt"; exit 1 }
           if (Test-Path "$output\error.txt") { Get-Content "$output\error.txt"; exit 1 }
+          # A screen that throws writes a sidecar next to its picture and draws a blank frame.
+          # That is a failed capture, not a picture: a green job with an empty till went unnoticed once.
+          $sidecars = @(Get-ChildItem $output -Filter *.txt -File -ErrorAction SilentlyContinue)
+          if ($sidecars.Count -gt 0) {
+            foreach ($sidecar in $sidecars) {
+              Write-Host "::error::screen failed to render: $($sidecar.Name)"
+              Get-Content $sidecar.FullName
+            }
+            exit 1
+          }
 
       - uses: actions/upload-artifact@v4
         if: always()
@@ -75,3 +241,4 @@ jobs:
           path: |
             screenshots/*.png
             screenshots/*.txt
+            screenshots/*.log

@@ -1,9 +1,14 @@
-using Pharmacy.Desktop.Core.Infrastructure;
+﻿using Pharmacy.Desktop.Core.Infrastructure;
 using Pharmacy.Desktop.Core.Localization;
 using Pharmacy.Desktop.Core.Modules.Backup;
+using Pharmacy.Desktop.Core.Modules.BasicData;
+using Pharmacy.Desktop.Core.Modules.Admin;
+using Pharmacy.Desktop.Core.Modules.Cash;
 using Pharmacy.Desktop.Core.Modules.Catalog;
 using Pharmacy.Desktop.Core.Modules.Customers;
 using Pharmacy.Desktop.Core.Modules.Dashboard;
+using Pharmacy.Desktop.Core.Modules.Expenses;
+using Pharmacy.Desktop.Core.Modules.Patients;
 using Pharmacy.Desktop.Core.Modules.Prescriptions;
 using Pharmacy.Desktop.Core.Modules.Products;
 using Pharmacy.Desktop.Core.Modules.Purchasing;
@@ -12,9 +17,15 @@ using Pharmacy.Desktop.Core.Modules.Reports;
 using Pharmacy.Desktop.Core.Modules.Returns;
 using Pharmacy.Desktop.Core.Modules.Sales;
 using Pharmacy.Desktop.Core.Modules.Shifts;
+using Pharmacy.Desktop.Core.Modules.Expiry;
 using Pharmacy.Desktop.Core.Modules.StockCount;
+using Pharmacy.Desktop.Core.Modules.Suppliers;
 using Pharmacy.Desktop.Core.Navigation;
 using Pharmacy.Desktop.Views;
+
+using Pharmacy.Desktop.Core.Modules.Receivables;
+
+using Pharmacy.Desktop.Core.Modules.Delivery;
 
 namespace Pharmacy.Desktop;
 
@@ -22,37 +33,95 @@ public static class ModuleRegistry
 {
     public static void Register(NavigationService navigation, IApiClient apiClient, Loc loc)
     {
+        // The shift and cash screens read and write the drawer in process; the server stays only as the
+        // fallback while the rest of the screens move over.
+        Pharmacy.Desktop.Core.Data.SalesReturnGateway SalesReturnGateway() => new(apiClient,
+            () => new Pharmacy.Infrastructure.Persistence.EfSalesReturnWriteRepository(AppHost.Database.CreateContext()),
+            AppHost.Session);
+
+        Pharmacy.Desktop.Core.Data.ShiftGateway ShiftGateway() => new(apiClient,
+            () => new Pharmacy.Infrastructure.Persistence.EfShiftRepository(AppHost.Database.CreateContext()),
+            AppHost.Session);
+
         navigation.Register(new ScreenDefinition("catalog.medicines", "screen.medicines",
-            () => new ProductsView { DataContext = new ProductsViewModel(apiClient, loc) }));
+            () => new ProductsView
+            {
+                DataContext = new ProductsViewModel(apiClient, loc,
+                    new Pharmacy.Desktop.Core.Data.CatalogueGateway(
+                        () => new Pharmacy.Infrastructure.Persistence.EfCatalogueRepository(AppHost.Database.CreateContext())))
+            }));
+
+        // Inventory -> Import items from a file. The same screen a pharmacy reaches from the menu and the same
+        // control the dialog hosts; the write goes to the database in process, because the installed program
+        // has no server to post a file to.
+        navigation.Register(new ScreenDefinition("catalog.import", "menu.importItems",
+            () => new ProductImportView
+            {
+                DataContext = new ProductImportViewModel(apiClient, loc,
+                    new Pharmacy.Desktop.Core.Data.LocalItemImportGateway(() => AppHost.Database.CreateContext()))
+            }));
 
         navigation.Register(new ScreenDefinition("sales.pos", "menu.sales",
-            () => new SaleView { DataContext = new SaleViewModel(apiClient, loc, AppHost.Sessions.Current?.FullName ?? string.Empty) }));
+            () => new SaleView
+            {
+                DataContext = new SaleViewModel(apiClient, loc, AppHost.Sessions.Current?.FullName ?? string.Empty,
+                    new Pharmacy.Desktop.Core.Data.SaleGateway(apiClient,
+                        () => new Pharmacy.Infrastructure.Persistence.EfSaleRepository(AppHost.Database.CreateContext()),
+                        AppHost.Session,
+                        () => new Pharmacy.Infrastructure.Persistence.EfSaleWriteRepository(AppHost.Database.CreateContext())))
+            }));
         navigation.Register(new ScreenDefinition("sales.returns", "menu.returns",
-            () => new ReturnView { DataContext = new ReturnViewModel(apiClient, loc) }));
+            () => new ReturnView { DataContext = new ReturnViewModel(apiClient, loc, SalesReturnGateway()) }));
+        navigation.Register(new ScreenDefinition("sales.returnsList", "menu.returnsList",
+            () => new ReturnsListView { DataContext = new ReturnsListViewModel(apiClient, loc) }));
 
         navigation.Register(new ScreenDefinition("sales.shift", "menu.shift",
-            () => new ShiftView { DataContext = new ShiftViewModel(apiClient, loc) }));
+            () => new ShiftView { DataContext = new ShiftViewModel(apiClient, loc, ShiftGateway()) }));
 
         navigation.Register(new ScreenDefinition("purchases.receiving", "menu.receiving",
-            () => new ReceivingView { DataContext = new ReceivingViewModel(apiClient, loc) }));
+            () => new ReceivingView
+            {
+                DataContext = new ReceivingViewModel(apiClient, loc,
+                    new Pharmacy.Desktop.Core.Data.ReceivingGateway(apiClient,
+                        () => new Pharmacy.Infrastructure.Persistence.EfSaleRepository(AppHost.Database.CreateContext()),
+                        () => new Pharmacy.Infrastructure.Persistence.EfReceivingRepository(AppHost.Database.CreateContext()),
+                        AppHost.Session,
+                        () => new Pharmacy.Infrastructure.Persistence.EfReceivingWriteRepository(AppHost.Database.CreateContext())))
+            }));
 
         navigation.Register(new ScreenDefinition("purchases.orders", "menu.purchases",
             () => new OrdersView
             {
-                DataContext = new OrdersViewModel(PurchasingGatewayFactory.Create(AppHost.Sessions), apiClient, loc)
+                DataContext = new OrdersViewModel(PurchasingGatewayFactory.Create(AppHost.Sessions, () => AppHost.Database.CreateContext(), AppHost.Session.BranchId), apiClient, loc)
             }));
+        navigation.Register(new ScreenDefinition("purchases.supplierPayments", "menu.supplierPayments",
+            () => new SupplierPaymentsView { DataContext = new SupplierPaymentsViewModel(apiClient, loc) }));
         navigation.Register(new ScreenDefinition("inventory.shortages", "menu.shortages", () => new PlaceholderView()));
         navigation.Register(new ScreenDefinition("customers.master", "menu.customers",
             () => new CustomersView { DataContext = new CustomersViewModel(apiClient, loc) }));
+
+        navigation.Register(new ScreenDefinition("customers.receivables", "menu.receivables",
+            () => new ReceivablesView { DataContext = new ReceivablesViewModel(apiClient, loc) }));
+
+        navigation.Register(new ScreenDefinition("delivery.orders", "menu.delivery",
+            () => new DeliveryOrdersView { DataContext = new DeliveryOrdersViewModel(apiClient, loc) }));
         navigation.Register(new ScreenDefinition("clinical.prescriptions", "prescription.title",
             () => new PrescriptionsView { DataContext = new PrescriptionsViewModel(apiClient, loc) }));
+        navigation.Register(new ScreenDefinition("patients.card", "patient.title",
+            () => new PatientCardView { DataContext = new PatientCardViewModel(apiClient, loc) }));
+        navigation.Register(new ScreenDefinition("reports.controlled", "report.controlled.title",
+            () => new ControlledReportView { DataContext = new ControlledReportViewModel(apiClient, loc) }));
         navigation.Register(new ScreenDefinition("suppliers.master", "menu.suppliers", () => new PlaceholderView()));
-        navigation.Register(new ScreenDefinition("finance.cash", "menu.finance", () => new PlaceholderView()));
+        navigation.Register(new ScreenDefinition("finance.cash", "menu.cash",
+            () => new CashMovementsView { DataContext = new CashMovementsViewModel(apiClient, loc, ShiftGateway()) }));
+        navigation.Register(new ScreenDefinition("finance.expenses", "menu.expenses",
+            () => new ExpensesView { DataContext = new ExpensesViewModel(apiClient, loc) }));
         navigation.Register(new ScreenDefinition("dashboard.home", "menu.dashboard",
             () => new DashboardView { DataContext = new DashboardViewModel(apiClient, loc) }));
         navigation.Register(new ScreenDefinition("reports.center", "menu.reports",
             () => new ReportsView { DataContext = new ReportsViewModel(apiClient, loc) }));
-        navigation.Register(new ScreenDefinition("settings.general", "menu.settings", () => new PlaceholderView()));
+        navigation.Register(new ScreenDefinition("settings.general", "menu.settings",
+            () => new AdminView { DataContext = new AdminViewModel(apiClient, loc, AppHost.Config.ApiBaseUrl, AppHost.Config.Version) }));
         navigation.Register(new ScreenDefinition("system.backup", "backup.title", () => new BackupView
         {
             DataContext = new BackupViewModel(
@@ -64,7 +133,32 @@ public static class ModuleRegistry
                 loc)
         }));
         navigation.Register(new ScreenDefinition("inventory.count", "menu.stockcount",
-            () => new StockCountView { DataContext = new StockCountViewModel(apiClient, loc) }));
+            () => new StockCountView
+            {
+                DataContext = new StockCountViewModel(apiClient, loc, AppHost.Sessions.Current?.UserId)
+            }));
+        navigation.Register(new ScreenDefinition("inventory.expiry", "menu.expiry",
+            () => new ExpiryView
+            {
+                DataContext = new ExpiryViewModel(apiClient, loc, screenId => navigation.Select(screenId),
+                    AppHost.Sessions.Current?.Permissions,
+                    new Pharmacy.Desktop.Core.Data.ExpiryGateway(apiClient,
+                        () => new Pharmacy.Infrastructure.Persistence.EfExpiryRepository(AppHost.Database.CreateContext()),
+                        AppHost.Session))
+            }));
         navigation.Register(new ScreenDefinition("help.about", "menu.about", () => new PlaceholderView()));
+
+        navigation.Register(new ScreenDefinition("basicdata.companies", "menu.basicdata.companies",
+            () => new CompaniesView { DataContext = new CompaniesViewModel(apiClient, loc) }));
+        navigation.Register(new ScreenDefinition("basicdata.categories", "menu.basicdata.categories",
+            () => new CategoriesView { DataContext = new CategoriesViewModel(apiClient, loc) }));
+        navigation.Register(new ScreenDefinition("basicdata.locations", "menu.basicdata.locations",
+            () => new StorageLocationsView { DataContext = new StorageLocationsViewModel(apiClient, loc) }));
+        navigation.Register(new ScreenDefinition("basicdata.doctors", "menu.basicdata.doctors",
+            () => new DoctorsView { DataContext = new DoctorsViewModel(apiClient, loc) }));
+        navigation.Register(new ScreenDefinition("basicdata.couriers", "menu.basicdata.couriers",
+            () => new CouriersView { DataContext = new CouriersViewModel(apiClient, loc) }));
+        navigation.Register(new ScreenDefinition("basicdata.accounts", "menu.basicdata.accounts",
+            () => new PaymentAccountsView { DataContext = new PaymentAccountsViewModel(apiClient, loc) }));
     }
 }

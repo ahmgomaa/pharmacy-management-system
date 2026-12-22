@@ -1,6 +1,8 @@
 using System.Net.Http;
+using Pharmacy.Desktop.Core.Data;
 using Pharmacy.Desktop.Core.Infrastructure;
 using Pharmacy.Desktop.Core.Localization;
+using Pharmacy.Desktop.Core.Modules.Admin;
 using Pharmacy.Desktop.Core.Modules.Login;
 using Pharmacy.Desktop.Core.Modules.Shell;
 using Pharmacy.Desktop.Core.Navigation;
@@ -15,19 +17,69 @@ public static class AppHost
     public static NavigationService Navigation { get; } = new();
     public static IApiClient ApiClient { get; private set; } = default!;
 
+    /// <summary>
+    /// The database the screens read and write themselves. One instance for the process; every unit of
+    /// work asks it for a fresh context, so a screen never shares a context with another one.
+    /// </summary>
+    public static PharmacyDatabase Database { get; private set; } = new(Pharmacy.Desktop.Core.Data.DatabaseConnection.Default);
+
+    /// <summary>Who is at the till, which branch and which shift: filled at sign-in, read by every repository call.</summary>
+    public static SessionContext Session => SessionContext.Current;
+
+    /// <summary>
+    /// Whether an API address was set up at all - an environment variable or the terminal's own settings. A
+    /// machine installed from docs/windows-install.md has none: it talks to PostgreSQL and nothing else, so
+    /// sign-in must not be spent on a connection that cannot answer.
+    /// </summary>
+    public static bool ServerConfigured { get; private set; }
+
     public static void Initialize()
     {
+        // The administration screen keeps the terminal's address and printer in a local file; the
+        // environment variable still wins when one is set, which is how CI and the screenshots run.
+        var terminal = new ClientSettingsStore().Load();
+        ServerConfigured = !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("PMS_API_URL"))
+            || !string.IsNullOrWhiteSpace(terminal.ApiBaseUrl);
+        if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("PMS_API_URL"))
+            && !string.IsNullOrWhiteSpace(terminal.ApiBaseUrl))
+        {
+            Config = new AppConfig { ApiBaseUrl = terminal.ApiBaseUrl };
+        }
+
+        Config = new AppConfig
+        {
+            ApiBaseUrl = Config.ApiBaseUrl,
+            DatabaseConnectionString = Pharmacy.Desktop.Core.Data.DatabaseConnection.Resolve(
+                Environment.GetEnvironmentVariable("ConnectionStrings__Pms"), terminal.DatabaseConnectionString)
+        };
+        Database = new PharmacyDatabase(Config.DatabaseConnectionString);
+
+        var timeoutSeconds = terminal.TimeoutSeconds is >= 5 and <= 300 ? terminal.TimeoutSeconds : 30;
         var httpClient = new HttpClient
         {
             BaseAddress = new Uri(Config.ApiBaseUrl.TrimEnd('/') + "/"),
-            Timeout = TimeSpan.FromSeconds(30)
+            Timeout = TimeSpan.FromSeconds(timeoutSeconds)
         };
+
+        // Sign-in and sign-out write the person and their branch into the database session here, once,
+        // rather than in each screen that needs them.
+        Sessions.Changed += signedIn => SessionBinder.Apply(Session, signedIn);
 
         ApiClient = new ApiClient(httpClient, Sessions);
         ModuleRegistry.Register(Navigation, ApiClient, Loc);
+
+        // Telemetry is wired here and nowhere else; it stays silent unless the owner switched it on.
+        TelemetryReporter.ConfigureFromSettings(terminal, Config.Version);
     }
 
-    public static LoginViewModel CreateLoginViewModel() => new(ApiClient, Sessions, Loc);
+    /// <summary>
+    /// The sign-in screen: the database the terminal sits on, and the server only when one was configured.
+    /// </summary>
+    public static LoginViewModel CreateLoginViewModel() =>
+        new(ApiClient, Sessions, Loc,
+            localSignIn: (username, password, cancellationToken) =>
+                new LocalSignIn(() => Database.CreateContext()).SignInAsync(username, password, cancellationToken),
+            serverConfigured: ServerConfigured);
 
     public static ShellViewModel CreateShellViewModel(UserSession session) =>
         new(Config, session, Navigation, Loc, ApiClient);

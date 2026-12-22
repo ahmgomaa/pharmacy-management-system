@@ -1,0 +1,217 @@
+<UserControl x:Class="Pharmacy.Desktop.Views.ExpensesView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:loc="clr-namespace:Pharmacy.Desktop.Core.Localization;assembly=Pharmacy.Desktop.Core"
+             xmlns:controls="clr-namespace:Pharmacy.Desktop.Views.Controls"
+             PreviewKeyDown="OnPreviewKeyDown">
+    <UserControl.Resources>
+
+        <Style x:Key="FieldLabel" TargetType="TextBlock" BasedOn="{StaticResource HeaderLabel}">
+            <Setter Property="Margin" Value="0,0,0,2" />
+        </Style>
+
+        <Style x:Key="IconButton" TargetType="Button">
+            <Setter Property="Width" Value="32" />
+            <Setter Property="Height" Value="32" />
+            <Setter Property="Margin" Value="0,2,0,0" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{StaticResource PrimaryBrush}" />
+            <Setter Property="FontFamily" Value="{StaticResource AppFontFamily}" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="SnapsToDevicePixels" Value="True" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Grid>
+                            <Border x:Name="Face" Background="Transparent" CornerRadius="{StaticResource ShapeExtraSmall}">
+                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                            <Border x:Name="State" Background="{StaticResource PrimaryBrush}" Opacity="0"
+                                    CornerRadius="{StaticResource ShapeExtraSmall}" />
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="State" Property="Opacity" Value="0.08" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="State" Property="Opacity" Value="0.16" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.4" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="StripLabelCell" TargetType="Border">
+            <Setter Property="Background" Value="{StaticResource SurfaceContainerBrush}" />
+            <Setter Property="Height" Value="24" />
+            <Setter Property="Padding" Value="6,0" />
+        </Style>
+
+        <Style x:Key="StripValueCell" TargetType="Border">
+            <Setter Property="Background" Value="{StaticResource PanelBrush}" />
+            <Setter Property="BorderBrush" Value="{StaticResource OutlineVariantBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="{StaticResource ShapeExtraSmall}" />
+            <Setter Property="Height" Value="24" />
+            <Setter Property="Padding" Value="6,0" />
+            <Setter Property="Margin" Value="0,0,2,0" />
+        </Style>
+
+        <Style x:Key="RightCell" TargetType="TextBlock">
+            <Setter Property="FlowDirection" Value="LeftToRight" />
+            <Setter Property="HorizontalAlignment" Value="Right" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+    </UserControl.Resources>
+
+    <Grid Background="{StaticResource SurfaceBrush}">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+
+        <Border Grid.Column="0" Width="40" Background="{StaticResource SurfaceContainerLowBrush}"
+                BorderBrush="{StaticResource OutlineVariantBrush}" BorderThickness="0,0,1,0">
+            <StackPanel Margin="4,4,4,4">
+                <Button Style="{StaticResource IconButton}" Command="{Binding NewCommand}"
+                        ToolTip="{Binding Source={x:Static loc:Loc.Instance}, Path=[expenses.new]}">
+                    <TextBlock Text="📄" FontSize="14" />
+                </Button>
+                <Button Style="{StaticResource IconButton}" Command="{Binding EditCommand}"
+                        ToolTip="{Binding Source={x:Static loc:Loc.Instance}, Path=[expenses.edit]}">
+                    <TextBlock Text="✎" FontSize="14" />
+                </Button>
+                <Button Style="{StaticResource IconButton}" Command="{Binding RunCommand}"
+                        ToolTip="{Binding Source={x:Static loc:Loc.Instance}, Path=[medicines.refresh]}">
+                    <TextBlock Text="↻" FontSize="14" />
+                </Button>
+            </StackPanel>
+        </Border>
+
+        <controls:ScreenLayout Grid.Column="1" Margin="4">
+            <controls:ScreenLayout.HeaderContent>
+                <StackPanel>
+                    <TextBlock FontSize="{StaticResource HeadlineSmall}" FontWeight="Medium"
+                               Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[expenses.title]}" />
+                    <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                        <StackPanel Margin="0,0,8,0">
+                            <TextBlock Style="{StaticResource FieldLabel}"
+                                       Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[expenses.from]}" />
+                            <TextBox x:Name="FromBox" Width="110" FlowDirection="LeftToRight"
+                                     Text="{Binding FromText, UpdateSourceTrigger=PropertyChanged}" KeyDown="OnFilterKeyDown" />
+                        </StackPanel>
+                        <StackPanel Margin="0,0,8,0">
+                            <TextBlock Style="{StaticResource FieldLabel}"
+                                       Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[expenses.to]}" />
+                            <TextBox x:Name="ToBox" Width="110" FlowDirection="LeftToRight"
+                                     Text="{Binding ToText, UpdateSourceTrigger=PropertyChanged}" KeyDown="OnFilterKeyDown" />
+                        </StackPanel>
+                        <StackPanel Margin="0,0,8,0">
+                            <TextBlock Style="{StaticResource FieldLabel}"
+                                       Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[expenses.category]}" />
+                            <ComboBox x:Name="CategoryBox" Width="200" VerticalContentAlignment="Center"
+                                      ItemsSource="{Binding Categories}"
+                                      DisplayMemberPath="Label"
+                                      SelectedItem="{Binding SelectedCategory, Mode=TwoWay}" />
+                        </StackPanel>
+                        <Button Style="{StaticResource PrimaryButton}" VerticalAlignment="Bottom"
+                                Command="{Binding RunCommand}"
+                                Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[expenses.run]}" />
+                    </StackPanel>
+                </StackPanel>
+            </controls:ScreenLayout.HeaderContent>
+
+            <controls:ScreenLayout.MainContent>
+                <Grid>
+                    <DataGrid x:Name="ExpensesGrid" AutoGenerateColumns="False" IsReadOnly="True"
+                              SelectionMode="Single" CanUserAddRows="False" CanUserDeleteRows="False"
+                              ItemsSource="{Binding Expenses}" SelectedItem="{Binding Selected, Mode=TwoWay}"
+                              MouseDoubleClick="OnGridDoubleClick">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Width="150"
+                                                Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[expenses.number]}"
+                                                Binding="{Binding Number}" />
+                            <DataGridTextColumn Width="100"
+                                                Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[expenses.date]}"
+                                                Binding="{Binding ExpenseDateLabel, StringFormat={}{0:yyyy-MM-dd}}" />
+                            <DataGridTextColumn Width="150"
+                                                Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[expenses.category]}" 
+                                                Binding="{Binding Category}" />
+                            <DataGridTextColumn Width="*" MinWidth="180"
+                                                Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[expenses.description]}"
+                                                Binding="{Binding Description}" />
+                            <DataGridTextColumn Width="140"
+                                                Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[expenses.source]}"
+                                                Binding="{Binding Source}" />
+                            <DataGridTextColumn Width="130"
+                                                Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.user]}"
+                                                Binding="{Binding CreatedByName}" />
+                            <DataGridTextColumn Width="110"
+                                                Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.amount]}"
+                                                Binding="{Binding AmountLabel}"
+                                                ElementStyle="{StaticResource RightCell}" />
+                        </DataGrid.Columns>
+                    </DataGrid>
+                    <TextBlock FontSize="{StaticResource LabelSmall}" IsHitTestVisible="False"
+                               Foreground="{StaticResource OnSurfaceVariantBrush}"
+                               HorizontalAlignment="Center" VerticalAlignment="Center"
+                               Text="{Binding EmptyMessage}"
+                               Visibility="{Binding IsEmpty, Converter={StaticResource BoolToVisibility}}" />
+                </Grid>
+            </controls:ScreenLayout.MainContent>
+
+            <controls:ScreenLayout.TotalsContent>
+                <StackPanel Orientation="Horizontal">
+                    <Border Style="{StaticResource StripLabelCell}">
+                        <TextBlock Style="{StaticResource TotalsLabel}"
+                                   Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[expenses.count]}" />
+                    </Border>
+                    <Border Style="{StaticResource StripValueCell}">
+                        <TextBlock Style="{StaticResource TotalsValue}" Text="{Binding CountLabel}" />
+                    </Border>
+                    <Border Style="{StaticResource StripLabelCell}">
+                        <TextBlock Style="{StaticResource TotalsLabel}"
+                                   Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[expenses.cashTotal]}" />
+                    </Border>
+                    <Border Style="{StaticResource StripValueCell}" MinWidth="110">
+                        <TextBlock Style="{StaticResource TotalsValue}" Text="{Binding CashLabel}" />
+                    </Border>
+                    <Border Style="{StaticResource StripLabelCell}">
+                        <TextBlock Style="{StaticResource TotalsLabel}"
+                                   Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[expenses.total]}" />
+                    </Border>
+                    <Border Style="{StaticResource StripValueCell}" MinWidth="120">
+                        <TextBlock Style="{StaticResource NetValue}" Text="{Binding TotalLabel}" />
+                    </Border>
+                </StackPanel>
+            </controls:ScreenLayout.TotalsContent>
+
+            <controls:ScreenLayout.ActionContent>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Grid.Column="0" VerticalAlignment="Center" FontSize="{StaticResource LabelSmall}"
+                               Foreground="{StaticResource ErrorBrush}" TextTrimming="CharacterEllipsis"
+                               Text="{Binding StatusMessage}"
+                               Visibility="{Binding HasStatus, Converter={StaticResource BoolToVisibility}}" />
+                    <StackPanel Grid.Column="1" Orientation="Horizontal">
+                        <TextBlock VerticalAlignment="Center" Margin="0,0,8,0" FontSize="{StaticResource LabelSmall}"
+                                   Foreground="{StaticResource OnSurfaceVariantBrush}" Text="{Binding Hint}" />
+                        <Button Command="{Binding NewCommand}"
+                                Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[expenses.new], StringFormat={}{0} (F3)}" />
+                        <Button Margin="4,0,0,0" Command="{Binding EditCommand}"
+                                Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[expenses.edit], StringFormat={}{0} (F4)}" />
+                        <Button Margin="4,0,0,0" Command="{Binding RunCommand}"
+                                Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[medicines.refresh], StringFormat={}{0} (F5)}" />
+                    </StackPanel>
+                </Grid>
+            </controls:ScreenLayout.ActionContent>
+        </controls:ScreenLayout>
+    </Grid>
+</UserControl>

@@ -5,7 +5,6 @@
              xmlns:controls="clr-namespace:Pharmacy.Desktop.Views.Controls"
              PreviewKeyDown="OnPreviewKeyDown">
     <UserControl.Resources>
-        <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
 
         <Style x:Key="FieldLabel" TargetType="TextBlock" BasedOn="{StaticResource HeaderLabel}">
             <Setter Property="Margin" Value="0,0,0,2" />
@@ -144,7 +143,7 @@
                                                 Binding="{Binding Address}" />
                             <DataGridTextColumn Width="110"
                                                 Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[customer.creditLimit]}"
-                                                Binding="{Binding CreditLabel}"
+                                                Binding="{Binding CreditLabel}" SortMemberPath="CreditLimit"
                                                 ElementStyle="{StaticResource RightCell}" />
                             <DataGridTextColumn Width="70"
                                                 Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[customer.active]}"
@@ -201,11 +200,11 @@
                                    Foreground="{StaticResource OnSurfaceVariantBrush}"
                                    Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[customer.hint]}" />
                         <Button Command="{Binding NewCommand}"
-                                Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[customer.new], StringFormat={}{0} (F3)}" />
+                                Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[customer.new]}" ContentStringFormat="{}{0} (F3)" />
                         <Button Margin="4,0,0,0" Command="{Binding EditCommand}"
-                                Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[customer.rail.edit], StringFormat={}{0} (F4)}" />
+                                Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[customer.rail.edit]}" ContentStringFormat="{}{0} (F4)" />
                         <Button Margin="4,0,0,0" Command="{Binding RefreshCommand}"
-                                Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[medicines.refresh], StringFormat={}{0} (F5)}" />
+                                Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[medicines.refresh]}" ContentStringFormat="{}{0} (F5)" />
                     </StackPanel>
                 </Grid>
             </controls:ScreenLayout.ActionContent>

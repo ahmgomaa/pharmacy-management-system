@@ -1,0 +1,14 @@
+product_id,trade_name_en,trade_name_ar,company,category,dosage_form,route,strength,pack_size,primary_barcode,price,cost,quantity,expiry,ingredients,description_en
+PMS-0001,Paramol 500mg 20 tabs,بارامول 500 مجم 20 قرص,Amoun,Analgesics,Tablets,ORAL,500 mg,20 tabs,6221023010013,45.00,33.00,120,2028-06-30,Paracetamol,Pain and fever relief
+PMS-0002,Panadol Extra 24 tabs,بنادول إكسترا 24 قرص,GSK,Analgesics,Tablets,ORAL,500 mg + 65 mg,24 tabs,6221023010020,42.50,30.00,200,2028-03-31,Paracetamol + Caffeine,Pain and fever relief
+PMS-0003,Augmentin 1g 14 tabs,أوغمنتين 1 جم 14 قرص,GSK,Antibiotics,Tablets,ORAL,1000 mg,14 tabs,6221023010037,185.00,150.00,60,2027-12-31,Amoxicillin + Clavulanic acid,Broad spectrum antibiotic
+PMS-0004,Cataflam 50mg 20 tabs,كاتافلام 50 مجم 20 قرص,Novartis,Analgesics,Tablets,ORAL,50 mg,20 tabs,6221023010044,86.00,70.00,90,2028-01-31,Diclofenac potassium,Pain and inflammation
+PMS-0005,Voltaren 50mg 20 tabs,فولتارين 50 مجم 20 قرص,Novartis,Analgesics,Tablets,ORAL,50 mg,20 tabs,6221023010051,74.00,60.00,80,2028-02-29,Diclofenac sodium,Pain and inflammation
+PMS-0006,Congestal 20 tabs,كونجستال 20 قرص,Amoun,Cold and flu,Tablets,ORAL,500 mg,20 tabs,6221023010068,36.00,28.00,150,2027-11-30,Paracetamol + Pseudoephedrine,Cold and flu relief
+PMS-0007,Zyrtec 10mg 10 tabs,زيرتك 10 مجم 10 قرص,UCB,Antihistamines,Tablets,ORAL,10 mg,10 tabs,6221023010075,39.00,30.00,100,2028-05-31,Cetirizine,Allergy relief
+PMS-0008,Ventolin inhaler 100mcg,فنتولين بخاخ 100 ميكروجرام,GSK,Respiratory,Inhaler,INHALATION,100 mcg,1 inhaler,6221023010082,58.00,46.00,40,2028-08-31,Salbutamol,Asthma reliever
+PMS-0009,Betadine solution 15ml,بيتادين محلول 15 مل,Mundipharma,Antiseptics,Solution,TOPICAL,10%,15 ml,6221023010099,32.00,24.00,50,2029-01-31,Povidone iodine,Antiseptic solution
+PMS-0010,Nexium 40mg 14 tabs,نيكسيوم 40 مجم 14 قرص,AstraZeneca,Digestive,Tablets,ORAL,40 mg,14 tabs,6221023010105,165.00,135.00,45,2028-04-30,Esomeprazole,Acid reflux
+PMS-0011,Amoxil 500mg 12 caps,أموكسيل 500 مجم 12 كبسولة,GSK,Antibiotics,Capsules,ORAL,500 mg,12 caps,6221023010112,55.00,44.00,70,2027-10-31,Amoxicillin,Broad spectrum antibiotic
+PMS-0012,Claritine 10mg 20 tabs,كلاريتين 10 مجم 20 قرص,Bayer,Antihistamines,Tablets,ORAL,10 mg,20 tabs,6221023010013,48.00,38.00,60,2028-07-31,Loratadine,Allergy relief
+PMS-0013,Normal saline 0.9% 500ml,محلول ملح 0.9% 500 مل,Otsuka,IV fluids,Solution,INJECTION_IV,0.9%,500 ml,6221023010129,25.00,18.00,30,2028-09-30,Sodium chloride,IV fluid

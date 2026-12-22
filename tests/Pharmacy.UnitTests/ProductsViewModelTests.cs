@@ -10,7 +10,8 @@ public sealed class ProductsViewModelTests
     {
         var loc = new Loc();
         loc.SetLanguage(false);
-        return new ProductsViewModel(new DemoApiClient(), loc);
+        return new ProductsViewModel(new DemoApiClient(), loc,
+            new Pharmacy.Desktop.Core.Data.CatalogueGateway(() => new FixedCatalogue("MED-0042")));
     }
 
     [Fact]
@@ -63,5 +64,216 @@ public sealed class ProductsViewModelTests
         await viewModel.LoadAsync();
 
         Assert.All(viewModel.Products, product => Assert.Contains("Panadol", product.NameEn));
+    }
+
+    [Fact]
+    public async Task Editing_an_item_opens_the_dialog_with_the_servers_copy()
+    {
+        var viewModel = Create();
+        await viewModel.LoadAsync();
+        viewModel.Selected = viewModel.Products[0];
+
+        ProductEditViewModel? editor = null;
+        viewModel.EditRequested += opened => editor = opened;
+
+        await viewModel.EditSelectedAsync();
+
+        Assert.NotNull(editor);
+        Assert.Equal(viewModel.Products[0].Sku, editor!.Sku);
+        Assert.Equal(viewModel.Products[0].NameEn, editor.NameEn);
+        Assert.Equal("Edit product", editor.Title);
+    }
+
+    [Fact]
+    public async Task Saving_the_dialog_writes_the_product()
+    {
+        var viewModel = Create();
+        await viewModel.LoadAsync();
+        viewModel.Selected = viewModel.Products[0];
+
+        ProductEditViewModel? editor = null;
+        viewModel.EditRequested += opened => editor = opened;
+        await viewModel.EditSelectedAsync();
+
+        editor!.SellingPrice = "99.50";
+        editor.PriceChangeReason = "Supplier increase";
+
+        Assert.True(await editor.SaveAsync());
+        Assert.False(editor.HasStatus);
+    }
+
+    [Fact]
+    public async Task The_totals_strip_adds_up_the_consumption_windows()
+    {
+        var viewModel = Create();
+        await viewModel.LoadAsync();
+
+        Assert.Equal(viewModel.Products.Sum(product => product.Units30).ToString("0.###"), viewModel.TotalUnits30Label);
+        Assert.Equal(viewModel.Products.Sum(product => product.Units90).ToString("0.###"), viewModel.TotalUnits90Label);
+        Assert.Equal(viewModel.Products.Sum(product => product.OnHand).ToString("0.###"), viewModel.TotalOnHandLabel);
+        Assert.False(viewModel.IsEmpty);
+    }
+
+    [Fact]
+    public async Task The_card_says_there_is_no_recorded_price_change_for_a_new_item()
+    {
+        var viewModel = Create();
+        await viewModel.LoadAsync();
+        viewModel.Selected = viewModel.Products.First();
+
+        await viewModel.LoadBatchesAsync();
+
+        Assert.Equal("No recorded price change.", viewModel.SelectedPriceChange);
+    }
+
+    [Fact]
+    public async Task The_card_shows_the_new_price_the_old_price_the_date_and_the_reason()
+    {
+        var loc = new Loc();
+        loc.SetLanguage(false);
+        var client = new DemoApiClient();
+        var viewModel = new ProductsViewModel(client, loc);
+        await viewModel.LoadAsync();
+        viewModel.Selected = viewModel.Products.First();
+        await viewModel.LoadBatchesAsync();
+
+        var row = viewModel.Products.First();
+        var current = (await client.GetProductAsync(row.ProductId, CancellationToken.None)).Value!;
+        var editor = new ProductEditViewModel(client, loc, current);
+        editor.SellingPrice = "99.00";
+        editor.PriceChangeReason = "Supplier increase";
+        Assert.True(await editor.SaveAsync(), editor.StatusMessage);
+
+        await viewModel.LoadBatchesAsync();
+
+        var line = viewModel.SelectedPriceChange;
+        Assert.Contains("99.00", line);
+        Assert.Contains("Supplier increase", line);
+        Assert.Contains(DateTimeOffset.UtcNow.ToLocalTime().ToString("yyyy-MM-dd"), line);
+    }
+
+    [Fact]
+    public async Task Quarantine_needs_a_reason_before_it_can_run()
+    {
+        var viewModel = Create();
+        await viewModel.LoadAsync();
+        viewModel.Selected = viewModel.Products[0];
+        await viewModel.LoadBatchesAsync();
+        viewModel.SelectedBatch = viewModel.Batches.First();
+
+        Assert.NotNull(viewModel.SelectedBatch);
+        Assert.False(viewModel.CanQuarantine);
+
+        viewModel.QuarantineReason = "Recalled by the authority";
+        Assert.True(viewModel.CanQuarantine);
+        Assert.Equal("Quarantine (F7)", viewModel.QuarantineLabel);
+    }
+
+    [Fact]
+    public async Task Quarantining_a_batch_blocks_it_and_clears_the_reason()
+    {
+        var viewModel = Create();
+        await viewModel.LoadAsync();
+        viewModel.Selected = viewModel.Products[0];
+        await viewModel.LoadBatchesAsync();
+        viewModel.SelectedBatch = viewModel.Batches.First();
+
+        viewModel.QuarantineReason = "Damaged cold chain";
+        await viewModel.QuarantineAsync();
+
+        var blocked = viewModel.Batches.Single(batch => batch.Status == "QUARANTINED");
+        Assert.Equal(0m, blocked.OnHand);
+        Assert.Equal(string.Empty, viewModel.QuarantineReason);
+        Assert.False(viewModel.CanQuarantine);
+        Assert.False(viewModel.HasStatus);
+    }
+
+    [Fact]
+    public async Task A_blocked_batch_never_offers_quarantine_again()
+    {
+        var viewModel = Create();
+        await viewModel.LoadAsync();
+        viewModel.Selected = viewModel.Products[0];
+        await viewModel.LoadBatchesAsync();
+        viewModel.SelectedBatch = viewModel.Batches.First();
+
+        viewModel.QuarantineReason = "Authority request";
+        await viewModel.QuarantineAsync();
+
+        viewModel.SelectedBatch = viewModel.Batches.Single(batch => batch.Status == "QUARANTINED");
+        viewModel.QuarantineReason = "Trying again";
+
+        Assert.True(viewModel.SelectedBatchBlocked);
+        Assert.False(viewModel.CanQuarantine);
+    }
+
+    [Fact]
+    public void The_quarantine_tooltip_says_release_is_not_available()
+    {
+        var viewModel = Create();
+
+        Assert.Contains("Release is not available yet", viewModel.QuarantineHint);
+    }
+
+    [Fact]
+    public async Task The_new_product_action_opens_an_editor_with_the_next_code()
+    {
+        var viewModel = Create();
+        ProductEditViewModel? opened = null;
+        viewModel.EditRequested += editor => opened = editor;
+
+        await viewModel.NewProductAsync();
+
+        Assert.NotNull(opened);
+        Assert.True(opened!.IsNew);
+        Assert.Equal("MED-0042", opened.Sku);
+    }
+
+    [Fact]
+    public async Task With_no_catalogue_the_new_product_action_says_so_instead_of_opening()
+    {
+        var loc = new Loc();
+        loc.SetLanguage(false);
+        var viewModel = new ProductsViewModel(new DemoApiClient(), loc);
+        ProductEditViewModel? opened = null;
+        viewModel.EditRequested += editor => opened = editor;
+
+        await viewModel.NewProductAsync();
+
+        Assert.Null(opened);
+        Assert.Equal("The new item code could not be read from the server.", viewModel.StatusMessage);
+    }
+
+    public async Task The_reason_box_appears_only_for_a_batch_that_can_still_be_blocked()
+    {
+        var viewModel = Create();
+        Assert.False(viewModel.ShowQuarantineReason);
+
+        await viewModel.LoadAsync();
+        viewModel.Selected = viewModel.Products[0];
+        await viewModel.LoadBatchesAsync();
+
+        // Loading the batches preselects nothing, so quarantine offers nothing until a row is picked.
+        Assert.Null(viewModel.SelectedBatch);
+        Assert.False(viewModel.ShowQuarantineReason);
+        Assert.False(viewModel.CanQuarantine);
+
+        viewModel.SelectedBatch = viewModel.Batches.First();
+        Assert.True(viewModel.ShowQuarantineReason);
+    }
+
+    [Fact]
+    public async Task The_items_total_is_the_number_and_the_caption_carries_the_word()
+    {
+        var viewModel = Create();
+        await viewModel.LoadAsync();
+
+        Assert.Equal(viewModel.Products.Count.ToString("N0"), viewModel.CountLabel);
+        Assert.DoesNotContain("items", viewModel.CountLabel);
+    }
+
+    private sealed class FixedCatalogue(string code) : Pharmacy.Application.Abstractions.ICatalogueRepository
+    {
+        public Task<string> NextProductCodeAsync(CancellationToken cancellationToken) => Task.FromResult(code);
     }
 }

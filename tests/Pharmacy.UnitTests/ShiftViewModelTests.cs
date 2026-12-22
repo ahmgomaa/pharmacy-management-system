@@ -22,8 +22,8 @@ public sealed class ShiftViewModelTests
 
         Assert.True(viewModel.HasShift);
         Assert.True(viewModel.IsOpen);
-        Assert.Equal(2, viewModel.Movements.Count);
-        Assert.Equal(65m, viewModel.MovementsTotal);
+        Assert.Equal(3, viewModel.Movements.Count);
+        Assert.Equal(15m, viewModel.MovementsTotal);
     }
 
     [Fact]
@@ -83,6 +83,7 @@ public sealed class ShiftViewModelTests
 
         viewModel.MovementAmount = 40m;
         viewModel.MovementKind = "expense";
+        viewModel.MovementReason = "Cleaning supplies";
         await viewModel.AddMovementAsync();
 
         Assert.Equal(-40m, viewModel.Movements[0].Amount);
@@ -99,8 +100,8 @@ public sealed class ShiftViewModelTests
         Assert.True(await viewModel.CloseAsync());
         Assert.False(viewModel.IsOpen);
         Assert.True(viewModel.HasClosedAmounts);
-        Assert.Equal(200m, viewModel.Shift!.ExpectedClosingAmount);
-        Assert.Equal(50m, viewModel.Shift!.Variance);
-        Assert.Contains("50", viewModel.VarianceLabel);
+        Assert.Equal(2055.50m, viewModel.Shift!.ExpectedClosingAmount);
+        Assert.Equal(-1805.50m, viewModel.Shift!.Variance);
+        Assert.Contains("1805.50", viewModel.VarianceLabel);
     }
 }

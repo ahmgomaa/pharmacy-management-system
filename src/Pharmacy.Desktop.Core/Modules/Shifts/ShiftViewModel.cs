@@ -1,12 +1,21 @@
 using System.Collections.ObjectModel;
+using System.Globalization;
+using Pharmacy.Desktop.Core.Data;
 using Pharmacy.Desktop.Core.Infrastructure;
 using Pharmacy.Desktop.Core.Localization;
+using Pharmacy.Desktop.Core.Modules.Cash;
+using Pharmacy.Desktop.Core.Modules.Returns;
 
 namespace Pharmacy.Desktop.Core.Modules.Shifts;
 
+/// <summary>
+/// The shift screen: the float it opened with, what the till took by tender, the expenses and cash
+/// movements booked against it, the expected cash, the counted cash and the variance.
+/// </summary>
 public sealed class ShiftViewModel : ObservableObject
 {
     private readonly IApiClient _apiClient;
+    private readonly ShiftGateway _gateway;
     private readonly Loc _loc;
     private ShiftDetailDto? _shift;
     private decimal _openingAmount = 200m;
@@ -17,19 +26,23 @@ public sealed class ShiftViewModel : ObservableObject
     private string? _statusMessage;
     private bool _isBusy;
 
-    public ShiftViewModel(IApiClient apiClient, Loc loc)
+    public ShiftViewModel(IApiClient apiClient, Loc loc, ShiftGateway? gateway = null)
     {
         _apiClient = apiClient;
+        _gateway = gateway ?? new ShiftGateway(apiClient, null, new SessionContext());
         _loc = loc;
 
-        Movements = new ObservableCollection<CashMovementDto>();
+        Movements = new ObservableCollection<MovementRow>();
+        Tenders = new ObservableCollection<TenderTotalRow>();
         RefreshCommand = new AsyncRelayCommand(LoadAsync, () => !IsBusy);
-        OpenCommand = new AsyncRelayCommand(OpenAsync, () => !IsBusy);
+        OpenCommand = new AsyncRelayCommand(OpenAsync, () => !IsBusy && !HasShift);
         MovementCommand = new AsyncRelayCommand(AddMovementAsync, () => !IsBusy && IsOpen);
         CloseCommand = new AsyncRelayCommand(CloseAsync, () => !IsBusy && IsOpen);
     }
 
-    public ObservableCollection<CashMovementDto> Movements { get; }
+    public ObservableCollection<MovementRow> Movements { get; }
+
+    public ObservableCollection<TenderTotalRow> Tenders { get; }
 
     public AsyncRelayCommand RefreshCommand { get; }
     public AsyncRelayCommand OpenCommand { get; }
@@ -52,11 +65,18 @@ public sealed class ShiftViewModel : ObservableObject
 
     public bool IsOpen => _shift is { Status: "OPEN" };
 
+    /// <summary>Whether the shift has been closed, which is the only time there is a closer to name.</summary>
+    public bool IsClosed => _shift is { Status: "CLOSED" };
+
     public string Status => _shift?.Status ?? _loc["shift.none"];
 
     public string OpenedLabel => _shift is null
         ? _loc["shift.none"]
-        : _loc["shift.openedAt"] + " " + _shift.OpenedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm");
+        : _loc["shift.openedAt"] + " " + _shift.OpenedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
+
+    public string OpenedByLabel => string.IsNullOrWhiteSpace(_shift?.OpenedByName) ? string.Empty : _shift!.OpenedByName!;
+
+    public string ClosedByLabel => string.IsNullOrWhiteSpace(_shift?.ClosedByName) ? string.Empty : _shift!.ClosedByName!;
 
     public string OpeningLabel => _shift is null ? _loc.FormatMoney(0) : _loc.FormatMoney(_shift.OpeningAmount);
 
@@ -64,9 +84,20 @@ public sealed class ShiftViewModel : ObservableObject
 
     public string MovementsTotalLabel => _loc.FormatMoney(MovementsTotal);
 
-    public string ExpectedLabel => _shift?.ExpectedClosingAmount is { } expected
-        ? _loc.FormatMoney(expected)
-        : _loc["shift.notClosed"];
+    public string SalesLabel => _loc.FormatMoney(Tenders.Sum(tender => tender.Amount));
+
+    public string ExpensesLabel => _loc.FormatMoney(_shift?.ExpensesTotal ?? 0m);
+
+    public string CashInLabel => _loc.FormatMoney(_shift?.CashInTotal ?? 0m);
+
+    public string CashOutLabel => _loc.FormatMoney(_shift?.CashOutTotal ?? 0m);
+
+    public string RefundLabel => _loc.FormatMoney(_shift?.RefundTotal ?? 0m);
+
+    /// <summary>The figure the drawer should hold now: float, plus cash takings, plus the movements.</summary>
+    public string ExpectedLabel => _shift is null
+        ? _loc["shift.notClosed"]
+        : _loc.FormatMoney(_shift.ExpectedClosingAmount ?? _shift.ExpectedCash);
 
     public string ActualLabel => _shift?.ActualClosingAmount is { } actual ? _loc.FormatMoney(actual) : _loc["shift.notClosed"];
 
@@ -133,21 +164,23 @@ public sealed class ShiftViewModel : ObservableObject
         }
     }
 
+    public string Hint => _loc["shift.hint"];
+
     public async Task LoadAsync()
     {
         IsBusy = true;
         try
         {
-            var current = await _apiClient.GetCurrentShiftDetailAsync(CancellationToken.None);
+            var current = await _gateway.GetCurrentShiftDetailAsync(CancellationToken.None);
             Shift = current.IsSuccess ? current.Value : null;
 
-            var movements = await _apiClient.GetCashMovementsAsync(CancellationToken.None);
+            var movements = await _gateway.GetCashMovementsAsync(Shift?.Id, CancellationToken.None);
             Movements.Clear();
             if (movements.IsSuccess && movements.Value is not null)
             {
                 foreach (var movement in movements.Value)
                 {
-                    Movements.Add(movement);
+                    Movements.Add(new MovementRow(movement, KindLabel(movement), _loc));
                 }
             }
 
@@ -155,6 +188,8 @@ public sealed class ShiftViewModel : ObservableObject
             {
                 StatusMessage = DescribeError(current.Error, "shift.failed");
             }
+
+            RaiseTotals();
         }
         finally
         {
@@ -173,7 +208,7 @@ public sealed class ShiftViewModel : ObservableObject
         IsBusy = true;
         try
         {
-            var opened = await _apiClient.OpenShiftDetailAsync(OpeningAmount, CancellationToken.None);
+            var opened = await _gateway.OpenShiftDetailAsync(OpeningAmount, CancellationToken.None);
             if (!opened.IsSuccess || opened.Value is null)
             {
                 StatusMessage = DescribeError(opened.Error, "shift.failed");
@@ -181,6 +216,8 @@ public sealed class ShiftViewModel : ObservableObject
             }
 
             Shift = opened.Value;
+            // The session carries the shift and the register so the till's own reads know where they are.
+            SessionBinder.ApplyShift(SessionContext.Current, opened.Value.Id, opened.Value.RegisterId);
             ClosingAmount = 0;
             StatusMessage = _loc["shift.opened"];
             return true;
@@ -199,18 +236,25 @@ public sealed class ShiftViewModel : ObservableObject
             return false;
         }
 
+        if (string.IsNullOrWhiteSpace(MovementReason))
+        {
+            StatusMessage = _loc["cash.reasonRequired"];
+            return false;
+        }
+
         IsBusy = true;
         try
         {
-            var reason = string.IsNullOrWhiteSpace(MovementReason) ? null : MovementReason.Trim();
-            var movement = await _apiClient.AddCashMovementAsync(MovementKind, MovementAmount, reason, _shift?.Id, CancellationToken.None);
+            var movement = await _gateway.AddCashMovementAsync(MovementKind, MovementAmount, MovementReason.Trim(),
+                _shift?.Id, CancellationToken.None);
+
             if (!movement.IsSuccess || movement.Value is null)
             {
                 StatusMessage = DescribeError(movement.Error, "shift.failed");
                 return false;
             }
 
-            Movements.Insert(0, movement.Value);
+            Movements.Insert(0, new MovementRow(movement.Value, KindLabel(movement.Value), _loc));
             MovementAmount = 0;
             MovementReason = string.Empty;
             StatusMessage = _loc["shift.movementSaved"];
@@ -240,7 +284,7 @@ public sealed class ShiftViewModel : ObservableObject
         IsBusy = true;
         try
         {
-            var closed = await _apiClient.CloseShiftAsync(_shift.Id, ClosingAmount, CancellationToken.None);
+            var closed = await _gateway.CloseShiftAsync(_shift.Id, ClosingAmount, CancellationToken.None);
             if (!closed.IsSuccess || closed.Value is null)
             {
                 StatusMessage = DescribeError(closed.Error, "shift.failed");
@@ -257,25 +301,73 @@ public sealed class ShiftViewModel : ObservableObject
         }
     }
 
+    private string KindLabel(CashMovementDto movement)
+    {
+        var kind = movement.Kind;
+        if (string.IsNullOrWhiteSpace(kind))
+        {
+            kind = movement.MovementType == "EXPENSE" ? "expense"
+                : movement.MovementType == "CASH_REFUND" ? "refund"
+                : movement.Amount >= 0 ? "in" : "out";
+        }
+
+        return kind switch
+        {
+            "in" => _loc["shift.kind.in"],
+            "out" => _loc["shift.kind.out"],
+            "expense" => _loc["shift.kind.expense"],
+            "refund" => _loc["shift.kind.refund"],
+            _ => movement.MovementType
+        };
+    }
+
     private void RaiseShiftChanged()
     {
         OnPropertyChanged(nameof(HasShift));
         OnPropertyChanged(nameof(IsOpen));
+        OnPropertyChanged(nameof(IsClosed));
         OnPropertyChanged(nameof(Status));
         OnPropertyChanged(nameof(OpenedLabel));
+        OnPropertyChanged(nameof(OpenedByLabel));
+        OnPropertyChanged(nameof(ClosedByLabel));
         OnPropertyChanged(nameof(OpeningLabel));
         OnPropertyChanged(nameof(ExpectedLabel));
         OnPropertyChanged(nameof(ActualLabel));
         OnPropertyChanged(nameof(VarianceLabel));
         OnPropertyChanged(nameof(HasClosedAmounts));
+        OnPropertyChanged(nameof(SalesLabel));
+        OnPropertyChanged(nameof(ExpensesLabel));
+        OnPropertyChanged(nameof(CashInLabel));
+        OnPropertyChanged(nameof(CashOutLabel));
+        OnPropertyChanged(nameof(RefundLabel));
+        RaiseTenders();
+        OpenCommand.RaiseCanExecuteChanged();
         MovementCommand.RaiseCanExecuteChanged();
         CloseCommand.RaiseCanExecuteChanged();
+    }
+
+    private void RaiseTenders()
+    {
+        Tenders.Clear();
+        if (_shift is not null)
+        {
+            Tenders.Add(new TenderTotalRow(_loc["tender.cash"], _shift.CashTotal, _loc));
+            Tenders.Add(new TenderTotalRow(_loc["tender.instapay"], _shift.InstapayTotal, _loc));
+            Tenders.Add(new TenderTotalRow(_loc["tender.wallet"], _shift.WalletTotal, _loc));
+            Tenders.Add(new TenderTotalRow(_loc["tender.credit"], _shift.CreditTotal, _loc));
+        }
     }
 
     private void RaiseTotals()
     {
         OnPropertyChanged(nameof(MovementsTotal));
         OnPropertyChanged(nameof(MovementsTotalLabel));
+        OnPropertyChanged(nameof(SalesLabel));
+        OnPropertyChanged(nameof(ExpensesLabel));
+        OnPropertyChanged(nameof(CashInLabel));
+        OnPropertyChanged(nameof(CashOutLabel));
+        OnPropertyChanged(nameof(RefundLabel));
+        OnPropertyChanged(nameof(ExpectedLabel));
     }
 
     private string DescribeError(ApiErrorBody? error, string fallbackKey)
@@ -292,4 +384,14 @@ public sealed class ShiftViewModel : ObservableObject
 
         return string.IsNullOrWhiteSpace(error.Message) ? _loc[fallbackKey] : error.Message!;
     }
+}
+
+/// <summary>One tender and what the shift took in it.</summary>
+public sealed class TenderTotalRow(string label, decimal amount, Loc loc)
+{
+    public string Label { get; } = label;
+
+    public decimal Amount { get; } = amount;
+
+    public string AmountLabel { get; } = loc.FormatMoney(amount);
 }

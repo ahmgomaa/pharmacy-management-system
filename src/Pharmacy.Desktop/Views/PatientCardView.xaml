@@ -1,0 +1,209 @@
+<UserControl x:Class="Pharmacy.Desktop.Views.PatientCardView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:loc="clr-namespace:Pharmacy.Desktop.Core.Localization;assembly=Pharmacy.Desktop.Core"
+             xmlns:conv="clr-namespace:Pharmacy.Desktop.Converters"
+             PreviewKeyDown="OnPreviewKeyDown">
+    <UserControl.Resources>
+        <Style x:Key="Caption" TargetType="TextBlock" BasedOn="{StaticResource HeaderLabel}" />
+        <Style x:Key="Num" TargetType="TextBlock">
+            <Setter Property="FlowDirection" Value="LeftToRight" />
+            <Setter Property="HorizontalAlignment" Value="Right" />
+        </Style>
+        <Style x:Key="InlineMessage" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Foreground" Value="{StaticResource MutedTextBrush}" />
+            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding StatusIsError}" Value="True">
+                    <Setter Property="Foreground" Value="{StaticResource ErrorBrush}" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+    </UserControl.Resources>
+
+    <Grid Background="{StaticResource AppBackgroundBrush}" Margin="4">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <Border Grid.Row="0" Style="{StaticResource GroupFrame}" Margin="0,0,0,4">
+            <StackPanel>
+                <TextBlock FontSize="14" FontWeight="SemiBold" Margin="0,0,0,4" Text="{Binding Title}" />
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Style="{StaticResource Caption}" Margin="0,0,4,0"
+                               Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[medicines.searchAction]}" />
+                    <TextBox x:Name="SearchBox" Width="260"
+                             ToolTip="{Binding Source={x:Static loc:Loc.Instance}, Path=[patient.search]}"
+                             Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"
+                             KeyDown="OnSearchKeyDown" />
+                    <Button MinWidth="70" Margin="4,0,0,0" Command="{Binding SearchCommand}"
+                            Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[medicines.searchAction]}" />
+                    <ComboBox Width="240" Margin="10,0,0,0" ItemsSource="{Binding Patients}"
+                              SelectedItem="{Binding SelectedPatient}" DisplayMemberPath="Name" />
+                    <Button MinWidth="110" Margin="4,0,0,0" Command="{Binding OpenCommand}"
+                            Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[patient.open]}" />
+                </StackPanel>
+            </StackPanel>
+        </Border>
+
+        <Border Grid.Row="1" Style="{StaticResource GroupFrame}" Margin="0,0,0,4">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+
+                <TextBlock Grid.Row="0" Grid.Column="0" Style="{StaticResource Caption}" Margin="0,0,6,4"
+                           Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[patient.name]}" />
+                <TextBlock Grid.Row="0" Grid.Column="1" FontWeight="SemiBold" Margin="0,0,16,4" Text="{Binding PatientName}" />
+                <TextBlock Grid.Row="0" Grid.Column="2" Style="{StaticResource Caption}" Margin="0,0,6,4"
+                           Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[patient.phone]}" />
+                <TextBlock Grid.Row="0" Grid.Column="3" Margin="0,0,16,4" Text="{Binding PhoneLabel}" />
+                <TextBlock Grid.Row="0" Grid.Column="4" Style="{StaticResource Caption}" Margin="0,0,6,4"
+                           Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[patient.code]}" />
+                <TextBlock Grid.Row="0" Grid.Column="5" Margin="0,0,16,4" Text="{Binding CodeLabel}" />
+
+                <TextBlock Grid.Row="1" Grid.Column="0" Style="{StaticResource Caption}" Margin="0,0,6,0"
+                           Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[patient.note]}" />
+                <TextBox Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="3" Height="46" AcceptsReturn="True"
+                         TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" Margin="0,0,16,0"
+                         Text="{Binding Note, UpdateSourceTrigger=PropertyChanged}" />
+                <Button Grid.Row="1" Grid.Column="4" Grid.ColumnSpan="2" MinWidth="130" HorizontalAlignment="Left"
+                        Command="{Binding SaveNoteCommand}"
+                        Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[patient.saveNote]}" />
+            </Grid>
+        </Border>
+
+        <Border Grid.Row="2" Style="{StaticResource SunkenFrame}" Margin="0,0,0,4">
+            <TabControl Background="{StaticResource PanelBrush}">
+                <TabItem Header="{Binding PrescriptionsTabLabel}">
+                    <DataGrid x:Name="PrescriptionsGrid" AutoGenerateColumns="False" IsReadOnly="True"
+                              ItemsSource="{Binding Prescriptions}" SelectedItem="{Binding SelectedPrescription}">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.rxNumber]}"
+                                                Binding="{Binding PrescriptionNumber}" Width="130" />
+                            <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.rxIssued]}"
+                                                Binding="{Binding IssueDate, StringFormat={}{0:yyyy-MM-dd}}" Width="100" />
+                            <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.rxValid]}"
+                                                Binding="{Binding ValidUntil, StringFormat={}{0:yyyy-MM-dd}}" Width="100" />
+                            <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.rxPrescriber]}"
+                                                Binding="{Binding PrescriberName}" Width="*" MinWidth="160" />
+                            <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.regLicense]}"
+                                                Binding="{Binding PrescriberLicense}" Width="110" />
+                            <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.rxItems]}"
+                                                Binding="{Binding ItemCount}" Width="70">
+                                <DataGridTextColumn.ElementStyle>
+                                    <Style TargetType="TextBlock" BasedOn="{StaticResource Num}" />
+                                </DataGridTextColumn.ElementStyle>
+                            </DataGridTextColumn>
+                            <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[prescription.refills]}"
+                                                Binding="{Binding Refills}" Width="70" />
+                            <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.rxStatus]}"
+                                                Binding="{Binding Status, Converter={StaticResource ClinicalLabel}, ConverterParameter=status}" Width="100" />
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </TabItem>
+
+                <TabItem Header="{Binding DispensedTabLabel}">
+                    <DataGrid AutoGenerateColumns="False" IsReadOnly="True" ItemsSource="{Binding Dispensed}">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.dispensedOn]}"
+                                                Binding="{Binding DispensedOn}" Width="130" />
+                            <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.regInvoice]}"
+                                                Binding="{Binding InvoiceNumber}" Width="130" />
+                            <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.prescriptionNumber]}"
+                                                Binding="{Binding PrescriptionNumber}" Width="120" />
+                            <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.nameEn]}"
+                                                Binding="{Binding MedicineName}" Width="*" MinWidth="180" />
+                            <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.qty]}"
+                                                Binding="{Binding Quantity, StringFormat={}{0:0.###}}" Width="70">
+                                <DataGridTextColumn.ElementStyle>
+                                    <Style TargetType="TextBlock" BasedOn="{StaticResource Num}" />
+                                </DataGridTextColumn.ElementStyle>
+                            </DataGridTextColumn>
+                            <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.rxPrescriber]}"
+                                                Binding="{Binding PrescriberName}" Width="160" />
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </TabItem>
+
+                <TabItem Header="{Binding ControlledTabLabel}">
+                    <DataGrid AutoGenerateColumns="False" IsReadOnly="True" ItemsSource="{Binding Controlled}">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.regSeq]}"
+                                                Binding="{Binding RegisterSeq}" Width="56">
+                                <DataGridTextColumn.ElementStyle>
+                                    <Style TargetType="TextBlock" BasedOn="{StaticResource Num}" />
+                                </DataGridTextColumn.ElementStyle>
+                            </DataGridTextColumn>
+                            <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.regDate]}"
+                                                Binding="{Binding DispensedOn}" Width="130" />
+                            <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.nameEn]}"
+                                                Binding="{Binding MedicineName}" Width="*" MinWidth="180" />
+                            <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.rxClass]}"
+                                                Binding="{Binding ControlledClass, Converter={StaticResource ClinicalLabel}, ConverterParameter=class}" Width="110" />
+                            <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.qty]}"
+                                                Binding="{Binding QuantityDispensed, StringFormat={}{0:0.###}}" Width="70">
+                                <DataGridTextColumn.ElementStyle>
+                                    <Style TargetType="TextBlock" BasedOn="{StaticResource Num}" />
+                                </DataGridTextColumn.ElementStyle>
+                            </DataGridTextColumn>
+                            <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.regBatch]}"
+                                                Binding="{Binding BatchNumber}" Width="110" />
+                            <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.regPrescription]}"
+                                                Binding="{Binding PrescriptionNumber}" Width="120" />
+                            <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.regPharmacist]}"
+                                                Binding="{Binding PharmacistName}" Width="140" />
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </TabItem>
+            </TabControl>
+        </Border>
+
+        <Border Grid.Row="3" Style="{StaticResource GroupFrame}" Margin="0,0,0,4">
+            <StackPanel Orientation="Horizontal">
+                <Button MinWidth="140" Command="{Binding NewPrescriptionCommand}"
+                        Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[patient.newPrescription]}" />
+                <TextBlock Style="{StaticResource Caption}" Margin="16,0,6,0" VerticalAlignment="Center"
+                           Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[prescription.receipt]}" />
+                <TextBox Width="150" VerticalAlignment="Center"
+                         Text="{Binding ReceiptNo, UpdateSourceTrigger=PropertyChanged}" />
+                <Button MinWidth="140" Margin="6,0,0,0" Command="{Binding DispenseRefillCommand}"
+                        Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[patient.dispenseRefill]}" />
+                <TextBlock Margin="14,0,0,0" VerticalAlignment="Center" Foreground="{StaticResource MutedTextBrush}"
+                           Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[patient.refillHint]}" />
+            </StackPanel>
+        </Border>
+
+        <Border Grid.Row="4" Style="{StaticResource GroupFrame}">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <Button Grid.Column="0" MinWidth="110" Command="{Binding RefreshCommand}"
+                        Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[patient.refresh]}" />
+                <TextBlock Grid.Column="2" Style="{StaticResource InlineMessage}" Margin="10,0,10,0"
+                           Text="{Binding StatusMessage}"
+                           Visibility="{Binding HasStatus, Converter={StaticResource BoolToVisibility}}" />
+                <TextBlock Grid.Column="3" VerticalAlignment="Center" Foreground="{StaticResource MutedTextBrush}"
+                           Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[patient.hint]}" />
+            </Grid>
+        </Border>
+    </Grid>
+</UserControl>

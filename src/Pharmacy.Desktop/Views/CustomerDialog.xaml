@@ -10,7 +10,6 @@
         ShowInTaskbar="False"
         PreviewKeyDown="OnPreviewKeyDown">
     <Window.Resources>
-        <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
 
         <Style x:Key="FieldLabel" TargetType="TextBlock" BasedOn="{StaticResource HeaderLabel}">
             <Setter Property="Margin" Value="0,0,0,2" />
@@ -62,6 +61,12 @@
             </Setter>
         </Style>
 
+        <Style x:Key="RightCell" TargetType="TextBlock">
+            <Setter Property="FlowDirection" Value="LeftToRight" />
+            <Setter Property="HorizontalAlignment" Value="Right" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+
         <Style x:Key="NameField" TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
             <Setter Property="Template">
                 <Setter.Value>
@@ -93,7 +98,7 @@
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <TextBlock Grid.Row="0" FontSize="{StaticResource HeadlineSmall}" FontWeight="Medium" Margin="0,0,0,12"
+        <TextBlock Grid.Row="0" FontSize="{StaticResource HeadlineSmall}" FontWeight="Medium" Margin="0,6,0,12"
                    Text="{Binding Title}" />
 
         <TabControl Grid.Row="1" SelectedIndex="{Binding TabIndex, Mode=TwoWay}">
@@ -165,6 +170,79 @@
                 <TextBlock Margin="12,10,12,10" FontSize="{StaticResource LabelSmall}"
                            Foreground="{StaticResource OnSurfaceVariantBrush}"
                            Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[customer.tab.empty]}" />
+            </TabItem>
+            <TabItem Style="{StaticResource DialogTab}"
+                     Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[customer.tab.statement]}">
+                <Grid Margin="12,8,12,8">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+
+                    <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,6">
+                        <StackPanel Margin="0,0,8,0">
+                            <TextBlock Style="{StaticResource FieldLabel}"
+                                       Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[statement.from]}" />
+                            <TextBox Width="96" Text="{Binding FromText, UpdateSourceTrigger=PropertyChanged}" />
+                        </StackPanel>
+                        <StackPanel Margin="0,0,8,0">
+                            <TextBlock Style="{StaticResource FieldLabel}"
+                                       Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[statement.to]}" />
+                            <TextBox Width="96" Text="{Binding ToText, UpdateSourceTrigger=PropertyChanged}" />
+                        </StackPanel>
+                        <Button Style="{StaticResource TextButton}" VerticalAlignment="Bottom"
+                                Command="{Binding LoadStatementCommand}"
+                                Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[medicines.refresh]}" />
+                    </StackPanel>
+
+                    <Grid Grid.Row="1">
+                        <DataGrid ItemsSource="{Binding StatementLines}" AutoGenerateColumns="False" IsReadOnly="True"
+                                  CanUserAddRows="False" CanUserDeleteRows="False" SelectionMode="Single">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Width="86"
+                                                    Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[receipt.date]}"
+                                                    Binding="{Binding DateLabel}" />
+                                <DataGridTextColumn Width="*" MinWidth="120"
+                                                    Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[statement.document]}"
+                                                    Binding="{Binding DocumentLabel}" />
+                                <DataGridTextColumn Width="84"
+                                                    Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[statement.debit]}"
+                                                    Binding="{Binding DebitLabel}" ElementStyle="{StaticResource RightCell}" />
+                                <DataGridTextColumn Width="84"
+                                                    Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[statement.credit]}"
+                                                    Binding="{Binding CreditLabel}" ElementStyle="{StaticResource RightCell}" />
+                                <DataGridTextColumn Width="88"
+                                                    Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[statement.balance]}"
+                                                    Binding="{Binding BalanceLabel}" ElementStyle="{StaticResource RightCell}" />
+                            </DataGrid.Columns>
+                        </DataGrid>
+                        <TextBlock FontSize="{StaticResource LabelSmall}" IsHitTestVisible="False"
+                                   Foreground="{StaticResource OnSurfaceVariantBrush}"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center"
+                                   Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[statement.empty]}"
+                                   Visibility="{Binding StatementIsEmpty, Converter={StaticResource BoolToVisibility}}" />
+                    </Grid>
+
+                    <Grid Grid.Row="2" Margin="0,6,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0" VerticalAlignment="Center" FontSize="{StaticResource LabelSmall}"
+                                   Foreground="{StaticResource ErrorBrush}" TextTrimming="CharacterEllipsis"
+                                   Text="{Binding StatementError}"
+                                   Visibility="{Binding HasStatementError, Converter={StaticResource BoolToVisibility}}" />
+                        <StackPanel Grid.Column="1" Orientation="Horizontal">
+                            <TextBlock Style="{StaticResource TotalsLabel}"
+                                       Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[statement.opening]}" />
+                            <TextBlock Style="{StaticResource TotalsValue}" Margin="4,0,10,0" Text="{Binding OpeningLabel}" />
+                            <TextBlock Style="{StaticResource TotalsLabel}"
+                                       Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[statement.closing]}" />
+                            <TextBlock Style="{StaticResource NetValue}" Margin="4,0,0,0" Text="{Binding ClosingLabel}" />
+                        </StackPanel>
+                    </Grid>
+                </Grid>
             </TabItem>
         </TabControl>
 

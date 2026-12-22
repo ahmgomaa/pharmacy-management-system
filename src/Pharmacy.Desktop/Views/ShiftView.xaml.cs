@@ -21,6 +21,18 @@ public partial class ShiftView : UserControl
 
     private ShiftViewModel? ViewModel => DataContext as ShiftViewModel;
 
+    private void OnFloatIconClick(object sender, RoutedEventArgs e)
+    {
+        OpeningBox.Focus();
+        OpeningBox.SelectAll();
+    }
+
+    private void OnCountedIconClick(object sender, RoutedEventArgs e)
+    {
+        ClosingBox.Focus();
+        ClosingBox.SelectAll();
+    }
+
     private async void OnPreviewKeyDown(object sender, KeyEventArgs e)
     {
         if (ViewModel is not { } viewModel)

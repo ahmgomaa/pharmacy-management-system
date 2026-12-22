@@ -1,3 +1,4 @@
+using Pharmacy.Application.Modules.Identity;
 using Pharmacy.Desktop.Core.Infrastructure;
 using Pharmacy.Desktop.Core.Localization;
 
@@ -8,16 +9,29 @@ public sealed class LoginViewModel : ObservableObject
     private readonly IApiClient _apiClient;
     private readonly SessionStore _sessionStore;
     private readonly Loc _loc;
+    private readonly Func<string, string, CancellationToken, Task<LoginResult>>? _localSignIn;
+    private readonly bool _serverConfigured;
     private string _username = string.Empty;
     private string _password = string.Empty;
     private string? _errorMessage;
     private bool _isBusy;
 
-    public LoginViewModel(IApiClient apiClient, SessionStore sessionStore, Loc loc)
+    /// <param name="localSignIn">
+    /// Who the person is, read from the terminal's own database. The installed program has no server, so this
+    /// is the path it signs in on; the API's rules run unchanged, over the database instead of over HTTP.
+    /// </param>
+    /// <param name="serverConfigured">
+    /// Whether an API address was actually set up. When it was not, the server is never asked: a terminal that
+    /// has no server must not spend its sign-in on a connection that cannot answer.
+    /// </param>
+    public LoginViewModel(IApiClient apiClient, SessionStore sessionStore, Loc loc,
+        Func<string, string, CancellationToken, Task<LoginResult>>? localSignIn = null, bool serverConfigured = true)
     {
         _apiClient = apiClient;
         _sessionStore = sessionStore;
         _loc = loc;
+        _localSignIn = localSignIn;
+        _serverConfigured = serverConfigured;
         SignInCommand = new AsyncRelayCommand(SignInAsync, () => !IsBusy);
     }
 
@@ -84,25 +98,11 @@ public sealed class LoginViewModel : ObservableObject
         IsBusy = true;
         try
         {
-            var result = await _apiClient.LoginAsync(Username.Trim(), Password, CancellationToken.None);
-
-            if (!result.IsSuccess || result.Value is null)
+            var session = await ReadSignInAsync();
+            if (session is null)
             {
-                ErrorMessage = DescribeError(result.Error);
                 return false;
             }
-
-            var response = result.Value;
-            var session = new UserSession
-            {
-                Token = response.Token,
-                UserId = response.User.Id,
-                Username = response.User.Username,
-                FullName = response.User.FullName,
-                Permissions = response.Permissions,
-                DefaultBranchId = response.DefaultBranchId,
-                ExpiresAt = response.ExpiresAt
-            };
 
             _sessionStore.Set(session);
             Password = string.Empty;
@@ -118,6 +118,90 @@ public sealed class LoginViewModel : ObservableObject
         {
             IsBusy = false;
         }
+    }
+
+    /// <summary>
+    /// Who the person is: the database the terminal sits on when it has no server, the server when it has one.
+    /// A server that answers and refuses is believed; a server that cannot be reached is not, because that is
+    /// every machine installed from the guide.
+    /// </summary>
+    private async Task<UserSession?> ReadSignInAsync()
+    {
+        ApiErrorBody? serverError = null;
+
+        if (_serverConfigured)
+        {
+            try
+            {
+                var result = await _apiClient.LoginAsync(Username.Trim(), Password, CancellationToken.None);
+                if (result.IsSuccess && result.Value is { } signedIn)
+                {
+                    return new UserSession
+                    {
+                        Token = signedIn.Token,
+                        UserId = signedIn.User.Id,
+                        Username = signedIn.User.Username,
+                        FullName = signedIn.User.FullName,
+                        Permissions = signedIn.Permissions,
+                        DefaultBranchId = signedIn.DefaultBranchId,
+                        ExpiresAt = signedIn.ExpiresAt
+                    };
+                }
+
+                if (result.StatusCode is >= 400 and < 500)
+                {
+                    ErrorMessage = DescribeError(result.Error);
+                    return null;
+                }
+
+                serverError = result.Error;
+            }
+            catch (HttpRequestException)
+            {
+                // Nothing answered on the API address. That is the installed machine, and the database is next.
+            }
+        }
+
+        if (_localSignIn is not null)
+        {
+            LoginResult local;
+            try
+            {
+                local = await _localSignIn(Username.Trim(), Password, CancellationToken.None);
+            }
+            catch (Exception exception)
+            {
+                ErrorMessage = exception.GetBaseException().Message;
+                return null;
+            }
+
+            switch (local.Status)
+            {
+                case LoginStatus.Success when local.Response is { } signedIn:
+                    return new UserSession
+                    {
+                        Token = signedIn.Token,
+                        UserId = signedIn.User.Id,
+                        Username = signedIn.User.Username,
+                        FullName = signedIn.User.FullName,
+                        Permissions = signedIn.Permissions,
+                        DefaultBranchId = signedIn.DefaultBranchId,
+                        ExpiresAt = signedIn.ExpiresAt
+                    };
+                case LoginStatus.Locked:
+                    ErrorMessage = _loc["login.locked"];
+                    return null;
+                case LoginStatus.Disabled:
+                    ErrorMessage = _loc["login.disabled"];
+                    return null;
+                default:
+                    ErrorMessage = _loc["login.failed"];
+                    return null;
+            }
+        }
+
+        ErrorMessage = serverError is null ? _loc["login.offline"] : DescribeError(serverError);
+        return null;
     }
 
     private string DescribeError(ApiErrorBody? error)

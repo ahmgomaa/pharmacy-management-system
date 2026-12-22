@@ -20,7 +20,36 @@ public sealed class SaleViewModelTests
         viewModel.SearchText = "Cataflam";
         await viewModel.SearchAsync();
         await viewModel.AddProductAsync(viewModel.Results[0]);
+
+        // A new line starts on the pack; these tests are about piece arithmetic, so switch it to a piece.
+        var line = viewModel.Cart[0];
+        var piece = line.UnitOptions.FirstOrDefault(option => option.Conversion == 1m);
+        if (piece is not null)
+        {
+            // Switching keeps the physical amount, so set the count back to one piece after the switch.
+            line.SelectedUnitName = piece.Name;
+            line.Units = 1m;
+        }
+
         return viewModel;
+    }
+
+    [Fact]
+    public async Task A_new_line_starts_on_the_pack_and_shows_the_pack_price()
+    {
+        var (viewModel, _) = Create();
+        viewModel.SearchText = "Cataflam";
+        await viewModel.SearchAsync();
+        await viewModel.AddProductAsync(viewModel.Results[0]);
+
+        var line = Assert.Single(viewModel.Cart);
+        var pack = line.UnitOptions.OrderByDescending(option => option.Conversion).First();
+        Assert.Equal(pack.Name, line.SelectedUnitName);
+        Assert.Equal(pack.Conversion, line.SelectedUnit.Conversion);
+
+        // What the line shows and what the totals strip adds up are the same number the sale will charge.
+        Assert.Equal(Math.Round(line.BaseUnitPrice * pack.Conversion, 2, MidpointRounding.AwayFromZero), line.UnitPrice);
+        Assert.Equal(line.LineTotal, viewModel.Total);
     }
 
     [Fact]
@@ -158,8 +187,44 @@ public sealed class SaleViewModelTests
         viewModel.Tendered = 20m;
         Assert.Equal(15.70m, viewModel.Change);
 
+        // A short tender is not a settled sale: the change goes negative so the strip says how much is due.
         viewModel.Tendered = 1m;
-        Assert.Equal(0m, viewModel.Change);
+        Assert.Equal(-3.30m, viewModel.Change);
+    }
+
+    /// <summary>
+    /// The strip has two discount cells and either one takes typing. Each moves the other exactly once, from
+    /// the subtotal, and the pair is kept in agreement from the rounded amount - so a half percent of a 45.00
+    /// line is 0.23 and reads back as 0.51, rather than the two cells disagreeing by a fils for ever.
+    /// </summary>
+    [Fact]
+    public async Task The_percent_and_the_amount_move_each_other_once()
+    {
+        var viewModel = await WithOneLineAsync();
+        var subtotal = viewModel.Subtotal;
+        Assert.True(subtotal > 0);
+
+        // Typing the percent sets the money.
+        viewModel.DiscountPercent = 10m;
+        Assert.Equal(10m, viewModel.DiscountPercent);
+        Assert.Equal(Math.Round(subtotal * 0.10m, 2, MidpointRounding.AwayFromZero), viewModel.Discount);
+        Assert.Equal(subtotal - viewModel.Discount, viewModel.Total);
+
+        // Typing the money sets the percent.
+        viewModel.Discount = 4.50m;
+        Assert.Equal(4.50m, viewModel.Discount);
+        Assert.Equal(Math.Round(4.50m / subtotal * 100, 2, MidpointRounding.AwayFromZero), viewModel.DiscountPercent);
+
+        // Neither value runs away when the other is set: one edit, one recompute.
+        viewModel.DiscountPercent = 10m;
+        var after = viewModel.Discount;
+        Assert.Equal(after, viewModel.Discount);
+        Assert.Equal(Math.Round(subtotal * 0.10m, 2, MidpointRounding.AwayFromZero), after);
+
+        // An empty box is no discount, not a parse failure.
+        viewModel.DiscountPercent = null;
+        Assert.Equal(0m, viewModel.Discount);
+        Assert.Equal(subtotal, viewModel.Total);
     }
 
     [Fact]

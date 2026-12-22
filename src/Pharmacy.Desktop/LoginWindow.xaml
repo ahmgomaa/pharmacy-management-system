@@ -9,8 +9,6 @@
         Background="#F6F7FB"
         ResizeMode="NoResize">
     <Window.Resources>
-        <conv:BooleanToFlowDirectionConverter x:Key="Flow" />
-        <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
     </Window.Resources>
 
     <Grid FlowDirection="{Binding Source={x:Static loc:Loc.Instance}, Path=IsRightToLeft, Converter={StaticResource Flow}}">
@@ -45,7 +43,7 @@
                         Command="{Binding SignInCommand}"
                         Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[login.signin]}" />
 
-                <TextBlock Margin="0,18,0,0" HorizontalAlignment="Center" FontSize="12" Foreground="#9AA4B2" FlowDirection="LeftToRight"
+                <TextBlock x:Name="ServerLabel" Margin="0,18,0,0" HorizontalAlignment="Center" FontSize="12" Foreground="#9AA4B2" FlowDirection="LeftToRight"
                            Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[login.server]}" />
                 <TextBlock x:Name="ServerText" HorizontalAlignment="Center" FontSize="12" Foreground="#9AA4B2" FlowDirection="LeftToRight" />
             </StackPanel>

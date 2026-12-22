@@ -1,0 +1,262 @@
+using Microsoft.EntityFrameworkCore;
+using Pharmacy.Application.Abstractions;
+
+namespace Pharmacy.Infrastructure.Persistence;
+
+/// <summary>
+/// The shift write and its money, moved off the API controllers. The expected cash at close and the
+/// variance are computed in the same statement that reads a shift back, so the screen shows what the
+/// database holds rather than a sum the screen made up.
+/// </summary>
+public sealed class EfShiftRepository(PmsDbContext db) : IShiftRepository
+{
+    public async Task<bool> CanReadAsync(CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            return await db.Database.SqlQuery<int>($"SELECT 1 AS \"Value\"").SingleAsync(cancellationToken) == 1;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    public async Task<ShiftWriteResult> OpenAsync(Guid branchId, Guid userId, Guid? registerId,
+        decimal openingAmount, CancellationToken cancellationToken = default)
+    {
+        if (openingAmount < 0)
+        {
+            return ShiftWriteResult.Fail("INVALID_REQUEST", "The opening amount cannot be negative.", 400);
+        }
+
+        var register = registerId ?? await db.Database
+            .SqlQuery<Guid>($"SELECT id AS \"Value\" FROM registers WHERE branch_id = {branchId} AND is_active ORDER BY register_code LIMIT 1")
+            .FirstOrDefaultAsync(cancellationToken);
+
+        if (register == Guid.Empty)
+        {
+            return ShiftWriteResult.Fail("NO_REGISTER", "No active register exists for this branch.", 409);
+        }
+
+        var open = await db.Database
+            .SqlQuery<Guid>($"SELECT id AS \"Value\" FROM cash_sessions WHERE register_id = {register} AND status = 'OPEN'")
+            .FirstOrDefaultAsync(cancellationToken);
+        if (open != Guid.Empty)
+        {
+            return ShiftWriteResult.Fail("SHIFT_ALREADY_OPEN", "This register already has an open shift.", 409);
+        }
+
+        var container = await db.Database
+            .SqlQuery<Guid>($"SELECT id AS \"Value\" FROM cash_containers WHERE branch_id = {branchId} AND register_id = {register} AND container_type = 'DRAWER' AND is_active ORDER BY name_en LIMIT 1")
+            .FirstOrDefaultAsync(cancellationToken);
+        if (container == Guid.Empty)
+        {
+            return ShiftWriteResult.Fail("NO_CASH_CONTAINER", "No cash drawer is configured for this register.", 409);
+        }
+
+        var shiftId = Guid.NewGuid();
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO cash_sessions (id, branch_id, register_id, cash_container_id, opened_by, opening_amount, status)
+            VALUES ({shiftId}, {branchId}, {register}, {container}, {userId}, {openingAmount}, 'OPEN')
+            """, cancellationToken);
+
+        return new ShiftWriteResult(true, await GetAsync(shiftId, cancellationToken));
+    }
+
+    public async Task<ShiftWriteResult> CloseAsync(Guid shiftId, Guid userId, decimal actualClosingAmount,
+        CancellationToken cancellationToken = default)
+    {
+        var shift = await GetAsync(shiftId, cancellationToken);
+        if (shift is null)
+        {
+            return ShiftWriteResult.Fail("NOT_FOUND", "No shift exists with this identifier.", 404);
+        }
+
+        if (shift.Status != "OPEN")
+        {
+            return ShiftWriteResult.Fail("SHIFT_ALREADY_CLOSED", "This shift is already closed.", 409);
+        }
+
+        if (actualClosingAmount < 0)
+        {
+            return ShiftWriteResult.Fail("INVALID_REQUEST", "The closing amount cannot be negative.", 400);
+        }
+
+        var cashSales = await db.Database.SqlQuery<decimal>($"""
+            SELECT coalesce(sum(amount), 0)::numeric AS "Value"
+            FROM sale_payments
+            WHERE cash_session_id = {shiftId} AND payment_method = 'CASH'
+            """).SingleAsync(cancellationToken);
+
+        // Pay-ins add and pay-outs, expenses and refunds subtract, because a movement is stored signed.
+        var cashMovements = await db.Database.SqlQuery<decimal>($"""
+            SELECT coalesce(sum(amount), 0)::numeric AS "Value"
+            FROM cash_movements
+            WHERE cash_session_id = {shiftId}
+            """).SingleAsync(cancellationToken);
+
+        var expected = shift.OpeningAmount + cashSales + cashMovements;
+        var variance = actualClosingAmount - expected;
+
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            UPDATE cash_sessions
+            SET status = 'CLOSED',
+                closed_by = {userId},
+                closed_at = NOW(),
+                expected_closing_amount = {expected},
+                actual_closing_amount = {actualClosingAmount},
+                variance = {variance},
+                row_version = row_version + 1
+            WHERE id = {shiftId}
+            """, cancellationToken);
+
+        return new ShiftWriteResult(true, await GetAsync(shiftId, cancellationToken));
+    }
+
+    public async Task<ShiftDetail?> GetCurrentAsync(Guid branchId, Guid? registerId,
+        CancellationToken cancellationToken = default)
+    {
+        // The shift's own SQL is concatenated rather than interpolated: a hole in the interpolated string
+        // becomes a parameter, and a parameter at the head of a statement is a syntax error.
+        var sql = ShiftSelect + """
+
+            WHERE s.branch_id = {0}
+              AND s.status = 'OPEN'
+              AND (CAST({1} AS uuid) IS NULL OR s.register_id = CAST({1} AS uuid))
+            ORDER BY s.opened_at DESC
+            LIMIT 1
+            """;
+
+        var rows = await db.Database.SqlQueryRaw<ShiftDetail>(sql, branchId, registerId)
+            .ToListAsync(cancellationToken);
+        return rows.FirstOrDefault();
+    }
+
+    public async Task<ShiftDetail?> GetAsync(Guid shiftId, CancellationToken cancellationToken = default)
+    {
+        var sql = ShiftSelect + """
+
+            WHERE s.id = {0}
+            """;
+
+        var rows = await db.Database.SqlQueryRaw<ShiftDetail>(sql, shiftId).ToListAsync(cancellationToken);
+        return rows.FirstOrDefault();
+    }
+
+    public async Task<CashMovementWriteResult> AddMovementAsync(Guid branchId, Guid userId, Guid? shiftId,
+        string kind, decimal amount, string reason, CancellationToken cancellationToken = default)
+    {
+        if (amount <= 0)
+        {
+            return CashMovementWriteResult.Fail("INVALID_REQUEST", "The amount must be greater than zero.", 400);
+        }
+
+        var normalized = (kind ?? string.Empty).Trim().ToLowerInvariant();
+        if (normalized is not ("in" or "out" or "expense"))
+        {
+            return CashMovementWriteResult.Fail("INVALID_REQUEST", "The kind must be in, out or expense.", 400);
+        }
+
+        // A drawer movement is a claim about money that left or joined the till, so it always says why.
+        if (string.IsNullOrWhiteSpace(reason))
+        {
+            return CashMovementWriteResult.Fail("INVALID_REQUEST", "A cash movement needs a reason.", 400);
+        }
+
+        var shift = await db.Database.SqlQuery<ShiftCashState>($"""
+            SELECT s.id AS "Id", s.cash_container_id AS "ContainerId", s.status AS "Status"
+            FROM cash_sessions s
+            WHERE s.branch_id = {branchId}
+              AND (CAST({shiftId} AS uuid) IS NULL OR s.id = CAST({shiftId} AS uuid))
+              AND s.status = 'OPEN'
+            ORDER BY s.opened_at DESC
+            LIMIT 1
+            """).FirstOrDefaultAsync(cancellationToken);
+
+        if (shift is null)
+        {
+            return CashMovementWriteResult.Fail("NO_OPEN_SHIFT", "No shift is open for this branch.", 409);
+        }
+
+        var movementType = normalized == "expense" ? "EXPENSE" : "ADJUSTMENT";
+        var signedAmount = normalized == "in" ? amount : -amount;
+
+        var movementId = Guid.NewGuid();
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO cash_movements (id, branch_id, cash_container_id, cash_session_id, movement_type, amount,
+                                        reference_type, reference_id, description, created_by)
+            VALUES ({movementId}, {branchId}, {shift.ContainerId}, {shift.Id}, {movementType}, {signedAmount},
+                    'CASH_MOVEMENT', {movementId}, {reason}, {userId})
+            """, cancellationToken);
+
+        var createdByName = await db.Database.SqlQuery<string>($"""
+            SELECT coalesce(full_name, username) AS "Value" FROM users WHERE id = {userId}
+            """).FirstOrDefaultAsync(cancellationToken);
+
+        return new CashMovementWriteResult(true, movementId, shift.Id, normalized, signedAmount, movementType,
+            createdByName);
+    }
+
+    public async Task<IReadOnlyList<CashMovementLine>> ListMovementsAsync(Guid branchId, Guid? shiftId,
+        CancellationToken cancellationToken = default) =>
+        await db.Database.SqlQuery<CashMovementLine>($"""
+            SELECT m.id AS "Id", m.cash_session_id AS "ShiftId", m.movement_type AS "MovementType",
+                   m.amount AS "Amount", m.description AS "Description", m.created_at AS "CreatedAt",
+                   coalesce(u.full_name, u.username) AS "CreatedByName"
+            FROM cash_movements m
+            LEFT JOIN users u ON u.id = m.created_by
+            WHERE m.branch_id = {branchId}
+              AND (CAST({shiftId} AS uuid) IS NULL OR m.cash_session_id = CAST({shiftId} AS uuid))
+            ORDER BY m.created_at DESC
+            LIMIT 200
+            """).ToListAsync(cancellationToken);
+
+    /// <summary>
+    /// One statement for a shift and its money: the payments by method, the drawer movements by kind, and
+    /// the expected cash those two add up to against the opening float.
+    /// </summary>
+    private const string ShiftSelect = """
+        SELECT s.id AS "Id", s.register_id AS "RegisterId", s.branch_id AS "BranchId",
+               s.opening_amount AS "OpeningAmount", s.expected_closing_amount AS "ExpectedClosingAmount",
+               s.actual_closing_amount AS "ActualClosingAmount", s.variance AS "Variance",
+               s.opened_at AS "OpenedAt", s.closed_at AS "ClosedAt", s.status AS "Status",
+               s.row_version AS "RowVersion",
+               coalesce(t.cash_total, 0)::numeric AS "CashTotal",
+               coalesce(t.instapay_total, 0)::numeric AS "InstapayTotal",
+               coalesce(t.wallet_total, 0)::numeric AS "WalletTotal",
+               coalesce(t.credit_total, 0)::numeric AS "CreditTotal",
+               coalesce(m.expenses_total, 0)::numeric AS "ExpensesTotal",
+               coalesce(m.cash_in_total, 0)::numeric AS "CashInTotal",
+               coalesce(m.cash_out_total, 0)::numeric AS "CashOutTotal",
+               coalesce(m.refund_total, 0)::numeric AS "RefundTotal",
+               coalesce(m.movements_total, 0)::numeric AS "MovementsTotal",
+               (s.opening_amount + coalesce(t.cash_total, 0) + coalesce(m.movements_total, 0))::numeric AS "ExpectedCash",
+               coalesce(ob.full_name, ob.username) AS "OpenedByName",
+               coalesce(cb.full_name, cb.username) AS "ClosedByName"
+        FROM cash_sessions s
+        LEFT JOIN (
+            SELECT cash_session_id,
+                   sum(amount) FILTER (WHERE payment_method = 'CASH') AS cash_total,
+                   sum(amount) FILTER (WHERE payment_method = 'INSTAPAY') AS instapay_total,
+                   sum(amount) FILTER (WHERE payment_method = 'WALLET') AS wallet_total,
+                   sum(amount) FILTER (WHERE payment_method = 'CREDIT') AS credit_total
+            FROM sale_payments
+            GROUP BY cash_session_id
+        ) t ON t.cash_session_id = s.id
+        LEFT JOIN (
+            SELECT cash_session_id,
+                   sum(amount) FILTER (WHERE movement_type = 'EXPENSE' AND amount < 0) * -1 AS expenses_total,
+                   sum(amount) FILTER (WHERE movement_type = 'ADJUSTMENT' AND amount > 0) AS cash_in_total,
+                   sum(amount) FILTER (WHERE movement_type = 'ADJUSTMENT' AND amount < 0) AS cash_out_total,
+                   sum(amount) FILTER (WHERE movement_type = 'CASH_REFUND') * -1 AS refund_total,
+                   sum(amount) AS movements_total
+            FROM cash_movements
+            GROUP BY cash_session_id
+        ) m ON m.cash_session_id = s.id
+        LEFT JOIN users ob ON ob.id = s.opened_by
+        LEFT JOIN users cb ON cb.id = s.closed_by
+        """;
+
+    private sealed record ShiftCashState(Guid Id, Guid ContainerId, string Status);
+}

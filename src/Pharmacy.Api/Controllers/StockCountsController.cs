@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using Pharmacy.Api.Authorization;
 using Pharmacy.Api.Problems;
 using Pharmacy.Application.Abstractions;
+using Pharmacy.Contracts.Common;
 using Pharmacy.Infrastructure.Persistence;
 
 namespace Pharmacy.Api.Controllers;
@@ -87,9 +88,16 @@ public sealed class StockCountsController(PmsDbContext db, ICurrentRequestContex
                 FROM stock_balances WHERE batch_id = {line.BatchId} AND branch_id = {branchId}
                 """).SingleAsync(cancellationToken);
 
+            var reason = string.IsNullOrWhiteSpace(line.Reason) ? null : line.Reason.Trim();
+            if (reason is { Length: > 300 })
+            {
+                return this.ProblemWithCode(StatusCodes.Status400BadRequest, "INVALID_REQUEST",
+                    "A reason cannot be longer than 300 characters.");
+            }
+
             await db.Database.ExecuteSqlInterpolatedAsync($"""
-                INSERT INTO stock_count_items (stock_count_id, batch_id, snapshot_quantity, counted_quantity)
-                VALUES ({countId}, {line.BatchId}, {snapshot}, {line.CountedQuantity})
+                INSERT INTO stock_count_items (stock_count_id, batch_id, snapshot_quantity, counted_quantity, reason)
+                VALUES ({countId}, {line.BatchId}, {snapshot}, {line.CountedQuantity}, {reason})
                 """, cancellationToken);
         }
 
@@ -160,7 +168,10 @@ public sealed class StockCountsController(PmsDbContext db, ICurrentRequestContex
 
         var hasVariance = count.Lines.Any(line => line.Difference is not null and not 0);
 
-        if (hasVariance && approverId is null && countedBy == requestContext.UserId.Value)
+        // The approver is always named, whoever posts. Parking an unnamed variance on the counter is a dead
+        // end: the counter cannot approve it (SELF_APPROVAL) and nobody else can (NOT_THE_APPROVER), so the
+        // count could never be applied and the stock could never be corrected.
+        if (hasVariance && approverId is null)
         {
             return this.ProblemWithCode(StatusCodes.Status409Conflict, "APPROVER_REQUIRED",
                 "Name the approver: a count that found a difference has to be approved by someone other than the person who counted it.");
@@ -170,7 +181,7 @@ public sealed class StockCountsController(PmsDbContext db, ICurrentRequestContex
         // for the named approver, and only approving it applies the differences.
         if (hasVariance)
         {
-            var parkedApprover = approverId ?? countedBy;
+            var parkedApprover = approverId!.Value;
             await db.Database.ExecuteSqlInterpolatedAsync($"""
                 UPDATE stock_counts SET status = 'PENDING_APPROVAL', approved_by = CAST({parkedApprover} AS uuid),
                                         approved_at = NULL, updated_at = NOW(), row_version = row_version + 1
@@ -248,6 +259,75 @@ public sealed class StockCountsController(PmsDbContext db, ICurrentRequestContex
         return Ok(await LoadAsync(id, cancellationToken));
     }
 
+    [HttpGet("/stock-counts")]
+    [RequirePermission("inventory.view")]
+    public async Task<IActionResult> List(
+        [FromQuery] DateOnly? from,
+        [FromQuery] DateOnly? to,
+        [FromQuery] string? status,
+        [FromQuery] string? scope,
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 25,
+        CancellationToken cancellationToken = default)
+    {
+        var branchId = requestContext.BranchId;
+        if (branchId is null)
+        {
+            return this.ProblemWithCode(StatusCodes.Status401Unauthorized, "NOT_ALLOWED", "A branch is required.");
+        }
+
+        var wanted = string.IsNullOrWhiteSpace(status) ? null : status.Trim().ToUpperInvariant();
+        if (wanted is not null && wanted is not ("OPEN" or "COUNTING" or "PENDING_APPROVAL" or "APPROVED" or "CANCELLED"))
+        {
+            return this.ProblemWithCode(StatusCodes.Status400BadRequest, "INVALID_REQUEST",
+                "The status must be OPEN, COUNTING, PENDING_APPROVAL, APPROVED or CANCELLED.");
+        }
+
+        var text = string.IsNullOrWhiteSpace(scope) ? null : scope.Trim();
+        (page, pageSize) = PageWindow.Normalise(page, pageSize);
+        var skip = (page - 1) * pageSize;
+
+        var totalCount = await db.Database.SqlQuery<int>($"""
+            SELECT count(*)::int AS "Value"
+            FROM stock_counts c
+            WHERE c.branch_id = {branchId.Value}
+              AND ({from}::date IS NULL OR c.created_at::date >= {from}::date)
+              AND ({to}::date IS NULL OR c.created_at::date <= {to}::date)
+              AND ({wanted}::text IS NULL OR c.status = {wanted}::text)
+              AND ({text}::text IS NULL
+                   OR coalesce(c.scope_description, '') ILIKE '%' || {text}::text || '%'
+                   OR c.count_number ILIKE '%' || {text}::text || '%')
+            """).SingleAsync(cancellationToken);
+
+        var rows = await db.Database.SqlQuery<StockCountRow>($"""
+            SELECT c.id AS "Id", c.count_number AS "CountNumber", c.status AS "Status",
+                   c.scope_description AS "Scope", c.created_at AS "CreatedAt", c.approved_at AS "ApprovedAt",
+                   cu.full_name AS "CountedBy", au.full_name AS "ApprovedBy",
+                   p.count_number AS "ParentCountNumber",
+                   count(i.id)::int AS "LineCount",
+                   count(i.id) FILTER (WHERE coalesce(i.difference, 0) <> 0)::int AS "VarianceCount",
+                   coalesce(sum(i.difference), 0)::numeric AS "NetDifference"
+            FROM stock_counts c
+            LEFT JOIN stock_count_items i ON i.stock_count_id = c.id
+            LEFT JOIN users cu ON cu.id = c.counted_by
+            LEFT JOIN users au ON au.id = c.approved_by
+            LEFT JOIN stock_counts p ON p.id = c.parent_count_id
+            WHERE c.branch_id = {branchId.Value}
+              AND ({from}::date IS NULL OR c.created_at::date >= {from}::date)
+              AND ({to}::date IS NULL OR c.created_at::date <= {to}::date)
+              AND ({wanted}::text IS NULL OR c.status = {wanted}::text)
+              AND ({text}::text IS NULL
+                   OR coalesce(c.scope_description, '') ILIKE '%' || {text}::text || '%'
+                   OR c.count_number ILIKE '%' || {text}::text || '%')
+            GROUP BY c.id, c.count_number, c.status, c.scope_description, c.created_at, c.approved_at,
+                     cu.full_name, au.full_name, p.count_number
+            ORDER BY c.created_at DESC
+            LIMIT {pageSize} OFFSET {skip}
+            """).ToListAsync(cancellationToken);
+
+        return Ok(new PagedResult<StockCountRow>(rows, page, pageSize, totalCount));
+    }
+
     [HttpGet("/stock-counts/{id:guid}")]
     [RequirePermission("inventory.view")]
     public async Task<IActionResult> Get(Guid id, CancellationToken cancellationToken)
@@ -323,8 +403,12 @@ public sealed class StockCountsController(PmsDbContext db, ICurrentRequestContex
 
         var lines = await db.Database.SqlQuery<StockCountLineRow>($"""
             SELECT i.batch_id AS "BatchId", i.snapshot_quantity AS "SnapshotQuantity",
-                   i.counted_quantity AS "CountedQuantity", i.difference AS "Difference"
+                   i.counted_quantity AS "CountedQuantity", i.difference AS "Difference", i.reason AS "Reason",
+                   m.sku AS "Sku", m.name_ar AS "NameAr", m.name_en AS "NameEn",
+                   b.batch_number AS "BatchNumber", b.expiration_date AS "ExpiryDate"
             FROM stock_count_items i
+            JOIN batches b ON b.id = i.batch_id
+            JOIN medicines m ON m.id = b.medicine_id
             WHERE i.stock_count_id = {id}
             """).ToListAsync(cancellationToken);
 
@@ -335,14 +419,19 @@ public sealed class StockCountsController(PmsDbContext db, ICurrentRequestContex
 
 public sealed record StockCountRequest(IReadOnlyList<StockCountLine> Lines, string? Scope = null, Guid? ParentCountId = null);
 
-public sealed record StockCountLine(Guid BatchId, decimal CountedQuantity);
+public sealed record StockCountLine(Guid BatchId, decimal CountedQuantity, string? Reason = null);
 
 internal sealed record StockCountHeader(Guid Id, string CountNumber, string Status, string? Scope, DateTimeOffset CreatedAt,
     Guid? ParentCountId, string? ParentCountNumber, Guid? CountedByUserId);
 
-public sealed record StockCountLineRow(Guid BatchId, decimal SnapshotQuantity, decimal? CountedQuantity, decimal? Difference);
+public sealed record StockCountLineRow(Guid BatchId, decimal SnapshotQuantity, decimal? CountedQuantity, decimal? Difference,
+    string? Reason, string Sku, string NameAr, string NameEn, string BatchNumber, DateOnly ExpiryDate);
 
 public sealed record StockCountPostRequest(Guid? ApproverId = null);
+
+public sealed record StockCountRow(Guid Id, string CountNumber, string Status, string? Scope, DateTimeOffset CreatedAt,
+    DateTimeOffset? ApprovedAt, string? CountedBy, string? ApprovedBy, string? ParentCountNumber, int LineCount,
+    int VarianceCount, decimal NetDifference);
 
 public sealed record StockCountDetail(Guid Id, string CountNumber, string Status, string? Scope,
     DateTimeOffset CreatedAt, Guid? ParentCountId, string? ParentCountNumber, Guid? CountedByUserId,

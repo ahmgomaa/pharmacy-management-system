@@ -1,4 +1,4 @@
-using System.Net;
+﻿using System.Net;
 using System.Text.Json;
 
 namespace Pharmacy.IntegrationTests;
@@ -6,7 +6,7 @@ namespace Pharmacy.IntegrationTests;
 public sealed class HealthEndpointTests(ApiFactory factory) : IClassFixture<ApiFactory>
 {
     [Fact]
-    public async Task Health_reports_the_database_and_the_89_table_schema()
+    public async Task Health_reports_the_database_and_the_schema_tables()
     {
         using var client = factory.CreateClient();
 
@@ -16,6 +16,7 @@ public sealed class HealthEndpointTests(ApiFactory factory) : IClassFixture<ApiF
         using var payload = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
         Assert.Equal("ok", payload.RootElement.GetProperty("status").GetString());
         Assert.Equal("connected", payload.RootElement.GetProperty("database").GetString());
-        Assert.Equal(89, payload.RootElement.GetProperty("tables").GetInt32());
+
+        Assert.Equal(SchemaFile.TableCount(), payload.RootElement.GetProperty("tables").GetInt32());
     }
 }

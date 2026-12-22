@@ -8,7 +8,20 @@ namespace Pharmacy.Desktop.Core.Modules.Purchasing;
 /// </summary>
 public static class PurchasingGatewayFactory
 {
-    public static IPurchasingGateway Create(SessionStore sessions)
+    /// <summary>
+    /// The gateway the orders screen talks to. When the database answers, its reads come from there and the
+    /// rest still goes to the server; when it does not, everything does.
+    /// </summary>
+    public static IPurchasingGateway Create(SessionStore sessions, Func<Pharmacy.Infrastructure.Persistence.PmsDbContext>? contextFactory = null,
+        Guid? branchId = null)
+    {
+        var server = CreateServerGateway(sessions);
+        return contextFactory is null
+            ? server
+            : new PurchasingDbGateway(contextFactory, branchId, server);
+    }
+
+    private static IPurchasingGateway CreateServerGateway(SessionStore sessions)
     {
         var baseUrl = Environment.GetEnvironmentVariable("PMS_API_URL");
         if (string.IsNullOrWhiteSpace(baseUrl))

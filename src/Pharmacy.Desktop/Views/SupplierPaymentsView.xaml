@@ -1,0 +1,318 @@
+<UserControl x:Class="Pharmacy.Desktop.Views.SupplierPaymentsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:loc="clr-namespace:Pharmacy.Desktop.Core.Localization;assembly=Pharmacy.Desktop.Core"
+             xmlns:controls="clr-namespace:Pharmacy.Desktop.Views.Controls"
+             PreviewKeyDown="OnPreviewKeyDown">
+    <UserControl.Resources>
+
+        <Style x:Key="FieldLabel" TargetType="TextBlock" BasedOn="{StaticResource HeaderLabel}">
+            <Setter Property="Margin" Value="0,0,0,2" />
+        </Style>
+
+        <Style x:Key="IconButton" TargetType="Button">
+            <Setter Property="Width" Value="32" />
+            <Setter Property="Height" Value="32" />
+            <Setter Property="Margin" Value="0,2,0,0" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{StaticResource PrimaryBrush}" />
+            <Setter Property="FontFamily" Value="{StaticResource AppFontFamily}" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="SnapsToDevicePixels" Value="True" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Grid>
+                            <Border x:Name="Face" Background="Transparent" CornerRadius="{StaticResource ShapeExtraSmall}">
+                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                            <Border x:Name="State" Background="{StaticResource PrimaryBrush}" Opacity="0"
+                                    CornerRadius="{StaticResource ShapeExtraSmall}" />
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="State" Property="Opacity" Value="0.08" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="State" Property="Opacity" Value="0.16" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.4" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="StripLabelCell" TargetType="Border">
+            <Setter Property="Background" Value="{StaticResource SurfaceContainerBrush}" />
+            <Setter Property="Height" Value="24" />
+            <Setter Property="Padding" Value="6,0" />
+        </Style>
+
+        <Style x:Key="StripValueCell" TargetType="Border">
+            <Setter Property="Background" Value="{StaticResource PanelBrush}" />
+            <Setter Property="BorderBrush" Value="{StaticResource OutlineVariantBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="{StaticResource ShapeExtraSmall}" />
+            <Setter Property="Height" Value="24" />
+            <Setter Property="Padding" Value="6,0" />
+            <Setter Property="Margin" Value="0,0,2,0" />
+        </Style>
+
+        <Style x:Key="RightCell" TargetType="TextBlock">
+            <Setter Property="FlowDirection" Value="LeftToRight" />
+            <Setter Property="HorizontalAlignment" Value="Right" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+    </UserControl.Resources>
+
+    <Grid Background="{StaticResource SurfaceBrush}">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+
+        <Border Grid.Column="0" Width="40" Background="{StaticResource SurfaceContainerLowBrush}"
+                BorderBrush="{StaticResource OutlineVariantBrush}" BorderThickness="0,0,1,0">
+            <StackPanel Margin="4,4,4,4">
+                <Button Style="{StaticResource IconButton}" Click="OnAmountIconClick"
+                        ToolTip="{Binding Source={x:Static loc:Loc.Instance}, Path=[supplier.payments.pay]}">
+                    <TextBlock Text="💵" FontSize="13" />
+                </Button>
+                <Button Style="{StaticResource IconButton}" Click="OnSearchIconClick"
+                        ToolTip="{Binding Source={x:Static loc:Loc.Instance}, Path=[supplier.payments.search]}">
+                    <TextBlock Text="🔍" FontSize="13" />
+                </Button>
+                <Button Style="{StaticResource IconButton}" Command="{Binding RefreshCommand}"
+                        ToolTip="{Binding Source={x:Static loc:Loc.Instance}, Path=[medicines.refresh]}">
+                    <TextBlock Text="↻" FontSize="14" />
+                </Button>
+            </StackPanel>
+        </Border>
+
+        <controls:ScreenLayout Grid.Column="1" Margin="4">
+            <controls:ScreenLayout.HeaderContent>
+                <StackPanel>
+                    <TextBlock FontSize="{StaticResource HeadlineSmall}" FontWeight="Medium"
+                               Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[supplier.payments.title]}" />
+                    <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                        <StackPanel Margin="0,0,8,0">
+                            <TextBlock Style="{StaticResource FieldLabel}"
+                                       Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[supplier.payments.search]}" />
+                            <TextBox x:Name="SearchBox" Width="260" Height="28" VerticalContentAlignment="Center"
+                                     Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"
+                                     KeyDown="OnSearchKeyDown" />
+                        </StackPanel>
+                        <StackPanel Margin="0,0,8,0">
+                            <TextBlock Style="{StaticResource FieldLabel}"
+                                       Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[supplier.payments.from]}" />
+                            <TextBox x:Name="FromBox" Width="110" Height="28" VerticalContentAlignment="Center"
+                                     FlowDirection="LeftToRight"
+                                     Text="{Binding FromText, UpdateSourceTrigger=PropertyChanged}" KeyDown="OnSearchKeyDown" />
+                        </StackPanel>
+                        <StackPanel Margin="0,0,8,0">
+                            <TextBlock Style="{StaticResource FieldLabel}"
+                                       Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[supplier.payments.to]}" />
+                            <TextBox x:Name="ToBox" Width="110" Height="28" VerticalContentAlignment="Center"
+                                     FlowDirection="LeftToRight"
+                                     Text="{Binding ToText, UpdateSourceTrigger=PropertyChanged}" KeyDown="OnSearchKeyDown" />
+                        </StackPanel>
+                        <Button Style="{StaticResource PrimaryButton}" VerticalAlignment="Bottom"
+                                Command="{Binding RefreshCommand}"
+                                Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[supplier.payments.show]}" />
+                    </StackPanel>
+                </StackPanel>
+            </controls:ScreenLayout.HeaderContent>
+
+            <controls:ScreenLayout.MainContent>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+
+                    <Grid Grid.Column="0" Margin="0,0,6,0">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="2*" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                        </Grid.RowDefinitions>
+
+                        <Grid Grid.Row="0">
+                            <DataGrid x:Name="SuppliersGrid" AutoGenerateColumns="False" IsReadOnly="True"
+                                      SelectionMode="Single" CanUserAddRows="False" CanUserDeleteRows="False"
+                                      ItemsSource="{Binding Suppliers}" SelectedItem="{Binding Selected, Mode=TwoWay}">
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Width="100" MinWidth="90"
+                                                        Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[supplier.payments.code]}"
+                                                        Binding="{Binding SupplierCode}" />
+                                    <DataGridTextColumn Width="*" MinWidth="180"
+                                                        Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[supplier.payments.supplier]}"
+                                                        Binding="{Binding Name}" />
+                                    <DataGridTextColumn Width="120" MinWidth="110"
+                                                        Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[supplier.payments.purchased]}"
+                                                        Binding="{Binding PurchasedLabel}"
+                                                        ElementStyle="{StaticResource RightCell}" />
+                                    <DataGridTextColumn Width="120" MinWidth="110"
+                                                        Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[supplier.payments.paid]}"
+                                                        Binding="{Binding PaidLabel}"
+                                                        ElementStyle="{StaticResource RightCell}" />
+                                    <DataGridTextColumn Width="150" MinWidth="130"
+                                                        Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[supplier.payments.owed]}"
+                                                        Binding="{Binding OwedLabel}">
+                                        <DataGridTextColumn.ElementStyle>
+                                            <Style TargetType="TextBlock" BasedOn="{StaticResource RightCell}">
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding OwedIsCredit}" Value="True">
+                                                        <Setter Property="Foreground" Value="{StaticResource InfoBrush}" />
+                                                        <Setter Property="FontWeight" Value="Medium" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </DataGridTextColumn.ElementStyle>
+                                    </DataGridTextColumn>
+                                </DataGrid.Columns>
+                            </DataGrid>
+                            <TextBlock FontSize="{StaticResource LabelSmall}" IsHitTestVisible="False"
+                                       Foreground="{StaticResource OnSurfaceVariantBrush}"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center"
+                                       Text="{Binding EmptyMessage}"
+                                       Visibility="{Binding IsEmpty, Converter={StaticResource BoolToVisibility}}" />
+                        </Grid>
+
+                        <TextBlock Grid.Row="1" Margin="0,4,0,4" FontSize="{StaticResource TitleSmall}"
+                                   Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[supplier.payments.history]}" />
+
+                        <DataGrid Grid.Row="2" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
+                                  ItemsSource="{Binding Payments}">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Width="140" MinWidth="120"
+                                                    Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[supplier.payments.number]}"
+                                                    Binding="{Binding Number}" />
+                                <DataGridTextColumn Width="110" MinWidth="100"
+                                                    Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[supplier.payments.date]}"
+                                                    Binding="{Binding PaidAt, StringFormat={}{0:yyyy-MM-dd}}" />
+                                <DataGridTextColumn Width="100" MinWidth="90"
+                                                    Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[supplier.payments.method]}"
+                                                    Binding="{Binding Method}" />
+                                <DataGridTextColumn Width="150" MinWidth="110"
+                                                    Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[supplier.payments.source]}"
+                                                    Binding="{Binding Source}" />
+                                <DataGridTextColumn Width="*" MinWidth="110"
+                                                    Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[supplier.payments.reference]}"
+                                                    Binding="{Binding Reference}" />
+                                <DataGridTextColumn Width="110" MinWidth="100"
+                                                    Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[supplier.payments.amount]}"
+                                                    Binding="{Binding AmountLabel}"
+                                                    ElementStyle="{StaticResource RightCell}" />
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </Grid>
+
+                    <!-- Record a payment against the selected supplier -->
+                    <Border Grid.Column="1" Width="280" Style="{StaticResource GroupFrame}">
+                        <StackPanel>
+                            <TextBlock Style="{StaticResource FieldLabel}"
+                                       Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[supplier.payments.supplier]}" />
+                            <TextBlock FontSize="{StaticResource TitleSmall}" Text="{Binding SelectedLabel}" />
+                            <Grid Margin="0,4,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" VerticalAlignment="Center" Style="{StaticResource FieldLabel}"
+                                           Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[supplier.payments.owed]}" />
+                                <TextBlock Grid.Column="1" Style="{StaticResource NetValue}" Text="{Binding OwedLabel}" />
+                            </Grid>
+
+                            <TextBlock Style="{StaticResource FieldLabel}" Margin="0,10,0,2"
+                                       Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[supplier.payments.amount]}" />
+                            <TextBox x:Name="AmountBox" Height="28" VerticalContentAlignment="Center" FlowDirection="LeftToRight"
+                                     Text="{Binding Amount, UpdateSourceTrigger=PropertyChanged}" />
+
+                            <TextBlock Style="{StaticResource FieldLabel}" Margin="0,8,0,2"
+                                       Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[supplier.payments.method]}" />
+                            <ComboBox x:Name="MethodBox" Height="28" VerticalContentAlignment="Center"
+                                      SelectedValue="{Binding Method, Mode=TwoWay}" SelectedValuePath="Tag">
+                                <ComboBoxItem Tag="CASH" Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[tender.cash]}" />
+                                <ComboBoxItem Tag="INSTAPAY" Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[tender.instapay]}" />
+                                <ComboBoxItem Tag="WALLET" Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[tender.wallet]}" />
+                            </ComboBox>
+
+                            <StackPanel Visibility="{Binding IsCash, Converter={StaticResource BoolToVisibility}}">
+                                <TextBlock Style="{StaticResource FieldLabel}" Margin="0,8,0,2"
+                                           Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[supplier.payments.source]}" />
+                                <ComboBox Height="28" VerticalContentAlignment="Center"
+                                          ItemsSource="{Binding Containers}" DisplayMemberPath="Label"
+                                          SelectedItem="{Binding Container, Mode=TwoWay}" />
+                            </StackPanel>
+
+                            <TextBlock Style="{StaticResource FieldLabel}" Margin="0,8,0,2"
+                                       Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[supplier.payments.reference]}" />
+                            <TextBox x:Name="ReferenceBox" Height="28" VerticalContentAlignment="Center"
+                                     Text="{Binding Reference, UpdateSourceTrigger=PropertyChanged}" />
+
+                            <Button Margin="0,12,0,0" Style="{StaticResource PrimaryButton}"
+                                    Command="{Binding PayCommand}"
+                                    Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[supplier.payments.pay]}" />
+                        </StackPanel>
+                    </Border>
+                </Grid>
+            </controls:ScreenLayout.MainContent>
+
+            <controls:ScreenLayout.TotalsContent>
+                <StackPanel Orientation="Horizontal">
+                    <Border Style="{StaticResource StripLabelCell}">
+                        <TextBlock Style="{StaticResource TotalsLabel}"
+                                   Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[supplier.payments.suppliers]}" />
+                    </Border>
+                    <Border Style="{StaticResource StripValueCell}">
+                        <TextBlock Style="{StaticResource TotalsValue}" Text="{Binding CountLabel}" />
+                    </Border>
+                    <Border Style="{StaticResource StripLabelCell}">
+                        <TextBlock Style="{StaticResource TotalsLabel}"
+                                   Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[supplier.payments.purchased]}" />
+                    </Border>
+                    <Border Style="{StaticResource StripValueCell}" MinWidth="120">
+                        <TextBlock Style="{StaticResource TotalsValue}" Text="{Binding PurchasedLabel}" />
+                    </Border>
+                    <Border Style="{StaticResource StripLabelCell}">
+                        <TextBlock Style="{StaticResource TotalsLabel}"
+                                   Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[supplier.payments.paid]}" />
+                    </Border>
+                    <Border Style="{StaticResource StripValueCell}" MinWidth="120">
+                        <TextBlock Style="{StaticResource TotalsValue}" Text="{Binding PaidLabel}" />
+                    </Border>
+                    <Border Style="{StaticResource StripLabelCell}">
+                        <TextBlock Style="{StaticResource TotalsLabel}"
+                                   Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[supplier.payments.totalOwed]}" />
+                    </Border>
+                    <Border Style="{StaticResource StripValueCell}" MinWidth="130">
+                        <TextBlock Style="{StaticResource NetValue}" Text="{Binding TotalOwedLabel}" />
+                    </Border>
+                </StackPanel>
+            </controls:ScreenLayout.TotalsContent>
+
+            <controls:ScreenLayout.ActionContent>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Grid.Column="0" VerticalAlignment="Center" FontSize="{StaticResource LabelSmall}"
+                               Foreground="{StaticResource ErrorBrush}" TextTrimming="CharacterEllipsis"
+                               Text="{Binding StatusMessage}"
+                               Visibility="{Binding HasStatus, Converter={StaticResource BoolToVisibility}}" />
+                    <StackPanel Grid.Column="1" Orientation="Horizontal">
+                        <TextBlock VerticalAlignment="Center" Margin="0,0,8,0" FontSize="{StaticResource LabelSmall}"
+                                   Foreground="{StaticResource OnSurfaceVariantBrush}" Text="{Binding Hint}" />
+                        <Button Command="{Binding RefreshCommand}"
+                                Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[medicines.refresh], StringFormat={}{0} (F5)}" />
+                    </StackPanel>
+                </Grid>
+            </controls:ScreenLayout.ActionContent>
+        </controls:ScreenLayout>
+    </Grid>
+</UserControl>
