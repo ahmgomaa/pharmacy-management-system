@@ -7,6 +7,7 @@ using Pharmacy.Desktop.Core.Infrastructure;
 using Pharmacy.Desktop.Core.Localization;
 using Pharmacy.Desktop.Core.Modules.Catalog;
 using Pharmacy.Desktop.Core.Modules.Login;
+using Pharmacy.Desktop.Core.Modules.Sales;
 using Pharmacy.Desktop.Core.Modules.Shell;
 using Pharmacy.Desktop.Core.Navigation;
 using Pharmacy.Desktop.Views;
@@ -52,8 +53,8 @@ public static class ScreenshotHarness
         };
         Render(new LoginWindow { DataContext = loginViewModel }, 520, 640, Path.Combine(directory, "01-login-ar.png"));
 
-        var liveGateway = await TryCreateLiveGatewayAsync();
-        var gateway = liveGateway ?? (IMedicinesGateway)new DemoMedicinesGateway();
+        var liveClient = await TryCreateLiveClientAsync();
+        var apiClient = liveClient ?? (IApiClient)new DemoApiClient();
 
         var session = new UserSession
         {
@@ -67,7 +68,7 @@ public static class ScreenshotHarness
         };
 
         var navigation = new NavigationService();
-        ModuleRegistry.Register(navigation, gateway, loc);
+        ModuleRegistry.Register(navigation, apiClient, loc);
         var shellViewModel = new ShellViewModel(AppConfig.FromEnvironment(), session, navigation, loc, new DemoApiClient());
         var shellWindow = new ShellWindow { DataContext = shellViewModel };
         shellViewModel.Start();
@@ -78,11 +79,29 @@ public static class ScreenshotHarness
         }
 
         Render(shellWindow, 1280, 760, Path.Combine(directory, "02-shell-medicines-ar.png"));
+
+        if (navigation.Select("sales.pos") && navigation.CurrentContent is SaleView { DataContext: SaleViewModel sale })
+        {
+            SaleView.PrintingEnabled = false;
+            await sale.EnsureShiftAsync();
+            sale.SearchText = "para";
+            await sale.SearchAsync();
+            foreach (var product in sale.Results.Take(3).ToList())
+            {
+                await sale.AddProductAsync(product);
+            }
+
+            sale.CustomerName = "أحمد جمال";
+            sale.Discount = 5;
+            sale.Tendered = 200;
+            Render(shellWindow, 1280, 760, Path.Combine(directory, "04-sale-ar.png"));
+        }
+
         shellViewModel.Dispose();
 
         loc.SetLanguage(false);
         var englishNavigation = new NavigationService();
-        ModuleRegistry.Register(englishNavigation, gateway, loc);
+        ModuleRegistry.Register(englishNavigation, apiClient, loc);
         var englishViewModel = new ShellViewModel(AppConfig.FromEnvironment(), session, englishNavigation, loc, new DemoApiClient());
         var englishWindow = new ShellWindow { DataContext = englishViewModel };
         englishViewModel.Start();
@@ -96,7 +115,7 @@ public static class ScreenshotHarness
         englishViewModel.Dispose();
     }
 
-    private static async Task<IMedicinesGateway?> TryCreateLiveGatewayAsync()
+    private static async Task<IApiClient?> TryCreateLiveClientAsync()
     {
         var baseUrl = Environment.GetEnvironmentVariable("PMS_API_URL");
         var username = Environment.GetEnvironmentVariable("PMS_API_USER");
