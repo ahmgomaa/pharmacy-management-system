@@ -50,7 +50,7 @@ jobs:
         run: |
           count=$(psql -h localhost -U postgres -d pms -tAc "select count(*) from information_schema.tables where table_schema = 'public' and table_type = 'BASE TABLE'")
           echo "public tables: $count"
-          test "$count" = "89"
+          test "$count" = "91"
 
       - name: Apply append-only pms_app grants
         env:
