@@ -384,6 +384,7 @@ public sealed class EmbeddedEngine
         var executable = Path.Combine(PgRoot, "bin", tool);
         var startInfo = new ProcessStartInfo(executable)
         {
+            RedirectStandardInput = true,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
             UseShellExecute = false,
