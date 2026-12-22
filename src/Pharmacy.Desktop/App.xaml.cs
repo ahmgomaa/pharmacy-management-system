@@ -47,6 +47,35 @@ public partial class App : System.Windows.Application
         {
             // A first run that cannot finish says what stopped it, in the program's own words, and leaves the
             // folders it made in place: the next launch carries on from there instead of starting again.
+            var reason = exception.GetBaseException().ToString();
+            var logDirectory = AppHost.Engine?.LogDir ?? AppContext.BaseDirectory;
+            try
+            {
+                Directory.CreateDirectory(logDirectory);
+                File.WriteAllText(Path.Combine(logDirectory, "startup-error.txt"), reason);
+            }
+            catch (IOException)
+            {
+                // If the reason cannot be written down it is still shown, and the run still stops here.
+            }
+
+            // A capture has nobody to dismiss a message box, so the reason goes where the workflow reads it.
+            if (args.Contains("--screenshots", StringComparer.OrdinalIgnoreCase))
+            {
+                try
+                {
+                    File.WriteAllText(
+                        Path.Combine(ScreenshotHarness.ResolveOutputDirectory(args), "startup-error.txt"), reason);
+                }
+                catch (IOException)
+                {
+                    // Nothing more to do: the log above already has it.
+                }
+
+                Shutdown(1);
+                return;
+            }
+
             MessageBox.Show(
                 exception.GetBaseException().Message,
                 AppHost.Loc.IsArabic ? "إعداد البرنامج" : "Setting up the program",
