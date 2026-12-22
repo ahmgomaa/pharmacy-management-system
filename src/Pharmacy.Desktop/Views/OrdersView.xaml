@@ -52,9 +52,6 @@
                         <StackPanel Grid.Column="1" Orientation="Horizontal">
                             <Button MinWidth="90" Command="{Binding RefreshCommand}"
                                     Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.refresh]}" />
-                            <Button Style="{StaticResource PrimaryButton}" MinWidth="110" Margin="4,0,0,0"
-                                    Command="{Binding NewOrderCommand}"
-                                    Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.new]}" />
                         </StackPanel>
                     </Grid>
 
@@ -84,7 +81,9 @@
                         <TextBox Width="92" MinWidth="92" Text="{Binding ToDateText, UpdateSourceTrigger=PropertyChanged}" />
                         <Button MinWidth="70" Margin="6,0,0,0" Command="{Binding ApplyFiltersCommand}"
                                 Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[medicines.searchAction]}" />
-                        <TextBox x:Name="OrderSearchBox" Width="170" MinWidth="170" Margin="12,0,0,0"
+                        <TextBlock Style="{StaticResource Caption}" Margin="12,0,4,0"
+                                   Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.search]}" />
+                        <TextBox x:Name="OrderSearchBox" Width="170" MinWidth="170"
                                  ToolTip="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.search]}"
                                  Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" />
                     </StackPanel>
@@ -127,7 +126,7 @@
                             <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.status]}"
                                                 Binding="{Binding StatusLabel}" Width="64" MinWidth="64" />
                             <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.total]}"
-                                                Binding="{Binding Total, StringFormat={}{0:0.00}}" Width="66" MinWidth="66">
+                                                Binding="{Binding Total, StringFormat={}{0:0.00}}" Width="92" MinWidth="92">
                                 <DataGridTextColumn.ElementStyle>
                                     <Style TargetType="TextBlock">
                                         <Setter Property="FlowDirection" Value="LeftToRight" />
@@ -254,7 +253,7 @@
                                             </DataGridTextColumn.ElementStyle>
                                         </DataGridTextColumn>
                                         <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.remaining]}"
-                                                            Binding="{Binding Remaining, StringFormat={}{0:0.###}}" Width="58" MinWidth="58">
+                                                            Binding="{Binding Remaining, StringFormat={}{0:0.###}}" Width="86" MinWidth="86">
                                             <DataGridTextColumn.ElementStyle>
                                                 <Style TargetType="TextBlock">
                                                     <Setter Property="FlowDirection" Value="LeftToRight" />

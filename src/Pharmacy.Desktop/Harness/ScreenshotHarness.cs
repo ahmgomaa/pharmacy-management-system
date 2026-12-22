@@ -312,8 +312,12 @@ public static class ScreenshotHarness
                     orders.ReceiveLines[0].ShelfLocation = "A-03";
                 }
 
-                orders.SupplierInvoiceNumber = "INV-8891";
-                orders.SupplierInvoiceDateText = "2026-12-21";
+                // Only when there is an order to receive against: sample values in empty fields read as real.
+                if (orders.SelectedOrder is not null)
+                {
+                    orders.SupplierInvoiceNumber = "INV-8891";
+                    orders.SupplierInvoiceDateText = "2026-12-21";
+                }
                 orders.SelectedTab = 1;
                 await Task.Delay(100);
             }
