@@ -111,9 +111,17 @@ public sealed class ProductImportViewModel : ObservableObject
 
     public int NeedsPackSize { get; private set; }
 
+    /// <summary>
+    /// Rows that are one container and say nothing about pieces: a bottle, a tube, a spray. With the two pack
+    /// figures it completes the arithmetic on the strip - the three together are the rows that will be added.
+    /// </summary>
+    public int SingleContainers { get; private set; }
+
     public string WithPackSizeLabel => WithPackSize.ToString("N0", CultureInfo.InvariantCulture);
 
     public string NeedsPackSizeLabel => NeedsPackSize.ToString("N0", CultureInfo.InvariantCulture);
+
+    public string SingleContainersLabel => SingleContainers.ToString("N0", CultureInfo.InvariantCulture);
 
     public bool HasNeedsRows => NeedsRows.Count > 0;
 
@@ -237,6 +245,7 @@ public sealed class ProductImportViewModel : ObservableObject
         NeedsRows.Clear();
         WithPackSize = 0;
         NeedsPackSize = 0;
+        SingleContainers = 0;
         Added = 0;
         Skipped = 0;
         Failed = 0;
@@ -268,6 +277,7 @@ public sealed class ProductImportViewModel : ObservableObject
             _preview = result.Value;
             WithPackSize = result.Value.WithPackSize;
             NeedsPackSize = result.Value.NeedsPackSize;
+            SingleContainers = result.Value.SingleContainers;
             NeedsRows.Clear();
             foreach (var row in result.Value.NeedsRows)
             {
@@ -278,6 +288,8 @@ public sealed class ProductImportViewModel : ObservableObject
             OnPropertyChanged(nameof(NeedsPackSize));
             OnPropertyChanged(nameof(WithPackSizeLabel));
             OnPropertyChanged(nameof(NeedsPackSizeLabel));
+            OnPropertyChanged(nameof(SingleContainers));
+            OnPropertyChanged(nameof(SingleContainersLabel));
             OnPropertyChanged(nameof(HasNeedsRows));
             SaveNeedsListCommand.RaiseCanExecuteChanged();
             Rows.Clear();
@@ -330,6 +342,7 @@ public sealed class ProductImportViewModel : ObservableObject
                 Failed += result.Value.Failed;
                 WithPackSize += result.Value.WithPackSize;
                 NeedsPackSize += result.Value.NeedsPackSize;
+                SingleContainers += result.Value.SingleContainers;
                 foreach (var row in result.Value.NeedsRows)
                 {
                     if (NeedsRows.All(existing => existing.RowNumber != row.RowNumber))
@@ -353,6 +366,8 @@ public sealed class ProductImportViewModel : ObservableObject
             OnPropertyChanged(nameof(NeedsPackSize));
             OnPropertyChanged(nameof(WithPackSizeLabel));
             OnPropertyChanged(nameof(NeedsPackSizeLabel));
+            OnPropertyChanged(nameof(SingleContainers));
+            OnPropertyChanged(nameof(SingleContainersLabel));
             OnPropertyChanged(nameof(HasNeedsRows));
             SaveNeedsListCommand.RaiseCanExecuteChanged();
         }

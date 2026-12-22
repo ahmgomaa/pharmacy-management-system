@@ -14,9 +14,9 @@ public sealed record ImportNeedsRowDto(int RowNumber, string? Code, string Name,
 
 public sealed record ImportPreviewDto(string FileName, int TotalRows, ImportCountsDto Counts,
     IReadOnlyList<ImportPreviewRowDto> Rows, int ConflictCount, int WithPackSize, int NeedsPackSize,
-    IReadOnlyList<ImportNeedsRowDto> NeedsRows);
+    IReadOnlyList<ImportNeedsRowDto> NeedsRows, int SingleContainers = 0);
 
 /// <summary>The answer of one batch of an import.</summary>
 public sealed record ImportBatchResultDto(int From, int Processed, int Next, bool HasMore, int Added, int Skipped,
     int Failed, IReadOnlyList<string> Failures, int WithPackSize, int NeedsPackSize,
-    IReadOnlyList<ImportNeedsRowDto> NeedsRows);
+    IReadOnlyList<ImportNeedsRowDto> NeedsRows, int SingleContainers = 0);

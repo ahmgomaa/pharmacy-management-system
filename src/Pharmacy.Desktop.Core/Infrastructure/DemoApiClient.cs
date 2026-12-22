@@ -680,14 +680,14 @@ public partial class DemoApiClient : IApiClient
                     new ImportNeedsRowDto(7, "6", "2.5% صبغة يود", null),
                     new ImportNeedsRowDto(23, "22", "5% صبغة يود", null),
                     new ImportNeedsRowDto(24, "23", "9999999999", null)
-                ]), 200));
+                ], 15671), 200));
     }
 
     public Task<ApiResult<ImportBatchResultDto>> ImportBatchAsync(string filePath, int from, int count,
         string barcodePolicy, CancellationToken cancellationToken) =>
         Task.FromResult(ApiResult<ImportBatchResultDto>.Ok(
             new ImportBatchResultDto(from, count, from + count, from + count < 38728, count, 0, 0, [], 12649, 10407,
-                [new ImportNeedsRowDto(7, "6", "2.5% صبغة يود", null)]), 200));
+                [new ImportNeedsRowDto(7, "6", "2.5% صبغة يود", null)], 15671), 200));
 
     public Task<ApiResult<ProductEditDto>> GetProductAsync(Guid id, CancellationToken cancellationToken)
     {

@@ -227,6 +227,15 @@
                         <Border Style="{StaticResource StripValueCell}" MinWidth="64">
                             <TextBlock Style="{StaticResource TotalsValue}" Text="{Binding NeedsPackSizeLabel}" />
                         </Border>
+                        <!-- The three pack figures are the rows that will be added, so the strip shows all
+                             three and the arithmetic is visible: with a pack size + needs one + single
+                             containers = the rows that will be added. -->
+                        <Border Style="{StaticResource StripLabelCell}">
+                            <TextBlock Style="{StaticResource TotalsLabel}" Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[import.pack.single]}" />
+                        </Border>
+                        <Border Style="{StaticResource StripValueCell}" MinWidth="64">
+                            <TextBlock Style="{StaticResource TotalsValue}" Text="{Binding SingleContainersLabel}" />
+                        </Border>
                     </StackPanel>
                 </StackPanel>
             </controls:ScreenLayout.TotalsContent>

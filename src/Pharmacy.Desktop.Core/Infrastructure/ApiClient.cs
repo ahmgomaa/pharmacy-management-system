@@ -1220,7 +1220,8 @@ public sealed partial class ApiClient : IApiClient
             root.GetProperty("conflictCount").GetInt32(),
             ReadCount(root, "withPackSize"),
             ReadCount(root, "needsPackSize"),
-            ReadNeedsRows(root)), 200);
+            ReadNeedsRows(root),
+            ReadCount(root, "singleContainers")), 200);
     }
 
     public async Task<ApiResult<ImportBatchResultDto>> ImportBatchAsync(string filePath, int from, int count,
@@ -1259,7 +1260,8 @@ public sealed partial class ApiClient : IApiClient
             failures,
             ReadCount(root, "withPackSize"),
             ReadCount(root, "needsPackSize"),
-            ReadNeedsRows(root)), 200);
+            ReadNeedsRows(root),
+            ReadCount(root, "singleContainers")), 200);
     }
 
     private static int ReadCount(JsonElement root, string name) =>
