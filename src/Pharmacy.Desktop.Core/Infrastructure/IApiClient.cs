@@ -11,8 +11,11 @@ public interface IApiClient : IMedicinesGateway
     Task<ApiResult<LoginResponseDto>> LoginAsync(string username, string password, CancellationToken cancellationToken);
     Task<bool> IsHealthyAsync(CancellationToken cancellationToken);
 
-    /// <summary>Resolves a typed or scanned barcode to its item.</summary>
-    Task<ApiResult<MedicineDto>> GetByBarcodeAsync(string code, CancellationToken cancellationToken);
+    /// <summary>
+    /// Every item a typed or scanned barcode belongs to. Two products can carry the same supplier barcode,
+    /// so this answers with a list and never with a single item.
+    /// </summary>
+    Task<ApiResult<IReadOnlyList<MedicineDto>>> GetByBarcodeMatchesAsync(string code, CancellationToken cancellationToken);
 
     /// <summary>What to print on each item's label, with an internal barcode generated for an item that has none.</summary>
     Task<ApiResult<IReadOnlyList<LabelProductDto>>> GetLabelProductsAsync(IReadOnlyList<Guid> productIds,

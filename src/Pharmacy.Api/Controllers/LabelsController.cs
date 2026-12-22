@@ -93,7 +93,7 @@ public sealed class LabelsController(PmsDbContext db) : ControllerBase
             var inserted = await db.Database.ExecuteSqlInterpolatedAsync($"""
                 INSERT INTO medicine_barcodes (id, medicine_id, barcode, barcode_type, source, is_primary)
                 VALUES ({Guid.NewGuid()}, {productId}, {code}, {InternalBarcode.BarcodeType}, {InternalBarcode.Source}, TRUE)
-                ON CONFLICT (barcode) DO NOTHING
+                ON CONFLICT DO NOTHING
                 """, cancellationToken);
 
             if (inserted > 0)
@@ -143,7 +143,7 @@ public sealed class LabelsController(PmsDbContext db) : ControllerBase
             var inserted = await db.Database.ExecuteSqlInterpolatedAsync($"""
                 INSERT INTO medicine_barcodes (id, medicine_id, barcode, barcode_type, source, is_primary)
                 VALUES ({Guid.NewGuid()}, {productId}, {code}, {InternalBarcode.BarcodeType}, {InternalBarcode.Source}, FALSE)
-                ON CONFLICT (barcode) DO NOTHING
+                ON CONFLICT DO NOTHING
                 """, cancellationToken);
 
             if (inserted > 0)

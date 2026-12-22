@@ -64,14 +64,19 @@ public class DemoApiClient : IApiClient
         _medicines.GetPageAsync(query, page, pageSize, cancellationToken);
 
     /// <summary>The demo catalogue carries one real EAN-13 per item, so a scanned label resolves here too.</summary>
-    public async Task<ApiResult<MedicineDto>> GetByBarcodeAsync(string code, CancellationToken cancellationToken)
+    public async Task<ApiResult<IReadOnlyList<MedicineDto>>> GetByBarcodeMatchesAsync(string code,
+        CancellationToken cancellationToken)
     {
         var page = await _medicines.GetPageAsync(null, 1, 200, cancellationToken);
-        var match = page.Value?.Items.FirstOrDefault(item =>
-            string.Equals(DemoBarcode(item.Id), code.Trim(), StringComparison.Ordinal));
-        return match is null
-            ? ApiResult<MedicineDto>.Fail(new ApiErrorBody("NOT_FOUND", "No item carries this barcode.", null), 404)
-            : ApiResult<MedicineDto>.Ok(match, 200);
+        IReadOnlyList<MedicineDto> matches = page.Value is null
+            ? []
+            : page.Value.Items
+                .Where(item => string.Equals(DemoBarcode(item.Id), code.Trim(), StringComparison.Ordinal))
+                .ToList();
+        return matches.Count == 0
+            ? ApiResult<IReadOnlyList<MedicineDto>>.Fail(
+                new ApiErrorBody("NOT_FOUND", "No item carries this barcode.", null), 404)
+            : ApiResult<IReadOnlyList<MedicineDto>>.Ok(matches, 200);
     }
 
     public async Task<ApiResult<IReadOnlyList<LabelProductDto>>> GetLabelProductsAsync(

@@ -72,16 +72,27 @@ public sealed class ApiClient(HttpClient httpClient, SessionStore sessionStore) 
         return ApiResult<MedicinePage>.Ok(ParsePage(body, page, pageSize), 200);
     }
 
-    public async Task<ApiResult<MedicineDto>> GetByBarcodeAsync(string code, CancellationToken cancellationToken)
+    public async Task<ApiResult<IReadOnlyList<MedicineDto>>> GetByBarcodeMatchesAsync(string code,
+        CancellationToken cancellationToken)
     {
         var response = await SendAsync(HttpMethod.Get, "/barcodes/" + Uri.EscapeDataString(code.Trim()), null, cancellationToken);
         if (!response.IsSuccessStatusCode)
         {
-            return ApiResult<MedicineDto>.Fail(await ReadErrorAsync(response, cancellationToken), (int)response.StatusCode);
+            return ApiResult<IReadOnlyList<MedicineDto>>.Fail(await ReadErrorAsync(response, cancellationToken),
+                (int)response.StatusCode);
         }
 
         using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
-        return ApiResult<MedicineDto>.Ok(ReadMedicine(document.RootElement), 200);
+        var matches = new List<MedicineDto>();
+        if (TryGetProperty(document.RootElement, "matches") is { ValueKind: JsonValueKind.Array } array)
+        {
+            foreach (var element in array.EnumerateArray())
+            {
+                matches.Add(ReadMedicine(element));
+            }
+        }
+
+        return ApiResult<IReadOnlyList<MedicineDto>>.Ok(matches, 200);
     }
 
     public async Task<ApiResult<IReadOnlyList<LabelProductDto>>> GetLabelProductsAsync(

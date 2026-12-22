@@ -67,20 +67,49 @@ public sealed class SaleRepositoryTests(ApiFactory factory) : IClassFixture<ApiF
     }
 
     [Fact]
-    public async Task A_scanned_code_resolves_to_its_item_and_an_unknown_one_does_not()
+    public async Task A_scanned_code_resolves_to_every_item_that_carries_it()
     {
         await using var db = NewContext();
         var branchId = await BranchIdAsync(db);
         var repository = new EfSaleRepository(db);
 
-        var barcode = await db.Database.SqlQuery<string>(
-            $"SELECT barcode AS \"Value\" FROM medicine_barcodes ORDER BY is_primary DESC LIMIT 1").FirstAsync();
+        // Two real items on one code, which is what a supplier's own barcode does when it puts the same
+        // number on two pack sizes. Both must come back, because the till decides between them.
+        var barcode = "299" + Guid.NewGuid().ToString("N")[..10];
+        var first = await InsertMedicineAsync(db, "SHARED-A");
+        var second = await InsertMedicineAsync(db, "SHARED-B");
+        foreach (var productId in new[] { first, second })
+        {
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO medicine_barcodes (id, medicine_id, barcode, barcode_type, source, is_primary)
+                VALUES ({Guid.NewGuid()}, {productId}, {barcode}, 'EAN13', 'TEST', TRUE)
+                """);
+        }
 
-        var found = await repository.GetByBarcodeAsync(barcode, branchId);
-        Assert.NotNull(found);
+        var matches = await repository.GetByBarcodeMatchesAsync(barcode, branchId);
+        Assert.Equal(2, matches.Count);
+        Assert.Contains(matches, item => item.ProductId == first);
+        Assert.Contains(matches, item => item.ProductId == second);
 
-        var missing = await repository.GetByBarcodeAsync("0000000000000", branchId);
-        Assert.Null(missing);
+        Assert.Empty(await repository.GetByBarcodeMatchesAsync("0000000000000", branchId));
+    }
+
+    private static async Task<Guid> InsertMedicineAsync(PmsDbContext db, string prefix)
+    {
+        var sku = prefix + "-" + Guid.NewGuid().ToString("N")[..6].ToUpperInvariant();
+        var taxCode = "T" + Guid.NewGuid().ToString("N")[..7].ToUpperInvariant();
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO tax_rates (tax_code, name_en, name_ar, rate, effective_from)
+            VALUES ({taxCode}, 'Test rate', 'ضريبة اختبار', 0.14, DATE '2020-01-01')
+            """);
+        var taxRateId = await db.Database.SqlQuery<Guid>(
+            $"SELECT id AS \"Value\" FROM tax_rates WHERE tax_code = {taxCode}").SingleAsync();
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO medicines (sku, name_en, name_ar, units_per_pack, selling_price, tax_rate_id)
+            VALUES ({sku}, {sku}, {sku}, 20, 50, {taxRateId})
+            """);
+        return await db.Database.SqlQuery<Guid>(
+            $"SELECT id AS \"Value\" FROM medicines WHERE sku = {sku}").SingleAsync();
     }
 
     [Fact]
@@ -90,12 +119,19 @@ public sealed class SaleRepositoryTests(ApiFactory factory) : IClassFixture<ApiF
         var branchId = await BranchIdAsync(db);
         var repository = new EfSaleRepository(db);
 
-        var withStock = await db.Database.SqlQuery<Guid>($"""
-            SELECT b.medicine_id AS "Value"
-            FROM batches b JOIN stock_balances sb ON sb.batch_id = b.id
-            WHERE sb.branch_id = {branchId} AND sb.on_hand <> 0
-            LIMIT 1
-            """).FirstAsync();
+        // Its own item with its own batch on the shelf, because a freshly seeded database may hold no
+        // stock at all and this test is about which batches a line may sell from, not about the seeder.
+        var withStock = await InsertMedicineAsync(db, "BATCHED");
+        var batchId = Guid.NewGuid();
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO batches (id, medicine_id, batch_number, expiration_date, expiry_precision,
+                                 effective_unit_cost, status)
+            VALUES ({batchId}, {withStock}, 'TEST-BATCH', DATE '2030-01-01', 'DAY', 5, 'ACTIVE')
+            """);
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO stock_balances (branch_id, batch_id, on_hand, reserved)
+            VALUES ({branchId}, {batchId}, 7, 0)
+            """);
 
         var batches = await repository.GetBatchesAsync(withStock, branchId);
         Assert.NotEmpty(batches);

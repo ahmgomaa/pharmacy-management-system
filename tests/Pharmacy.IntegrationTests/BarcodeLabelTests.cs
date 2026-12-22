@@ -108,7 +108,7 @@ public sealed class BarcodeLabelTests(ApiFactory factory) : IClassFixture<ApiFac
         var resolved = await client.GetAsync("/barcodes/" + code);
         resolved.EnsureSuccessStatusCode();
         using var product = JsonDocument.Parse(await resolved.Content.ReadAsStringAsync());
-        Assert.Equal(productId, product.RootElement.GetProperty("id").GetGuid());
+        Assert.Equal(productId, product.RootElement.GetProperty("matches")[0].GetProperty("id").GetGuid());
     }
 
     [Fact]
@@ -126,8 +126,10 @@ public sealed class BarcodeLabelTests(ApiFactory factory) : IClassFixture<ApiFac
 
         resolved.EnsureSuccessStatusCode();
         using var product = JsonDocument.Parse(await resolved.Content.ReadAsStringAsync());
-        Assert.Equal(productId, product.RootElement.GetProperty("id").GetGuid());
-        Assert.Equal(barcode, product.RootElement.GetProperty("barcode").GetString());
+        var matches = product.RootElement.GetProperty("matches");
+        Assert.Equal(1, matches.GetArrayLength());
+        Assert.Equal(productId, matches[0].GetProperty("id").GetGuid());
+        Assert.Equal(barcode, matches[0].GetProperty("barcode").GetString());
     }
 
     [Fact]
