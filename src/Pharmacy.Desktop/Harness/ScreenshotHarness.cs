@@ -9,6 +9,7 @@ using Pharmacy.Desktop.Core.Modules.Catalog;
 using Pharmacy.Desktop.Core.Modules.Login;
 using Pharmacy.Desktop.Core.Modules.Customers;
 using Pharmacy.Desktop.Core.Modules.Dashboard;
+using Pharmacy.Desktop.Core.Modules.Patients;
 using Pharmacy.Desktop.Core.Modules.Prescriptions;
 using Pharmacy.Desktop.Core.Modules.Products;
 using Pharmacy.Desktop.Core.Modules.Purchasing;
@@ -410,6 +411,46 @@ public static class ScreenshotHarness
             }
         });
         registerShell.Dispose();
+
+        var patientNavigation = new NavigationService();
+        ModuleRegistry.Register(patientNavigation, apiClient, loc);
+        var patientShell = new ShellViewModel(AppConfig.FromEnvironment(), session, patientNavigation, loc, new DemoApiClient());
+        var patientWindow = new ShellWindow { DataContext = patientShell };
+        PatientCardView.PrintingEnabled = false;
+
+        await RenderAsync(patientWindow, 1280, 760, Path.Combine(directory, "16-patient-card-en.png"), async () =>
+        {
+            patientNavigation.Select("patients.card");
+            if (patientNavigation.CurrentContent is PatientCardView { DataContext: PatientCardViewModel patient })
+            {
+                await patient.SearchAsync();
+                if (patient.Patients.Count > 1)
+                {
+                    patient.SelectedPatient = patient.Patients[0];
+                }
+
+                await patient.OpenAsync();
+            }
+        });
+        patientShell.Dispose();
+
+        var reportNavigation = new NavigationService();
+        ModuleRegistry.Register(reportNavigation, apiClient, loc);
+        var reportShell = new ShellViewModel(AppConfig.FromEnvironment(), session, reportNavigation, loc, new DemoApiClient());
+        var reportWindow = new ShellWindow { DataContext = reportShell };
+        ControlledReportView.PrintingEnabled = false;
+
+        await RenderAsync(reportWindow, 1280, 760, Path.Combine(directory, "17-controlled-register-report-en.png"), async () =>
+        {
+            reportNavigation.Select("reports.controlled");
+            if (reportNavigation.CurrentContent is ControlledReportView { DataContext: ControlledReportViewModel report })
+            {
+                report.FromText = "2026-12-01";
+                report.ToText = "2026-12-31";
+                await report.LoadAsync();
+            }
+        });
+        reportShell.Dispose();
 
         var englishNavigation = new NavigationService();
         ModuleRegistry.Register(englishNavigation, apiClient, loc);

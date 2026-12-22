@@ -1067,6 +1067,135 @@ public sealed class ApiClient(HttpClient httpClient, SessionStore sessionStore) 
         ReadString(element, "prescriptionNumber") ?? string.Empty,
         ReadString(element, "invoiceNumber") ?? string.Empty);
 
+    public async Task<ApiResult<IReadOnlyList<PatientSummaryDto>>> SearchPatientsAsync(string? query,
+        CancellationToken cancellationToken)
+    {
+        var path = "/patients?limit=100";
+        if (!string.IsNullOrWhiteSpace(query))
+        {
+            path += "&q=" + Uri.EscapeDataString(query.Trim());
+        }
+
+        var response = await SendAsync(HttpMethod.Get, path, null, cancellationToken);
+        if (!response.IsSuccessStatusCode)
+        {
+            return ApiResult<IReadOnlyList<PatientSummaryDto>>.Fail(await ReadErrorAsync(response, cancellationToken), (int)response.StatusCode);
+        }
+
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
+        var items = new List<PatientSummaryDto>();
+        if (TryGetProperty(document.RootElement, "items") is { ValueKind: JsonValueKind.Array } array)
+        {
+            foreach (var element in array.EnumerateArray())
+            {
+                items.Add(new PatientSummaryDto(
+                    ReadString(element, "key") ?? string.Empty,
+                    ReadString(element, "name") ?? string.Empty,
+                    ReadGuid(element, "customerId"),
+                    ReadString(element, "phone"),
+                    ReadString(element, "customerCode"),
+                    ReadInt(element, "prescriptionCount") ?? 0,
+                    ReadDate(element, "lastPrescription"),
+                    ReadString(element, "note")));
+            }
+        }
+
+        return ApiResult<IReadOnlyList<PatientSummaryDto>>.Ok(items, 200);
+    }
+
+    public async Task<ApiResult<PatientCardDto>> GetPatientCardAsync(string key, CancellationToken cancellationToken)
+    {
+        var response = await SendAsync(HttpMethod.Get, "/patients/" + Uri.EscapeDataString(key), null, cancellationToken);
+        if (!response.IsSuccessStatusCode)
+        {
+            return ApiResult<PatientCardDto>.Fail(await ReadErrorAsync(response, cancellationToken), (int)response.StatusCode);
+        }
+
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
+        var root = document.RootElement;
+        var patientNode = TryGetProperty(root, "patient");
+        var patientElement = patientNode is { } node ? node : root;
+
+        var patient = new PatientDetailDto(
+            ReadString(patientElement, "key") ?? key,
+            ReadString(patientElement, "name"),
+            ReadGuid(patientElement, "customerId"),
+            ReadString(patientElement, "phone"),
+            ReadString(patientElement, "customerCode"),
+            ReadString(patientElement, "address"),
+            ReadInt(patientElement, "prescriptionCount") ?? 0,
+            ReadDate(patientElement, "lastPrescription"),
+            ReadString(patientElement, "note"));
+
+        var prescriptions = new List<PatientPrescriptionDto>();
+        if (TryGetProperty(root, "prescriptions") is { ValueKind: JsonValueKind.Array } prescriptionArray)
+        {
+            foreach (var element in prescriptionArray.EnumerateArray())
+            {
+                prescriptions.Add(new PatientPrescriptionDto(
+                    ReadGuid(element, "id") ?? Guid.Empty,
+                    ReadString(element, "prescriptionNumber") ?? string.Empty,
+                    ReadDate(element, "issueDate") ?? default,
+                    ReadDate(element, "validUntil") ?? default,
+                    ReadString(element, "status") ?? "PENDING",
+                    ReadString(element, "prescriberName") ?? string.Empty,
+                    ReadString(element, "prescriberLicense"),
+                    ReadInt(element, "refillsAllowed") ?? 0,
+                    ReadInt(element, "refillsUsed") ?? 0,
+                    ReadInt(element, "itemCount") ?? 0));
+            }
+        }
+
+        var dispensed = new List<PatientDispensedDto>();
+        if (TryGetProperty(root, "dispensed") is { ValueKind: JsonValueKind.Array } dispensedArray)
+        {
+            foreach (var element in dispensedArray.EnumerateArray())
+            {
+                dispensed.Add(new PatientDispensedDto(
+                    ReadGuid(element, "saleId") ?? Guid.Empty,
+                    ReadString(element, "invoiceNumber") ?? string.Empty,
+                    ReadDateTime(element, "saleDate") ?? DateTimeOffset.UtcNow,
+                    ReadString(element, "prescriptionNumber") ?? string.Empty,
+                    ReadString(element, "sku") ?? string.Empty,
+                    ReadString(element, "nameAr") ?? string.Empty,
+                    ReadString(element, "nameEn") ?? string.Empty,
+                    ReadDecimal(element, "quantity") ?? 0m,
+                    ReadDecimal(element, "lineTotal") ?? 0m,
+                    ReadString(element, "prescriberName") ?? string.Empty));
+            }
+        }
+
+        var controlled = new List<PatientControlledDto>();
+        if (TryGetProperty(root, "controlled") is { ValueKind: JsonValueKind.Array } controlledArray)
+        {
+            foreach (var element in controlledArray.EnumerateArray())
+            {
+                controlled.Add(new PatientControlledDto(
+                    ReadGuid(element, "id") ?? Guid.Empty,
+                    (long)(ReadDecimal(element, "registerSeq") ?? 0m),
+                    ReadDateTime(element, "dispensedAt") ?? DateTimeOffset.UtcNow,
+                    ReadString(element, "controlledClass") ?? "NONE",
+                    ReadDecimal(element, "quantityDispensed") ?? 0m,
+                    ReadString(element, "nameAr") ?? string.Empty,
+                    ReadString(element, "nameEn") ?? string.Empty,
+                    ReadString(element, "batchNumber") ?? string.Empty,
+                    ReadString(element, "prescriptionNumber") ?? string.Empty,
+                    ReadString(element, "pharmacistName") ?? string.Empty));
+            }
+        }
+
+        return ApiResult<PatientCardDto>.Ok(new PatientCardDto(patient, prescriptions, dispensed, controlled), 200);
+    }
+
+    public async Task<ApiResult<bool>> SavePatientNoteAsync(string key, string? note, CancellationToken cancellationToken)
+    {
+        var response = await SendAsync(HttpMethod.Put, "/patients/" + Uri.EscapeDataString(key) + "/note",
+            new { note }, cancellationToken);
+        return response.IsSuccessStatusCode
+            ? ApiResult<bool>.Ok(true, 200)
+            : ApiResult<bool>.Fail(await ReadErrorAsync(response, cancellationToken), (int)response.StatusCode);
+    }
+
     private async Task<HttpResponseMessage> SendAsync(HttpMethod method, string path, object? body, CancellationToken cancellationToken)
     {
         var request = new HttpRequestMessage(method, path);

@@ -1027,6 +1027,16 @@ CREATE TABLE controlled_register_entries (
     CHECK (quantity_dispensed > 0)
 );
 
+-- What the pharmacy keeps about a patient by hand: allergies, a warning, a preference.
+CREATE TABLE patient_notes (
+    patient_key VARCHAR(200) PRIMARY KEY,
+    patient_name VARCHAR(150) NOT NULL,
+    note TEXT,
+    row_version INTEGER NOT NULL DEFAULT 1,
+    updated_by UUID REFERENCES users(id),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
 CREATE TABLE interaction_dataset_versions (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     source_name VARCHAR(120) NOT NULL,
