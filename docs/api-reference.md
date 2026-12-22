@@ -22,6 +22,11 @@ Conventions:
 | `POST /products` | POST | `/products` | `medicines.create` | Create a product | `ProductWriteRequest` | 201 with the created record, or 200 for actions | `DUPLICATE_SKU`, `INVALID_REQUEST` |
 | `PUT /products/{id:guid}` | PUT | `/products/{id:guid}` | `medicines.edit` | Update a product | `ProductWriteRequest` | 200 with the updated record | `INVALID_REQUEST`, `NOT_FOUND`, `ROW_VERSION_CONFLICT` |
 | `POST /purchase-orders` | POST | `/purchase-orders` | `purchases.create` | Raise a purchase order with lines | `PurchaseOrderRequest` | 201 with the created record, or 200 for actions | `INVALID_REQUEST`, `NOT_ALLOWED`, `NOT_FOUND` |
+| `GET /purchase-orders` | GET | `/purchase-orders?status=&supplierId=&from=&to=&page=&pageSize=` | `purchases.create` | Paged purchase orders for the branch | - | 200 `PagedResult<PurchaseOrderRow>` | `NOT_ALLOWED` |
+| `GET /purchase-orders/{id}` | GET | `/purchase-orders/{id}` | `purchases.create` | One purchase order with its lines and received quantities | - | 200 `{ order, lines }` | `NOT_ALLOWED`, `NOT_FOUND` |
+| `POST /purchase-orders/{id}/receive` | POST | `/purchase-orders/{id}/receive` | `purchases.receive` | Receive lines into batches and stock in one transaction | `ReceiveOrderRequest` | 200 receipt with `purchaseOrderStatus` and `outstandingQuantity` | `INVALID_REQUEST`, `INVALID_STATE`, `OVER_RECEIPT`, `NOT_FOUND` |
+| `GET /supplier-returns` | GET | `/supplier-returns?supplierId=&from=&to=&page=&pageSize=` | `purchases.create` | Paged supplier returns | - | 200 `PagedResult<SupplierReturnRow>` | `NOT_ALLOWED` |
+| `GET /suppliers` | GET | `/suppliers?q=&page=&pageSize=` | `inventory.view` | Suppliers with phone, tax number and ledger balance | - | 200 `PagedResult<SupplierRow>` | `NOT_ALLOWED` |
 | `POST /supplier-returns` | POST | `/supplier-returns` | `purchases.create` | Return stock to a supplier | `SupplierReturnRequest` | 201 with the created record, or 200 for actions | `INVALID_REQUEST`, `NOT_ALLOWED`, `OUT_OF_STOCK` |
 | `POST /batches/{id:guid}/recall` | POST | `/batches/{id:guid}/recall` | `inventory.adjust` | Recall a batch and block it from sale | `RecallRequest` | 201 with the created record, or 200 for actions | `ALREADY_RECALLED`, `NOT_ALLOWED`, `NOT_FOUND` |
 | `GET /products/{id:guid}/alternatives` | GET | `/products/{id:guid}/alternatives` | `medicines.view` | Same-ingredient alternatives with stock | - | 200 with the rows, or `{ items: [...] }` for lists | `NOT_ALLOWED`, `NOT_FOUND` |
@@ -70,3 +75,27 @@ These are the places where the implementation knowingly differs from the documen
 | Line discounts | The reference layout has Dis % and Dis Value per line | The columns are shown and read as zero, and the invoice-level discount is display only until the API accepts it | POST /sales has no discount field yet; the next slice adds it so the discount changes the total the server stores, not just the screen. |
 | Prescriptions | A sale can reference a prescription | `prescriptionId` is accepted and required for prescription-only products, but there is no prescription screen yet | Section 11 lists the prescription screen as its own screen, not built yet. |
 | The 46 tables the spec does not model | The spec models a subset of the schema | The extra tables stay in place as extensions | Deleting them is a destructive change and is waiting on the owner's decision. |
+
+### Purchasing response fields
+
+`PagedResult<T>`: `items`, `page`, `pageSize`, `totalCount`, `totalPages`.
+
+`PurchaseOrderRow`: `id`, `number`, `supplierId`, `supplierName`, `orderDate`, `status`, `total`, `receivedTotal`
+(`receivedTotal` is the value of posted receipts, `total` the ordered value).
+
+`GET /purchase-orders/{id}` returns `order` (`id`, `number`, `supplierId`, `supplierName`, `orderDate`,
+`expectedDate`, `status`, `notes`, `total`) and `lines[]` (`lineId`, `productId`, `productName`, `unitId`,
+`quantity`, `unitCost`, `receivedQuantity`, `remainingQuantity`).
+
+`POST /purchase-orders/{id}/receive` takes `lines[]` of `lineId`, `batchNumber`, `expiry`, `quantity`,
+`unitCost`, optional `expiryPrecision`. It returns `id`, `receiptNumber`, `purchaseOrderId`, `status`
+(`POSTED`), `purchaseOrderStatus` (`PARTIALLY_RECEIVED` or `RECEIVED`), `outstandingQuantity` and the
+accepted `lines[]` (`lineId`, `productId`, `quantity`, `unitCost`). Over-receipt answers 409 `OVER_RECEIPT`
+with the outstanding quantity in the detail; a cancelled order answers 409 `INVALID_STATE`. Batches are
+created or reused on `(medicine_id, batch_number, expiration_date)`, stock balances are incremented and a
+`PURCHASE_RECEIPT` stock movement is written for every line, all in one transaction.
+
+`SupplierReturnRow`: `id`, `number`, `returnType`, `supplierId`, `supplierName`, `returnDate`, `status`, `totalCredit`.
+
+`SupplierRow`: `id`, `supplierCode`, `name`, `phone`, `taxRegNo`, `openingBalance`, `balance`
+(`balance` = opening balance + ledger credits - ledger debits).
