@@ -114,7 +114,7 @@ public sealed class PrescriptionsTests(ApiFactory factory) : IClassFixture<ApiFa
             items = new[] { new { medicineId, prescribedQuantity = quantity, instructions = "قرص بعد الأكل" } }
         });
 
-        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        Assert.True(created.StatusCode == HttpStatusCode.Created, await created.Content.ReadAsStringAsync());
         using var payload = JsonDocument.Parse(await created.Content.ReadAsStringAsync());
         var header = payload.RootElement.GetProperty("header");
         return (header.GetProperty("id").GetGuid(), header.GetProperty("prescriptionNumber").GetString()!);
@@ -389,5 +389,103 @@ public sealed class PrescriptionsTests(ApiFactory factory) : IClassFixture<ApiFa
 
         using var payload = JsonDocument.Parse(await dispensed.Content.ReadAsStringAsync());
         Assert.Equal("EXHAUSTED", payload.RootElement.GetProperty("header").GetProperty("status").GetString());
+    }
+
+    [Fact]
+    public async Task The_line_keeps_its_dose_its_frequency_and_its_duration()
+    {
+        using var client = await SignedInClientAsync();
+        var medicineId = await CreateProductAsync(client);
+
+        var created = await client.PostAsJsonAsync("/prescriptions", new
+        {
+            patientName = "S", prescriberName = "Dr. Hany Farouk", prescriberLicense = "EG-PH-4471",
+            issueDate = DateTime.UtcNow.ToString("yyyy-MM-dd"),
+            validUntil = DateTime.UtcNow.AddDays(14).ToString("yyyy-MM-dd"),
+            refillsAllowed = 2,
+            items = new[]
+            {
+                new { medicineId, prescribedQuantity = 1m, instructions = "after food",
+                      dose = "1 tab", frequency = "every 8 hours", duration = "5 days" }
+            }
+        });
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+
+        using var payload = JsonDocument.Parse(await created.Content.ReadAsStringAsync());
+        var id = payload.RootElement.GetProperty("header").GetProperty("id").GetGuid();
+        Assert.Equal(2, payload.RootElement.GetProperty("header").GetProperty("refillsAllowed").GetInt32());
+
+        var detail = await client.GetAsync($"/prescriptions/{id}");
+        detail.EnsureSuccessStatusCode();
+        using var detailPayload = JsonDocument.Parse(await detail.Content.ReadAsStringAsync());
+        var item = Assert.Single(detailPayload.RootElement.GetProperty("items").EnumerateArray().ToList());
+        Assert.Equal("1 tab", item.GetProperty("dose").GetString());
+        Assert.Equal("every 8 hours", item.GetProperty("frequency").GetString());
+        Assert.Equal("5 days", item.GetProperty("duration").GetString());
+        Assert.Equal("after food", item.GetProperty("instructions").GetString());
+    }
+
+    [Fact]
+    public async Task A_controlled_line_without_the_prescriber_licence_is_refused()
+    {
+        using var client = await SignedInClientAsync();
+        var medicineId = await CreateProductAsync(client, controlled: true);
+
+        var refused = await client.PostAsJsonAsync("/prescriptions", new
+        {
+            patientName = "S",
+            prescriberName = "Dr. Hany Farouk",
+            issueDate = DateTime.UtcNow.ToString("yyyy-MM-dd"),
+            validUntil = DateTime.UtcNow.AddDays(14).ToString("yyyy-MM-dd"),
+            refillsAllowed = 0,
+            items = new[] { new { medicineId, prescribedQuantity = 1m } }
+        });
+
+        Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+        using var payload = JsonDocument.Parse(await refused.Content.ReadAsStringAsync());
+        Assert.Contains("licence", payload.RootElement.GetProperty("detail").GetString());
+    }
+
+    [Fact]
+    public async Task A_refill_count_outside_the_range_is_refused()
+    {
+        using var client = await SignedInClientAsync();
+        var medicineId = await CreateProductAsync(client);
+
+        var refused = await client.PostAsJsonAsync("/prescriptions", new
+        {
+            patientName = "S",
+            prescriberName = "Dr. Hany Farouk",
+            refillsAllowed = 100,
+            items = new[] { new { medicineId, prescribedQuantity = 1m } }
+        });
+
+        Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+        using var payload = JsonDocument.Parse(await refused.Content.ReadAsStringAsync());
+        Assert.Contains("between 0 and 99", payload.RootElement.GetProperty("detail").GetString());
+    }
+
+    [Fact]
+    public async Task A_refill_past_the_last_one_says_how_many_were_used()
+    {
+        using var client = await SignedInClientAsync();
+        // Not controlled on purpose: this test is about the refill counter, not the register.
+        var medicineId = await CreateProductAsync(client);
+        var batchId = await ReceiveStockAsync(client, medicineId, 10m);
+        var shiftId = await OpenShiftAsync(client);
+        var (prescriptionId, _) = await CreatePrescriptionAsync(client, null, medicineId, 2m);
+
+        var (firstSale, _) = await SellAsync(client, shiftId, batchId, 2m, prescriptionId);
+        var first = await client.PostAsJsonAsync($"/prescriptions/{prescriptionId}/dispense", new { saleId = firstSale });
+        Assert.Equal(HttpStatusCode.OK, first.StatusCode);
+
+        var (secondSale, _) = await SellAsync(client, shiftId, batchId, 1m);
+        var refused = await client.PostAsJsonAsync($"/prescriptions/{prescriptionId}/dispense", new { saleId = secondSale });
+
+        Assert.Equal(HttpStatusCode.Conflict, refused.StatusCode);
+        using var payload = JsonDocument.Parse(await refused.Content.ReadAsStringAsync());
+        Assert.Equal("PRESCRIPTION_EXHAUSTED", payload.RootElement.GetProperty("code").GetString());
+        Assert.Equal("No refills left: 0 of 0 refills used and everything on it was dispensed.",
+            payload.RootElement.GetProperty("detail").GetString());
     }
 }

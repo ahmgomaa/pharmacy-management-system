@@ -85,6 +85,7 @@ public sealed class OrdersViewModel : ObservableObject
 
         NewOrderLines.CollectionChanged += (_, _) => RaiseTotals();
         ReturnLines.CollectionChanged += (_, _) => RaiseTotals();
+        ReturnProductResults.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasReturnProductResults));
         Orders.CollectionChanged += (_, _) => RaiseTotals();
         Returns.CollectionChanged += (_, _) => RaiseTotals();
         ReceiveLines.CollectionChanged += (_, _) => OnPropertyChanged(nameof(ReceiveQuantity));
@@ -297,6 +298,8 @@ public sealed class OrdersViewModel : ObservableObject
     }
 
     public bool IsEditingDraft => _editingReturnId is not null;
+
+    public bool HasReturnProductResults => ReturnProductResults.Count > 0;
 
     public string ReturnEditorTitle => _editingReturnId is null
         ? _loc["orders.newReturn"]
@@ -894,23 +897,11 @@ public sealed class OrdersViewModel : ObservableObject
                 return false;
             }
 
-            var received = ApplyReceipt(order, lines);
-            var index = Orders.IndexOf(Orders.FirstOrDefault(row => row.Id == order.Id)!);
-            if (index >= 0)
-            {
-                Orders[index] = received;
-            }
+            // The received quantities and the order status are the server's, not the screen's: the posted receipt
+            // is what moves them. A row this screen updated by itself went back to outstanding on the next refresh
+            // and could be received a second time.
+            await ReloadOrderAsync(order.Id);
 
-            var loadedIndex = _loadedOrders.FindIndex(row => row.Id == order.Id);
-            if (loadedIndex >= 0)
-            {
-                _loadedOrders[loadedIndex] = received;
-            }
-
-            _selectedOrder = received;
-            OnPropertyChanged(nameof(SelectedOrder));
-            OnPropertyChanged(nameof(SelectedOrderTitle));
-            OnPropertyChanged(nameof(VisibleOrders));
             await LoadSelectedOrderAsync();
             StatusMessage = _loc["orders.receivedMessage"] + " " + result.Value.ReceiptNumber;
             SupplierInvoiceNumber = string.Empty;
@@ -1021,14 +1012,7 @@ public sealed class OrdersViewModel : ObservableObject
 
         ReturnReason = header.Reason;
         ReturnType = string.Equals(header.ReturnType, "EXPIRY", StringComparison.OrdinalIgnoreCase) ? "EXPIRY" : "STANDARD";
-        var supplier = Suppliers.FirstOrDefault(candidate => candidate.Id == header.SupplierId);
-        if (supplier is null && header.SupplierId != Guid.Empty)
-        {
-            supplier = new SupplierDto(header.SupplierId, string.Empty, header.SupplierName, null, null, 0m, 0m);
-            Suppliers.Insert(0, supplier);
-        }
-
-        _selectedReturnSupplier = supplier;
+        _selectedReturnSupplier = null;
         OnPropertyChanged(nameof(SelectedReturnSupplier));
         _editingReturnId = header.Id;
         OnPropertyChanged(nameof(IsEditingDraft));
@@ -1453,18 +1437,34 @@ public sealed class OrdersViewModel : ObservableObject
     }
 
     /// <summary>Applies a posted receipt to the order in hand, so the row reflects it even if the reload lags.</summary>
-    private static PurchaseOrderDto ApplyReceipt(PurchaseOrderDto order, IReadOnlyList<ReceiveLineItem> sent)
+    /// <summary>
+    /// Replaces the row with the server's copy. Used after a receipt so the screen shows the quantities and the
+    /// status the server wrote, and cannot re-receive an order it only thinks is outstanding.
+    /// </summary>
+    private async Task ReloadOrderAsync(Guid orderId)
     {
-        var lines = order.Lines.Select(line =>
+        var detail = await _gateway.GetOrderAsync(orderId, CancellationToken.None);
+        if (!detail.IsSuccess || detail.Value is not { } loaded)
         {
-            var accepted = sent.Where(item => item.ProductId == line.ProductId && item.LineId == line.LineId)
-                .Sum(item => item.Quantity);
-            var received = Math.Min(line.Quantity, line.ReceivedQuantity + accepted);
-            return line with { ReceivedQuantity = received, RemainingQuantity = Math.Max(0m, line.Quantity - received) };
-        }).ToList();
+            return;
+        }
 
-        var status = lines.All(line => line.Remaining <= 0) ? "RECEIVED" : "PARTIALLY_RECEIVED";
-        return order with { Lines = lines, Status = status };
+        var index = Orders.IndexOf(Orders.FirstOrDefault(row => row.Id == loaded.Id)!);
+        if (index >= 0)
+        {
+            Orders[index] = loaded;
+        }
+
+        var loadedIndex = _loadedOrders.FindIndex(row => row.Id == loaded.Id);
+        if (loadedIndex >= 0)
+        {
+            _loadedOrders[loadedIndex] = loaded;
+        }
+
+        _selectedOrder = loaded;
+        OnPropertyChanged(nameof(SelectedOrder));
+        OnPropertyChanged(nameof(SelectedOrderTitle));
+        OnPropertyChanged(nameof(VisibleOrders));
     }
 
     private SupplierReturnDto ComposeCreatedReturn(SupplierReturnDto response, SupplierReturnInput input)
