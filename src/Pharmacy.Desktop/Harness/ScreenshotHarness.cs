@@ -468,6 +468,7 @@ public static class ScreenshotHarness
                 line.Dose = line.IsControlled ? "كبسولة" : "قرص";
                 line.Frequency = "كل 8 ساعات";
                 line.Duration = "5 أيام";
+                line.Instructions = line.IsControlled ? "عند اللزوم" : "بعد الأكل";
             }
         });
 
