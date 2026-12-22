@@ -16,7 +16,8 @@ public sealed record GoodsReceiptWriteRequest(Guid BranchId, Guid UserId, Guid? 
     string? SupplierInvoiceNumber = null, DateOnly? SupplierInvoiceDate = null);
 
 public sealed record GoodsReceiptWriteLine(Guid ProductId, string BatchNumber, DateOnly ExpiryDate, decimal Quantity,
-    decimal UnitCost, string? ExpiryPrecision = null, decimal BonusQuantity = 0m, string? LocationCode = null);
+    decimal UnitCost, string? ExpiryPrecision = null, decimal BonusQuantity = 0m, string? LocationCode = null,
+    decimal DiscountAmount = 0m, decimal TaxPercent = 0m);
 
 public sealed record GoodsReceiptWriteResult(bool Success, Guid ReceiptId, string ReceiptNumber, string Status,
     int LineCount, Guid? PurchaseOrderId = null, string? PurchaseOrderStatus = null, string? ErrorCode = null,

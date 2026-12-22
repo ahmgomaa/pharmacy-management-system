@@ -114,7 +114,8 @@ public sealed class ReceivingGateway(
             var repository = writeRepositoryFactory();
             var request = new GoodsReceiptWriteRequest(branchId, userId, supplierId,
                 lines.Select(line => new GoodsReceiptWriteLine(line.ProductId, line.BatchNumber, line.ExpiryDate,
-                    line.Quantity, line.UnitCost, "MONTH", line.BonusQuantity, line.LocationCode)).ToList(),
+                    line.Quantity, line.UnitCost, "MONTH", line.BonusQuantity, line.LocationCode,
+                    line.DiscountAmount, line.TaxPercent)).ToList(),
                 SupplierInvoiceNumber: invoiceNumber);
 
             var result = await repository.PostAsync(request, cancellationToken);

@@ -184,6 +184,11 @@ public sealed class ReceivingViewModel : ObservableObject
 
     public string TotalCostLabel => _loc.FormatMoney(TotalCost);
 
+    /// <summary>What the delivery is worth on the shelf at the public price, beside what is paid for it.</summary>
+    public decimal RetailTotal => Math.Round(Lines.Sum(line => line.PublicIncl), 2, MidpointRounding.AwayFromZero);
+
+    public string RetailTotalLabel => _loc.FormatMoney(RetailTotal);
+
     public int TotalUnits => (int)Math.Round(Lines.Sum(line => line.Quantity), MidpointRounding.AwayFromZero);
 
     public string? LastReceiptNumber
@@ -370,9 +375,19 @@ public sealed class ReceivingViewModel : ObservableObject
         // receipt carries after the operator has pressed post.
         var supplierId = SelectedSupplier?.Id;
         var invoiceNumber = string.IsNullOrWhiteSpace(InvoiceNumber) ? null : InvoiceNumber.Trim();
+        // What the pharmacy owes, before anything is written: the paid units at their cost, less each line's
+        // discount. The bonus is stock and never money.
+        var payable = Math.Round(Lines.Sum(line => line.Quantity * line.UnitCost - line.DiscountAmount), 2,
+            MidpointRounding.AwayFromZero);
+        if (payable <= 0m)
+        {
+            StatusMessage = _loc["receiving.zeroPayable"];
+            return false;
+        }
+
         var lines = Lines
             .Select(line => new GoodsReceiptLineInput(line.ProductId, line.BatchNumber.Trim(), line.Expiry,
-                line.BaseQuantity, line.BaseUnitCost, line.Bonus, ShelfFor(line)))
+                line.BaseQuantity, line.BaseUnitCost, line.Bonus, ShelfFor(line), line.DiscountAmount, line.TaxPercent))
             .ToList();
 
         IsBusy = true;
@@ -405,6 +420,8 @@ public sealed class ReceivingViewModel : ObservableObject
         OnPropertyChanged(nameof(TotalCost));
         OnPropertyChanged(nameof(TotalCostLabel));
         OnPropertyChanged(nameof(TotalUnits));
+        OnPropertyChanged(nameof(RetailTotal));
+        OnPropertyChanged(nameof(RetailTotalLabel));
         PostCommand.RaiseCanExecuteChanged();
         ClearCommand.RaiseCanExecuteChanged();
     }
