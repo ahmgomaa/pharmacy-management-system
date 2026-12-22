@@ -103,6 +103,87 @@ public sealed class SalesReturnWriteRepositoryTests(ApiFactory factory) : IClass
     }
 
     [Fact]
+    public async Task A_return_is_paid_out_of_the_shift_that_is_open_now()
+    {
+        await using var db = NewContext();
+        var repository = new EfSalesReturnWriteRepository(db);
+        var sale = await SeedSaleAsync(db);
+
+        // The sale's own shift is closed - the customer came back the next morning - and a new one is open.
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            UPDATE cash_sessions SET status = 'CLOSED', closed_at = NOW() WHERE id = {sale.ShiftId}
+            """);
+        var todayShiftId = Guid.NewGuid();
+        var containerId = await db.Database.SqlQuery<Guid>($"""
+            SELECT cash_container_id AS "Value" FROM cash_sessions WHERE id = {sale.ShiftId}
+            """).SingleAsync();
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO cash_sessions (id, branch_id, register_id, cash_container_id, opened_by, opening_amount, status)
+            SELECT {todayShiftId}, branch_id, register_id, cash_container_id, opened_by, 0, 'OPEN'
+            FROM cash_sessions WHERE id = {sale.ShiftId}
+            """);
+
+        var result = await repository.CreateAsync(new SalesReturnWriteRequest(sale.BranchId, sale.UserId, sale.SaleId,
+            "brought back the next day", "CASH", [new SalesReturnWriteLine(sale.SaleItemId, 1m, true)]));
+
+        Assert.True(result.Success, result.ErrorMessage);
+
+        // The money is booked to today's drawer, not the one the sale was rung up in.
+        var movementShift = await db.Database.SqlQuery<Guid>($"""
+            SELECT cash_session_id AS "Value" FROM cash_movements WHERE reference_id = {result.ReturnId}
+            """).SingleAsync();
+        Assert.Equal(todayShiftId, movementShift);
+
+        var returnShift = await db.Database.SqlQuery<Guid>($"""
+            SELECT cash_session_id AS "Value" FROM sales_returns WHERE id = {result.ReturnId}
+            """).SingleAsync();
+        Assert.Equal(todayShiftId, returnShift);
+
+        // And this return put nothing on the closed shift.
+        var onClosed = await db.Database.SqlQuery<int>($"""
+            SELECT count(*)::int AS "Value" FROM cash_movements
+            WHERE cash_session_id = {sale.ShiftId} AND reference_id = {result.ReturnId}
+            """).SingleAsync();
+        Assert.Equal(0, onClosed);
+
+        Assert.NotEqual(Guid.Empty, containerId);
+    }
+
+    [Fact]
+    public async Task A_return_with_no_open_shift_is_refused_and_writes_nothing()
+    {
+        await using var db = NewContext();
+        var repository = new EfSalesReturnWriteRepository(db);
+        var sale = await SeedSaleAsync(db);
+
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            UPDATE cash_sessions SET status = 'CLOSED', closed_at = NOW()
+            WHERE branch_id = {sale.BranchId} AND status = 'OPEN'
+            """);
+
+        var returnsBefore = await db.Database.SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM sales_returns").SingleAsync();
+
+        var result = await repository.CreateAsync(new SalesReturnWriteRequest(sale.BranchId, sale.UserId, sale.SaleId,
+            "no drawer open", "CASH", [new SalesReturnWriteLine(sale.SaleItemId, 1m, true)]));
+
+        Assert.False(result.Success);
+        Assert.Equal("NO_OPEN_SHIFT", result.ErrorCode);
+        Assert.Equal(returnsBefore, await db.Database.SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM sales_returns").SingleAsync());
+
+        // And the shelf was not touched either.
+        var balance = await db.Database.SqlQuery<decimal>($"""
+            SELECT on_hand AS "Value" FROM stock_balances WHERE batch_id = {sale.BatchId} AND branch_id = {sale.BranchId}
+            """).SingleAsync();
+        Assert.Equal(5m, balance);
+
+        // Leave a shift open for the tests that follow.
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            UPDATE cash_sessions SET status = 'OPEN', closed_at = NULL
+            WHERE branch_id = {sale.BranchId} AND id = {sale.ShiftId}
+            """);
+    }
+
+    [Fact]
     public async Task A_discounted_invoice_refunds_what_was_paid_not_the_line_total()
     {
         await using var db = NewContext();
@@ -275,10 +356,11 @@ public sealed class SalesReturnWriteRepositoryTests(ApiFactory factory) : IClass
             VALUES ({saleItemId}, {batchId}, 2, 30)
             """);
 
-        return new SeededSale(branchId, userId, saleId, saleItemId, batchId);
+        return new SeededSale(branchId, userId, saleId, saleItemId, batchId, shiftId);
     }
 
-    private sealed record SeededSale(Guid BranchId, Guid UserId, Guid SaleId, Guid SaleItemId, Guid BatchId);
+    private sealed record SeededSale(Guid BranchId, Guid UserId, Guid SaleId, Guid SaleItemId, Guid BatchId,
+        Guid ShiftId);
 
     private sealed record ReturnNumbers(decimal TotalRefund, string Status);
 

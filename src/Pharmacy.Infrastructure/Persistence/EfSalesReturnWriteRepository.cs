@@ -70,6 +70,23 @@ public sealed class EfSalesReturnWriteRepository(PmsDbContext db) : ISalesReturn
                 "No completed sale exists with this identifier.", 404);
         }
 
+        // The refund comes out of the drawer that is open now, not the one the sale was rung up in: a customer
+        // can bring something back the next day, and booking the cash into a closed shift leaves the till that
+        // actually paid it out over at close and the closed one wrong for ever.
+        var openShift = await db.Database.SqlQuery<OpenShift>($"""
+            SELECT s.id AS "Id", s.cash_container_id AS "ContainerId"
+            FROM cash_sessions s
+            WHERE s.branch_id = {branchId} AND s.status = 'OPEN'
+            ORDER BY s.opened_at DESC
+            LIMIT 1
+            """).FirstOrDefaultAsync(cancellationToken);
+
+        if (openShift is null)
+        {
+            return SalesReturnWriteResult.Fail("NO_OPEN_SHIFT",
+                "A refund has to come out of an open shift. Open the drawer first, then take the return.", 409);
+        }
+
         var prepared = new List<PreparedReturn>();
         foreach (var line in request.Lines)
         {
@@ -128,7 +145,7 @@ public sealed class EfSalesReturnWriteRepository(PmsDbContext db) : ISalesReturn
         await db.Database.ExecuteSqlInterpolatedAsync($"""
             INSERT INTO sales_returns (id, return_number, original_sale_id, branch_id, cash_session_id, reason,
                                        total_refund, status, created_by, posted_at)
-            VALUES ({returnId}, {returnNumber}, {request.SaleId}, {branchId}, {sale.ShiftId}, {request.Reason},
+            VALUES ({returnId}, {returnNumber}, {request.SaleId}, {branchId}, {openShift.Id}, {request.Reason},
                     {totalRefund}, 'POSTED', {request.UserId}, NOW())
             """, cancellationToken);
 
@@ -174,10 +191,8 @@ public sealed class EfSalesReturnWriteRepository(PmsDbContext db) : ISalesReturn
         await db.Database.ExecuteSqlInterpolatedAsync($"""
             INSERT INTO cash_movements (branch_id, cash_container_id, cash_session_id, movement_type, amount,
                                         reference_type, reference_id, description, created_by)
-            SELECT s.branch_id, s.cash_container_id, s.id, 'CASH_REFUND', {-totalRefund}, 'SALES_RETURN',
-                   {returnId}, {request.Reason}, {request.UserId}
-            FROM cash_sessions s
-            WHERE s.id = {sale.ShiftId}
+            VALUES ({branchId}, {openShift.ContainerId}, {openShift.Id}, 'CASH_REFUND', {-totalRefund},
+                    'SALES_RETURN', {returnId}, {request.Reason}, {request.UserId})
             """, cancellationToken);
 
         // A credit sale gave the customer a receivable; the return has to take it back down.
@@ -220,6 +235,8 @@ public sealed class EfSalesReturnWriteRepository(PmsDbContext db) : ISalesReturn
             prepared.Select(line => new SalesReturnLineResult(line.SaleItemId, line.Quantity, line.Refund,
                 line.Restockable)).ToList());
     }
+
+    private sealed record OpenShift(Guid Id, Guid ContainerId);
 
     private sealed record SaleHeader(Guid Id, string InvoiceNumber, Guid ShiftId, decimal Total, decimal Subtotal,
         decimal DiscountAmount);
