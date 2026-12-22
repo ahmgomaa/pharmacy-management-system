@@ -1,0 +1,222 @@
+<UserControl x:Class="Pharmacy.Desktop.Views.DeliveryOrdersView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:loc="clr-namespace:Pharmacy.Desktop.Core.Localization;assembly=Pharmacy.Desktop.Core"
+             xmlns:controls="clr-namespace:Pharmacy.Desktop.Views.Controls"
+             PreviewKeyDown="OnPreviewKeyDown">
+    <UserControl.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
+
+        <Style x:Key="FieldLabel" TargetType="TextBlock" BasedOn="{StaticResource HeaderLabel}">
+            <Setter Property="Margin" Value="0,0,0,2" />
+        </Style>
+
+        <Style x:Key="IconButton" TargetType="Button">
+            <Setter Property="Width" Value="32" />
+            <Setter Property="Height" Value="32" />
+            <Setter Property="Margin" Value="0,2,0,0" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{StaticResource PrimaryBrush}" />
+            <Setter Property="FontFamily" Value="{StaticResource AppFontFamily}" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="SnapsToDevicePixels" Value="True" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Grid>
+                            <Border x:Name="Face" Background="Transparent" CornerRadius="{StaticResource ShapeExtraSmall}">
+                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                            <Border x:Name="State" Background="{StaticResource PrimaryBrush}" Opacity="0"
+                                    CornerRadius="{StaticResource ShapeExtraSmall}" />
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="State" Property="Opacity" Value="0.08" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="State" Property="Opacity" Value="0.16" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.4" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="StripLabelCell" TargetType="Border">
+            <Setter Property="Background" Value="{StaticResource SurfaceContainerBrush}" />
+            <Setter Property="Height" Value="24" />
+            <Setter Property="Padding" Value="6,0" />
+        </Style>
+
+        <Style x:Key="StripValueCell" TargetType="Border">
+            <Setter Property="Background" Value="{StaticResource PanelBrush}" />
+            <Setter Property="BorderBrush" Value="{StaticResource OutlineVariantBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="{StaticResource ShapeExtraSmall}" />
+            <Setter Property="Height" Value="24" />
+            <Setter Property="Padding" Value="6,0" />
+            <Setter Property="Margin" Value="0,0,2,0" />
+        </Style>
+
+        <Style x:Key="RightCell" TargetType="TextBlock">
+            <Setter Property="FlowDirection" Value="LeftToRight" />
+            <Setter Property="HorizontalAlignment" Value="Right" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+
+        <Style x:Key="CentreCell" TargetType="TextBlock">
+            <Setter Property="HorizontalAlignment" Value="Center" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+    </UserControl.Resources>
+
+    <Grid Background="{StaticResource SurfaceBrush}">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+
+        <Border Grid.Column="0" Width="40" Background="{StaticResource SurfaceContainerLowBrush}"
+                BorderBrush="{StaticResource OutlineVariantBrush}" BorderThickness="0,0,1,0">
+            <StackPanel Margin="4,4,4,4">
+                <Button Style="{StaticResource IconButton}" Command="{Binding DispatchCommand}"
+                        ToolTip="{Binding Source={x:Static loc:Loc.Instance}, Path=[delivery.dispatch]}">
+                    <TextBlock Text="🚚" FontSize="13" Foreground="{StaticResource PrimaryBrush}" />
+                </Button>
+                <Button Style="{StaticResource IconButton}" Command="{Binding DeliverCommand}"
+                        ToolTip="{Binding Source={x:Static loc:Loc.Instance}, Path=[delivery.deliver]}">
+                    <TextBlock Text="✅" FontSize="12" Foreground="{StaticResource PrimaryBrush}" />
+                </Button>
+                <Button Style="{StaticResource IconButton}" Click="OnSearchIconClick"
+                        ToolTip="{Binding Source={x:Static loc:Loc.Instance}, Path=[medicines.searchAction]}">
+                    <TextBlock Text="🔍" FontSize="13" Foreground="{StaticResource PrimaryBrush}" />
+                </Button>
+                <Button Style="{StaticResource IconButton}" Command="{Binding RefreshCommand}"
+                        ToolTip="{Binding Source={x:Static loc:Loc.Instance}, Path=[medicines.refresh]}">
+                    <TextBlock Text="↻" FontSize="14" Foreground="{StaticResource PrimaryBrush}" />
+                </Button>
+            </StackPanel>
+        </Border>
+
+        <controls:ScreenLayout Grid.Column="1" Margin="4">
+            <controls:ScreenLayout.HeaderContent>
+                <StackPanel>
+                    <TextBlock FontSize="{StaticResource HeadlineSmall}" FontWeight="Medium"
+                               Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[delivery.title]}" />
+                    <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                        <StackPanel Margin="0,0,8,0">
+                            <TextBlock Style="{StaticResource FieldLabel}"
+                                       Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[delivery.search]}" />
+                            <TextBox x:Name="SearchBox" Width="260"
+                                     Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"
+                                     KeyDown="OnSearchKeyDown" />
+                        </StackPanel>
+                        <StackPanel Margin="8,0,0,0">
+                            <TextBlock Style="{StaticResource FieldLabel}"
+                                       Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[delivery.status]}" />
+                            <StackPanel Orientation="Horizontal">
+                                <ToggleButton Style="{StaticResource SegmentedFirst}" IsChecked="{Binding IsAll, Mode=TwoWay}"
+                                              Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[delivery.all]}" />
+                                <ToggleButton Style="{StaticResource SegmentedMiddle}" IsChecked="{Binding IsPending, Mode=TwoWay}"
+                                              Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[delivery.status.pending]}" />
+                                <ToggleButton Style="{StaticResource SegmentedMiddle}" IsChecked="{Binding IsOut, Mode=TwoWay}"
+                                              Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[delivery.status.out]}" />
+                                <ToggleButton Style="{StaticResource SegmentedLast}" IsChecked="{Binding IsDelivered, Mode=TwoWay}"
+                                              Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[delivery.status.delivered]}" />
+                            </StackPanel>
+                        </StackPanel>
+                    </StackPanel>
+                </StackPanel>
+            </controls:ScreenLayout.HeaderContent>
+
+            <controls:ScreenLayout.MainContent>
+                <Grid>
+                    <DataGrid x:Name="OrdersGrid" AutoGenerateColumns="False" IsReadOnly="True"
+                              SelectionMode="Single" CanUserAddRows="False" CanUserDeleteRows="False"
+                              ItemsSource="{Binding Orders}" SelectedItem="{Binding Selected, Mode=TwoWay}"
+                              MouseDoubleClick="OnGridDoubleClick">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Width="96"
+                                                Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[delivery.invoice]}"
+                                                Binding="{Binding InvoiceNumber}" />
+                            <DataGridTextColumn Width="96"
+                                                Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[delivery.saleDate]}"
+                                                Binding="{Binding SaleDateLabel}" ElementStyle="{StaticResource CentreCell}" />
+                            <DataGridTextColumn Width="*" MinWidth="160"
+                                                Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[delivery.address]}"
+                                                Binding="{Binding Address}" />
+                            <DataGridTextColumn Width="112"
+                                                Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[delivery.courier]}"
+                                                Binding="{Binding CourierLabel}" />
+                            <DataGridTextColumn Width="96"
+                                                Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[delivery.saleTotal]}"
+                                                Binding="{Binding SaleTotalLabel}" ElementStyle="{StaticResource RightCell}" />
+                            <DataGridTextColumn Width="88"
+                                                Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[delivery.fee]}"
+                                                Binding="{Binding FeeLabel}" ElementStyle="{StaticResource RightCell}" />
+                            <DataGridTextColumn Width="96"
+                                                Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[delivery.cod]}"
+                                                Binding="{Binding CodLabel}" ElementStyle="{StaticResource RightCell}" />
+                            <DataGridTextColumn Width="120"
+                                                Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[delivery.status]}"
+                                                Binding="{Binding StatusLabel}" />
+                        </DataGrid.Columns>
+                    </DataGrid>
+                    <TextBlock FontSize="{StaticResource LabelSmall}" IsHitTestVisible="False"
+                               Foreground="{StaticResource OnSurfaceVariantBrush}"
+                               HorizontalAlignment="Center" VerticalAlignment="Center"
+                               Text="{Binding EmptyMessage}"
+                               Visibility="{Binding IsEmpty, Converter={StaticResource BoolToVisibility}}" />
+                </Grid>
+            </controls:ScreenLayout.MainContent>
+
+            <controls:ScreenLayout.TotalsContent>
+                <StackPanel Orientation="Horizontal">
+                    <Border Style="{StaticResource StripLabelCell}">
+                        <TextBlock Style="{StaticResource TotalsLabel}"
+                                   Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[delivery.status.pending]}" />
+                    </Border>
+                    <Border Style="{StaticResource StripValueCell}">
+                        <TextBlock Style="{StaticResource TotalsValue}" Text="{Binding PendingLabel}" />
+                    </Border>
+                    <Border Style="{StaticResource StripLabelCell}">
+                        <TextBlock Style="{StaticResource TotalsLabel}"
+                                   Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[delivery.status.out]}" />
+                    </Border>
+                    <Border Style="{StaticResource StripValueCell}">
+                        <TextBlock Style="{StaticResource TotalsValue}" Text="{Binding OutLabel}" />
+                    </Border>
+                    <Border Style="{StaticResource StripLabelCell}">
+                        <TextBlock Style="{StaticResource TotalsLabel}"
+                                   Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[delivery.status.delivered]}" />
+                    </Border>
+                    <Border Style="{StaticResource StripValueCell}">
+                        <TextBlock Style="{StaticResource TotalsValue}" Text="{Binding DeliveredLabel}" />
+                    </Border>
+                </StackPanel>
+            </controls:ScreenLayout.TotalsContent>
+
+            <controls:ScreenLayout.ActionContent>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Grid.Column="0" VerticalAlignment="Center" FontSize="{StaticResource LabelSmall}"
+                               Foreground="{StaticResource ErrorBrush}" TextTrimming="CharacterEllipsis"
+                               Text="{Binding StatusMessage}"
+                               Visibility="{Binding HasStatus, Converter={StaticResource BoolToVisibility}}" />
+                    <StackPanel Grid.Column="1" Orientation="Horizontal">
+                        <Button Command="{Binding DispatchCommand}" Content="{Binding DispatchLabel}" />
+                        <Button Margin="4,0,0,0" Command="{Binding DeliverCommand}" Content="{Binding DeliverLabel}" />
+                        <Button Margin="4,0,0,0" Command="{Binding RefreshCommand}" Content="{Binding RefreshLabel}" />
+                    </StackPanel>
+                </Grid>
+            </controls:ScreenLayout.ActionContent>
+        </controls:ScreenLayout>
+    </Grid>
+</UserControl>
