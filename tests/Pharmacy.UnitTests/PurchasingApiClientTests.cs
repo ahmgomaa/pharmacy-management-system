@@ -111,53 +111,54 @@ public sealed class PurchasingApiClientTests
     }
 
     [Fact]
-    public async Task Receiving_posts_each_line_and_reads_the_receipt()
+    public async Task A_goods_receipt_posts_the_batch_bonus_shelf_and_invoice()
     {
-        var body = $$"""
-        {"id":"4c3d5e6f-4444-4d5e-8d6f-3a4b5c6d7e8f","receiptNumber":"GRN-20261222-A1B2C3",
-         "purchaseOrderId":"{{OrderId}}","status":"POSTED","purchaseOrderStatus":"PARTIALLY_RECEIVED",
-         "outstandingQuantity":4.000,
-         "lines":[{"lineId":"{{LineId}}","productId":"11111111-1111-1111-1111-111111111118",
-                   "quantity":8.000,"unitCost":121.00}]}
+        const string body = """
+        {"id":"4c3d5e6f-4444-4d5e-8d6f-3a4b5c6d7e8f","receiptNumber":"GRN-20261222-A1B2C3","status":"POSTED",
+         "batches":[{"id":"6e5f7081-6666-4f70-9e81-5c6d7e8f9012","productId":"11111111-1111-1111-1111-111111111118",
+                     "batchNumber":"B2612","expiryDate":"2027-12-01","onHand":10.000,"unitCost":96.80}]}
         """;
 
         var (client, handler) = Create(HttpStatusCode.OK, body);
-        var result = await client.ReceiveOrderAsync(OrderId,
-            [new ReceiveLineInput(LineId, "B2612", new DateOnly(2027, 12, 1), 8m, 121m)], CancellationToken.None);
+        var result = await client.PostGoodsReceiptAsync(new PurchaseReceiptInput(SupplierId, "PO-20261218-4F2A91",
+            "INV-8891", new DateOnly(2026, 12, 21),
+            [new PurchaseReceiptLineInput(Guid.Parse("11111111-1111-1111-1111-111111111118"), "B2612",
+                new DateOnly(2027, 12, 1), 8m, 121m, 2m, "A-03")]), CancellationToken.None);
 
         Assert.True(result.IsSuccess);
-        var receipt = result.Value!;
-        Assert.Equal("GRN-20261222-A1B2C3", receipt.ReceiptNumber);
-        Assert.Equal("PARTIALLY_RECEIVED", receipt.PurchaseOrderStatus);
-        Assert.Equal(4m, receipt.OutstandingQuantity);
-        Assert.Equal(8m, Assert.Single(receipt.Lines).Quantity);
+        Assert.Equal("GRN-20261222-A1B2C3", result.Value!.ReceiptNumber);
+        Assert.Equal(1, result.Value.LineCount);
 
         Assert.Equal(HttpMethod.Post, handler.Requests[0].Method);
-        Assert.Equal($"/purchase-orders/{OrderId}/receive", handler.Requests[0].RequestUri!.AbsolutePath);
+        Assert.Equal("/goods-receipts", handler.Requests[0].RequestUri!.AbsolutePath);
         using var sent = JsonDocument.Parse(handler.LastRequestBody!);
+        Assert.Equal("PO-20261218-4F2A91", sent.RootElement.GetProperty("purchaseOrderNumber").GetString());
+        Assert.Equal("INV-8891", sent.RootElement.GetProperty("supplierInvoiceNumber").GetString());
+        Assert.Equal("2026-12-21", sent.RootElement.GetProperty("supplierInvoiceDate").GetString());
         var line = sent.RootElement.GetProperty("lines")[0];
-        Assert.Equal(LineId, line.GetProperty("lineId").GetGuid());
         Assert.Equal("B2612", line.GetProperty("batchNumber").GetString());
-        Assert.Equal("2027-12-01", line.GetProperty("expiry").GetString());
-        Assert.Equal(8m, line.GetProperty("quantity").GetDecimal());
-        Assert.Equal("MONTH", line.GetProperty("expiryPrecision").GetString());
+        Assert.Equal("2027-12-01", line.GetProperty("expiryDate").GetString());
+        Assert.Equal(2m, line.GetProperty("bonusQuantity").GetDecimal());
+        Assert.Equal("A-03", line.GetProperty("locationCode").GetString());
     }
 
     [Fact]
-    public async Task An_over_receipt_keeps_the_server_code_and_detail()
+    public async Task A_duplicate_supplier_invoice_keeps_the_server_code_and_detail()
     {
         const string body = """
-        {"type":"about:blank","title":"Conflict","status":409,"code":"OVER_RECEIPT",
-         "detail":"Line 3b2c4d5e has 4 units outstanding and 9 were sent."}
+        {"type":"about:blank","title":"Conflict","status":409,"code":"DUPLICATE_INVOICE",
+         "detail":"A supplier invoice with this number is already recorded for this supplier."}
         """;
 
         var (client, _) = Create(HttpStatusCode.Conflict, body);
-        var result = await client.ReceiveOrderAsync(OrderId,
-            [new ReceiveLineInput(LineId, "B2612", new DateOnly(2027, 12, 1), 9m, 121m)], CancellationToken.None);
+        var result = await client.PostGoodsReceiptAsync(new PurchaseReceiptInput(SupplierId, "PO-20261218-4F2A91",
+            "INV-8891", new DateOnly(2026, 12, 21),
+            [new PurchaseReceiptLineInput(Guid.Parse("11111111-1111-1111-1111-111111111118"), "B2612",
+                new DateOnly(2027, 12, 1), 8m, 121m)]), CancellationToken.None);
 
         Assert.False(result.IsSuccess);
-        Assert.Equal("OVER_RECEIPT", result.Error!.Code);
-        Assert.Contains("4 units outstanding", result.Error.Message);
+        Assert.Equal("DUPLICATE_INVOICE", result.Error!.Code);
+        Assert.Contains("already recorded", result.Error.Message);
         Assert.Equal(409, result.StatusCode);
     }
 

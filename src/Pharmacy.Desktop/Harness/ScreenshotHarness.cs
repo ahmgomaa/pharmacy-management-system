@@ -232,6 +232,15 @@ public static class ScreenshotHarness
                 orders.SelectedOrder = orders.Orders.FirstOrDefault(order => order.Status == "PARTIALLY_RECEIVED")
                                        ?? orders.Orders.FirstOrDefault();
                 await orders.LoadSelectedOrderAsync();
+                if (orders.ReceiveLines.Count > 0)
+                {
+                    orders.ReceiveLines[0].BatchNumber = "B2612";
+                    orders.ReceiveLines[0].BonusQuantity = 2;
+                    orders.ReceiveLines[0].ShelfLocation = "A-03";
+                }
+
+                orders.SupplierInvoiceNumber = "INV-8891";
+                orders.SupplierInvoiceDateText = "2026-12-21";
                 orders.SelectedTab = 1;
                 await Task.Delay(100);
             }

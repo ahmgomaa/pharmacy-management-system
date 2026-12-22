@@ -33,6 +33,8 @@ public sealed class OrdersViewModel : ObservableObject
     private string _notes = string.Empty;
     private string _returnReason = string.Empty;
     private string _returnType = "STANDARD";
+    private string _supplierInvoiceNumber = string.Empty;
+    private string _supplierInvoiceDateText = string.Empty;
     private string _fromDateText = string.Empty;
     private string _toDateText = string.Empty;
 
@@ -199,6 +201,18 @@ public sealed class OrdersViewModel : ObservableObject
         : Orders.Where(order =>
             order.Number.Contains(SearchText, StringComparison.OrdinalIgnoreCase) ||
             order.SupplierLabel.Contains(SearchText, StringComparison.OrdinalIgnoreCase));
+
+    public string SupplierInvoiceNumber
+    {
+        get => _supplierInvoiceNumber;
+        set => SetProperty(ref _supplierInvoiceNumber, value);
+    }
+
+    public string SupplierInvoiceDateText
+    {
+        get => _supplierInvoiceDateText;
+        set => SetProperty(ref _supplierInvoiceDateText, value);
+    }
 
     public string FromDateText
     {
@@ -373,9 +387,9 @@ public sealed class OrdersViewModel : ObservableObject
         ? Balances.FirstOrDefault(supplier => supplier.Id == supplierId)?.Balance ?? 0m
         : Balances.Sum(supplier => supplier.Balance);
 
-    public string OrderCountLabel => Orders.Count + " " + _loc["orders.ordersSuffix"];
+    public string OrderCountLabel => Orders.Count.ToString(CultureInfo.InvariantCulture);
 
-    public string LineCountLabel => (SelectedTab == 0 ? NewOrderLines.Count : SelectedLines.Count) + " " + _loc["orders.linesSuffix"];
+    public string LineCountLabel => (SelectedTab == 0 ? NewOrderLines.Count : SelectedLines.Count).ToString(CultureInfo.InvariantCulture);
 
     public string OrderTotalLabel => _loc.FormatMoney(SelectedTab == 0 ? NewOrderTotal : _selectedOrder?.Total ?? 0m);
 
@@ -699,7 +713,7 @@ public sealed class OrdersViewModel : ObservableObject
             return false;
         }
 
-        var lines = ReceiveLines.Where(line => line.Quantity > 0).ToList();
+        var lines = ReceiveLines.Where(line => line.Quantity > 0 || line.BonusQuantity > 0).ToList();
         if (lines.Count == 0)
         {
             StatusMessage = _loc["orders.quantityRequired"];
@@ -724,21 +738,32 @@ public sealed class OrdersViewModel : ObservableObject
             return false;
         }
 
+        if (!string.IsNullOrWhiteSpace(SupplierInvoiceDateText) && ParseDate(SupplierInvoiceDateText) is null)
+        {
+            StatusMessage = _loc["orders.dateInvalid"];
+            return false;
+        }
+
         IsBusy = true;
         try
         {
-            var input = lines.Select(line => new ReceiveLineInput(line.LineId, line.BatchNumber.Trim(), line.Expiry,
-                line.Quantity, line.UnitCost)).ToList();
+            var input = new PurchaseReceiptInput(
+                order.SupplierId == Guid.Empty ? null : order.SupplierId,
+                order.Number,
+                string.IsNullOrWhiteSpace(SupplierInvoiceNumber) ? null : SupplierInvoiceNumber.Trim(),
+                ParseDate(SupplierInvoiceDateText),
+                lines.Select(line => new PurchaseReceiptLineInput(line.ProductId, line.BatchNumber.Trim(), line.Expiry,
+                    line.Quantity, line.UnitCost, line.BonusQuantity,
+                    string.IsNullOrWhiteSpace(line.ShelfLocation) ? null : line.ShelfLocation.Trim())).ToList());
 
-            var result = await _gateway.ReceiveOrderAsync(order.Id, input, CancellationToken.None);
+            var result = await _gateway.PostGoodsReceiptAsync(input, CancellationToken.None);
             if (!result.IsSuccess || result.Value is null)
             {
                 StatusMessage = DescribeError(result.Error, _loc["orders.failed"]);
                 return false;
             }
 
-            var receipt = result.Value;
-            var received = ApplyReceipt(order, receipt, lines);
+            var received = ApplyReceipt(order, lines);
             var index = Orders.IndexOf(Orders.FirstOrDefault(row => row.Id == order.Id)!);
             if (index >= 0)
             {
@@ -756,7 +781,9 @@ public sealed class OrdersViewModel : ObservableObject
             OnPropertyChanged(nameof(SelectedOrderTitle));
             OnPropertyChanged(nameof(VisibleOrders));
             await LoadSelectedOrderAsync();
-            StatusMessage = _loc["orders.receivedMessage"] + " " + receipt.ReceiptNumber;
+            StatusMessage = _loc["orders.receivedMessage"] + " " + result.Value.ReceiptNumber;
+            SupplierInvoiceNumber = string.Empty;
+            SupplierInvoiceDateText = string.Empty;
             RaiseTotals();
             return true;
         }
@@ -958,25 +985,17 @@ public sealed class OrdersViewModel : ObservableObject
     }
 
     /// <summary>Applies a posted receipt to the order in hand, so the row reflects it even if the reload lags.</summary>
-    private static PurchaseOrderDto ApplyReceipt(PurchaseOrderDto order, ReceiveReceiptDto receipt,
-        IReadOnlyList<ReceiveLineItem> sent)
+    private static PurchaseOrderDto ApplyReceipt(PurchaseOrderDto order, IReadOnlyList<ReceiveLineItem> sent)
     {
         var lines = order.Lines.Select(line =>
         {
-            var accepted = receipt.Lines.Where(item => item.LineId == line.LineId).Sum(item => item.Quantity);
-            if (accepted <= 0)
-            {
-                accepted = sent.Where(item => item.LineId == line.LineId).Sum(item => item.Quantity);
-            }
-
+            var accepted = sent.Where(item => item.ProductId == line.ProductId && item.LineId == line.LineId)
+                .Sum(item => item.Quantity);
             var received = Math.Min(line.Quantity, line.ReceivedQuantity + accepted);
             return line with { ReceivedQuantity = received, RemainingQuantity = Math.Max(0m, line.Quantity - received) };
         }).ToList();
 
-        var status = string.IsNullOrWhiteSpace(receipt.PurchaseOrderStatus)
-            ? lines.All(line => line.Remaining <= 0) ? "RECEIVED" : "PARTIALLY_RECEIVED"
-            : receipt.PurchaseOrderStatus;
-
+        var status = lines.All(line => line.Remaining <= 0) ? "RECEIVED" : "PARTIALLY_RECEIVED";
         return order with { Lines = lines, Status = status };
     }
 
