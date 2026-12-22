@@ -68,13 +68,14 @@
                                Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[label.queue]}" />
 
                     <DataGrid Grid.Row="1" x:Name="QueueGrid" AutoGenerateColumns="False" CanUserAddRows="False"
+                              HorizontalScrollBarVisibility="Disabled"
                               HeadersVisibility="Column" SelectionMode="Single"
                               ItemsSource="{Binding Items}" SelectedItem="{Binding Selected}">
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.nameEn]}"
-                                                Binding="{Binding Name}" Width="*" IsReadOnly="True" />
+                                                Binding="{Binding Name}" Width="190" IsReadOnly="True" />
                             <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[label.quantity]}"
-                                                Binding="{Binding Quantity, UpdateSourceTrigger=PropertyChanged}" Width="60" />
+                                                Binding="{Binding Quantity, UpdateSourceTrigger=PropertyChanged}" Width="50" />
                         </DataGrid.Columns>
                     </DataGrid>
 
