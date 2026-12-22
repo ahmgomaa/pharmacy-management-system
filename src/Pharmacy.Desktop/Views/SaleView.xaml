@@ -194,11 +194,11 @@
                         <!-- Both cells take typing: the percent here, the money beside it, and each moves the
                              other once. The suffix says which is which, so nobody types 10 meaning ten pounds. -->
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                            <TextBox x:Name="DiscountPercentBox" Width="46" Text="{Binding DiscountPercent, UpdateSourceTrigger=PropertyChanged, TargetNullValue=''}" />
+                            <TextBox x:Name="DiscountPercentBox" Width="58" Text="{Binding DiscountPercent, UpdateSourceTrigger=PropertyChanged, TargetNullValue=''}" />
                             <TextBlock Style="{StaticResource Caption}" Margin="2,0,0,0" VerticalAlignment="Center" Text="%" />
                         </StackPanel>
                     </Border>
-                    <Border Grid.Column="8" Style="{StaticResource StripCell}"><TextBlock Style="{StaticResource Caption}" TextTrimming="CharacterEllipsis" Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.discValue]}" /></Border>
+                    <Border Grid.Column="8" Style="{StaticResource StripCell}" MinWidth="78"><TextBlock Style="{StaticResource Caption}" TextTrimming="CharacterEllipsis" Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.discValue]}" /></Border>
                     <Border Grid.Column="9" Style="{StaticResource StripCell}">
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                             <TextBox x:Name="DiscountBox" Width="56" Text="{Binding Discount, UpdateSourceTrigger=PropertyChanged}" />
