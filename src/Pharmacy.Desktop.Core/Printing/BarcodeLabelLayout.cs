@@ -53,7 +53,6 @@ public sealed record BarcodeLabelLayout(
 
     private const double CompanyNameFontRatio = 0.62;
     private const double FieldFontRatio = 0.56;
-    private const double BarcodeDigitsRatio = 0.26;
 
     /// <summary>The narrowest bar a scanner reads reliably, in millimetres. Below this the label is refused.</summary>
     public const double MinimumModuleWidthMm = 0.25;
@@ -112,30 +111,25 @@ public sealed record BarcodeLabelLayout(
                     // Bars only for EAN-13: the whole box is the symbol, with no digits under it.
                     barTop = box.Y;
                     barHeight = box.Height;
-                    var symbology = BarcodeSymbol.TryEncodeEan13(label.Barcode, out var modules)
-                        ? Symbology.Ean13
-                        : BarcodeSymbol.TryEncodeCode128(label.Barcode, out modules)
-                            ? Symbology.Code128
-                            : Symbology.None;
+                    // The label carries the item's own code, always: an international barcode stays on the
+                    // record and is never printed. Code 128 carries it, and the Item Code line below is the
+                    // same characters, so no digits are drawn under the bars.
+                    var printedCode = label.PrintedCode;
+                    var symbology = BarcodeSymbol.TryEncodeCode128(printedCode, out var modules)
+                        ? Symbology.Code128
+                        : Symbology.None;
 
                     if (symbology == Symbology.None)
                     {
                         scannable = false;
                         problem = (label.Name.Length > 0 ? label.Name : label.Sku) +
                                   " has a code that cannot be printed as a barcode: " +
-                                  (label.Barcode.Length == 0 ? "it has no code." : "\"" + label.Barcode + "\".");
+                                  (printedCode.Length == 0 ? "it has no code." : "\"" + printedCode + "\".");
                         break;
                     }
 
-                    if (symbology == Symbology.Code128)
-                    {
-                        // The characters go under the bars for this symbology only: a Code 128 reader
-                        // needs them read back, and the EAN label he marked up carries none.
-                        var characterHeight = box.Height * BarcodeDigitsRatio;
-                        barHeight = box.Height - characterHeight;
-                        texts.Add(Fit(box.Field, label.Barcode, box, box.Y + box.Height - characterHeight,
-                            characterHeight, characterHeight * 0.78, false, LabelAlign.Center));
-                    }
+                    barTop = box.Y;
+                    barHeight = box.Height;
 
                     {
                         var quiet = QuietZoneUnits * scaleX;
@@ -147,7 +141,7 @@ public sealed record BarcodeLabelLayout(
                             scannable = false;
                             problem = (label.Name.Length > 0 ? label.Name : label.Sku) +
                                       " has a code too long for a " + spec.SizeLabel + " label: " +
-                                      label.Barcode.Length + " characters need bars " +
+                                      printedCode.Length + " characters need bars " +
                                       (moduleWidth * 1000).ToString("0", System.Globalization.CultureInfo.InvariantCulture) +
                                       " µm wide, and a scanner needs " +
                                       (MinimumModuleWidthMm * 1000).ToString("0", System.Globalization.CultureInfo.InvariantCulture) +
@@ -187,7 +181,8 @@ public sealed record BarcodeLabelLayout(
                     break;
 
                 case LabelField.ItemCode:
-                    texts.Add(Fit(box.Field, label.Sku, box, box.Y, box.Height,
+                    // The code the bars carry, written out: the item's own code, not the supplier's.
+                    texts.Add(Fit(box.Field, label.PrintedCode, box, box.Y, box.Height,
                         box.Height * ItemCodeFontRatio, true, LabelAlign.Left));
                     break;
 

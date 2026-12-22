@@ -67,7 +67,7 @@ public sealed class BarcodeLabelTests
 
     private static BarcodeLabel Sample(string name = "Panadol Extra 24 tabs", string company = "Al Nour Pharmacy",
         string expire = "2027-08-31", string phone = "010 1234 5678") =>
-        new(Guid.NewGuid(), "MED-0001", name, 12.5m, "5901234123457", "EGP 12.50", company, expire, phone);
+        new(Guid.NewGuid(), "MED-0001", name, 12.5m, "5901234123457", "EGP 12.50", company, expire, phone, "1");
 
     [Fact]
     public void The_label_is_the_reference_layout()
@@ -207,7 +207,9 @@ public sealed class BarcodeLabelTests
 
         Assert.Contains(layout.Texts, text => text.Text == "Al Nour Pharmacy" && text.Bold);
         Assert.Contains(layout.Texts, text => text.Text == "010 1234 5678");
-        Assert.Contains(layout.Texts, text => text.Text == "MED-0001" && text.Bold);
+        // The item's own code is what the label carries; the supplier's SKU never appears on it.
+        Assert.Contains(layout.Texts, text => text.Text == "PH-000001" && text.Bold);
+        Assert.DoesNotContain(layout.Texts, text => text.Text == "MED-0001");
         Assert.Contains(layout.Texts, text => text.Text == "08/2027");
         Assert.Contains(layout.Texts, text => text.Text == "EGP 12.50" && text.Bold);
         Assert.Contains(layout.Texts, text => text.Text == "Panadol Extra 24 tabs" && text.Bold);
@@ -218,7 +220,7 @@ public sealed class BarcodeLabelTests
         var itemName = layout.Texts.Where(text => text.Bold && text.YMm >= nameBand.Y - 0.0001)
             .OrderByDescending(text => text.FontSizeMm).First();
         var company = layout.Texts.Single(text => text.Text == "Al Nour Pharmacy");
-        var code = layout.Texts.Single(text => text.Text == "MED-0001");
+        var code = layout.Texts.Single(text => text.Text == "PH-000001");
         Assert.True(itemName.FontSizeMm > company.FontSizeMm, "the item name should be the larger line");
         Assert.True(itemName.FontSizeMm > code.FontSizeMm, "the item name should be larger than the code");
     }
@@ -231,7 +233,7 @@ public sealed class BarcodeLabelTests
     public void A_code128_item_prints_bars_with_its_characters_under_them()
     {
         var label = new BarcodeLabel(Guid.NewGuid(), "MED-0007", "Betadine solution 15ml", 18m, "ABC-123",
-            "EGP 18.00", "Al Nour Pharmacy", "2028-01-31", "010 1234 5678");
+            "EGP 18.00", "Al Nour Pharmacy", "2028-01-31", "010 1234 5678", "ABC-123");
 
         Assert.True(BarcodeSymbol.TryEncodeCode128("ABC-123", out var modules));
         Assert.Equal(Code128Reference, modules);
@@ -248,32 +250,100 @@ public sealed class BarcodeLabelTests
         Assert.All(layout.Bars, bar => Assert.True(bar.XMm + bar.WidthMm <= box.X + box.Width + 0.0001));
     }
 
-    [Theory]
-    [InlineData("ABC-123")]          // 7 characters, 112 modules, comfortable
-    [InlineData("5901234123457")]    // an EAN-13 still printed as an EAN-13
-    [InlineData("MED-2026-0012")]    // 13 characters, 178 modules, still above the floor
-    public void No_bar_ever_crosses_the_barcode_box(string code)
+    [Fact]
+    public void An_item_with_an_international_barcode_and_one_without_print_the_same_label()
     {
-        var label = new BarcodeLabel(Guid.NewGuid(), "MED-0009", "Panadol Extra 24 tabs", 12.5m, code,
-            "EGP 12.50", "Al Nour Pharmacy", "2027-08-31", "010 1234 5678");
+        var withEan = new BarcodeLabel(Guid.NewGuid(), "MED-0001", "Panadol Extra 24 tabs", 12.5m,
+            "5901234123457", "EGP 12.50", "Al Nour Pharmacy", "2027-08-31", "010 1234 5678", "38728");
+        var withoutEan = new BarcodeLabel(Guid.NewGuid(), "MED-0002", "Panadol Extra 24 tabs", 12.5m,
+            string.Empty, "EGP 12.50", "Al Nour Pharmacy", "2027-08-31", "010 1234 5678", "38728");
+
+        var spec = new LabelSpec();
+        var first = BarcodeLabelLayout.Build(withEan, spec);
+        var second = BarcodeLabelLayout.Build(withoutEan, spec);
+
+        Assert.Equal("PH-038728", withEan.PrintedCode);
+        Assert.Equal("PH-038728", withoutEan.PrintedCode);
+
+        // Identical bars, module for module, and identical text: the supplier's code changes nothing.
+        Assert.Equal(first.Bars.Select(bar => (Math.Round(bar.XMm, 4), Math.Round(bar.WidthMm, 4))),
+            second.Bars.Select(bar => (Math.Round(bar.XMm, 4), Math.Round(bar.WidthMm, 4))));
+        Assert.Equal(first.Texts.Select(text => text.Text), second.Texts.Select(text => text.Text));
+        Assert.DoesNotContain(first.Texts, text => text.Text.Contains("5901234123457", StringComparison.Ordinal));
+        Assert.True(first.IsScannable && second.IsScannable);
+    }
+
+    [Theory]
+    [InlineData("1", "PH-000001")]
+    [InlineData("38728", "PH-038728")]
+    [InlineData("00038728", "PH-038728")]
+    [InlineData("5901234123457", "5901234123457")]
+    [InlineData("ABC-123", "ABC-123")]
+    [InlineData("", "")]
+    public void An_internal_code_prints_with_its_prefix_and_six_digits(string stored, string printed)
+    {
+        Assert.Equal(printed, BarcodeFormats.ForPrint(stored));
+    }
+
+    [Theory]
+    [InlineData("PH-000001", "1")]
+    [InlineData("PH-038728", "38728")]
+    [InlineData("ph-000042", "42")]
+    [InlineData("5901234123457", null)]
+    [InlineData("PH-", null)]
+    [InlineData("PH-1234567", null)]
+    [InlineData("ABC-123", null)]
+    public void A_printed_internal_code_resolves_back_to_what_is_stored(string printed, string? stored)
+    {
+        Assert.Equal(stored, BarcodeFormats.ForLookup(printed));
+    }
+
+    [Fact]
+    public void Both_ends_of_the_internal_range_print_as_nine_characters()
+    {
+        var first = new BarcodeLabel(Guid.NewGuid(), "MED-0001", "Panadol Extra 24 tabs", 12.5m, "1",
+            "EGP 12.50", "Al Nour Pharmacy", "2027-08-31");
+        var last = new BarcodeLabel(Guid.NewGuid(), "MED-0002", "Panadol Extra 24 tabs", 12.5m, "38728",
+            "EGP 12.50", "Al Nour Pharmacy", "2027-08-31");
+
+        Assert.Equal("PH-000001", first.PrintedCode);
+        Assert.Equal("PH-038728", last.PrintedCode);
+        Assert.Equal(9, first.PrintedCode.Length);
+        Assert.Equal(9, last.PrintedCode.Length);
+
+        var layout = BarcodeLabelLayout.Build(first, new LabelSpec());
+        Assert.True(layout.IsScannable, layout.Problem);
+        Assert.NotEmpty(layout.Bars);
+        Assert.Contains(layout.Texts, text => text.Text == "PH-000001");
+    }
+
+    [Theory]
+    [InlineData("1")]
+    [InlineData("38728")]
+    [InlineData("42")]
+    public void No_bar_ever_crosses_the_barcode_box(string internalCode)
+    {
+        var label = new BarcodeLabel(Guid.NewGuid(), "MED-0009", "Panadol Extra 24 tabs", 12.5m, "5901234123457",
+            "EGP 12.50", "Al Nour Pharmacy", "2027-08-31", "010 1234 5678", internalCode);
 
         var layout = BarcodeLabelLayout.Build(label, new LabelSpec());
         var box = layout.Boxes.Single(candidate => candidate.Field == LabelField.Barcode);
 
         Assert.True(layout.IsScannable, layout.Problem);
         Assert.NotEmpty(layout.Bars);
-        Assert.All(layout.Bars, bar => Assert.True(bar.XMm >= box.X - 0.0001, $"{code}: a bar starts left of the box"));
+        Assert.All(layout.Bars, bar => Assert.True(bar.XMm >= box.X - 0.0001,
+            $"{internalCode}: a bar starts left of the box"));
         Assert.All(layout.Bars, bar => Assert.True(bar.XMm + bar.WidthMm <= box.X + box.Width + 0.0001,
-            $"{code}: a bar runs past the box"));
+            $"{internalCode}: a bar runs past the box"));
         Assert.True(layout.ModuleWidthMm >= BarcodeLabelLayout.MinimumModuleWidthMm,
-            $"{code}: modules are {layout.ModuleWidthMm:0.000} mm wide");
+            $"{internalCode}: modules are {layout.ModuleWidthMm:0.000} mm wide");
     }
 
     [Fact]
     public void A_twenty_character_code_is_refused_rather_than_printed_where_it_cannot_be_read()
     {
         var label = new BarcodeLabel(Guid.NewGuid(), "MED-0010", "Augmentin 1g tablets", 64.75m,
-            "SUPPLIER-CODE-123456", "EGP 64.75", "Al Nour Pharmacy", "2027-08-31");
+            "5901234123457", "EGP 64.75", "Al Nour Pharmacy", "2027-08-31", "", "SUPPLIER-CODE-123456");
 
         var layout = BarcodeLabelLayout.Build(label, new LabelSpec());
 

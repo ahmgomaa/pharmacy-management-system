@@ -104,7 +104,8 @@ public sealed class ApiClient(HttpClient httpClient, SessionStore sessionStore) 
                     ReadDecimal(element, "sellingPrice") ?? 0m,
                     ReadString(element, "barcode") ?? string.Empty,
                     ReadString(element, "barcodeType") ?? string.Empty,
-                    ReadBool(element, "isNew") ?? false));
+                    ReadBool(element, "isNew") ?? false,
+                    ReadString(element, "internalCode") ?? string.Empty));
             }
         }
 
