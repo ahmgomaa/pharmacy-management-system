@@ -282,7 +282,8 @@
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
-                    <TextBlock Grid.Column="0" VerticalAlignment="Center" Foreground="{StaticResource ErrorBrush}"
+                    <TextBlock Grid.Column="0" VerticalAlignment="Center" Margin="0,0,8,0"
+                               TextTrimming="CharacterEllipsis" Foreground="{StaticResource ErrorBrush}"
                                Text="{Binding StatusMessage}"
                                Visibility="{Binding HasStatus, Converter={StaticResource BoolToVisibility}}" />
                     <StackPanel Grid.Column="1" Orientation="Horizontal">
