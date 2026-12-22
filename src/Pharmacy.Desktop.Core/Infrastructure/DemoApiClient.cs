@@ -298,17 +298,6 @@ public class DemoApiClient : IApiClient
         return Task.FromResult(ApiResult<StockCountDetailDto>.Ok(_stockCount, 200));
     }
 
-    private readonly List<IntegrationMessageDto> _integrationMessages =
-    [
-        new(Guid.Parse("99999999-9999-9999-9999-999999999901"), "ETA", "INVOICE_SUBMITTED", "REJECTED", 2,
-            "The tax authority refused the invoice: the seller registration is not active.", DateTimeOffset.Now.AddHours(-3)),
-        new(Guid.Parse("99999999-9999-9999-9999-999999999902"), "EDA_DTTS", "PRESCRIPTION_DISPENSED", "REJECTED", 1,
-            "The national code was not found in the drug directory.", DateTimeOffset.Now.AddHours(-6)),
-        new(Guid.Parse("99999999-9999-9999-9999-999999999903"), "WEBHOOK", "STOCK_SNAPSHOT", "DEAD_LETTER", 5,
-            "The endpoint answered 500 five times.", DateTimeOffset.Now.AddDays(-1)),
-        new(Guid.Parse("99999999-9999-9999-9999-999999999904"), "ETA", "CREDIT_NOTE", "PENDING", 0,
-            null, DateTimeOffset.Now.AddMinutes(-40))
-    ];
 
     public Task<ApiResult<IReadOnlyList<SalesSummaryRowDto>>> GetSalesSummaryAsync(DateOnly from, DateOnly to,
         CancellationToken cancellationToken)
@@ -394,15 +383,6 @@ public class DemoApiClient : IApiClient
         return Task.FromResult(ApiResult<IReadOnlyList<ExpiryAlertDto>>.Ok(withinWindow, 200));
     }
 
-    public Task<ApiResult<IReadOnlyList<IntegrationMessageDto>>> GetIntegrationMessagesAsync(string? status,
-        CancellationToken cancellationToken)
-    {
-        var matches = string.IsNullOrWhiteSpace(status)
-            ? _integrationMessages.ToList()
-            : _integrationMessages.Where(message => message.Status == status.Trim().ToUpperInvariant()).ToList();
-
-        return Task.FromResult(ApiResult<IReadOnlyList<IntegrationMessageDto>>.Ok(matches, 200));
-    }
 
     private static Guid StableId(Guid productId, byte suffix)
     {
