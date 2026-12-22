@@ -76,14 +76,31 @@ public sealed class GoodsReceiptsController(PmsDbContext db, ICurrentRequestCont
             prepared.Add(new PreparedLine(line, unitId, locationId, unit.NameEn));
         }
 
+        // A receipt raised against an order is linked to it, so the order's status is the server's view
+        // and not something only the screen knows.
+        Guid? purchaseOrderId = null;
+        if (!string.IsNullOrWhiteSpace(request.PurchaseOrderNumber))
+        {
+            var orderNumber = request.PurchaseOrderNumber.Trim();
+            purchaseOrderId = await db.Database.SqlQuery<Guid>($"""
+                SELECT id AS "Value" FROM purchase_orders
+                WHERE branch_id = {branchId} AND order_number = {orderNumber}
+                """).FirstOrDefaultAsync(cancellationToken);
+
+            if (purchaseOrderId == Guid.Empty)
+            {
+                return this.ProblemWithCode(StatusCodes.Status404NotFound, "NOT_FOUND", "No purchase order carries that number.");
+            }
+        }
+
         var receiptId = Guid.NewGuid();
         var receiptNumber = $"GRN-{DateTime.UtcNow:yyyyMMdd}-{Guid.NewGuid().ToString("N")[..6].ToUpperInvariant()}";
 
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
 
         await db.Database.ExecuteSqlInterpolatedAsync($"""
-            INSERT INTO goods_receipts (id, receipt_number, supplier_id, branch_id, status, posted_at, received_by)
-            VALUES ({receiptId}, {receiptNumber}, {supplierId.Value}, {branchId}, 'POSTED', NOW(), {requestContext.UserId.Value})
+            INSERT INTO goods_receipts (id, receipt_number, purchase_order_id, supplier_id, branch_id, status, posted_at, received_by)
+            VALUES ({receiptId}, {receiptNumber}, {purchaseOrderId}, {supplierId.Value}, {branchId}, 'POSTED', NOW(), {requestContext.UserId.Value})
             """, cancellationToken);
 
         foreach (var (line, unitId, locationId, _) in prepared)
@@ -173,6 +190,28 @@ public sealed class GoodsReceiptsController(PmsDbContext db, ICurrentRequestCont
             }
         }
 
+        string? purchaseOrderStatus = null;
+        if (purchaseOrderId is not null)
+        {
+            var outstanding = await db.Database.SqlQuery<decimal>($"""
+                SELECT coalesce(sum(poi.quantity - coalesce(rec.received, 0)), 0)::numeric AS "Value"
+                FROM purchase_order_items poi
+                LEFT JOIN (
+                    SELECT gri.purchase_order_item_id, sum(gri.quantity_received) AS received
+                    FROM goods_receipt_items gri
+                    JOIN goods_receipts gr ON gr.id = gri.goods_receipt_id AND gr.status = 'POSTED'
+                    GROUP BY gri.purchase_order_item_id
+                ) rec ON rec.purchase_order_item_id = poi.id
+                WHERE poi.purchase_order_id = {purchaseOrderId.Value}
+                """).SingleAsync(cancellationToken);
+
+            purchaseOrderStatus = outstanding <= 0 ? "RECEIVED" : "PARTIALLY_RECEIVED";
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                UPDATE purchase_orders SET status = {purchaseOrderStatus}, row_version = row_version + 1, updated_at = NOW()
+                WHERE id = {purchaseOrderId.Value}
+                """, cancellationToken);
+        }
+
         await transaction.CommitAsync(cancellationToken);
 
         var batches = await db.Database.SqlQuery<BatchRow>($"""
@@ -185,7 +224,7 @@ public sealed class GoodsReceiptsController(PmsDbContext db, ICurrentRequestCont
             GROUP BY b.id, b.medicine_id, b.batch_number, b.expiration_date, b.expiry_precision, b.status, b.effective_unit_cost
             """).ToListAsync(cancellationToken);
 
-        return Ok(new { id = receiptId, receiptNumber, status = "POSTED", batches });
+        return Ok(new { id = receiptId, receiptNumber, status = "POSTED", purchaseOrderId, purchaseOrderStatus, batches });
     }
 
     private async Task<Guid?> ResolveSupplierAsync(Guid? supplierId, Guid branchId, CancellationToken cancellationToken)

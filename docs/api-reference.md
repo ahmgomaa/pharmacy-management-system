@@ -23,6 +23,7 @@ Conventions:
 | `GET /purchase-orders` | GET | `/purchase-orders?status=&supplierId=&from=&to=&page=&pageSize=` | `purchases.create` | Paged purchase orders for the branch | - | 200 `PagedResult<PurchaseOrderRow>` | `NOT_ALLOWED` |
 | `GET /purchase-orders/{id}` | GET | `/purchase-orders/{id}` | `purchases.create` | One purchase order with its lines and received quantities | - | 200 `{ order, lines }` | `NOT_ALLOWED`, `NOT_FOUND` |
 | `POST /purchase-orders/{id}/receive` | POST | `/purchase-orders/{id}/receive` | `purchases.receive` | Receive lines into batches and stock in one transaction | `ReceiveOrderRequest` | 200 receipt with `purchaseOrderStatus` and `outstandingQuantity` | `INVALID_REQUEST`, `INVALID_STATE`, `OVER_RECEIPT`, `NOT_FOUND` |
+| `POST /traceability/batches/{id}/release` | POST | `/traceability/batches/{id}/release` | `inventory.adjust` | Undo a quarantine taken by mistake: the batch goes back on sale and the units come back | `{ reason }` | 200 with `{ id, batchNumber, status, restored, reason }` | `NOT_FOUND`, `NOT_QUARANTINED` |
 | `GET /supplier-returns` | GET | `/supplier-returns?supplierId=&from=&to=&page=&pageSize=` | `purchases.create` | Paged supplier returns | - | 200 `PagedResult<SupplierReturnRow>` | `NOT_ALLOWED` |
 | `GET /suppliers` | GET | `/suppliers?q=&page=&pageSize=` | `inventory.view` | Suppliers with phone, tax number and ledger balance | - | 200 `PagedResult<SupplierRow>` | `NOT_ALLOWED` |
 | `POST /supplier-returns` | POST | `/supplier-returns` | `purchases.create` | Return stock to a supplier | `SupplierReturnRequest` | 201 with the created record, or 200 for actions | `INVALID_REQUEST`, `NOT_ALLOWED`, `OUT_OF_STOCK` |
@@ -117,3 +118,7 @@ created or reused on `(medicine_id, batch_number, expiration_date)`, stock balan
 
 `SupplierRow`: `id`, `supplierCode`, `name`, `phone`, `taxRegNo`, `openingBalance`, `balance`
 (`balance` = opening balance + ledger credits - ledger debits).
+
+`POST /goods-receipts` accepts `purchaseOrderNumber`; the receipt is linked to that order and the order's
+status is recomputed from received quantities inside the same transaction, so the response carries
+`purchaseOrderId` and `purchaseOrderStatus` (`PARTIALLY_RECEIVED` or `RECEIVED`).
