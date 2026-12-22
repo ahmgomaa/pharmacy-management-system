@@ -187,8 +187,9 @@ public sealed class SaleViewModelTests
         viewModel.Tendered = 20m;
         Assert.Equal(15.70m, viewModel.Change);
 
+        // A short tender is not a settled sale: the change goes negative so the strip says how much is due.
         viewModel.Tendered = 1m;
-        Assert.Equal(0m, viewModel.Change);
+        Assert.Equal(-3.30m, viewModel.Change);
     }
 
     [Fact]

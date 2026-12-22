@@ -38,6 +38,41 @@ public sealed class SaleTenderTests
         Assert.Equal("WALLET", writer.Request!.Payments[0].Method);
     }
 
+    /// <summary>
+    /// The tender box read 10 against a net of 44.50 and the strip said the change was 0.00, because the change
+    /// was computed from the larger of the tender and the total, and the payment was posted raised to the total.
+    /// A till that takes 10 for a 44.50 sale is worse than a screen that is missing: it is the customer's money.
+    /// </summary>
+    [Fact]
+    public async Task A_cash_sale_below_the_net_is_refused_and_writes_nothing()
+    {
+        var loc = new Loc();
+        loc.SetLanguage(false);
+        var session = new SessionContext { UserId = Guid.NewGuid(), BranchId = Guid.NewGuid() };
+        var writer = new RecordingWriteRepository();
+        var gateway = new SaleGateway(new DemoApiClient(), () => new StubSaleRepository(), session, () => writer);
+        var viewModel = new SaleViewModel(new DemoApiClient(), loc, "tester", gateway);
+
+        await viewModel.EnsureShiftAsync();
+        viewModel.SearchText = "Cataflam";
+        await viewModel.SearchAsync();
+        Assert.True(await viewModel.AddProductAsync(viewModel.Results[0]));
+
+        var total = viewModel.Total;
+        Assert.True(total > 10m, $"the fixture needs a total above the tender, it is {total}");
+
+        viewModel.PaymentMethod = "CASH";
+        viewModel.Tendered = 10m;
+        Assert.Equal(10m - total, viewModel.Change);
+
+        var paid = await viewModel.PayAsync();
+
+        Assert.False(paid);
+        Assert.Null(writer.Request);
+        Assert.Contains("Still due", viewModel.StatusMessage);
+        Assert.Contains((total - 10m).ToString("0.00"), viewModel.StatusMessage);
+    }
+
     private sealed class RecordingWriteRepository : ISaleWriteRepository
     {
         public SaleWriteRequest? Request { get; private set; }

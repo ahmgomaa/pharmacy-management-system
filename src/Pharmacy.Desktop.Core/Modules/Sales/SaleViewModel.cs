@@ -187,7 +187,13 @@ public sealed class SaleViewModel : ObservableObject
 
     public decimal Total => Math.Max(0, Math.Round(Subtotal - Discount, 2, MidpointRounding.AwayFromZero));
 
-    public decimal Change => Math.Max(0, Math.Round(Math.Max(Tendered, Total) - Total, 2, MidpointRounding.AwayFromZero));
+    /// <summary>
+    /// What the customer gets back, and nothing else: a tender below the net is a short sale, so the change
+    /// goes negative and the cashier sees how much is still due. It used to be clamped at zero - "the change
+    /// is the larger of the tender and the total, less the total" - which read 0.00 on a short tender and made
+    /// a sale that had not been paid for look settled.
+    /// </summary>
+    public decimal Change => Math.Round(Tendered - Total, 2, MidpointRounding.AwayFromZero);
 
     public string SubtotalLabel => _loc.FormatMoney(Subtotal);
     public string TotalLabel => _loc.FormatMoney(Total);
@@ -609,6 +615,16 @@ public sealed class SaleViewModel : ObservableObject
         var tendered = Tendered;
         var total = Total;
 
+        // Cash is paid with the notes in hand. A tender below the net is a short sale: refused here, before
+        // anything is written, rather than posted with the payment raised to the total behind the cashier's
+        // back - which is what Math.Max(tendered, total) did, so the drawer was credited money nobody took.
+        // Credit is the one tender where the customer owes the rest, and it is checked below.
+        if (!string.Equals(tender, "CREDIT", StringComparison.OrdinalIgnoreCase) && tendered < total)
+        {
+            StatusMessage = _loc["sale.shortTender"] + " " + _loc.FormatMoney(total - tendered);
+            return false;
+        }
+
         // A credit sale needs a customer to owe it, and it cannot pass the credit they have left.
         if (tender == "CREDIT")
         {
@@ -632,7 +648,10 @@ public sealed class SaleViewModel : ObservableObject
             var snapshot = Cart.ToList();
             var lines = snapshot.Select(line => new SaleLineInput(line.BatchId, line.Units,
                 line.SelectedUnit.Id == Guid.Empty ? null : line.SelectedUnit.Id)).ToList();
-            var payments = new List<SalePaymentInput> { new(tender, Math.Max(tendered, total)) };
+            // What was actually handed over. Credit is the exception: the customer owes the total, and the
+            // tender box is not part of that sale.
+            var paid = string.Equals(tender, "CREDIT", StringComparison.OrdinalIgnoreCase) ? total : tendered;
+            var payments = new List<SalePaymentInput> { new(tender, paid) };
 
             // The pre-check runs before the money is taken, so a cart that does not fit the prescription is
             // refused here instead of after the receipt exists.
@@ -730,7 +749,7 @@ public sealed class SaleViewModel : ObservableObject
 
         builder.AppendLine(rule);
         builder.AppendLine(total + ": " + sale.TotalAmount.ToString("0.00") + " EGP");
-        builder.AppendLine(paid + ": " + Math.Max(Tendered, sale.TotalAmount).ToString("0.00") + " EGP");
+        builder.AppendLine(paid + ": " + Tendered.ToString("0.00") + " EGP");
         builder.AppendLine(change + ": " + Change.ToString("0.00") + " EGP");
         return builder.ToString();
     }
@@ -859,6 +878,14 @@ public sealed class SaleViewModel : ObservableObject
 
     private void RaiseTotals()
     {
+        // The tender box starts at the exact amount, so pressing Pay without typing is exact cash and the
+        // strip reads a change of zero rather than the whole net as change due. A cashier who types the notes
+        // received overwrites it, and anything below the net is refused at Pay rather than posted short.
+        if (Tendered <= 0 && Total > 0)
+        {
+            Tendered = Total;
+        }
+
         OnPropertyChanged(nameof(Subtotal));
         OnPropertyChanged(nameof(SubtotalLabel));
         OnPropertyChanged(nameof(Total));
