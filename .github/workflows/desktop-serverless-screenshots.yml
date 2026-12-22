@@ -5,6 +5,11 @@ name: Desktop screenshots without a server
 # normal screenshots job so that one keeps working while the conversion lands.
 on:
   workflow_dispatch:
+  # The token this repo's automation holds cannot dispatch workflows, so the run is also
+  # started by a push that touches this file. That is enough to validate the plumbing.
+  push:
+    paths:
+      - '.github/workflows/desktop-serverless-screenshots.yml'
 
 concurrency:
   group: desktop-serverless-screenshots-${{ github.ref }}
