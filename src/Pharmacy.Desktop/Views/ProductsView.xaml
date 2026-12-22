@@ -232,7 +232,7 @@
                                     <TextBlock Style="{StaticResource PanelTitle}" VerticalAlignment="Center" Margin="10,0,0,0"
                                                FontSize="{StaticResource LabelSmall}"
                                                Foreground="{StaticResource OnSurfaceVariantBrush}"
-                                               Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[products.batchHintKey]}" />
+                                               Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[products.batchHint]}" />
                                 </StackPanel>
                             </Grid>
 
