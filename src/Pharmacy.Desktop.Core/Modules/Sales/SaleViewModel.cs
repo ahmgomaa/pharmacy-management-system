@@ -430,7 +430,7 @@ public sealed class SaleViewModel : ObservableObject
                 line.SetUnits(units.Value
                     .Select(unit => new SaleUnitOption(unit.Id, unit.NameEn, unit.Conversion, unit.IsBaseUnit))
                     .OrderBy(unit => unit.Conversion)
-                    .ToList());
+                    .ToList(), preferPack: true);
             }
 
             Cart.Add(line);

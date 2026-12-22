@@ -194,6 +194,6 @@ public sealed class SaleGateway(IApiClient apiClient, Func<ISaleRepository>? rep
         new(shift.Id, shift.RegisterId, shift.OpeningAmount, shift.Status, shift.OpenedAt);
 
     private static MedicineDto Map(SaleCatalogueItem item) =>
-        new(item.ProductId, item.Sku, item.NameAr, item.NameEn, null, null, null, null, item.SellingPrice,
-            item.RequiresPrescription, string.Empty, true);
+        new(item.ProductId, item.Sku, item.NameAr, item.NameEn, null, null, null, item.UnitsPerPack,
+            item.SellingPrice, item.RequiresPrescription, string.Empty, true);
 }

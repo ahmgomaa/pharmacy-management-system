@@ -47,7 +47,7 @@ public sealed record SaleShift(Guid Id, Guid RegisterId, Guid BranchId, decimal 
     DateTimeOffset OpenedAt);
 
 public sealed record SaleCatalogueItem(Guid ProductId, string Sku, string NameEn, string NameAr,
-    decimal SellingPrice, decimal OnHand, bool RequiresPrescription);
+    decimal SellingPrice, decimal OnHand, bool RequiresPrescription, int UnitsPerPack = 1);
 
 public sealed record SaleUnit(Guid Id, string NameEn, string? NameAr, decimal Conversion, bool IsBaseUnit);
 

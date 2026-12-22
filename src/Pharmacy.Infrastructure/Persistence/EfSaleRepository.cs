@@ -83,6 +83,7 @@ public sealed class EfSaleRepository(PmsDbContext db) : ISaleRepository
         return await db.Database.SqlQuery<SaleCatalogueItem>($"""
             SELECT m.id AS "ProductId", m.sku AS "Sku", m.name_en AS "NameEn", m.name_ar AS "NameAr",
                    m.selling_price AS "SellingPrice", m.prescription_required AS "RequiresPrescription",
+                   coalesce(m.units_per_pack, 1)::int AS "UnitsPerPack",
                    coalesce((SELECT sum(sb.on_hand) FROM stock_balances sb
                              JOIN batches b ON b.id = sb.batch_id
                              WHERE b.medicine_id = m.id AND sb.branch_id = {branchId}), 0)::numeric AS "OnHand"
@@ -109,6 +110,7 @@ public sealed class EfSaleRepository(PmsDbContext db) : ISaleRepository
         return await db.Database.SqlQuery<SaleCatalogueItem>($"""
             SELECT m.id AS "ProductId", m.sku AS "Sku", m.name_en AS "NameEn", m.name_ar AS "NameAr",
                    m.selling_price AS "SellingPrice", m.prescription_required AS "RequiresPrescription",
+                   coalesce(m.units_per_pack, 1)::int AS "UnitsPerPack",
                    coalesce((SELECT sum(sb.on_hand) FROM stock_balances sb
                              JOIN batches b ON b.id = sb.batch_id
                              WHERE b.medicine_id = m.id AND sb.branch_id = {branchId}), 0)::numeric AS "OnHand"
@@ -132,6 +134,7 @@ public sealed class EfSaleRepository(PmsDbContext db) : ISaleRepository
         return await db.Database.SqlQuery<SaleCatalogueItem>($"""
             SELECT m.id AS "ProductId", m.sku AS "Sku", m.name_en AS "NameEn", m.name_ar AS "NameAr",
                    m.selling_price AS "SellingPrice", m.prescription_required AS "RequiresPrescription",
+                   coalesce(m.units_per_pack, 1)::int AS "UnitsPerPack",
                    coalesce((SELECT sum(sb.on_hand) FROM stock_balances sb
                              JOIN batches b ON b.id = sb.batch_id
                              WHERE b.medicine_id = m.id AND sb.branch_id = {branchId}), 0)::numeric AS "OnHand"
