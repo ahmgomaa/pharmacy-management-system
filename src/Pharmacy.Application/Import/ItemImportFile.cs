@@ -241,6 +241,49 @@ public sealed class ImportRow
                 ? pack
                 : null;
 
+        /// <summary>
+        /// The opening quantity a row states, when the file has a quantity column. A file without one imports
+        /// the catalogue and no stock, which is a catalogue that cannot be sold - so the column is read when it
+        /// is there and the import says what it did with it.
+        /// </summary>
+        public decimal Quantity => FirstDecimal("quantity", "qty", "stock", "opening_stock", "opening_stock_qty");
+
+        /// <summary>The expiry the row states for that opening stock, when it states one.</summary>
+        public DateOnly? ExpiryDate => FirstDate("expiry", "expiry_date", "expiration_date", "exp");
+
+        private decimal FirstDecimal(params string[] columns)
+        {
+            foreach (var column in columns)
+            {
+                var text = Value(column);
+                if (decimal.TryParse(text, NumberStyles.Number, CultureInfo.InvariantCulture, out var value) && value > 0)
+                {
+                    return value;
+                }
+            }
+
+            return 0m;
+        }
+
+        private DateOnly? FirstDate(params string[] columns)
+        {
+            foreach (var column in columns)
+            {
+                var text = Value(column);
+                if (DateOnly.TryParse(text, CultureInfo.InvariantCulture, out var date))
+                {
+                    return date;
+                }
+
+                if (DateTime.TryParse(text, CultureInfo.InvariantCulture, out var parsed))
+                {
+                    return DateOnly.FromDateTime(parsed);
+                }
+            }
+
+            return null;
+        }
+
         public decimal Price =>
             decimal.TryParse(Value("price"), NumberStyles.Number, CultureInfo.InvariantCulture, out var price) ? price : 0m;
 

@@ -58,7 +58,7 @@ public static class ModuleRegistry
             () => new ProductImportView
             {
                 DataContext = new ProductImportViewModel(apiClient, loc,
-                    new Pharmacy.Desktop.Core.Data.LocalItemImportGateway(() => AppHost.Database.CreateContext()))
+                    new Pharmacy.Desktop.Core.Data.LocalItemImportGateway(() => AppHost.Database.CreateContext(), AppHost.Session))
             }));
 
         navigation.Register(new ScreenDefinition("sales.pos", "menu.sales",

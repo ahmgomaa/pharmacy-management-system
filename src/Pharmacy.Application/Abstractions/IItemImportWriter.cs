@@ -22,6 +22,13 @@ public interface IItemImportWriter
     /// </summary>
     Task<ItemImportBatch> WriteBatchAsync(IReadOnlyList<ImportRow> rows, int from, int count, string barcodePolicy,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// The same batch, recording any opening quantity against a branch and a user: a row that states stock
+    /// puts it on a shelf and in the ledger, which needs to know whose shelf and whose name.
+    /// </summary>
+    Task<ItemImportBatch> WriteBatchAsync(IReadOnlyList<ImportRow> rows, int from, int count, string barcodePolicy,
+        Guid branchId, Guid userId, CancellationToken cancellationToken = default);
 }
 
 /// <summary>What a batch did, in the shape the import screen shows and the next call resumes from.</summary>

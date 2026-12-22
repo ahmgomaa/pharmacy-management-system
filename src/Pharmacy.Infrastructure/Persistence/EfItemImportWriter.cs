@@ -48,7 +48,15 @@ public sealed class EfItemImportWriter(PmsDbContext db) : IItemImportWriter
     }
 
     public async Task<ItemImportBatch> WriteBatchAsync(IReadOnlyList<ImportRow> rows, int from, int count,
-        string barcodePolicy, CancellationToken cancellationToken = default)
+        string barcodePolicy, CancellationToken cancellationToken = default) =>
+        await WriteBatchAsync(rows, from, count, barcodePolicy, Guid.Empty, Guid.Empty, cancellationToken);
+
+    /// <summary>
+    /// The same batch, with the branch and the user that stock has to be recorded against. Without them the
+    /// import can only write the catalogue; with them a row that states a quantity also puts stock on a shelf.
+    /// </summary>
+    public async Task<ItemImportBatch> WriteBatchAsync(IReadOnlyList<ImportRow> rows, int from, int count,
+        string barcodePolicy, Guid branchId, Guid userId, CancellationToken cancellationToken = default)
     {
         var known = await LoadKnownAsync(cancellationToken);
         var seenBarcodes = new Dictionary<string, int>(StringComparer.Ordinal);
@@ -103,7 +111,7 @@ public sealed class EfItemImportWriter(PmsDbContext db) : IItemImportWriter
             await db.Database.ExecuteSqlRawAsync($"SAVEPOINT {savepoint}", cancellationToken);
             try
             {
-                await AddAsync(row, taxRateId, cancellationToken);
+                await AddAsync(row, taxRateId, branchId, userId, cancellationToken);
                 await db.Database.ExecuteSqlRawAsync($"RELEASE SAVEPOINT {savepoint}", cancellationToken);
                 added++;
                 ItemClassifier.CountPack(row, ref withPackSize, ref needsPackSize, packRows, needsRows);
@@ -131,7 +139,7 @@ public sealed class EfItemImportWriter(PmsDbContext db) : IItemImportWriter
             packRows.Take(200).ToList(), needsRows.Take(200).ToList());
     }
 
-    private async Task AddAsync(ImportRow row, Guid taxRateId, CancellationToken cancellationToken)
+    private async Task AddAsync(ImportRow row, Guid taxRateId, Guid branchId, Guid userId, CancellationToken cancellationToken)
     {
         var sku = row.Code!.Trim();
         // The pack size stored on the item is the one the row states, never a guess; a row with none
@@ -182,6 +190,46 @@ public sealed class EfItemImportWriter(PmsDbContext db) : IItemImportWriter
                 INSERT INTO medicine_barcodes (medicine_id, barcode, source, is_primary)
                 VALUES ({medicineId}, {row.Barcode}, 'OWNER_FILE', TRUE)
                 ON CONFLICT (medicine_id, barcode) DO NOTHING
+                """, cancellationToken);
+        }
+
+        // A row that states an opening quantity gets a batch and its balance, or the catalogue imports and
+        // nothing can be sold: the first sale is where that failure would show, not the import.
+        if (row.Quantity > 0)
+        {
+            var batchId = Guid.NewGuid();
+            // The expiry is the row's when it states one. A file that states stock without an expiry gets a
+            // batch dated two years out and says so in its source, so the pharmacist can correct it rather
+            // than find a batch that cannot be sold at all.
+            var expiry = row.ExpiryDate ?? DateOnly.FromDateTime(DateTime.UtcNow.AddYears(2));
+            var source = row.ExpiryDate is null ? "owner_file: opening quantity, expiry not stated" : "owner_file: opening quantity";
+
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO batches (id, medicine_id, batch_number, expiration_date, effective_unit_cost, status, source_document)
+                VALUES ({batchId}, {medicineId}, {"OPEN-" + sku}, {expiry}, 0, 'ACTIVE', {source})
+                ON CONFLICT (medicine_id, batch_number, expiration_date) DO NOTHING
+                """, cancellationToken);
+
+            var stored = await db.Database.SqlQuery<Guid>($"""
+                SELECT id AS "Value" FROM batches
+                WHERE medicine_id = {medicineId} AND batch_number = {"OPEN-" + sku}
+                ORDER BY expiration_date LIMIT 1
+                """).FirstAsync(cancellationToken);
+
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO stock_balances (branch_id, batch_id, on_hand)
+                VALUES ({branchId}, {stored}, {row.Quantity})
+                ON CONFLICT (branch_id, batch_id) DO UPDATE
+                SET on_hand = stock_balances.on_hand + EXCLUDED.on_hand, updated_at = NOW()
+                """, cancellationToken);
+
+            // The ledger has to agree with the balance, or the reconciliation step reports drift the import
+            // itself created.
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO stock_movements (branch_id, batch_id, movement_type, quantity_change, reference_type,
+                                             reference_id, reason, created_by)
+                VALUES ({branchId}, {stored}, 'OPENING_BALANCE', {row.Quantity}, 'IMPORT', {stored},
+                        'Imported opening quantity', {userId})
                 """, cancellationToken);
         }
 

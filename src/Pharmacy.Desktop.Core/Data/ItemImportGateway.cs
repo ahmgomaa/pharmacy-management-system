@@ -37,7 +37,7 @@ public sealed class HttpItemImportGateway(IApiClient apiClient) : IItemImportGat
 /// transaction and the offset. The screen's preview and its import therefore cannot disagree, and a
 /// terminal with no server imports exactly the way the server would have.
 /// </summary>
-public sealed class LocalItemImportGateway(Func<PmsDbContext> contextFactory) : IItemImportGateway
+public sealed class LocalItemImportGateway(Func<PmsDbContext> contextFactory, SessionContext? session = null) : IItemImportGateway
 {
     public async Task<ApiResult<ImportPreviewDto>> PreviewAsync(string filePath, string barcodePolicy,
         CancellationToken cancellationToken)
@@ -112,7 +112,8 @@ public sealed class LocalItemImportGateway(Func<PmsDbContext> contextFactory) : 
                 .Select((cells, index) => new ImportRow(header, cells, index + 2))
                 .ToList();
 
-            var batch = await writer.WriteBatchAsync(data, from, count, barcodePolicy, cancellationToken);
+            var batch = await writer.WriteBatchAsync(data, from, count, barcodePolicy,
+                session?.BranchId ?? Guid.Empty, session?.UserId ?? Guid.Empty, cancellationToken);
 
             return ApiResult<ImportBatchResultDto>.Ok(
                 new ImportBatchResultDto(
