@@ -5,7 +5,6 @@
              xmlns:controls="clr-namespace:Pharmacy.Desktop.Views.Controls"
              PreviewKeyDown="OnPreviewKeyDown">
     <UserControl.Resources>
-        <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
         <Style x:Key="Caption" TargetType="TextBlock" BasedOn="{StaticResource HeaderLabel}" />
         <Style x:Key="StripCell" TargetType="Border">
             <Setter Property="Background" Value="{StaticResource PanelBrush}" />

@@ -5,8 +5,6 @@
              xmlns:conv="clr-namespace:Pharmacy.Desktop.Converters"
              PreviewKeyDown="OnPreviewKeyDown">
     <UserControl.Resources>
-        <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
-        <conv:ClinicalLabelConverter x:Key="ClinicalLabel" />
         <Style x:Key="Caption" TargetType="TextBlock" BasedOn="{StaticResource HeaderLabel}" />
         <Style x:Key="StripCell" TargetType="Border">
             <Setter Property="Background" Value="{StaticResource FieldBackgroundBrush}" />

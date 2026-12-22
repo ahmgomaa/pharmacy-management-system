@@ -5,7 +5,6 @@
              xmlns:controls="clr-namespace:Pharmacy.Desktop.Views.Controls"
              PreviewKeyDown="OnPreviewKeyDown">
     <UserControl.Resources>
-        <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
 
         <Style x:Key="FieldLabel" TargetType="TextBlock" BasedOn="{StaticResource HeaderLabel}">
             <Setter Property="Margin" Value="0,0,0,2" />

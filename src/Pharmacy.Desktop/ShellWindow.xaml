@@ -8,7 +8,6 @@
         WindowStartupLocation="CenterScreen"
         Background="{StaticResource AppBackgroundBrush}">
     <Window.Resources>
-        <conv:BooleanToFlowDirectionConverter x:Key="Flow" />
     </Window.Resources>
 
     <Grid FlowDirection="{Binding Source={x:Static loc:Loc.Instance}, Path=IsRightToLeft, Converter={StaticResource Flow}}">

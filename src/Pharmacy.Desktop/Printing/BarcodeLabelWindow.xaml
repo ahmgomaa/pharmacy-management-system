@@ -11,7 +11,6 @@
         ShowInTaskbar="False"
         PreviewKeyDown="OnPreviewKeyDown">
     <Window.Resources>
-        <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
         <Style x:Key="Caption" TargetType="TextBlock" BasedOn="{StaticResource HeaderLabel}" />
     </Window.Resources>
 

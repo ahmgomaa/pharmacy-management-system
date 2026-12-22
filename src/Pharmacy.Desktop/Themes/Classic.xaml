@@ -6,6 +6,17 @@
     <!-- Arabic content reads right to left wherever it appears, decided by the text itself -->
     <conv:TextFlowDirectionConverter x:Key="TextFlowDirection" />
 
+    <!--
+        Converters more than one screen needs live here, in the dictionary App.xaml merges, not inside each
+        view. A per-view copy is invisible to the next screen that wants it, which is how the shift screen
+        came to fail parsing for two commits: it asked for NotBoolToVisibility, which only SaleView had
+        declared, so it was redeclared locally. Anything a second screen uses belongs in this file.
+    -->
+    <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
+    <conv:InverseBooleanToVisibilityConverter x:Key="NotBoolToVisibility" />
+    <conv:ClinicalLabelConverter x:Key="ClinicalLabel" />
+    <conv:BooleanToFlowDirectionConverter x:Key="Flow" />
+
 
     <!--
         The single theme file. Everything visual lives here: the Material 3 colour roles generated

@@ -187,6 +187,12 @@ public sealed class ProductImportTests(ApiFactory factory) : IClassFixture<ApiFa
         var resumed = await client.PostAsync("/products/import", second);
         using var resumedPayload = JsonDocument.Parse(await resumed.Content.ReadAsStringAsync());
         Assert.Equal(1, resumedPayload.RootElement.GetProperty("added").GetInt32());
+
+        // One row in the window, and the offset at the end of the file. Reporting the counter that still held
+        // the two rows before the window gave processed 3 and next 5 here, and the batch after it started past
+        // the end of the file.
+        Assert.Equal(1, resumedPayload.RootElement.GetProperty("processed").GetInt32());
+        Assert.Equal(3, resumedPayload.RootElement.GetProperty("next").GetInt32());
         Assert.False(resumedPayload.RootElement.GetProperty("hasMore").GetBoolean());
     }
 }

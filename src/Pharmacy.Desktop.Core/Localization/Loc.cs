@@ -128,6 +128,8 @@ public sealed class Loc : ObservableObject
                                    "Showing the first {0} rows of {1}, all error rows included."),
         ["import.pack.with"] = ("بحجم عبوة", "Has pack size"),
         ["import.pack.needs"] = ("تحتاج حجماً", "Needs pack size"),
+        ["import.packRule"] = ("الصنف الذي يذكر عدد القطع يُحسب بعدد القطع: كريم في ١٢ كيساً يُسجَّل ١٢ كيساً للبيع، لا عبوة واحدة.",
+                                "A row that states how many pieces are inside is counted as those pieces: a cream in 12 sachets is 12 sachets to sell, not one container."),
         ["import.saveNeeds"] = ("حفظ القائمة", "Save the list"),
         ["import.report"] = ("أضيف / تُخطي / فشل", "Added / skipped / failed"),
         ["import.failed"] = ("تعذر قراءة الملف أو استيراده.", "The file could not be read or imported."),

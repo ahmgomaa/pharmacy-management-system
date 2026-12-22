@@ -9,8 +9,6 @@
         Background="#F6F7FB"
         ResizeMode="NoResize">
     <Window.Resources>
-        <conv:BooleanToFlowDirectionConverter x:Key="Flow" />
-        <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
     </Window.Resources>
 
     <Grid FlowDirection="{Binding Source={x:Static loc:Loc.Instance}, Path=IsRightToLeft, Converter={StaticResource Flow}}">
