@@ -33,6 +33,8 @@ public sealed class OrdersViewModel : ObservableObject
     private string _notes = string.Empty;
     private string _returnReason = string.Empty;
     private string _returnType = "STANDARD";
+    private string _fromDateText = string.Empty;
+    private string _toDateText = string.Empty;
 
     public OrdersViewModel(IPurchasingGateway gateway, IApiClient apiClient, Loc loc)
     {
@@ -66,6 +68,7 @@ public sealed class OrdersViewModel : ObservableObject
         PostReturnCommand = new AsyncRelayCommand(PostReturnAsync, () => !IsBusy && ReturnLines.Count > 0);
         NewOrderCommand = new RelayCommand(StartNewOrder);
         ClearCommand = new RelayCommand(ClearDraft);
+        ApplyFiltersCommand = new AsyncRelayCommand(ApplyFiltersAsync, () => !IsBusy);
         SelectStatusCommand = new RelayCommand<string>(SelectStatus);
         SelectReturnTypeCommand = new RelayCommand<string>(SelectReturnType);
 
@@ -100,6 +103,7 @@ public sealed class OrdersViewModel : ObservableObject
     public AsyncRelayCommand PostReturnCommand { get; }
     public RelayCommand NewOrderCommand { get; }
     public RelayCommand ClearCommand { get; }
+    public AsyncRelayCommand ApplyFiltersCommand { get; }
     public RelayCommand<string> SelectStatusCommand { get; }
     public RelayCommand<string> SelectReturnTypeCommand { get; }
 
@@ -195,6 +199,18 @@ public sealed class OrdersViewModel : ObservableObject
         : Orders.Where(order =>
             order.Number.Contains(SearchText, StringComparison.OrdinalIgnoreCase) ||
             order.SupplierLabel.Contains(SearchText, StringComparison.OrdinalIgnoreCase));
+
+    public string FromDateText
+    {
+        get => _fromDateText;
+        set => SetProperty(ref _fromDateText, value);
+    }
+
+    public string ToDateText
+    {
+        get => _toDateText;
+        set => SetProperty(ref _toDateText, value);
+    }
 
     public string ProductSearchText
     {
@@ -335,6 +351,7 @@ public sealed class OrdersViewModel : ObservableObject
             if (SetProperty(ref _isBusy, value))
             {
                 RefreshCommand.RaiseCanExecuteChanged();
+                ApplyFiltersCommand.RaiseCanExecuteChanged();
                 PostOrderCommand.RaiseCanExecuteChanged();
                 ReceiveCommand.RaiseCanExecuteChanged();
                 PostReturnCommand.RaiseCanExecuteChanged();
@@ -393,7 +410,7 @@ public sealed class OrdersViewModel : ObservableObject
     public async Task LoadOrdersAsync()
     {
         var filter = new OrderFilter(string.IsNullOrEmpty(_statusFilter) ? null : _statusFilter,
-            _selectedSupplierFilter?.Id, null, null, 1, 200);
+            _selectedSupplierFilter?.Id, ParseDate(FromDateText), ParseDate(ToDateText), 1, 200);
 
         var result = await _gateway.GetOrdersAsync(filter, CancellationToken.None);
         var previous = _selectedOrder?.Id;
@@ -814,6 +831,21 @@ public sealed class OrdersViewModel : ObservableObject
         _ => PostOrderAsync()
     };
 
+    /// <summary>Re-reads the lists with the date window the user typed, refusing a date it cannot parse.</summary>
+    public async Task ApplyFiltersAsync()
+    {
+        if ((!string.IsNullOrWhiteSpace(FromDateText) && ParseDate(FromDateText) is null) ||
+            (!string.IsNullOrWhiteSpace(ToDateText) && ParseDate(ToDateText) is null))
+        {
+            StatusMessage = _loc["orders.dateInvalid"];
+            return;
+        }
+
+        await LoadOrdersAsync();
+        await LoadReturnsAsync();
+        StatusMessage = null;
+    }
+
     public void SelectStatus(string? status)
     {
         _statusFilter = status ?? string.Empty;
@@ -858,7 +890,8 @@ public sealed class OrdersViewModel : ObservableObject
 
     private async Task LoadReturnsAsync()
     {
-        var filter = new OrderFilter(null, _selectedSupplierFilter?.Id, null, null, 1, 200);
+        var filter = new OrderFilter(null, _selectedSupplierFilter?.Id, ParseDate(FromDateText), ParseDate(ToDateText),
+            1, 200);
         var result = await _gateway.GetReturnsAsync(filter, CancellationToken.None);
         Returns.Clear();
 

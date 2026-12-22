@@ -279,6 +279,22 @@ public sealed class OrdersViewModelTests
     }
 
     [Fact]
+    public async Task The_date_window_is_applied_and_a_bad_date_is_refused()
+    {
+        var viewModel = await LoadedAsync();
+
+        viewModel.FromDateText = "2026-12-19";
+        await viewModel.ApplyFiltersAsync();
+
+        Assert.All(viewModel.Orders, order => Assert.True(order.OrderDate >= new DateOnly(2026, 12, 19)));
+
+        viewModel.FromDateText = "19/12/2026";
+        await viewModel.ApplyFiltersAsync();
+
+        Assert.Equal("The expected date is not valid (yyyy-MM-dd).", viewModel.StatusMessage);
+    }
+
+    [Fact]
     public async Task Clearing_the_draft_empties_the_lines_and_the_notes()
     {
         var viewModel = await LoadedAsync();
