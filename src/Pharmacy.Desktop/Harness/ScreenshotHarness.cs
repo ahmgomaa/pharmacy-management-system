@@ -563,8 +563,11 @@ public static class ScreenshotHarness
         element.Arrange(new Rect(0, 0, width, height));
         element.UpdateLayout();
 
-        var pixelWidth = (int)Math.Ceiling(element.ActualWidth > 0 ? element.ActualWidth : width);
-        var pixelHeight = (int)Math.Ceiling(element.ActualHeight > 0 ? element.ActualHeight : height);
+        // Capture at the size the screen is meant to be checked at. Measuring the content
+        // instead makes a grid whose fixed columns add up to less than the window render on a
+        // narrower canvas than every other screen, which is what collapses its captions.
+        var pixelWidth = width;
+        var pixelHeight = height;
 
         var bitmap = new RenderTargetBitmap(pixelWidth, pixelHeight, 96, 96, PixelFormats.Pbgra32);
         var visual = new DrawingVisual();
