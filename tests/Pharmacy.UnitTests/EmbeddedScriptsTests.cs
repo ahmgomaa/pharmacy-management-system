@@ -12,7 +12,12 @@ public sealed class EmbeddedScriptsTests
     [Fact]
     public void The_engine_carries_the_schema_the_migrations_and_the_seed_inside_its_own_assembly()
     {
+        // The logical names are built from %(RecursiveDir), which carries a backslash on Windows, so the
+        // same build produces "database/migrations\001_x.sql" there and "database/migrations/001_x.sql" on
+        // Linux. Normalise before looking: the scripts are embedded either way, and a test that only passes
+        // on one of the two platforms hides a Windows capture failure behind a green Linux build.
         var names = typeof(EmbeddedEngine).Assembly.GetManifestResourceNames()
+            .Select(name => name.Replace('\\', '/'))
             .Where(name => name.StartsWith("database/", StringComparison.Ordinal))
             .ToList();
 
