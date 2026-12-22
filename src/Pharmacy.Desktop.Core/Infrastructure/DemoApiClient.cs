@@ -238,12 +238,16 @@ public class DemoApiClient : IApiClient
     {
         var catalogue = new DemoMedicinesGateway().GetPageAsync(null, 1, 50, cancellationToken).Result.Value!;
         var rows = catalogue.Items
-            .Select((product, index) => new StockOnHandRowDto(
-                product.Sku,
-                product.NameAr,
-                product.NameEn,
-                OnHand: index % 4 == 0 ? 2m + index : Math.Max(0m, 60m - (index * 3)),
-                MinimumStock: index % 4 == 0 ? 12m : 10m))
+            .Select((product, index) =>
+            {
+                var onHand = index % 4 == 0 ? 2m + index : Math.Max(0m, 60m - (index * 3));
+                var quarantined = index % 5 == 0 ? 3m : 0m;
+                var expired = index % 6 == 0 ? 2m : 0m;
+                var reserved = index % 7 == 0 ? 1m : 0m;
+                var available = Math.Max(0m, onHand - quarantined - expired - reserved);
+                return new StockOnHandRowDto(product.Sku, product.NameAr, product.NameEn, onHand, available,
+                    quarantined, expired, index % 4 == 0 ? 12m : 10m);
+            })
             .ToList();
 
         return Task.FromResult(ApiResult<IReadOnlyList<StockOnHandRowDto>>.Ok(rows, 200));

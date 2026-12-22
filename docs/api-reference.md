@@ -48,6 +48,13 @@ Conventions:
 | PUT | `/customers/{id}` | `customers.manage` | Update a customer, refusing a stale row version | `CustomerWriteRequest` | 200 | `INVALID_REQUEST`, `NOT_FOUND`, `ROW_VERSION_CONFLICT` |
 | GET | `/products/consumption` | `medicines.view` | Units sold minus units returned in the last 30 and 90 days, per day, with the last sale date and on-hand | - | 200 with `{ items, definition }` | `NOT_ALLOWED` |
 
+`GET /reports/stock-on-hand` answers one row per active medicine with `sku`, `nameAr`, `nameEn`, `onHand`,
+`available`, `quarantined`, `expired` and `minimumStock`, plus a `definition` string. `onHand` is every unit on
+the shelf whatever state its batch is in; `available` is what can be sold, meaning active batches that are not
+expired less what is reserved; `quarantined` covers quarantined and recalled batches; `expired` is batches past
+their expiry date. Quarantined and expired units are also part of `onHand`, so the columns are not additive.
+`GET /reports/expiry` takes `days` (default 90) and lists the batches that run out inside that window.
+
 Consumption is computed from the sale lines and the posted returns every time it is read. It is defined as units sold in the window, minus units returned against those sales in the same window, divided by the days in the window, so returns reduce consumption and no cached counter can drift.
 
 ## Coverage against section 12

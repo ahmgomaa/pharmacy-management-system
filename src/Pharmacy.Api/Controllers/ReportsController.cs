@@ -51,9 +51,18 @@ public sealed class ReportsController(PmsDbContext db, ICurrentRequestContext re
 
             case "stock-on-hand":
             {
+                // The stock keeper's finding: one figure that counted quarantined, recalled and expired batches
+                // as if they were sellable. The report now separates what is on the shelf from what can be sold.
                 var rows = await db.Database.SqlQuery<StockRow>($"""
                     SELECT m.sku AS "Sku", m.name_ar AS "NameAr", m.name_en AS "NameEn",
-                           coalesce(sum(sb.on_hand), 0)::numeric AS "OnHand", m.minimum_stock AS "MinimumStock"
+                           coalesce(sum(sb.on_hand), 0)::numeric AS "OnHand",
+                           coalesce(sum(CASE WHEN b.status = 'ACTIVE' AND b.expiration_date >= CURRENT_DATE
+                                             THEN sb.on_hand - sb.reserved ELSE 0 END), 0)::numeric AS "Available",
+                           coalesce(sum(CASE WHEN b.status IN ('QUARANTINED', 'RECALLED')
+                                             THEN sb.on_hand ELSE 0 END), 0)::numeric AS "Quarantined",
+                           coalesce(sum(CASE WHEN b.expiration_date < CURRENT_DATE
+                                             THEN sb.on_hand ELSE 0 END), 0)::numeric AS "Expired",
+                           m.minimum_stock AS "MinimumStock"
                     FROM medicines m
                     LEFT JOIN batches b ON b.medicine_id = m.id
                     LEFT JOIN stock_balances sb ON sb.batch_id = b.id AND sb.branch_id = {branchId}
@@ -62,7 +71,12 @@ public sealed class ReportsController(PmsDbContext db, ICurrentRequestContext re
                     ORDER BY m.name_ar
                     """).ToListAsync(cancellationToken);
 
-                return Ok(new { report = "stock-on-hand", rows });
+                return Ok(new
+                {
+                    report = "stock-on-hand",
+                    definition = "OnHand is every unit on the shelf, whatever state its batch is in. Available is what can be sold: active batches that are not expired, less what is reserved. Quarantined is quarantined and recalled batches. Expired is batches past their expiry date. Quarantined and expired are also part of OnHand, so the columns are not meant to add up.",
+                    rows
+                });
             }
 
             case "expiry":
@@ -145,7 +159,8 @@ public sealed class ReportsController(PmsDbContext db, ICurrentRequestContext re
 
 public sealed record SalesDayRow(DateOnly Day, int Receipts, decimal Total);
 
-public sealed record StockRow(string Sku, string NameAr, string NameEn, decimal OnHand, decimal MinimumStock);
+public sealed record StockRow(string Sku, string NameAr, string NameEn, decimal OnHand, decimal Available,
+    decimal Quarantined, decimal Expired, decimal MinimumStock);
 
 public sealed record ExpiryRow(string Sku, string NameAr, string NameEn, string BatchNumber, DateOnly ExpiryDate, decimal OnHand);
 

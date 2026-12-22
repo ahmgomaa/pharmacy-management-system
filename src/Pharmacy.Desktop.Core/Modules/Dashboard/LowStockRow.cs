@@ -11,9 +11,12 @@ public sealed class LowStockRow(StockOnHandRowDto row)
 
     public string NameAr { get; } = row.NameAr;
 
+    /// <summary>What can actually be sold, so a quarantined or expired batch never hides a real shortage.</summary>
+    public decimal Available { get; } = row.Available;
+
     public decimal OnHand { get; } = row.OnHand;
 
     public decimal MinimumStock { get; } = row.MinimumStock;
 
-    public decimal Shortfall { get; } = row.MinimumStock - row.OnHand;
+    public decimal Shortfall { get; } = row.Shortfall;
 }
