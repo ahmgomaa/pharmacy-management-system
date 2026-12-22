@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 using Pharmacy.Application.Abstractions;
 
 namespace Pharmacy.Infrastructure.Persistence;
@@ -9,6 +10,15 @@ namespace Pharmacy.Infrastructure.Persistence;
 /// </summary>
 public sealed class EfSaleRepository(PmsDbContext db) : ISaleRepository
 {
+    public string Target
+    {
+        get
+        {
+            var builder = new NpgsqlConnectionStringBuilder(db.Database.GetConnectionString());
+            return $"{builder.Host}:{builder.Port}/{builder.Database}";
+        }
+    }
+
     public Task<bool> CanReadAsync(CancellationToken cancellationToken = default) =>
         db.Database.CanConnectAsync(cancellationToken);
 

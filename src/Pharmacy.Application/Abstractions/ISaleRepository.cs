@@ -7,6 +7,9 @@ namespace Pharmacy.Application.Abstractions;
 /// </summary>
 public interface ISaleRepository
 {
+    /// <summary>The database this repository talks to, host and database name only, for the status line.</summary>
+    string Target { get; }
+
     /// <summary>True when the database answers, so a terminal with none can fall back to the server.</summary>
     Task<bool> CanReadAsync(CancellationToken cancellationToken = default);
 

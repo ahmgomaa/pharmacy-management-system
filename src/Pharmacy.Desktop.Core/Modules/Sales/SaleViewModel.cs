@@ -325,6 +325,12 @@ public sealed class SaleViewModel : ObservableObject
 
     public async Task EnsureShiftAsync()
     {
+        // A terminal that could not reach its database says so instead of quietly working from the server.
+        if (_gateway.UnavailableReason is { } unavailable)
+        {
+            StatusMessage = _loc["sale.databaseUnavailable"] + " " + unavailable;
+        }
+
         var current = await _gateway.GetCurrentShiftAsync(CancellationToken.None);
         if (current.IsSuccess)
         {

@@ -11,24 +11,45 @@ namespace Pharmacy.Desktop.Core.Data;
 public sealed class SaleGateway(IApiClient apiClient, Func<ISaleRepository>? repositoryFactory, SessionContext session)
 {
     /// <summary>
+    /// Why the database was not used, when it was not. Silent fallback hides a misconfigured connection
+    /// string behind a screen that half works, so the reason is kept for the status line to show.
+    /// </summary>
+    public string? UnavailableReason { get; private set; }
+
+    /// <summary>
     /// A repository when the database is reachable and the session knows the branch. A terminal with no
     /// database falls back to the server rather than failing the screen, and a database that answers is
-    /// the path the till takes.
+    /// the path the till takes. The fallback is temporary: it goes when sale and receiving are both
+    /// converted, and then the program says plainly that it cannot reach the database.
     /// </summary>
     private async Task<ISaleRepository?> OpenAsync(CancellationToken cancellationToken)
     {
-        if (repositoryFactory is null || session.BranchId is null)
+        if (repositoryFactory is null)
         {
+            return null;
+        }
+
+        if (session.BranchId is null)
+        {
+            UnavailableReason = "the session has no branch yet";
             return null;
         }
 
         try
         {
             var repository = repositoryFactory();
-            return await repository.CanReadAsync(cancellationToken) ? repository : null;
+            if (await repository.CanReadAsync(cancellationToken))
+            {
+                UnavailableReason = null;
+                return repository;
+            }
+
+            UnavailableReason = repository.Target;
+            return null;
         }
-        catch (Exception)
+        catch (Exception exception)
         {
+            UnavailableReason = exception.Message;
             return null;
         }
     }

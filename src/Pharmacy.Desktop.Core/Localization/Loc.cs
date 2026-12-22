@@ -327,6 +327,7 @@ public sealed class Loc : ObservableObject
         ["status.machine"] = ("الجهاز", "Machine"),
         ["status.pointOfSale"] = ("نقطة البيع", "Point of sale"),
         ["sale.invoice"] = ("فاتورة رقم", "Invoice No."),
+        ["sale.databaseUnavailable"] = ("قاعدة البيانات غير متاحة:", "Database not reachable:"),
         ["sale.date"] = ("التاريخ", "Date"),
         ["sale.time"] = ("الوقت", "Time"),
         ["sale.box"] = ("الدرج", "Box"),
