@@ -74,15 +74,20 @@ jobs:
 
       # The script writes everything it says to a file as well as the console: a step that dies half
       # way through can lose its console output, and then there is nothing to diagnose with.
-      - name: The install log
+      - name: The install log, and every log the engine wrote beside it
         if: always()
         shell: pwsh
         run: |
-          foreach ($path in @('C:\pms\logs\install.log', 'C:\pms-own\logs\install.log')) {
-            if (Test-Path $path) {
-              Write-Host "== $path"
-              Get-Content $path -Tail 200 | ForEach-Object { Write-Host $_ }
+          foreach ($dir in @('C:\pms\logs', 'C:\pms-own\logs')) {
+            if (-not (Test-Path $dir)) { Write-Host "== no $dir"; continue }
+            foreach ($file in Get-ChildItem $dir -File -Recurse -ErrorAction SilentlyContinue) {
+              Write-Host "== $($file.FullName) ($($file.Length) bytes)"
+              Get-Content $file.FullName -Tail 200 -ErrorAction SilentlyContinue | ForEach-Object { Write-Host $_ }
             }
+          }
+          foreach ($name in @('PharmacyPostgreSQL', 'PharmacyPostgreSQLOwn')) {
+            $service = Get-Service -Name $name -ErrorAction SilentlyContinue
+            if ($service) { Write-Host "== service $name is $($service.Status) ($($service.StartType))" }
           }
 
       # A second run must change nothing and must not fail: that is what makes it safe to re-run after
@@ -274,6 +279,39 @@ jobs:
             -NoShortcuts `
             -Import "$PWD\database\seeds\sample-stock.csv"
           if ($LASTEXITCODE -ne 0) { throw "the install script exited with $LASTEXITCODE" }
+
+      # A red install has to say why in its own words. The engine writes its reason into its log folder, and
+      # the service writes its own into the Windows event log; a run that prints neither leaves the next person
+      # with a green-looking script and no cause. This step prints all of it whenever anything above failed.
+      - name: What the install left behind
+        if: failure()
+        shell: pwsh
+        run: |
+          foreach ($dir in @('C:\pms-own\logs', 'C:\pms\logs')) {
+            if (-not (Test-Path $dir)) { Write-Host "== no $dir"; continue }
+            foreach ($file in Get-ChildItem $dir -File -Recurse -ErrorAction SilentlyContinue) {
+              Write-Host "== $($file.FullName) ($($file.Length) bytes)"
+              Get-Content $file.FullName -Tail 200 -ErrorAction SilentlyContinue | ForEach-Object { Write-Host $_ }
+            }
+          }
+          foreach ($data in @('C:\pms-own\pgdata', 'C:\pms\pgdata')) {
+            if (Test-Path $data) {
+              Write-Host "== $data"
+              Get-ChildItem $data -File -ErrorAction SilentlyContinue | Select-Object Name, Length |
+                Format-Table | Out-String | Write-Host
+              $pid = Join-Path $data 'postmaster.pid'
+              if (Test-Path $pid) { Write-Host '-- postmaster.pid'; Get-Content $pid | ForEach-Object { Write-Host $_ } }
+            }
+          }
+          $service = Get-Service -Name 'PharmacyPostgreSQL' -ErrorAction SilentlyContinue
+          if ($service) { $service | Format-List Name, Status, StartType | Out-String | Write-Host }
+          Write-Host '-- the service as Windows registered it'
+          & sc.exe qc 'PharmacyPostgreSQL' 2>&1 | ForEach-Object { Write-Host $_ }
+          Write-Host '-- what Windows said about starting it'
+          Get-WinEvent -LogName 'Application' -MaxEvents 40 -ErrorAction SilentlyContinue |
+            Where-Object { $_.Message -match 'postgres|PharmacyPostgreSQL|pg_ctl' } |
+            Select-Object -First 12 |
+            ForEach-Object { Write-Host "[$($_.TimeCreated)] $($_.LevelDisplayName) $($_.ProviderName): $($_.Message)" }
 
       - name: Show what it built
         if: always()
