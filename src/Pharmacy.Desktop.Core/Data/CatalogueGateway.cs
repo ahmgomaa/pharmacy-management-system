@@ -39,6 +39,45 @@ public sealed class CatalogueGateway(Func<ICatalogueRepository>? repositoryFacto
         }
     }
 
+    /// <summary>One product as the editor opens it. Null when there is no database or the product is gone.</summary>
+    public async Task<CatalogueProduct?> GetProductAsync(Guid productId, CancellationToken cancellationToken)
+    {
+        if (repositoryFactory is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            return await repositoryFactory().GetProductAsync(productId, cancellationToken);
+        }
+        catch (Exception exception)
+        {
+            UnavailableReason = exception.GetBaseException().Message;
+            return null;
+        }
+    }
+
+    /// <summary>The product's batches on this branch's shelf.</summary>
+    public async Task<IReadOnlyList<CatalogueBatch>?> GetBatchesAsync(Guid productId, Guid branchId,
+        CancellationToken cancellationToken)
+    {
+        if (repositoryFactory is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            return await repositoryFactory().GetBatchesAsync(productId, branchId, cancellationToken);
+        }
+        catch (Exception exception)
+        {
+            UnavailableReason = exception.GetBaseException().Message;
+            return null;
+        }
+    }
+
     public async Task<string?> NextProductCodeAsync(CancellationToken cancellationToken)
     {
         if (repositoryFactory is null)

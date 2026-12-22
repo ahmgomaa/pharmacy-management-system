@@ -276,6 +276,14 @@ public sealed class ProductsViewModelTests
     {
         public Task<string> NextProductCodeAsync(CancellationToken cancellationToken) => Task.FromResult(code);
 
+        public Task<Pharmacy.Application.Abstractions.CatalogueProduct?> GetProductAsync(Guid productId,
+            CancellationToken cancellationToken) =>
+            Task.FromResult<Pharmacy.Application.Abstractions.CatalogueProduct?>(null);
+
+        public Task<IReadOnlyList<Pharmacy.Application.Abstractions.CatalogueBatch>> GetBatchesAsync(Guid productId,
+            Guid branchId, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<Pharmacy.Application.Abstractions.CatalogueBatch>>([]);
+
         /// <summary>No database in these tests: the screen is exercised against the fake client.</summary>
         public Task<IReadOnlyList<Pharmacy.Application.Abstractions.CatalogueConsumption>> GetConsumptionAsync(
             Guid branchId, string? term, int pageSize, CancellationToken cancellationToken) =>

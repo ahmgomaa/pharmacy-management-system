@@ -401,7 +401,17 @@ public sealed class ProductsViewModel : ObservableObject
 
         await LoadLastPriceChangeAsync(_selected.ProductId);
 
-        var result = await _apiClient.GetBatchesAsync(_selected.ProductId, CancellationToken.None);
+        IReadOnlyList<BatchDto>? localBatches = null;
+        if (_catalogue is { } catalogue && _catalogue.BranchId is { } branchId
+            && await catalogue.GetBatchesAsync(_selected.ProductId, branchId, CancellationToken.None) is { } rows)
+        {
+            localBatches = rows.Select(row => new BatchDto(row.Id, row.ProductId, row.BatchNumber, row.ExpiryDate,
+                row.Status, row.OnHand, row.UnitCost)).ToList();
+        }
+
+        var result = localBatches is not null
+            ? ApiResult<IReadOnlyList<BatchDto>>.Ok(localBatches, 200)
+            : await _apiClient.GetBatchesAsync(_selected.ProductId, CancellationToken.None);
         if (!result.IsSuccess || result.Value is null)
         {
             return;
@@ -455,7 +465,21 @@ public sealed class ProductsViewModel : ObservableObject
         IsBusy = true;
         try
         {
-            var result = await _apiClient.GetProductAsync(_selected.ProductId, CancellationToken.None);
+            // The editor opens from the terminal's database: this is the screen a pharmacist edits stock from,
+            // and an install with no server must still open it.
+            ApiResult<ProductEditDto> result;
+            if (_catalogue is { } catalogue
+                && await catalogue.GetProductAsync(_selected.ProductId, CancellationToken.None) is { } local)
+            {
+                result = ApiResult<ProductEditDto>.Ok(new ProductEditDto(local.Id, local.Sku, local.NameEn,
+                    local.NameAr, local.GenericName, local.DosageForm, local.UnitsPerPack, local.SellingPrice,
+                    local.RequiresRx, local.ControlSchedule, local.IsActive, local.RowVersion), 200);
+            }
+            else
+            {
+                result = await _apiClient.GetProductAsync(_selected.ProductId, CancellationToken.None);
+            }
+
             if (!result.IsSuccess || result.Value is null)
             {
                 StatusMessage = _loc["products.editFailed"];
