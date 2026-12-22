@@ -42,7 +42,12 @@ public sealed record PurchaseOrderDto(Guid Id, string Number, Guid SupplierId, s
 }
 
 public sealed record SupplierReturnLineDto(Guid Id, Guid BatchId, string BatchNumber, string ProductName, decimal Quantity,
-    decimal Credit);
+    decimal Credit)
+{
+    public Guid ProductId { get; init; }
+
+    public string Sku { get; init; } = string.Empty;
+}
 
 public sealed record SupplierReturnDto(Guid Id, string Number, string ReturnType, Guid SupplierId, string SupplierName,
     DateOnly ReturnDate, string Status, decimal TotalCredit, IReadOnlyList<SupplierReturnLineDto> Lines)
@@ -50,6 +55,14 @@ public sealed record SupplierReturnDto(Guid Id, string Number, string ReturnType
     public int LineCount => Lines.Count;
 
     public string TypeLabel => string.Equals(ReturnType, "EXPIRY", StringComparison.OrdinalIgnoreCase) ? "Expiry" : "Standard";
+
+    public bool IsDraft => string.Equals(Status, "DRAFT", StringComparison.OrdinalIgnoreCase);
+
+    public string StatusLabel => IsDraft ? "Draft" : "Posted";
+
+    public decimal Quantity => Lines.Sum(line => line.Quantity);
+
+    public string Reason { get; init; } = string.Empty;
 }
 
 public sealed record PurchaseOrderLineInput(Guid ProductId, decimal Quantity, decimal UnitCost);
@@ -70,7 +83,7 @@ public sealed record PurchaseReceiptResultDto(Guid Id, string ReceiptNumber, str
 public sealed record SupplierReturnLineInput(Guid BatchId, decimal Quantity);
 
 public sealed record SupplierReturnInput(Guid? SupplierId, string Reason, string ReturnType,
-    IReadOnlyList<SupplierReturnLineInput> Lines);
+    IReadOnlyList<SupplierReturnLineInput> Lines, bool Draft = false);
 
 /// <summary>What a list asks the server for: status, supplier, a date window and one page.</summary>
 public sealed record OrderFilter(string? Status, Guid? SupplierId, DateOnly? From, DateOnly? To, int Page, int PageSize);

@@ -36,7 +36,8 @@ public sealed class ReceivingViewModelTests
         viewModel.InvoiceNumber = "INV-88213";
         viewModel.ShelfLocation = "Z1-C03-S2";
 
-        viewModel.SearchText = "Cataflam";
+        // Congestal carries no default shelf, so this line takes the one on the header.
+        viewModel.SearchText = "Congestal";
         await viewModel.SearchAsync();
         viewModel.AddProduct(viewModel.Results[0]);
         var line = Assert.Single(viewModel.Lines);
@@ -125,5 +126,37 @@ public sealed class ReceivingViewModelTests
 
         Assert.False(await viewModel.PostAsync());
         Assert.False(viewModel.HasReceipt);
+    }
+
+    [Fact]
+    public async Task A_line_starts_on_the_item_default_shelf()
+    {
+        var viewModel = Create();
+        viewModel.ShelfLocation = "Z9-HEADER";
+        viewModel.SearchText = "Cataflam";
+        await viewModel.SearchAsync();
+        viewModel.AddProduct(viewModel.Results[0]);
+
+        var line = Assert.Single(viewModel.Lines);
+        Assert.Equal("Z1-C01", line.Shelf);
+    }
+
+    [Fact]
+    public async Task The_receiver_can_put_one_line_on_another_shelf()
+    {
+        var loc = new Loc();
+        loc.SetLanguage(false);
+        var client = new DemoApiClient();
+        var viewModel = new ReceivingViewModel(client, loc);
+        await viewModel.LoadSuppliersAsync();
+
+        viewModel.SearchText = "Cataflam";
+        await viewModel.SearchAsync();
+        viewModel.AddProduct(viewModel.Results[0]);
+        var line = Assert.Single(viewModel.Lines);
+        line.Shelf = "Z2-C09";
+
+        Assert.True(await viewModel.PostAsync(), viewModel.StatusMessage);
+        Assert.Equal("Z2-C09", Assert.Single(client.LastReceiptLines).LocationCode);
     }
 }
