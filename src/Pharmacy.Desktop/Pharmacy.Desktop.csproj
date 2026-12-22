@@ -8,9 +8,28 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\Pharmacy.Desktop.Core\Pharmacy.Desktop.Core.csproj" />
+    <!-- The portable build carries no second executable: the reference data the installer used to run as a
+         console program is called from the program's own first run. -->
+    <ProjectReference Include="..\..\tools\Pharmacy.Seeder\Pharmacy.Seeder.csproj" />
   </ItemGroup>
   <ItemGroup>
     <Resource Include="Assets\Fonts\GoogleSans.ttf" />
   </ItemGroup>
 
+  <!-- The schema, the migrations, the grants and the seed travel inside the program: a portable copy that
+       reached for a folder beside it would break the moment somebody moved the file. -->
+  <ItemGroup>
+    <EmbeddedResource Include="..\..\database\**\*.sql" LogicalName="database/%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <!-- What makes the single file: everything the program needs, including the runtime, in one exe. -->
+  <PropertyGroup Condition="'$(PortableBuild)' == 'true'">
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>true</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+    <DebugType>none</DebugType>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+  </PropertyGroup>
 </Project>
