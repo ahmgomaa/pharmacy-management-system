@@ -74,6 +74,10 @@ public sealed class StockCountInProcessTests
                 INSERT INTO stock_balances (branch_id, batch_id, on_hand) VALUES ({branchId}, {batchId}, 25)
                 """);
 
+            await PermissionGrants.GrantAsync(db, counterId, "inventory.adjust", "inventory.view");
+            await PermissionGrants.GrantAsync(db, approverId, "inventory.adjust", "inventory.approve_adjustment",
+                "inventory.view");
+
             var repository = new EfStockCountWriteRepository(db);
 
             // The search the counter types into finds the item by its code.
@@ -117,6 +121,15 @@ public sealed class StockCountInProcessTests
             await db.Database.ExecuteSqlRawAsync("DELETE FROM medicines WHERE id = {0}", medicineId);
             await db.Database.ExecuteSqlRawAsync("DELETE FROM tax_rates WHERE id = {0}", taxRateId);
             await db.Database.ExecuteSqlRawAsync("DELETE FROM branches WHERE id = {0}", branchId);
+            // The roles the grant helper made belong to these users, so they go with them: the membership
+            // first, then the permissions and the role itself.
+            await db.Database.ExecuteSqlRawAsync(
+                "DELETE FROM user_roles WHERE user_id IN ({0}, {1})", counterId, approverId);
+            // Only roles nobody holds any more, so a parallel test's grants are never pulled out from under it.
+            await db.Database.ExecuteSqlRawAsync(
+                "DELETE FROM role_permissions WHERE role_id IN (SELECT id FROM roles WHERE name LIKE 'test-role-%' AND id NOT IN (SELECT role_id FROM user_roles))");
+            await db.Database.ExecuteSqlRawAsync(
+                "DELETE FROM roles WHERE name LIKE 'test-role-%' AND id NOT IN (SELECT role_id FROM user_roles)");
             await db.Database.ExecuteSqlRawAsync("DELETE FROM users WHERE id IN ({0}, {1})", counterId, approverId);
         }
     }

@@ -17,7 +17,7 @@ the permission is refused. A row with no home blocks the deletion until it has o
 | `basicdata.manage` | 12 | CategoriesController (2), CompaniesController (2), CouriersController (2), DoctorsController (2), PaymentAccountsController (2), StorageLocationsController (2) | **none** | **none** |
 | `medicines.view` | 8 | ActiveIngredientsController, BarcodesController, ConsumptionController, ProductCardController, ProductsController (3), RecallAndAlternativesController | **none** | **none** |
 | `sales.view` | 7 | DeliveryOrdersController, ReportsController, SalesController (2), SalesReturnsController (2), ShiftsController | **none** | **none** |
-| `inventory.adjust` | 6 | RecallAndAlternativesController, StockAdjustmentsController, StockCountsController (2), TraceabilityController (2) | ExpiryViewModel.CanAdjust (expiry only); the count's post/start have no check | none yet |
+| `inventory.adjust` | 6 | RecallAndAlternativesController, StockAdjustmentsController, StockCountsController (2), TraceabilityController (2) | EfStockCountWriteRepository.PostAsync asks the roles table (InProcessPermissions); ExpiryViewModel.CanAdjust (expiry only); the count's start still has no check | StockCountWriteRepositoryTests: a cashier cannot post a count |
 | `inventory.view` | 6 | BatchesController, PurchasingController, StockCountsController (2), SupplierCatalogueController (2) | **none** | **none** |
 | `sales.create` | 6 | DeliveryOrdersController (3), SalesController, ShiftsController (2) | **none** | **none** |
 | `customers.view` | 4 | CustomerCreditController (2), CustomersController (2) | **none** | **none** |
@@ -34,7 +34,7 @@ the permission is refused. A row with no home blocks the deletion until it has o
 | `users.manage` | 2 | RolesController, UsersController | **none** | **none** |
 | `audit.view` | 1 | AuditLogsController | **none** | **none** |
 | `clinical.view_controlled` | 1 | PrescriptionsController | **none** | **none** |
-| `inventory.approve_adjustment` | 1 | StockCountsController | StockCountRules.MayApprove in the stock count screen | StockCountApprovalPermissionTests |
+| `inventory.approve_adjustment` | 1 | StockCountsController | EfStockCountWriteRepository.ApproveAsync asks the roles table (InProcessPermissions), on top of StockCountRules.MayApprove's four-eyes rule in the screen | StockCountApprovalPermissionTests, StockCountWriteRepositoryTests: a cashier cannot approve |
 | `purchases.receive` | 1 | GoodsReceiptsController | **none** | **none** |
 | `sales.refund` | 1 | SalesReturnsController | **none** | **none** |
 

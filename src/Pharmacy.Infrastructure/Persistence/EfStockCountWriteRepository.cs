@@ -201,6 +201,14 @@ public sealed class EfStockCountWriteRepository(PmsDbContext db) : IStockCountWr
     public async Task<StockCountWriteResult> PostAsync(Guid countId, Guid? approverId, Guid userId, Guid branchId,
         CancellationToken cancellationToken = default)
     {
+        // Posting a count with a difference moves stock. The controller asked for inventory.adjust before it
+        // ran a line of this; nothing else does, so the write asks now.
+        if (!await InProcessPermissions.HasAsync(db, userId, InProcessPermissions.InventoryAdjust, cancellationToken))
+        {
+            return StockCountWriteResult.Fail("FORBIDDEN",
+                "Posting a stock count needs the inventory.adjust permission.", 403);
+        }
+
         var count = await GetAsync(countId, cancellationToken);
         if (count is null)
         {
@@ -277,6 +285,15 @@ public sealed class EfStockCountWriteRepository(PmsDbContext db) : IStockCountWr
     public async Task<StockCountWriteResult> ApproveAsync(Guid countId, Guid userId, Guid branchId,
         CancellationToken cancellationToken = default)
     {
+        // Approving applies the differences to the balances. The screen's four-eyes rule is a second lock,
+        // not the permission: the approver still has to hold inventory.approve_adjustment.
+        if (!await InProcessPermissions.HasAsync(db, userId, InProcessPermissions.InventoryApproveAdjustment,
+                cancellationToken))
+        {
+            return StockCountWriteResult.Fail("FORBIDDEN",
+                "Approving a stock count needs the inventory.approve_adjustment permission.", 403);
+        }
+
         var count = await GetAsync(countId, cancellationToken);
         if (count is null)
         {

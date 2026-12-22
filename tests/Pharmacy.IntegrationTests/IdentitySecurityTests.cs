@@ -69,7 +69,23 @@ public sealed class IdentitySecurityTests(ApiFactory factory) : IClassFixture<Ap
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
 
         using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
-        Assert.Equal(9, doc.RootElement.GetProperty("roles").GetArrayLength());
+
+        // The catalogue the installer seeds, by name, rather than a count: a test that leaves a role behind
+        // (a permission grant for one of its own users) is not a broken install, and a count cannot tell the
+        // difference. A missing seeded role still fails here.
+        var roleNames = doc.RootElement.GetProperty("roles").EnumerateArray()
+            .Select(role => role.GetProperty("name").GetString())
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        string[] seeded =
+        [
+            "System Administrator", "Pharmacy Manager", "Pharmacist", "Cashier", "Inventory Manager",
+            "Purchasing Officer", "Accountant", "Auditor", "Owner (read-only)"
+        ];
+        foreach (var name in seeded)
+        {
+            Assert.Contains(name, roleNames);
+        }
+
         Assert.Equal(39, doc.RootElement.GetProperty("permissions").GetArrayLength());
     }
 

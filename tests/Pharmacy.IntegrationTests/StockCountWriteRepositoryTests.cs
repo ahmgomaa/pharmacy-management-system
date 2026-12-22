@@ -97,6 +97,55 @@ public sealed class StockCountWriteRepositoryTests(ApiFactory factory) : IClassF
             WHERE branch_id = {branchId} AND batch_id = {batchId}
             """).SingleAsync();
 
+    [Fact]
+    public async Task A_user_without_the_stock_permissions_cannot_post_or_approve_a_count()
+    {
+        await using var db = NewContext();
+        var repository = new EfStockCountWriteRepository(db);
+        var seed = await SeedShelfAsync(db);
+
+        // A cashier: the screen is open in front of them and the picker lists names, and they hold neither
+        // stock permission. The screen's picker is not the permission - the write has to refuse them.
+        var cashierId = Guid.NewGuid();
+        var cashierName = "cashier-" + Guid.NewGuid().ToString("N")[..6];
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO users (id, username, password_hash, full_name, is_active)
+            VALUES ({cashierId}, {cashierName}, 'x', 'Cashier', TRUE)
+            """);
+        await PermissionGrants.GrantAsync(db, cashierId, "sales.create", "sales.view");
+        Assert.False(await PermissionGrants.HasAsync(db, cashierId, InProcessPermissions.InventoryAdjust));
+        Assert.False(await PermissionGrants.HasAsync(db, cashierId, InProcessPermissions.InventoryApproveAdjustment));
+
+        var created = await repository.CreateAsync(new StockCountWriteRequest(seed.BranchId, seed.CounterId,
+            [new StockCountWriteLine(seed.BatchId, 7m, "broken pack")], "Aisle 1"));
+        Assert.True(created.Success, created.ErrorMessage);
+
+        var posted = await repository.PostAsync(created.Count!.Id, seed.ApproverId, cashierId, seed.BranchId);
+        Assert.False(posted.Success);
+        Assert.Equal("FORBIDDEN", posted.ErrorCode);
+        Assert.Equal(403, posted.StatusCode);
+
+        // And nothing moved: the count is still being counted and the shelf still says ten.
+        var status = await db.Database.SqlQuery<string>($"""
+            SELECT status AS "Value" FROM stock_counts WHERE id = {created.Count.Id}
+            """).SingleAsync();
+        Assert.Equal("COUNTING", status);
+        Assert.Equal(10m, await db.Database.SqlQuery<decimal>($"""
+            SELECT on_hand AS "Value" FROM stock_balances WHERE batch_id = {seed.BatchId} AND branch_id = {seed.BranchId}
+            """).SingleAsync());
+
+        // The counter posts it properly, and then the cashier tries to be the second pair of eyes.
+        var proper = await repository.PostAsync(created.Count.Id, seed.ApproverId, seed.CounterId, seed.BranchId);
+        Assert.True(proper.Success, proper.ErrorMessage);
+
+        var approved = await repository.ApproveAsync(created.Count.Id, cashierId, seed.BranchId);
+        Assert.False(approved.Success);
+        Assert.Equal("FORBIDDEN", approved.ErrorCode);
+        Assert.Equal(10m, await db.Database.SqlQuery<decimal>($"""
+            SELECT on_hand AS "Value" FROM stock_balances WHERE batch_id = {seed.BatchId} AND branch_id = {seed.BranchId}
+            """).SingleAsync());
+    }
+
     /// <summary>A batch with ten on the shelf, a counter and a different approver, all the test's own.</summary>
     private static async Task<SeededShelf> SeedShelfAsync(PmsDbContext db)
     {
@@ -116,6 +165,12 @@ public sealed class StockCountWriteRepositoryTests(ApiFactory factory) : IClassF
                 VALUES ({approverId}, {"approver-" + Guid.NewGuid().ToString("N")[..6]}, 'x', 'Approver', TRUE)
                 """);
         }
+
+        // The counter may count and post; the approver may approve. A test that leaves these out is testing
+        // a user who holds nothing, and the guard refuses them - which is the point of the guard.
+        await PermissionGrants.GrantAsync(db, counterId, "inventory.adjust", "inventory.view");
+        await PermissionGrants.GrantAsync(db, approverId, "inventory.adjust", "inventory.approve_adjustment",
+            "inventory.view");
 
         var taxCode = "C" + Guid.NewGuid().ToString("N")[..7].ToUpperInvariant();
         await db.Database.ExecuteSqlInterpolatedAsync($"""
