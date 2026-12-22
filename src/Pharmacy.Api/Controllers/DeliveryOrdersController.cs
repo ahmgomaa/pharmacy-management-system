@@ -54,19 +54,28 @@ public sealed class DeliveryOrdersController(PmsDbContext db, ICurrentRequestCon
             JOIN sales s ON s.id = d.sale_id
             LEFT JOIN couriers c ON c.id = d.courier_id
             WHERE d.branch_id = {branchId}
-              AND ({wanted} IS NULL OR d.status = {wanted})
+              AND (CAST({wanted} AS text) IS NULL OR d.status = CAST({wanted} AS text))
             ORDER BY s.sale_date DESC
             LIMIT {Math.Clamp(pageSize, 1, 200)}
             """).ToListAsync(cancellationToken);
+
+        // The counts are the branch's, not the page's: counting the returned slice hid every older order.
+        var counts = await db.Database.SqlQuery<DeliveryCounts>($"""
+            SELECT count(*) FILTER (WHERE d.status IN ('PENDING', 'ASSIGNED'))::int AS "Pending",
+                   count(*) FILTER (WHERE d.status = 'OUT_FOR_DELIVERY')::int AS "OutForDelivery",
+                   count(*) FILTER (WHERE d.status = 'DELIVERED')::int AS "Delivered"
+            FROM delivery_orders d
+            WHERE d.branch_id = {branchId}
+            """).SingleAsync(cancellationToken);
 
         return Ok(new
         {
             items,
             counts = new
             {
-                pending = items.Count(x => x.Status is "PENDING" or "ASSIGNED"),
-                outForDelivery = items.Count(x => x.Status == "OUT_FOR_DELIVERY"),
-                delivered = items.Count(x => x.Status == "DELIVERED")
+                pending = counts.Pending,
+                outForDelivery = counts.OutForDelivery,
+                delivered = counts.Delivered
             }
         });
     }
@@ -145,6 +154,12 @@ public sealed class DeliveryOrdersController(PmsDbContext db, ICurrentRequestCon
             return this.ProblemWithCode(StatusCodes.Status400BadRequest, "INVALID_REQUEST", "A courier is needed to dispatch the order.");
         }
 
+        if (requestContext.BranchId is not { } dispatchBranch || order.BranchId != dispatchBranch)
+        {
+            return this.ProblemWithCode(StatusCodes.Status404NotFound, "NOT_FOUND",
+                "No delivery order exists with this identifier.");
+        }
+
         if (request.CourierId is { } courierId && !await CourierExistsAsync(courierId, order.BranchId, cancellationToken))
         {
             return this.ProblemWithCode(StatusCodes.Status404NotFound, "NOT_FOUND", "No courier exists with this identifier for this branch.");
@@ -155,7 +170,7 @@ public sealed class DeliveryOrdersController(PmsDbContext db, ICurrentRequestCon
             SET status = 'OUT_FOR_DELIVERY',
                 courier_id = COALESCE({request.CourierId}, courier_id),
                 dispatched_at = NOW()
-            WHERE id = {id}
+            WHERE id = {id} AND branch_id = {dispatchBranch}
             """, cancellationToken);
 
         return Ok(await LoadAsync(id, cancellationToken));
@@ -171,6 +186,12 @@ public sealed class DeliveryOrdersController(PmsDbContext db, ICurrentRequestCon
             return this.ProblemWithCode(StatusCodes.Status404NotFound, "NOT_FOUND", "No delivery order exists with this identifier.");
         }
 
+        if (requestContext.BranchId is not { } deliverBranch || order.BranchId != deliverBranch)
+        {
+            return this.ProblemWithCode(StatusCodes.Status404NotFound, "NOT_FOUND",
+                "No delivery order exists with this identifier.");
+        }
+
         if (order.Status != "OUT_FOR_DELIVERY")
         {
             return this.ProblemWithCode(StatusCodes.Status409Conflict, "INVALID_TRANSITION",
@@ -180,7 +201,7 @@ public sealed class DeliveryOrdersController(PmsDbContext db, ICurrentRequestCon
         await db.Database.ExecuteSqlInterpolatedAsync($"""
             UPDATE delivery_orders
             SET status = 'DELIVERED', delivered_at = NOW()
-            WHERE id = {id}
+            WHERE id = {id} AND branch_id = {deliverBranch}
             """, cancellationToken);
 
         return Ok(await LoadAsync(id, cancellationToken));
@@ -204,6 +225,8 @@ public sealed class DeliveryOrdersController(PmsDbContext db, ICurrentRequestCon
             """).FirstOrDefaultAsync(cancellationToken);
 
     private sealed record SaleHead(Guid Id, string InvoiceNumber);
+
+    private sealed record DeliveryCounts(int Pending, int OutForDelivery, int Delivered);
 }
 
 public sealed record CourierRow(Guid Id, string FullName, string Phone, bool IsActive);

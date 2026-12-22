@@ -632,6 +632,7 @@
                         <Button MinWidth="96" Command="{Binding PostOrderCommand}"
                                 Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.postOrder]}" />
                         <Button MinWidth="96" Margin="4,0,0,0" Command="{Binding ReceiveCommand}"
+                                ToolTip="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.receiveHint]}"
                                 Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.receive]}" />
                         <Button MinWidth="90" Margin="4,0,0,0" Click="OnRemoveLineClick"
                                 Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.removeLine]}" />
