@@ -1,3 +1,6 @@
+using Pharmacy.Desktop.Core.Modules.Customers;
+using Pharmacy.Desktop.Core.Modules.Receivables;
+
 namespace Pharmacy.Desktop.Core.Infrastructure;
 
 public class DemoApiClient : IApiClient
@@ -188,6 +191,55 @@ public class DemoApiClient : IApiClient
                 (customer.Phone?.Contains(query, StringComparison.Ordinal) ?? false)).ToList();
 
         return Task.FromResult(ApiResult<IReadOnlyList<CustomerDto>>.Ok(matches, 200));
+    }
+
+    public Task<ApiResult<CustomerStatementDto>> GetCustomerStatementAsync(Guid customerId, DateOnly from,
+        DateOnly to, CancellationToken cancellationToken)
+    {
+        var customer = _customers.FirstOrDefault(c => c.Id == customerId);
+        if (customer is null)
+        {
+            return Task.FromResult(ApiResult<CustomerStatementDto>.Fail(
+                new ApiErrorBody("NOT_FOUND", "No customer exists with this identifier.", null), 404));
+        }
+
+        var first = new CustomerStatementLineDto(Guid.NewGuid(), DateTimeOffset.Now.AddDays(-12), "SALE", "INV-2026-000031", 320m, 0m, 320m);
+        var second = new CustomerStatementLineDto(Guid.NewGuid(), DateTimeOffset.Now.AddDays(-9), "RECEIPT", "RCP-2026-000004", 0m, 120m, 200m);
+        var third = new CustomerStatementLineDto(Guid.NewGuid(), DateTimeOffset.Now.AddDays(-2), "SALE", "INV-2026-000047", 180m, 0m, 380m);
+
+        return Task.FromResult(ApiResult<CustomerStatementDto>.Ok(new CustomerStatementDto(customerId, from, to,
+            0m, 380m, 500m, 120m, [first, second, third]), 200));
+    }
+
+    public Task<ApiResult<ReceivablesPageDto>> GetReceivablesAsync(CancellationToken cancellationToken)
+    {
+        var rows = new List<ReceivableRowDto>
+        {
+            new(_customers[0].Id, _customers[0].CustomerCode, _customers[0].FullName, _customers[0].Phone,
+                320m, _customers[0].CreditLimit, _customers[0].CreditLimit - 320m, false,
+                DateTimeOffset.Now.AddDays(-42), 42, 0m, 0m, 320m, 0m),
+            new(_customers[2].Id, _customers[2].CustomerCode, _customers[2].FullName, _customers[2].Phone,
+                1500m, _customers[2].CreditLimit, 0m, false,
+                DateTimeOffset.Now.AddDays(-8), 8, 1500m, 0m, 0m, 0m)
+        };
+
+        return Task.FromResult(ApiResult<ReceivablesPageDto>.Ok(
+            new ReceivablesPageDto(rows.Sum(x => x.Balance), rows.Count, rows), 200));
+    }
+
+    public Task<ApiResult<CustomerPaymentResultDto>> TakeCustomerPaymentAsync(Guid customerId, decimal amount,
+        string method, CancellationToken cancellationToken)
+    {
+        var customer = _customers.FirstOrDefault(c => c.Id == customerId);
+        if (customer is null)
+        {
+            return Task.FromResult(ApiResult<CustomerPaymentResultDto>.Fail(
+                new ApiErrorBody("NOT_FOUND", "No customer exists with this identifier.", null), 404));
+        }
+
+        return Task.FromResult(ApiResult<CustomerPaymentResultDto>.Ok(new CustomerPaymentResultDto(
+            Guid.NewGuid(), "RCP-2026-000001", customerId, customer.FullName, amount, method, 320m,
+            320m - amount, null), 200));
     }
 
     public Task<ApiResult<CustomerDto>> GetCustomerAsync(Guid id, CancellationToken cancellationToken)
