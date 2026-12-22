@@ -53,7 +53,8 @@ public static class ModuleRegistry
                     new Pharmacy.Desktop.Core.Data.ReceivingGateway(apiClient,
                         () => new Pharmacy.Infrastructure.Persistence.EfSaleRepository(AppHost.Database.CreateContext()),
                         () => new Pharmacy.Infrastructure.Persistence.EfReceivingRepository(AppHost.Database.CreateContext()),
-                        AppHost.Session))
+                        AppHost.Session,
+                        () => new Pharmacy.Infrastructure.Persistence.EfReceivingWriteRepository(AppHost.Database.CreateContext())))
             }));
 
         navigation.Register(new ScreenDefinition("purchases.orders", "menu.purchases",

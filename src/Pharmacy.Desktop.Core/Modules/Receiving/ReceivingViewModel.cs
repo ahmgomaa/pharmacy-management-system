@@ -324,7 +324,7 @@ public sealed class ReceivingViewModel : ObservableObject
                     line.Quantity, line.UnitCost, line.Bonus, ShelfFor(line)))
                 .ToList();
 
-            var result = await _apiClient.CreateGoodsReceiptAsync(SelectedSupplier?.Id, lines, null,
+            var result = await _gateway.PostAsync(SelectedSupplier?.Id, lines,
                 string.IsNullOrWhiteSpace(InvoiceNumber) ? null : InvoiceNumber.Trim(), CancellationToken.None);
             if (!result.IsSuccess || result.Value is null)
             {
