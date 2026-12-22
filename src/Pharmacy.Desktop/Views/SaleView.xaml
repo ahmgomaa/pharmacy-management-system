@@ -59,7 +59,7 @@
                 <StackPanel Grid.Column="3" Margin="14,0,0,0">
                     <StackPanel Orientation="Horizontal" Margin="0,0,0,3">
                         <TextBlock Width="64" Style="{StaticResource Label}" Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[sale.supplier]}" />
-                        <TextBox Width="160" IsReadOnly="True" Text="{Binding SupplierLabel}" />
+                        <TextBox Width="160" IsReadOnly="True" Text="{Binding SupplierLabel, Mode=OneWay}" />
                     </StackPanel>
                     <StackPanel Orientation="Horizontal" Margin="0,0,0,3">
                         <TextBlock Width="64" Style="{StaticResource Label}" Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[sale.user]}" />
