@@ -86,6 +86,48 @@ public sealed class ReportsEndpointTests(ApiFactory factory) : IClassFixture<Api
     }
 
     [Fact]
+    public async Task Expiry_rows_carry_the_batch_identity_cost_and_days_left_the_expiry_screen_acts_on()
+    {
+        using var client = await SignedInClientAsync();
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var (productId, batchId, batchNumber) = await ReceiveStockAsync(client, today.AddDays(20), 12m, 10m);
+
+        var response = await client.GetAsync("/reports/expiry?days=90");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        using var payload = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        var row = payload.RootElement.GetProperty("rows").EnumerateArray()
+            .Single(item => item.GetProperty("batchNumber").GetString() == batchNumber);
+
+        Assert.Equal(batchId, row.GetProperty("batchId").GetGuid());
+        Assert.Equal(productId, row.GetProperty("productId").GetGuid());
+        Assert.Equal(10m, row.GetProperty("unitCost").GetDecimal());
+        Assert.Equal("ACTIVE", row.GetProperty("status").GetString());
+        Assert.Equal(20, row.GetProperty("daysLeft").GetInt32());
+        Assert.Equal(12m, row.GetProperty("onHand").GetDecimal());
+    }
+
+    [Fact]
+    public async Task A_quarantined_batch_leaves_the_expiry_report_because_its_stock_left_the_shelf()
+    {
+        using var client = await SignedInClientAsync();
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var (_, batchId, batchNumber) = await ReceiveStockAsync(client, today.AddDays(15), 8m, 12m);
+
+        var quarantine = await client.PostAsJsonAsync($"/traceability/batches/{batchId}/quarantine",
+            new { reason = "Short expiry" });
+        Assert.Equal(HttpStatusCode.OK, quarantine.StatusCode);
+
+        var response = await client.GetAsync("/reports/expiry?days=90");
+        using var payload = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        var numbers = payload.RootElement.GetProperty("rows").EnumerateArray()
+            .Select(item => item.GetProperty("batchNumber").GetString())
+            .ToList();
+
+        Assert.DoesNotContain(batchNumber, numbers);
+    }
+
+    [Fact]
     public async Task Profit_report_reconciles_revenue_cost_and_refunds()
     {
         using var client = await SignedInClientAsync();
