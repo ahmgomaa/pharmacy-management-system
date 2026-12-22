@@ -3,8 +3,6 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 
-using Pharmacy.Desktop.Core.Modules.Customers;
-
 namespace Pharmacy.Desktop.Core.Infrastructure;
 
 public sealed class ApiClient(HttpClient httpClient, SessionStore sessionStore) : IApiClient
@@ -549,6 +547,67 @@ public sealed class ApiClient(HttpClient httpClient, SessionStore sessionStore) 
         return ApiResult<CustomerStatementDto>.Ok(new CustomerStatementDto(customerId, from, to,
             ReadDecimal(root, "openingBalance") ?? 0m, ReadDecimal(root, "closingBalance") ?? 0m,
             ReadDecimal(root, "totalDebit") ?? 0m, ReadDecimal(root, "totalCredit") ?? 0m, items), 200);
+    }
+
+    public async Task<ApiResult<ReceivablesPageDto>> GetReceivablesAsync(CancellationToken cancellationToken)
+    {
+        var response = await SendAsync(HttpMethod.Get, "/customers/receivables", null, cancellationToken);
+        if (!response.IsSuccessStatusCode)
+        {
+            return ApiResult<ReceivablesPageDto>.Fail(await ReadErrorAsync(response, cancellationToken), (int)response.StatusCode);
+        }
+
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
+        var root = document.RootElement;
+        var rows = new List<ReceivableRowDto>();
+        if (TryGetProperty(root, "customers") is { ValueKind: JsonValueKind.Array } array)
+        {
+            foreach (var element in array.EnumerateArray())
+            {
+                rows.Add(new ReceivableRowDto(
+                    ReadGuid(element, "customerId") ?? Guid.Empty,
+                    ReadString(element, "customerCode") ?? string.Empty,
+                    ReadString(element, "fullName") ?? string.Empty,
+                    ReadString(element, "phone"),
+                    ReadDecimal(element, "balance") ?? 0m,
+                    ReadDecimal(element, "creditLimit") ?? 0m,
+                    ReadDecimal(element, "creditAvailable") ?? 0m,
+                    element.TryGetProperty("isBlacklisted", out var blacklisted) && blacklisted.ValueKind == JsonValueKind.True,
+                    element.TryGetProperty("oldestOpenDate", out var oldest) ? oldest.GetDateTimeOffset() : default,
+                    (int)(ReadDecimal(element, "daysOutstanding") ?? 0m),
+                    ReadDecimal(element, "current") ?? 0m,
+                    ReadDecimal(element, "days31To60") ?? 0m,
+                    ReadDecimal(element, "days61To90") ?? 0m,
+                    ReadDecimal(element, "over90") ?? 0m));
+            }
+        }
+
+        return ApiResult<ReceivablesPageDto>.Ok(new ReceivablesPageDto(
+            ReadDecimal(root, "totalOwed") ?? 0m, (int)(ReadDecimal(root, "count") ?? 0m), rows), 200);
+    }
+
+    public async Task<ApiResult<CustomerPaymentResultDto>> TakeCustomerPaymentAsync(Guid customerId, decimal amount,
+        string method, CancellationToken cancellationToken)
+    {
+        var response = await SendAsync(HttpMethod.Post, $"/customers/{customerId}/payments",
+            new { amount, method }, cancellationToken);
+        if (!response.IsSuccessStatusCode)
+        {
+            return ApiResult<CustomerPaymentResultDto>.Fail(await ReadErrorAsync(response, cancellationToken), (int)response.StatusCode);
+        }
+
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
+        var root = document.RootElement;
+        return ApiResult<CustomerPaymentResultDto>.Ok(new CustomerPaymentResultDto(
+            ReadGuid(root, "paymentId") ?? Guid.Empty,
+            ReadString(root, "paymentNumber") ?? string.Empty,
+            ReadGuid(root, "customerId") ?? Guid.Empty,
+            ReadString(root, "customerName") ?? string.Empty,
+            ReadDecimal(root, "amount") ?? 0m,
+            ReadString(root, "method") ?? string.Empty,
+            ReadDecimal(root, "balanceBefore") ?? 0m,
+            ReadDecimal(root, "balanceAfter") ?? 0m,
+            ReadGuid(root, "shiftId")), 200);
     }
 
     private static CustomerDto ReadCustomer(JsonElement element) => new(

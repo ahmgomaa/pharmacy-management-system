@@ -1,5 +1,3 @@
-using Pharmacy.Desktop.Core.Modules.Customers;
-
 namespace Pharmacy.Desktop.Core.Infrastructure;
 
 public interface IApiClient : IMedicinesGateway
@@ -49,6 +47,11 @@ public interface IApiClient : IMedicinesGateway
     Task<ApiResult<CustomerDto>> SaveCustomerAsync(CustomerWrite customer, CancellationToken cancellationToken);
 
     Task<ApiResult<CustomerStatementDto>> GetCustomerStatementAsync(Guid customerId, DateOnly from, DateOnly to,
+        CancellationToken cancellationToken);
+
+    Task<ApiResult<ReceivablesPageDto>> GetReceivablesAsync(CancellationToken cancellationToken);
+
+    Task<ApiResult<CustomerPaymentResultDto>> TakeCustomerPaymentAsync(Guid customerId, decimal amount, string method,
         CancellationToken cancellationToken);
 
     Task<ApiResult<IReadOnlyList<ConsumptionDto>>> GetConsumptionAsync(string? query, bool sortByConsumption,

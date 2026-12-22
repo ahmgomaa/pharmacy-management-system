@@ -949,7 +949,7 @@ CREATE TABLE sale_payments (
     payment_date TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     received_by UUID NOT NULL REFERENCES users(id),
     CHECK (amount > 0),
-    CHECK (payment_method IN ('CASH','CARD','WALLET','CREDIT','INSURANCE')),
+    CHECK (payment_method IN ('CASH','INSTAPAY','WALLET','CREDIT')),
     CHECK (tendered_amount IS NULL OR tendered_amount >= amount),
     CHECK (change_amount IS NULL OR change_amount >= 0)
 );
@@ -1106,7 +1106,7 @@ CREATE TABLE sales_return_payments (
     amount NUMERIC(18,2) NOT NULL,
     reference_number VARCHAR(100),
     CHECK (amount > 0),
-    CHECK (payment_method IN ('CASH','CARD','WALLET','CREDIT'))
+    CHECK (payment_method IN ('CASH','INSTAPAY','WALLET','CREDIT'))
 );
 
 CREATE TABLE sales_return_items (
@@ -1206,7 +1206,7 @@ CREATE TABLE expenses (
     row_version INTEGER NOT NULL DEFAULT 1,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     CHECK (amount > 0),
-    CHECK (payment_method IN ('CASH','CARD','WALLET','BANK_TRANSFER')),
+    CHECK (payment_method IN ('CASH','INSTAPAY','WALLET')),
     CHECK (status IN ('PENDING','APPROVED','POSTED','CANCELLED'))
 );
 
@@ -1229,7 +1229,7 @@ CREATE TABLE payments (
     row_version INTEGER NOT NULL DEFAULT 1,
     CHECK (amount > 0),
     CHECK (payment_direction IN ('CUSTOMER_IN','SUPPLIER_OUT')),
-    CHECK (payment_method IN ('CASH','CARD','WALLET','BANK_TRANSFER','CHEQUE')),
+    CHECK (payment_method IN ('CASH','INSTAPAY','WALLET')),
     CHECK (
         (payment_direction = 'CUSTOMER_IN' AND customer_id IS NOT NULL AND supplier_id IS NULL) OR
         (payment_direction = 'SUPPLIER_OUT' AND supplier_id IS NOT NULL AND customer_id IS NULL)

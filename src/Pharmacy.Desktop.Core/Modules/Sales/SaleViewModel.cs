@@ -215,13 +215,15 @@ public sealed class SaleViewModel : ObservableObject
             {
                 PaymentMethod = value switch
                 {
-                    "card" => "CARD",
+                    "instapay" => "INSTAPAY",
+                    "wallet" => "WALLET",
+                    "credit" => "CREDIT",
                     _ => "CASH"
                 };
                 OnPropertyChanged(nameof(IsCash));
-                OnPropertyChanged(nameof(IsVisa));
+                OnPropertyChanged(nameof(IsInstapay));
+                OnPropertyChanged(nameof(IsWallet));
                 OnPropertyChanged(nameof(IsCredit));
-                OnPropertyChanged(nameof(IsDelivery));
             }
         }
     }
@@ -238,21 +240,31 @@ public sealed class SaleViewModel : ObservableObject
         }
     }
 
-    public bool IsVisa
+    public bool IsInstapay
     {
-        get => _invoiceType == "card";
+        get => _invoiceType == "instapay";
         set
         {
             if (value)
             {
-                InvoiceType = "card";
+                InvoiceType = "instapay";
+            }
+        }
+    }
+
+    public bool IsWallet
+    {
+        get => _invoiceType == "wallet";
+        set
+        {
+            if (value)
+            {
+                InvoiceType = "wallet";
             }
         }
     }
 
     public bool IsCredit => _invoiceType == "credit";
-
-    public bool IsDelivery => _invoiceType == "delivery";
 
     public int TotalUnits => (int)Math.Round(Cart.Sum(line => line.Units), MidpointRounding.AwayFromZero);
 

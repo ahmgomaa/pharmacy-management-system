@@ -1,5 +1,3 @@
-using Pharmacy.Desktop.Core.Modules.Customers;
-
 namespace Pharmacy.Desktop.Core.Infrastructure;
 
 public class DemoApiClient : IApiClient
@@ -196,6 +194,38 @@ public class DemoApiClient : IApiClient
 
         return Task.FromResult(ApiResult<CustomerStatementDto>.Ok(new CustomerStatementDto(customerId, from, to,
             0m, 380m, 500m, 120m, [first, second, third]), 200));
+    }
+
+    public Task<ApiResult<ReceivablesPageDto>> GetReceivablesAsync(CancellationToken cancellationToken)
+    {
+        var rows = new List<ReceivableRowDto>
+        {
+            new(_customers[0].Id, _customers[0].CustomerCode, _customers[0].FullName, _customers[0].Phone,
+                320m, _customers[0].CreditLimit, _customers[0].CreditLimit - 320m, false,
+                DateTimeOffset.Now.AddDays(-42), 42, 0m, 0m, 320m, 0m),
+            new(_customers[2].Id, _customers[2].CustomerCode, _customers[2].FullName, _customers[2].Phone,
+                1500m, _customers[2].CreditLimit, 0m, false,
+                DateTimeOffset.Now.AddDays(-8), 8, 1500m, 0m, 0m, 0m)
+        };
+
+        return Task.FromResult(ApiResult<ReceivablesPageDto>.Ok(
+            new ReceivablesPageDto(rows.Sum(x => x.Balance), rows.Count, rows), 200));
+    }
+
+    public Task<ApiResult<CustomerPaymentResultDto>> TakeCustomerPaymentAsync(Guid customerId, decimal amount,
+        string method, CancellationToken cancellationToken)
+    {
+        var customer = _customers.FirstOrDefault(c => c.Id == customerId);
+        if (customer is null)
+        {
+            return Task.FromResult(ApiResult<CustomerPaymentResultDto>.Fail(
+                new ApiErrorBody("NOT_FOUND", "No customer exists with this identifier.", null), 404));
+        }
+
+        var balance = 320m;
+        return Task.FromResult(ApiResult<CustomerPaymentResultDto>.Ok(new CustomerPaymentResultDto(
+            Guid.NewGuid(), "RCP-2026-000001", customerId, customer.FullName, amount, method, balance,
+            balance - amount, null), 200));
     }
 
     public Task<ApiResult<CustomerDto>> GetCustomerAsync(Guid id, CancellationToken cancellationToken)
