@@ -1,11 +1,12 @@
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.Globalization;
 using Pharmacy.Desktop.Core.Infrastructure;
 using Pharmacy.Desktop.Core.Localization;
 
 namespace Pharmacy.Desktop.Core.Modules.Customers;
 
-public sealed class CustomersViewModel : ObservableObject
+public sealed class CustomersViewModel : ObservableObject, IDisposable
 {
     private readonly IApiClient _apiClient;
     private readonly Loc _loc;
@@ -13,6 +14,7 @@ public sealed class CustomersViewModel : ObservableObject
     private string? _statusMessage;
     private bool _isBusy;
     private CustomerRow? _selected;
+    private readonly PropertyChangedEventHandler _languageHandler;
 
     public CustomersViewModel(IApiClient apiClient, Loc loc)
     {
@@ -21,7 +23,8 @@ public sealed class CustomersViewModel : ObservableObject
 
         Customers = new ObservableCollection<CustomerRow>();
         // The labels come out of Loc, so a language switch has to re-raise them; the rows carry their own.
-        _loc.PropertyChanged += (_, _) => NotifyLanguage();
+        _languageHandler = (_, _) => NotifyLanguage();
+        _loc.PropertyChanged += _languageHandler;
 
         SearchCommand = new AsyncRelayCommand(LoadAsync, () => !IsBusy);
         RefreshCommand = new AsyncRelayCommand(LoadAsync, () => !IsBusy);
@@ -173,6 +176,12 @@ public sealed class CustomersViewModel : ObservableObject
         editor.Saved += saved => { _ = LoadAsync(); };
         EditRequested?.Invoke(editor);
     }
+
+    /// <summary>
+    /// Loc outlives every screen, so a screen that listens to it has to let go when it closes or the closed
+    /// view models pile up in its handler list and keep re-raising labels on a grid nobody can see.
+    /// </summary>
+    public void Dispose() => _loc.PropertyChanged -= _languageHandler;
 
     private void NotifyLanguage()
     {
