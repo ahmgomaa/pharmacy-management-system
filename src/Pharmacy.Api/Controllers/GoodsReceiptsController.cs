@@ -93,6 +93,49 @@ public sealed class GoodsReceiptsController(PmsDbContext db, ICurrentRequestCont
             }
         }
 
+        if (purchaseOrderId is not null)
+        {
+            // A receipt cannot deliver more than the order still has outstanding for that product.
+            var openLines = await db.Database.SqlQuery<OpenOrderLine>($"""
+                SELECT poi.medicine_id AS "ProductId",
+                       sum(poi.quantity - coalesce(rec.received, 0))::numeric AS "Remaining"
+                FROM purchase_order_items poi
+                LEFT JOIN (
+                    SELECT gri.purchase_order_item_id, sum(gri.quantity_received) AS received
+                    FROM goods_receipt_items gri
+                    JOIN goods_receipts gr ON gr.id = gri.goods_receipt_id AND gr.status = 'POSTED'
+                    GROUP BY gri.purchase_order_item_id
+                ) rec ON rec.purchase_order_item_id = poi.id
+                WHERE poi.purchase_order_id = {purchaseOrderId.Value}
+                GROUP BY poi.medicine_id
+                """).ToListAsync(cancellationToken);
+
+            foreach (var line in request.Lines)
+            {
+                var remaining = openLines.FirstOrDefault(x => x.ProductId == line.ProductId)?.Remaining ?? 0m;
+                if (line.Quantity > remaining)
+                {
+                    return this.ProblemWithCode(StatusCodes.Status409Conflict, "OVER_RECEIPT",
+                        $"Product {line.ProductId} has {remaining:0.###} units outstanding and {line.Quantity:0.###} were received.");
+                }
+            }
+        }
+
+        var orderLines = new Dictionary<Guid, Guid>();
+        if (purchaseOrderId is not null)
+        {
+            var lines = await db.Database.SqlQuery<OrderLineRef>($"""
+                SELECT id AS "LineId", medicine_id AS "ProductId"
+                FROM purchase_order_items WHERE purchase_order_id = {purchaseOrderId.Value}
+                ORDER BY id
+                """).ToListAsync(cancellationToken);
+
+            foreach (var line in lines)
+            {
+                orderLines.TryAdd(line.ProductId, line.LineId);
+            }
+        }
+
         var receiptId = Guid.NewGuid();
         var receiptNumber = $"GRN-{DateTime.UtcNow:yyyyMMdd}-{Guid.NewGuid().ToString("N")[..6].ToUpperInvariant()}";
 
@@ -105,6 +148,9 @@ public sealed class GoodsReceiptsController(PmsDbContext db, ICurrentRequestCont
 
         foreach (var (line, unitId, locationId, _) in prepared)
         {
+            // A line of a linked receipt points at the order line it fulfils, so received quantities and the
+            // order's status come from the same rows.
+            Guid? orderLineId = orderLines.TryGetValue(line.ProductId, out var orderLine) ? orderLine : null;
             // A distributor's 3 + 1 is priced on the units paid for, so the free units are stock too and the cost
             // of the whole delivery is spread over everything that arrived. Without this the shelf is short by
             // the bonus and the margin on that line is wrong for as long as the batch lives.
@@ -131,9 +177,9 @@ public sealed class GoodsReceiptsController(PmsDbContext db, ICurrentRequestCont
                 """).SingleAsync(cancellationToken);
 
             await db.Database.ExecuteSqlInterpolatedAsync($"""
-                INSERT INTO goods_receipt_items (goods_receipt_id, medicine_id, batch_id, batch_number, expiration_date,
-                                                 expiry_precision, unit_id, quantity_received, bonus_quantity, unit_cost)
-                VALUES ({receiptId}, {line.ProductId}, {batchId}, {batchNumber}, {line.ExpiryDate},
+                INSERT INTO goods_receipt_items (goods_receipt_id, purchase_order_item_id, medicine_id, batch_id, batch_number,
+                                                 expiration_date, expiry_precision, unit_id, quantity_received, bonus_quantity, unit_cost)
+                VALUES ({receiptId}, {orderLineId}, {line.ProductId}, {batchId}, {batchNumber}, {line.ExpiryDate},
                         {line.ExpiryPrecision ?? "MONTH"}, {unitId}, {line.Quantity}, {line.BonusQuantity}, {line.UnitCost})
                 """, cancellationToken);
 
@@ -268,6 +314,10 @@ public sealed class GoodsReceiptsController(PmsDbContext db, ICurrentRequestCont
     }
 
     private sealed record PreparedLine(GoodsReceiptLineRequest Line, Guid UnitId, Guid? LocationId, string NameEn);
+
+    internal sealed record OpenOrderLine(Guid ProductId, decimal Remaining);
+
+    internal sealed record OrderLineRef(Guid LineId, Guid ProductId);
 
     private sealed record UnitRow(Guid Id, string NameEn, string NameAr);
 }
