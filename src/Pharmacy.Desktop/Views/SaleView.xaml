@@ -28,46 +28,46 @@
 
                 <StackPanel Grid.Column="0">
                     <StackPanel Orientation="Horizontal" Margin="0,0,0,3">
-                        <TextBlock Width="76" Style="{StaticResource Label}" Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[sale.invoice]}" />
-                        <TextBlock Width="104" Style="{StaticResource Value}" FontWeight="Bold" Text="{Binding InvoiceNo}" />
+                        <TextBlock Width="86" Style="{StaticResource Label}" Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[sale.invoice]}" />
+                        <TextBlock Width="120" Style="{StaticResource Value}" FontWeight="Bold" Text="{Binding InvoiceNo}" />
                     </StackPanel>
                     <StackPanel Orientation="Horizontal" Margin="0,0,0,3">
-                        <TextBlock Width="76" Style="{StaticResource Label}" Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[sale.date]}" />
-                        <TextBlock Width="104" Style="{StaticResource Value}" Text="{Binding DateLabel}" />
+                        <TextBlock Width="86" Style="{StaticResource Label}" Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[sale.date]}" />
+                        <TextBlock Width="120" Style="{StaticResource Value}" Text="{Binding DateLabel}" />
                     </StackPanel>
                     <StackPanel Orientation="Horizontal">
-                        <TextBlock Width="76" Style="{StaticResource Label}" Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[sale.notes]}" />
-                        <TextBox Width="104" Text="{Binding Notes, UpdateSourceTrigger=PropertyChanged}" />
+                        <TextBlock Width="86" Style="{StaticResource Label}" Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[sale.notes]}" />
+                        <TextBox Width="120" Text="{Binding Notes, UpdateSourceTrigger=PropertyChanged}" />
                     </StackPanel>
                 </StackPanel>
 
                 <StackPanel Grid.Column="1" Margin="14,0,0,0">
                     <StackPanel Orientation="Horizontal" Margin="0,0,0,3">
-                        <TextBlock Width="56" Style="{StaticResource Label}" Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[sale.time]}" />
-                        <TextBlock Width="88" Style="{StaticResource Value}" Text="{Binding TimeLabel}" />
+                        <TextBlock Width="64" Style="{StaticResource Label}" Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[sale.time]}" />
+                        <TextBlock Width="104" Style="{StaticResource Value}" Text="{Binding TimeLabel}" />
                     </StackPanel>
                     <StackPanel Orientation="Horizontal" Margin="0,0,0,3">
-                        <TextBlock Width="56" Style="{StaticResource Label}" Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[sale.box]}" />
-                        <TextBlock Width="88" Style="{StaticResource Value}" Text="{Binding BoxLabel}" />
+                        <TextBlock Width="64" Style="{StaticResource Label}" Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[sale.box]}" />
+                        <TextBlock Width="104" Style="{StaticResource Value}" Text="{Binding BoxLabel}" />
                     </StackPanel>
                     <StackPanel Orientation="Horizontal">
-                        <TextBlock Width="56" Style="{StaticResource Label}" Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[sale.receiver]}" />
-                        <TextBlock Width="88" Style="{StaticResource Value}" Text="{Binding ReceiverLabel}" />
+                        <TextBlock Width="64" Style="{StaticResource Label}" Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[sale.receiver]}" />
+                        <TextBlock Width="104" Style="{StaticResource Value}" Text="{Binding ReceiverLabel}" />
                     </StackPanel>
                 </StackPanel>
 
                 <StackPanel Grid.Column="3" Margin="14,0,0,0">
                     <StackPanel Orientation="Horizontal" Margin="0,0,0,3">
-                        <TextBlock Width="64" Style="{StaticResource Label}" Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[sale.supplier]}" />
-                        <TextBox Width="160" IsReadOnly="True" Text="{Binding SupplierLabel, Mode=OneWay}" />
+                        <TextBlock Width="70" Style="{StaticResource Label}" Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[sale.supplier]}" />
+                        <TextBox Width="190" IsReadOnly="True" Text="{Binding SupplierLabel, Mode=OneWay}" />
                     </StackPanel>
                     <StackPanel Orientation="Horizontal" Margin="0,0,0,3">
-                        <TextBlock Width="64" Style="{StaticResource Label}" Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[sale.user]}" />
-                        <TextBlock Width="160" Style="{StaticResource Value}" Text="{Binding UserLabel}" />
+                        <TextBlock Width="70" Style="{StaticResource Label}" Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[sale.user]}" />
+                        <TextBlock Width="190" Style="{StaticResource Value}" Text="{Binding UserLabel}" />
                     </StackPanel>
                     <StackPanel Orientation="Horizontal">
-                        <TextBlock Width="64" Style="{StaticResource Label}" Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[sale.customer]}" />
-                        <TextBox x:Name="CustomerBox" Width="160" Text="{Binding CustomerName, UpdateSourceTrigger=PropertyChanged}" />
+                        <TextBlock Width="70" Style="{StaticResource Label}" Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[sale.customer]}" />
+                        <TextBox x:Name="CustomerBox" Width="190" Text="{Binding CustomerName, UpdateSourceTrigger=PropertyChanged}" />
                     </StackPanel>
                 </StackPanel>
 
@@ -95,7 +95,7 @@
                     <DataGrid.Columns>
                         <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.line]}" Binding="{Binding LineNumber}" Width="34" />
                         <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.barcode]}" Binding="{Binding Barcode}" Width="100" />
-                        <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.item]}" Binding="{Binding NameAr}" Width="*" />
+                        <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.item]}" Binding="{Binding NameAr}" Width="*" MinWidth="180" />
                         <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.mu]}" Binding="{Binding UnitLabel}" Width="64" />
                         <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.qty]}" Binding="{Binding Units, StringFormat={}{0:0.###}}" Width="56">
                             <DataGridTextColumn.ElementStyle>
@@ -150,7 +150,7 @@
                                   ItemsSource="{Binding Results}" MouseDoubleClick="OnResultDoubleClick">
                             <DataGrid.Columns>
                                 <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.barcode]}" Binding="{Binding Sku}" Width="86" />
-                                <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.item]}" Binding="{Binding NameAr}" Width="*" />
+                                <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.item]}" Binding="{Binding NameAr}" Width="*" MinWidth="180" />
                             </DataGrid.Columns>
                         </DataGrid>
                         <TextBlock Margin="0,4,0,0" FontWeight="Bold" Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[sale.alternatives]}" />
@@ -186,7 +186,7 @@
 
                 <TextBlock Grid.Column="2" VerticalAlignment="Center" Foreground="{StaticResource MutedTextBrush}" Text="{Binding AvailableQuantityLabel}" />
 
-                <TextBlock Grid.Column="3" Style="{StaticResource TotalsLabel}" Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[sale.discPercent]}" />
+                <TextBlock Grid.Column="3" Style="{StaticResource TotalsLabel}" Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.discPercent]}" />
                 <TextBlock Grid.Column="4" Width="56" Margin="6,0,14,0" Style="{StaticResource Num}" Text="{Binding DiscPercentLabel}" />
 
                 <TextBlock Grid.Column="5" Style="{StaticResource TotalsLabel}" Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[sale.disc]}" />
