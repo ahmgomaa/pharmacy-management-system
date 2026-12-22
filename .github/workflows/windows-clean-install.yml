@@ -62,6 +62,19 @@ jobs:
             -Import "$PWD\database\seeds\sample-stock.csv"
           if ($LASTEXITCODE -ne 0) { throw "the install script exited with $LASTEXITCODE" }
 
+      # The script writes everything it says to a file as well as the console: a step that dies half
+      # way through can lose its console output, and then there is nothing to diagnose with.
+      - name: The install log
+        if: always()
+        shell: pwsh
+        run: |
+          foreach ($path in @('C:\pms\logs\install.log', 'C:\pms-own\logs\install.log')) {
+            if (Test-Path $path) {
+              Write-Host "== $path"
+              Get-Content $path -Tail 200 | ForEach-Object { Write-Host $_ }
+            }
+          }
+
       # A second run must change nothing and must not fail: that is what makes it safe to re-run after
       # a failed step, which is what the guide tells the pharmacy to do.
       - name: Run it a second time (it must be idempotent)
