@@ -395,7 +395,7 @@ public sealed class DoctorRow(DoctorDto doctor, Loc loc) : IBasicDataRow
     public string ActiveLabel => Doctor.IsActive ? loc["yes"] : loc["no"];
 }
 
-public sealed class DoctorPrescriptionRow(DoctorPrescriptionDto prescription, Loc loc)
+public sealed class DoctorPrescriptionRow(DoctorPrescriptionDto prescription)
 {
     public DoctorPrescriptionDto Prescription { get; } = prescription;
 
@@ -472,7 +472,7 @@ public sealed class DoctorsViewModel : MasterListViewModel<DoctorRow>
         {
             foreach (var prescription in result.Value)
             {
-                _prescriptions.Add(new DoctorPrescriptionRow(prescription, Loc));
+                _prescriptions.Add(new DoctorPrescriptionRow(prescription));
             }
         }
 
