@@ -1,0 +1,101 @@
+name: Desktop screenshots without a server
+
+# The till is moving onto the database directly. This run proves it: PostgreSQL is up,
+# the schema and the seed are in, and the API is never started. It exists beside the
+# normal screenshots job so that one keeps working while the conversion lands.
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: desktop-serverless-screenshots-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  capture:
+    runs-on: windows-latest
+    timeout-minutes: 25
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+          cache: true
+          cache-dependency-path: |
+            **/*.csproj
+            **/Directory.Packages.props
+
+      - name: Install PostgreSQL
+        timeout-minutes: 8
+        shell: pwsh
+        run: |
+          choco install postgresql16 --params '/Password:postgres' --no-progress -y
+          "C:\Program Files\PostgreSQL\16\bin" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+
+      - name: Start a cluster and build the schema
+        timeout-minutes: 6
+        shell: pwsh
+        env:
+          PGPASSWORD: postgres
+        run: |
+          $data = Join-Path $PWD "pgdata"
+          initdb -D $data -U postgres --pwfile=(
+            New-TemporaryFile | ForEach-Object { Set-Content -Path $_ -Value "postgres"; $_ })
+          pg_ctl -D $data -l "$PWD\pg.log" -o "-p 5432" start
+          Start-Sleep -Seconds 3
+          createdb -h 127.0.0.1 -U postgres pms
+          psql -h 127.0.0.1 -U postgres -d pms -v ON_ERROR_STOP=1 -f database/02_Database_Schema_PostgreSQL.sql
+          Get-ChildItem database/security/*.sql | ForEach-Object {
+            psql -h 127.0.0.1 -U postgres -d pms -v ON_ERROR_STOP=1 -f $_.FullName
+          }
+
+      - name: Build solution
+        timeout-minutes: 6
+        run: dotnet build Pharmacy.sln -c Release
+
+      - name: Seed the database
+        timeout-minutes: 4
+        env:
+          ConnectionStrings__Pms: Host=127.0.0.1;Port=5432;Database=pms;Username=postgres;Password=postgres
+          Jwt__Key: ci-only-signing-key-0123456789abcdef0123456789
+        run: dotnet run --project tools/Pharmacy.Seeder -c Release --no-build
+
+      - name: Capture with no API running
+        timeout-minutes: 8
+        shell: pwsh
+        env:
+          ConnectionStrings__Pms: Host=127.0.0.1;Port=5432;Database=pms;Username=postgres;Password=postgres
+          # Point the API address at a closed port on purpose: if a screen still needs the
+          # server, it renders empty and the guard turns this run red instead of shipping it.
+          PMS_API_URL: http://127.0.0.1:1/
+        run: |
+          $output = Join-Path $PWD "screenshots"
+          New-Item -ItemType Directory -Force -Path $output | Out-Null
+          $exe = Join-Path $PWD "src\Pharmacy.Desktop\bin\Release\net10.0-windows\Pharmacy.Desktop.exe"
+          $proc = Start-Process -FilePath $exe -ArgumentList "--screenshots", $output -PassThru
+          if (-not $proc.WaitForExit(330000)) {
+            Write-Host "::error::screenshot capture did not finish in 5.5 minutes; killing it"
+            try { $proc.Kill($true) } catch { }
+            Get-ChildItem $output | Select-Object Name, Length
+            exit 1
+          }
+          Get-ChildItem $output | Select-Object Name, Length
+          if ($proc.ExitCode -ne 0) { Write-Host "::error::capture exited with $($proc.ExitCode)"; exit 1 }
+          $sidecars = @(Get-ChildItem $output -Filter *.txt -File -ErrorAction SilentlyContinue)
+          if ($sidecars.Count -gt 0) {
+            foreach ($sidecar in $sidecars) {
+              Write-Host "::error::screen failed to render: $($sidecar.Name)"
+              Get-Content $sidecar.FullName
+            }
+            exit 1
+          }
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: desktop-screenshots-serverless
+          path: |
+            screenshots/*.png
+            screenshots/*.txt
+            pg.log
