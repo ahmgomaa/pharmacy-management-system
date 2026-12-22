@@ -1,7 +1,11 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:sys="clr-namespace:System;assembly=System.Runtime"
-                    xmlns:controls="clr-namespace:Pharmacy.Desktop.Views.Controls">
+                    xmlns:controls="clr-namespace:Pharmacy.Desktop.Views.Controls"
+                    xmlns:conv="clr-namespace:Pharmacy.Desktop.Converters">
+    <!-- Arabic content reads right to left wherever it appears, decided by the text itself -->
+    <conv:TextFlowDirectionConverter x:Key="TextFlowDirection" />
+
 
     <!--
         The single theme file. Everything visual lives here: the Material 3 colour roles generated
@@ -157,6 +161,7 @@
 
     <!-- Outlined text field -->
     <Style TargetType="TextBox">
+        <Setter Property="FlowDirection" Value="{Binding Text, RelativeSource={RelativeSource Self}, Converter={StaticResource TextFlowDirection}}" />
         <Setter Property="FontFamily" Value="{StaticResource AppFontFamily}" />
         <Setter Property="FontSize" Value="{StaticResource BodySmall}" />
         <Setter Property="Foreground" Value="{StaticResource OnSurfaceBrush}" />
