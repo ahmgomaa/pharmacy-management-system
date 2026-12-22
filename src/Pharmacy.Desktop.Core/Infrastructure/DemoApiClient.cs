@@ -124,11 +124,42 @@ public class DemoApiClient : IApiClient
     public Task<ApiResult<IReadOnlyList<CashMovementDto>>> GetCashMovementsAsync(CancellationToken cancellationToken) =>
         Task.FromResult(ApiResult<IReadOnlyList<CashMovementDto>>.Ok(_movements.ToList(), 200));
 
+    private static readonly List<SupplierDto> _suppliers =
+    [
+        new(Guid.Parse("44444444-4444-4444-4444-444444444401"), "SUP-001", "Ibn Sina Pharma", "02 2345 6789", "100-200-300", 12450.75m),
+        new(Guid.Parse("44444444-4444-4444-4444-444444444402"), "SUP-002", "Nahdet Misr Distribution", "02 2765 4321", "100-200-301", -2300.00m),
+        new(Guid.Parse("44444444-4444-4444-4444-444444444403"), "SUP-003", "Al Dawaa Medical Supply", "03 487 1122", "100-200-302", 0m)
+    ];
+
+    public Task<ApiResult<IReadOnlyList<SupplierDto>>> GetSuppliersAsync(string? query, CancellationToken cancellationToken)
+    {
+        var matches = string.IsNullOrWhiteSpace(query)
+            ? _suppliers
+            : _suppliers.Where(supplier =>
+                supplier.Name.Contains(query.Trim(), StringComparison.OrdinalIgnoreCase) ||
+                supplier.SupplierCode.Contains(query.Trim(), StringComparison.OrdinalIgnoreCase)).ToList();
+
+        return Task.FromResult(ApiResult<IReadOnlyList<SupplierDto>>.Ok(matches, 200));
+    }
+
     public Task<ApiResult<GoodsReceiptResultDto>> CreateGoodsReceiptAsync(Guid? supplierId,
-        IReadOnlyList<GoodsReceiptLineInput> lines, string? purchaseOrderNumber, CancellationToken cancellationToken) =>
-        Task.FromResult(ApiResult<GoodsReceiptResultDto>.Ok(
+        IReadOnlyList<GoodsReceiptLineInput> lines, string? purchaseOrderNumber, string? supplierInvoiceNumber,
+        CancellationToken cancellationToken)
+    {
+        LastReceiptSupplierId = supplierId;
+        LastReceiptInvoiceNumber = supplierInvoiceNumber;
+        LastReceiptLines = lines;
+        return Task.FromResult(ApiResult<GoodsReceiptResultDto>.Ok(
             new GoodsReceiptResultDto(Guid.NewGuid(), "GRN-" + DateTime.Now.ToString("yyyyMMdd") + "-DEMO01", "POSTED", lines.Count),
             200));
+    }
+
+    /// <summary>What the last demo receipt carried, so a test can see the supplier, the invoice and the bonus.</summary>
+    public Guid? LastReceiptSupplierId { get; private set; }
+
+    public string? LastReceiptInvoiceNumber { get; private set; }
+
+    public IReadOnlyList<GoodsReceiptLineInput> LastReceiptLines { get; private set; } = Array.Empty<GoodsReceiptLineInput>();
 
     private readonly List<CustomerDto> _customers =
     [
@@ -405,10 +436,325 @@ public class DemoApiClient : IApiClient
     public Task<ApiResult<ShiftDto>> OpenShiftAsync(decimal openingAmount, CancellationToken cancellationToken) =>
         Task.FromResult(ApiResult<ShiftDto>.Ok(new ShiftDto(_shiftId, Guid.NewGuid(), openingAmount, "OPEN", DateTimeOffset.Now), 200));
 
+    private static readonly Guid PanadolId = Guid.Parse("11111111-1111-1111-1111-111111111113");
+    private static readonly Guid AugmentinId = Guid.Parse("11111111-1111-1111-1111-111111111112");
+    private static readonly Guid TramalId = Guid.Parse("11111111-1111-1111-1111-111111111120");
+    private static readonly Guid LyricaId = Guid.Parse("11111111-1111-1111-1111-111111111130");
+    private static readonly Guid CataflamId = Guid.Parse("11111111-1111-1111-1111-111111111111");
+    private static readonly Guid CongestalId = Guid.Parse("11111111-1111-1111-1111-111111111114");
+
+    private readonly List<PrescriptionDto> _prescriptions =
+    [
+        new(Guid.Parse("99999999-9999-9999-9999-999999999901"), "RX-2026-000014",
+            Guid.Parse("88888888-8888-8888-8888-888888888882"), "Mona Salah", "سلمى محمود",
+            "Dr. Hany Farouk", "EG-PH-4471", new DateOnly(2026, 12, 18), new DateOnly(2027, 1, 17), "VALIDATED",
+            0, 0, 2, 1, DateTimeOffset.Now.AddHours(-3)),
+        new(Guid.Parse("99999999-9999-9999-9999-999999999902"), "RX-2026-000013",
+            Guid.Parse("88888888-8888-8888-8888-888888888881"), "Ahmed Gamal", "يوسف عبد الرحمن",
+            "Dr. Nabil Sadek", "EG-PH-2207", new DateOnly(2026, 12, 20), new DateOnly(2027, 1, 19), "PENDING",
+            1, 0, 2, 0, DateTimeOffset.Now.AddHours(-1)),
+        new(Guid.Parse("99999999-9999-9999-9999-999999999903"), "RX-2026-000012", null, null, "هدى سامي",
+            "Dr. Rania Adel", "EG-PH-8830", new DateOnly(2026, 11, 2), new DateOnly(2026, 12, 2), "EXPIRED",
+            0, 0, 1, 0, DateTimeOffset.Now.AddDays(-2)),
+        new(Guid.Parse("99999999-9999-9999-9999-999999999904"), "RX-2026-000011",
+            Guid.Parse("88888888-8888-8888-8888-888888888883"), "Mostafa Kamel", "كريم فتحي",
+            "Dr. Hany Farouk", "EG-PH-4471", new DateOnly(2026, 12, 9), new DateOnly(2027, 1, 8), "EXHAUSTED",
+            0, 0, 1, 1, DateTimeOffset.Now.AddDays(-1))
+    ];
+
+    private readonly List<PrescriptionItemDto> _prescriptionItems =
+    [
+        new(Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaa01"), PanadolId, "PND-024", "بنادول إكسترا 24 قرص",
+            "Panadol Extra 24 tabs", "NONE", false, 2m, 2m, "قرص كل 8 ساعات", 118m),
+        new(Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaa02"), AugmentinId, "AUG-1G14", "أوجمنتين 1 جم 14 قرص",
+            "Augmentin 1g 14 tabs", "NONE", true, 1m, 0m, "قرص كل 12 ساعة لمدة أسبوع", 24m),
+        new(Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaa03"), TramalId, "TRM-50", "ترامال 50 مجم 20 كبسولة",
+            "Tramal 50mg 20 caps", "SCHEDULE_2", true, 1m, 0m, "كبسولة عند اللزوم", 18m),
+        new(Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaa04"), LyricaId, "LYR-75", "ليريكا 75 مجم 14 كبسولة",
+            "Lyrica 75mg 14 caps", "PSYCHOTROPIC", true, 2m, 0m, "كبسولة مساءً", 9m),
+        new(Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaa05"), CataflamId, "CTF-50", "كاتافلام 50 مجم 20 قرص",
+            "Cataflam 50mg 20 tabs", "NONE", false, 1m, 0m, "قرص بعد الأكل", 31m),
+        new(Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaa06"), CongestalId, "CNG-20", "كونجستال 20 قرص",
+            "Congestal 20 tabs", "NONE", false, 1m, 1m, "قرص كل 8 ساعات", 56m)
+    ];
+
+    private readonly List<ControlledRegisterEntryDto> _register =
+    [
+        new(Guid.Parse("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbb01"), 128, DateTimeOffset.Now.AddHours(-2), "SCHEDULE_2",
+            1m, "TRM-50", "ترامال 50 مجم 20 كبسولة", "Tramal 50mg 20 caps", "B-TRM-2411", "يوسف عبد الرحمن",
+            "Dr. Nabil Sadek", "EG-PH-2207", "Dr. Sherif Kamal", "RX-2026-000009", "INV-2026-000028"),
+        new(Guid.Parse("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbb02"), 127, DateTimeOffset.Now.AddHours(-5), "PSYCHOTROPIC",
+            2m, "LYR-75", "ليريكا 75 مجم 14 كبسولة", "Lyrica 75mg 14 caps", "B-LYR-2408", "منى إبراهيم",
+            "Dr. Hany Farouk", "EG-PH-4471", "Dr. Sherif Kamal", "RX-2026-000008", "INV-2026-000026"),
+        new(Guid.Parse("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbb03"), 126, DateTimeOffset.Now.AddDays(-1), "SCHEDULE_2",
+            1m, "TRM-50", "ترامال 50 مجم 20 كبسولة", "Tramal 50mg 20 caps", "B-TRM-2411", "عمر حسن",
+            "Dr. Rania Adel", "EG-PH-8830", "Dr. Sherif Kamal", "RX-2026-000007", "INV-2026-000021"),
+        new(Guid.Parse("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbb04"), 125, DateTimeOffset.Now.AddDays(-2), "SCHEDULE_3",
+            3m, "TRM-50", "ترامال 50 مجم 20 كبسولة", "Tramal 50mg 20 caps", "B-TRM-2409", "هدى سامي",
+            "Dr. Nabil Sadek", "EG-PH-2207", "Dr. Sherif Kamal", "RX-2026-000005", "INV-2026-000017")
+    ];
+
+    public Task<ApiResult<IReadOnlyList<PrescriptionDto>>> GetPrescriptionsAsync(string? query, string? status,
+        CancellationToken cancellationToken)
+    {
+        IEnumerable<PrescriptionDto> matches = _prescriptions;
+
+        if (!string.IsNullOrWhiteSpace(query))
+        {
+            var term = query.Trim();
+            matches = matches.Where(prescription =>
+                prescription.PrescriptionNumber.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                prescription.PatientName.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                prescription.PrescriberName.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                (prescription.CustomerName?.Contains(term, StringComparison.OrdinalIgnoreCase) ?? false));
+        }
+
+        if (!string.IsNullOrWhiteSpace(status))
+        {
+            matches = matches.Where(prescription => prescription.Status == status.Trim().ToUpperInvariant());
+        }
+
+        return Task.FromResult(ApiResult<IReadOnlyList<PrescriptionDto>>.Ok(matches.ToList(), 200));
+    }
+
+    public Task<ApiResult<PrescriptionDetailDto>> GetPrescriptionAsync(Guid id, CancellationToken cancellationToken) =>
+        Task.FromResult(FindPrescription(id));
+
+    public Task<ApiResult<PrescriptionDto>> CreatePrescriptionAsync(PrescriptionWrite write,
+        CancellationToken cancellationToken)
+    {
+        var items = write.Items
+            .Select(item =>
+            {
+                var known = _prescriptionItems.FirstOrDefault(candidate => candidate.MedicineId == item.MedicineId);
+                return new PrescriptionItemDto(Guid.NewGuid(), item.MedicineId, known?.Sku ?? "NEW",
+                    known?.NameAr ?? "صنف جديد", known?.NameEn ?? "New item", known?.ControlledClass ?? "NONE",
+                    known?.RequiresPrescription ?? false, item.PrescribedQuantity, 0m, item.Instructions,
+                    known?.OnHand ?? 0m);
+            })
+            .ToList();
+
+        var created = new PrescriptionDto(Guid.NewGuid(), "RX-2026-" + (_prescriptions.Count + 15).ToString("D6"),
+            write.CustomerId, write.CustomerId is null ? null : "Ahmed Gamal", write.PatientName, write.PrescriberName,
+            write.PrescriberLicense, write.IssueDate, write.ValidUntil, "PENDING", write.RefillsAllowed, 0,
+            items.Count, 0, DateTimeOffset.Now);
+
+        _prescriptions.Insert(0, created);
+        _prescriptionItems.InsertRange(0, items);
+
+        return Task.FromResult(ApiResult<PrescriptionDto>.Ok(created, 201));
+    }
+
+    public Task<ApiResult<PrescriptionDetailDto>> DispensePrescriptionAsync(Guid prescriptionId, Guid saleId,
+        CancellationToken cancellationToken)
+    {
+        DispenseCallCount++;
+        var found = FindPrescription(prescriptionId);
+        if (!found.IsSuccess || found.Value is null)
+        {
+            return Task.FromResult(found);
+        }
+
+        var header = found.Value.Header;
+        if (!header.IsDispensable)
+        {
+            return Task.FromResult(ApiResult<PrescriptionDetailDto>.Fail(
+                new ApiErrorBody("PRESCRIPTION_EXHAUSTED", "This prescription cannot be dispensed.", null), 409));
+        }
+
+        var items = found.Value.Items;
+        foreach (var item in items.Where(item => item.IsControlled))
+        {
+            _register.Insert(0, new ControlledRegisterEntryDto(Guid.NewGuid(), _register.Count + 126,
+                DateTimeOffset.Now, item.ControlledClass, item.PrescribedQuantity ?? item.DispensedQuantity,
+                item.Sku, item.NameAr, item.NameEn, "B-DEMO-2412", header.PatientName, header.PrescriberName,
+                header.PrescriberLicense, "Dr. Sherif Kamal", header.PrescriptionNumber, "INV-2026-000031"));
+        }
+
+        var dispensedItems = items
+            .Select(item => item with { DispensedQuantity = item.PrescribedQuantity ?? item.DispensedQuantity })
+            .ToList();
+
+        foreach (var item in dispensedItems)
+        {
+            var position = _prescriptionItems.FindIndex(existing => existing.Id == item.Id);
+            if (position >= 0)
+            {
+                _prescriptionItems[position] = item;
+            }
+        }
+
+        var updated = header with { Status = "VALIDATED", ItemsComplete = dispensedItems.Count };
+        var index = _prescriptions.FindIndex(prescription => prescription.Id == prescriptionId);
+        if (index >= 0)
+        {
+            _prescriptions[index] = updated;
+        }
+
+        return Task.FromResult(ApiResult<PrescriptionDetailDto>.Ok(
+            new PrescriptionDetailDto(updated, dispensedItems), 200));
+    }
+
+    public Task<ApiResult<IReadOnlyList<ControlledRegisterEntryDto>>> GetControlledRegisterAsync(string? query,
+        DateOnly? from, DateOnly? to, CancellationToken cancellationToken)
+    {
+        IEnumerable<ControlledRegisterEntryDto> matches = _register;
+
+        if (!string.IsNullOrWhiteSpace(query))
+        {
+            var term = query.Trim();
+            matches = matches.Where(entry =>
+                entry.MedicineName.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                entry.PatientName.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                entry.PrescriptionNumber.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                entry.InvoiceNumber.Contains(term, StringComparison.OrdinalIgnoreCase));
+        }
+
+        if (from is { } start)
+        {
+            matches = matches.Where(entry => DateOnly.FromDateTime(entry.DispensedAt.DateTime) >= start);
+        }
+
+        if (to is { } end)
+        {
+            matches = matches.Where(entry => DateOnly.FromDateTime(entry.DispensedAt.DateTime) <= end);
+        }
+
+        return Task.FromResult(ApiResult<IReadOnlyList<ControlledRegisterEntryDto>>.Ok(matches.ToList(), 200));
+    }
+
+    private ApiResult<PrescriptionDetailDto> FindPrescription(Guid id)
+    {
+        var header = _prescriptions.FirstOrDefault(prescription => prescription.Id == id);
+        if (header is null)
+        {
+            return ApiResult<PrescriptionDetailDto>.Fail(
+                new ApiErrorBody("NOT_FOUND", "No prescription exists with this identifier.", null), 404);
+        }
+
+        return ApiResult<PrescriptionDetailDto>.Ok(new PrescriptionDetailDto(header, ItemsFor(header)), 200);
+    }
+
+    private List<PrescriptionItemDto> ItemsFor(PrescriptionDto header) => header.PrescriptionNumber switch
+    {
+        "RX-2026-000014" =>
+        [
+            _prescriptionItems[0],
+            _prescriptionItems[1]
+        ],
+        "RX-2026-000013" =>
+        [
+            _prescriptionItems[2],
+            _prescriptionItems[3]
+        ],
+        "RX-2026-000012" => [_prescriptionItems[4]],
+        "RX-2026-000011" => [_prescriptionItems[5]],
+        _ => _prescriptionItems.Take(header.ItemCount).ToList()
+    };
+
+    /// <summary>Set when the demo till posts a sale, so a test can see the prescription the sale carried.</summary>
+    public Guid? LastSalePrescriptionId { get; private set; }
+
+    /// <summary>How many times the demo till asked the server to dispense, so a test can see the call happened.</summary>
+    public int DispenseCallCount { get; private set; }
+
+    public Guid? LastSaleId { get; private set; }
+
     public Task<ApiResult<SaleResultDto>> CreateSaleAsync(Guid shiftId, IReadOnlyList<SaleLineInput> lines,
-        IReadOnlyList<SalePaymentInput> payments, CancellationToken cancellationToken) =>
-        Task.FromResult(ApiResult<SaleResultDto>.Ok(
-            new SaleResultDto(Guid.NewGuid(), "INV-2026-000001", DateTimeOffset.Now,
+        IReadOnlyList<SalePaymentInput> payments, Guid? prescriptionId, CancellationToken cancellationToken)
+    {
+        // The demo till refuses what the server refuses: a controlled medicine leaves only with a prescription.
+        if (prescriptionId is null && lines.Any(line => IsControlledBatch(line.BatchId)))
+        {
+            return Task.FromResult(ApiResult<SaleResultDto>.Fail(
+                new ApiErrorBody("PRESCRIPTION_REQUIRED",
+                    "This is a controlled medicine and needs a prescription before it can be sold.", null),
+                409));
+        }
+
+        if (prescriptionId is { } attached)
+        {
+            var found = FindPrescription(attached);
+            if (!found.IsSuccess || found.Value is null)
+            {
+                return Task.FromResult(ApiResult<SaleResultDto>.Fail(
+                    found.Error ?? new ApiErrorBody("NOT_FOUND", "No prescription exists with this identifier.", null),
+                    found.StatusCode));
+            }
+
+            if (!found.Value.Header.IsDispensable)
+            {
+                return Task.FromResult(ApiResult<SaleResultDto>.Fail(
+                    new ApiErrorBody("PRESCRIPTION_EXHAUSTED", "This prescription cannot be dispensed.", null), 409));
+            }
+        }
+
+        var saleId = Guid.NewGuid();
+        LastSaleId = saleId;
+        LastSalePrescriptionId = prescriptionId;
+        return Task.FromResult(ApiResult<SaleResultDto>.Ok(
+            new SaleResultDto(saleId, "INV-2026-000001", DateTimeOffset.Now,
                 payments.Sum(x => x.Amount), "COMPLETED", Array.Empty<SaleLineResultDto>()),
             201));
+    }
+
+    public Task<ApiResult<PrescriptionCheckDto>> ValidatePrescriptionAsync(Guid prescriptionId,
+        IReadOnlyList<PrescriptionCartLineInput> lines, CancellationToken cancellationToken)
+    {
+        var found = FindPrescription(prescriptionId);
+        if (!found.IsSuccess || found.Value is null)
+        {
+            return Task.FromResult(ApiResult<PrescriptionCheckDto>.Fail(
+                found.Error ?? new ApiErrorBody("NOT_FOUND", "No prescription exists with this identifier.", null),
+                found.StatusCode));
+        }
+
+        var header = found.Value.Header;
+        if (!header.IsDispensable)
+        {
+            return Task.FromResult(ApiResult<PrescriptionCheckDto>.Fail(
+                new ApiErrorBody("PRESCRIPTION_EXHAUSTED", "This prescription cannot be dispensed.", null), 409));
+        }
+
+        if (lines.Any(line => found.Value.Items.All(item => item.MedicineId != line.MedicineId)))
+        {
+            return Task.FromResult(ApiResult<PrescriptionCheckDto>.Fail(
+                new ApiErrorBody("PRESCRIPTION_MISMATCH", "These items are not on this prescription.", null), 409));
+        }
+
+        foreach (var group in lines.GroupBy(line => line.MedicineId))
+        {
+            var item = found.Value.Items.First(candidate => candidate.MedicineId == group.Key);
+            var wanted = group.Sum(line => line.Quantity);
+            var prescribed = item.PrescribedQuantity ?? item.DispensedQuantity + wanted;
+            if (item.DispensedQuantity + wanted > prescribed)
+            {
+                return Task.FromResult(ApiResult<PrescriptionCheckDto>.Fail(
+                    new ApiErrorBody("OVER_DISPENSED", "The cart takes more than the prescription allows.", null), 409));
+            }
+        }
+
+        return Task.FromResult(ApiResult<PrescriptionCheckDto>.Ok(
+            new PrescriptionCheckDto(true, header.Id, header.PatientName, header.Status), 200));
+    }
+
+    /// <summary>
+    /// The demo batches come from StableId(productId, suffix), which flips the last byte, so a sale line's
+    /// batch maps back to its medicine and the till applies the same controlled-medicine rule as the server.
+    /// </summary>
+    private bool IsControlledBatch(Guid batchId)
+    {
+        foreach (var suffix in new byte[] { 1, 2 })
+        {
+            var bytes = batchId.ToByteArray();
+            bytes[^1] ^= suffix;
+            var productId = new Guid(bytes);
+            if (_prescriptionItems.Any(item => item.MedicineId == productId && item.IsControlled))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 }
