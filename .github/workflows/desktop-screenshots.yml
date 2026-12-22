@@ -6,17 +6,11 @@ on:
   workflow_dispatch:
   push:
     paths:
-      - 'src/Pharmacy.Desktop/Views/**'
-      - 'src/Pharmacy.Desktop/Themes/**'
-      - 'src/Pharmacy.Desktop/Controls/**'
-      - 'src/Pharmacy.Desktop/Assets/**'
-      - 'src/Pharmacy.Desktop/Harness/**'
-      - 'src/Pharmacy.Desktop/App.xaml'
-      - 'src/Pharmacy.Desktop/App.xaml.cs'
-      # A locale or view-model change moves text on a screen without touching a view file, and the
-      # captures then show the old words. Those paths belong here for the same reason the views do.
-      - 'src/Pharmacy.Desktop.Core/Modules/**'
-      - 'src/Pharmacy.Desktop.Core/Localization/**'
+      # The whole desktop, not a list of its folders. A shell change, a window at the project root, a
+      # navigation service - each moves what every screen looks like, and each has slipped past a list
+      # like this before: the tab change on 1023a0d touched NavigationService and this workflow never ran.
+      - 'src/Pharmacy.Desktop/**'
+      - 'src/Pharmacy.Desktop.Core/**'
       # The screen is only as good as what it reads through. A column dropped from a projection, a
       # query that stops returning a field, a schema or a seed that no longer matches the code - none
       # of those touch a view and all of them break a screen. That is exactly how the expiry screen
@@ -170,6 +164,60 @@ jobs:
           SELECT (SELECT id FROM branches WHERE is_active ORDER BY name_en LIMIT 1), b.id, 100, 0
           FROM batches b WHERE b.batch_number = 'SEED-1'
           ON CONFLICT (branch_id, batch_id) DO NOTHING;
+
+          -- Two purchase orders, one approved and one part received: without them the orders screen is
+          -- photographed with no order at all, and nothing on it - the batch box included - is proved.
+          -- One batch that expires inside the ninety days the expiry screen reports on, so that screen
+          -- shows a row and its window, instead of three empty tables and a zero at the top.
+          INSERT INTO batches (medicine_id, batch_number, expiration_date, expiry_precision, effective_unit_cost, status)
+          SELECT m.id, 'SEED-NEAR', CURRENT_DATE + 21, 'DAY', 9, 'ACTIVE'
+          FROM medicines m WHERE m.sku = 'SEED-1'
+          ON CONFLICT DO NOTHING;
+
+          INSERT INTO stock_balances (branch_id, batch_id, on_hand, reserved)
+          SELECT (SELECT id FROM branches WHERE is_active ORDER BY name_en LIMIT 1), b.id, 40, 0
+          FROM batches b WHERE b.batch_number = 'SEED-NEAR'
+          ON CONFLICT (branch_id, batch_id) DO NOTHING;
+
+          -- One item whose minimum is above what is on the shelf, so the reorder screen has a line with a
+          -- suggestion instead of an empty grid and "no item is below its minimum stock".
+          UPDATE medicines SET minimum_stock = 150 WHERE sku = 'SEED-2';
+
+          INSERT INTO purchase_orders (id, order_number, supplier_id, branch_id, order_date, expected_date, status, created_by, created_at, updated_at)
+          SELECT gen_random_uuid(), 'PO-SEED-1',
+                 (SELECT id FROM suppliers WHERE is_active ORDER BY name LIMIT 1),
+                 (SELECT id FROM branches WHERE is_active ORDER BY name_en LIMIT 1),
+                 CURRENT_DATE, CURRENT_DATE + 2, 'APPROVED',
+                 (SELECT id FROM users ORDER BY created_at LIMIT 1),
+                 now(), now()
+          WHERE NOT EXISTS (SELECT 1 FROM purchase_orders WHERE order_number = 'PO-SEED-1');
+
+          INSERT INTO purchase_order_items (id, purchase_order_id, medicine_id, unit_id, quantity, unit_cost)
+          SELECT gen_random_uuid(), o.id, m.id,
+                 (SELECT u.id FROM medicine_units u WHERE u.medicine_id = m.id AND u.is_base_unit LIMIT 1),
+                 100, 10
+          FROM purchase_orders o
+          JOIN medicines m ON m.sku IN ('SEED-1', 'SEED-2')
+          WHERE o.order_number = 'PO-SEED-1'
+            AND NOT EXISTS (SELECT 1 FROM purchase_order_items i WHERE i.purchase_order_id = o.id AND i.medicine_id = m.id);
+
+          INSERT INTO purchase_orders (id, order_number, supplier_id, branch_id, order_date, expected_date, status, created_by, created_at, updated_at)
+          SELECT gen_random_uuid(), 'PO-SEED-2',
+                 (SELECT id FROM suppliers WHERE is_active ORDER BY name LIMIT 1),
+                 (SELECT id FROM branches WHERE is_active ORDER BY name_en LIMIT 1),
+                 CURRENT_DATE - 3, CURRENT_DATE - 1, 'PARTIALLY_RECEIVED',
+                 (SELECT id FROM users ORDER BY created_at LIMIT 1),
+                 now(), now()
+          WHERE NOT EXISTS (SELECT 1 FROM purchase_orders WHERE order_number = 'PO-SEED-2');
+
+          INSERT INTO purchase_order_items (id, purchase_order_id, medicine_id, unit_id, quantity, unit_cost)
+          SELECT gen_random_uuid(), o.id, m.id,
+                 (SELECT u.id FROM medicine_units u WHERE u.medicine_id = m.id AND u.is_base_unit LIMIT 1),
+                 200, 9.5
+          FROM purchase_orders o
+          JOIN medicines m ON m.sku IN ('SEED-1', 'SEED-2')
+          WHERE o.order_number = 'PO-SEED-2'
+            AND NOT EXISTS (SELECT 1 FROM purchase_order_items i WHERE i.purchase_order_id = o.id AND i.medicine_id = m.id);
           '@
           $sql | psql -h 127.0.0.1 -p 55432 -U postgres -d pms -v ON_ERROR_STOP=1
           if ($LASTEXITCODE -ne 0) { throw "catalogue failed" }

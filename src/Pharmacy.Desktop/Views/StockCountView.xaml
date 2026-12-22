@@ -302,9 +302,11 @@
                     </Grid>
 
                     <Grid Grid.Row="2">
+                        <!-- The columns are sized for their words; with the scrollbar disabled the grid shrank
+                             them instead and every header came out cut in half ("Cc", "St.", "Ve"). -->
                         <DataGrid AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
                                   CanUserDeleteRows="False" SelectionUnit="FullRow"
-                                  HorizontalScrollBarVisibility="Disabled"
+                                  HorizontalScrollBarVisibility="Auto"
                                   ItemsSource="{Binding History}" SelectedItem="{Binding SelectedHistoryRow}">
                             <DataGrid.Columns>
                                 <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[stockcount.historyNumber]}"
