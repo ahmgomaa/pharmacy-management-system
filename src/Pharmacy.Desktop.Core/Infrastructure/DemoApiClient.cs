@@ -122,11 +122,42 @@ public class DemoApiClient : IApiClient
     public Task<ApiResult<IReadOnlyList<CashMovementDto>>> GetCashMovementsAsync(CancellationToken cancellationToken) =>
         Task.FromResult(ApiResult<IReadOnlyList<CashMovementDto>>.Ok(_movements.ToList(), 200));
 
+    private static readonly List<SupplierDto> _suppliers =
+    [
+        new(Guid.Parse("44444444-4444-4444-4444-444444444401"), "SUP-001", "Ibn Sina Pharma", "02 2345 6789", "100-200-300", 12450.75m),
+        new(Guid.Parse("44444444-4444-4444-4444-444444444402"), "SUP-002", "Nahdet Misr Distribution", "02 2765 4321", "100-200-301", -2300.00m),
+        new(Guid.Parse("44444444-4444-4444-4444-444444444403"), "SUP-003", "Al Dawaa Medical Supply", "03 487 1122", "100-200-302", 0m)
+    ];
+
+    public Task<ApiResult<IReadOnlyList<SupplierDto>>> GetSuppliersAsync(string? query, CancellationToken cancellationToken)
+    {
+        var matches = string.IsNullOrWhiteSpace(query)
+            ? _suppliers
+            : _suppliers.Where(supplier =>
+                supplier.Name.Contains(query.Trim(), StringComparison.OrdinalIgnoreCase) ||
+                supplier.SupplierCode.Contains(query.Trim(), StringComparison.OrdinalIgnoreCase)).ToList();
+
+        return Task.FromResult(ApiResult<IReadOnlyList<SupplierDto>>.Ok(matches, 200));
+    }
+
     public Task<ApiResult<GoodsReceiptResultDto>> CreateGoodsReceiptAsync(Guid? supplierId,
-        IReadOnlyList<GoodsReceiptLineInput> lines, string? purchaseOrderNumber, CancellationToken cancellationToken) =>
-        Task.FromResult(ApiResult<GoodsReceiptResultDto>.Ok(
+        IReadOnlyList<GoodsReceiptLineInput> lines, string? purchaseOrderNumber, string? supplierInvoiceNumber,
+        CancellationToken cancellationToken)
+    {
+        LastReceiptSupplierId = supplierId;
+        LastReceiptInvoiceNumber = supplierInvoiceNumber;
+        LastReceiptLines = lines;
+        return Task.FromResult(ApiResult<GoodsReceiptResultDto>.Ok(
             new GoodsReceiptResultDto(Guid.NewGuid(), "GRN-" + DateTime.Now.ToString("yyyyMMdd") + "-DEMO01", "POSTED", lines.Count),
             200));
+    }
+
+    /// <summary>What the last demo receipt carried, so a test can see the supplier, the invoice and the bonus.</summary>
+    public Guid? LastReceiptSupplierId { get; private set; }
+
+    public string? LastReceiptInvoiceNumber { get; private set; }
+
+    public IReadOnlyList<GoodsReceiptLineInput> LastReceiptLines { get; private set; } = Array.Empty<GoodsReceiptLineInput>();
 
     private readonly List<CustomerDto> _customers =
     [

@@ -131,6 +131,8 @@ public sealed class Loc : ObservableObject
         ["purchase.total"] = ("الإجمالي", "Total"),
         ["purchase.balances"] = ("أرصدة", "Balances"),
         ["purchase.supplierBalance"] = ("الرصيد الحالي للمورد", "Supplier current balance"),
+        ["purchase.shelf"] = ("الرف", "Shelf"),
+        ["purchase.shelfHint"] = ("كود الرف اللي البضاعة بتتحط عليه، زي Z1-C03-S2", "The shelf code the delivery goes on, e.g. Z1-C03-S2"),
         ["purchase.itemsCount"] = ("عدد الأصناف", "Items count"),
         ["purchase.barcodeQty"] = ("كمية باركود", "Barcode qty"),
         ["purchase.rail.new"] = ("فاتورة جديدة", "New invoice"),
