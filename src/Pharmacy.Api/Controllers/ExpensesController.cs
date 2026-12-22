@@ -56,7 +56,8 @@ public sealed class ExpensesController(PmsDbContext db, ICurrentRequestContext r
                    e.category_id AS "CategoryId", c.name_en AS "CategoryNameEn", c.name_ar AS "CategoryNameAr",
                    e.description AS "Description", e.amount AS "Amount", e.payment_method AS "PaymentMethod",
                    cc.name_en AS "ContainerName", u.full_name AS "CreatedByName", e.status AS "Status",
-                   e.row_version AS "RowVersion", e.cash_container_id AS "CashContainerId"
+                   e.row_version AS "RowVersion", e.cash_container_id AS "CashContainerId",
+                   e.cash_session_id AS "CashSessionId"
             FROM expenses e
             JOIN expense_categories c ON c.id = e.category_id
             LEFT JOIN cash_containers cc ON cc.id = e.cash_container_id

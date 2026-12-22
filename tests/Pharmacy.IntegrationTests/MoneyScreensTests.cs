@@ -73,7 +73,7 @@ public sealed class MoneyScreensTests(ApiFactory factory) : IClassFixture<ApiFac
         {
             shiftId,
             lines = new[] { new { batchId, units = quantity } },
-            payments = new[] { new { method, amount = 25m * quantity } }
+            payments = new[] { new { method, amount = 2.5m * quantity } }
         });
         sale.EnsureSuccessStatusCode();
 
@@ -118,7 +118,7 @@ public sealed class MoneyScreensTests(ApiFactory factory) : IClassFixture<ApiFac
         Assert.Equal(invoiceNumber, row.GetProperty("invoiceNumber").GetString());
         Assert.Equal("INSTAPAY", row.GetProperty("refundMethod").GetString());
         Assert.Equal(1, row.GetProperty("itemCount").GetInt32());
-        Assert.Equal(50m, row.GetProperty("totalRefund").GetDecimal());
+        Assert.Equal(5m, row.GetProperty("totalRefund").GetDecimal());
         Assert.False(string.IsNullOrWhiteSpace(row.GetProperty("createdByName").GetString()));
 
         var detail = await client.GetAsync($"/sales-returns/{returnId}");
