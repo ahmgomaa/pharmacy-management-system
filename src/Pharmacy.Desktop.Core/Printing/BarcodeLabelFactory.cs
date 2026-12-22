@@ -24,6 +24,7 @@ public static class BarcodeLabelFactory
             loc.FormatMoney(product.SellingPrice),
             loc["receipt.header"],
             BarcodeLabelLayout.MonthAndYear(expireDate),
-            phone ?? string.Empty);
+            phone ?? string.Empty,
+            product.InternalCode ?? string.Empty);
     }
 }

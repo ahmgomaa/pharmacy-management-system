@@ -32,7 +32,13 @@ public static class ModuleRegistry
             () => new ProductsView { DataContext = new ProductsViewModel(apiClient, loc) }));
 
         navigation.Register(new ScreenDefinition("sales.pos", "menu.sales",
-            () => new SaleView { DataContext = new SaleViewModel(apiClient, loc, AppHost.Sessions.Current?.FullName ?? string.Empty) }));
+            () => new SaleView
+            {
+                DataContext = new SaleViewModel(apiClient, loc, AppHost.Sessions.Current?.FullName ?? string.Empty,
+                    new Pharmacy.Desktop.Core.Data.SaleGateway(apiClient,
+                        () => new Pharmacy.Infrastructure.Persistence.EfSaleRepository(AppHost.Database.CreateContext()),
+                        AppHost.Session))
+            }));
         navigation.Register(new ScreenDefinition("sales.returns", "menu.returns",
             () => new ReturnView { DataContext = new ReturnViewModel(apiClient, loc) }));
 
@@ -40,7 +46,14 @@ public static class ModuleRegistry
             () => new ShiftView { DataContext = new ShiftViewModel(apiClient, loc) }));
 
         navigation.Register(new ScreenDefinition("purchases.receiving", "menu.receiving",
-            () => new ReceivingView { DataContext = new ReceivingViewModel(apiClient, loc) }));
+            () => new ReceivingView
+            {
+                DataContext = new ReceivingViewModel(apiClient, loc,
+                    new Pharmacy.Desktop.Core.Data.ReceivingGateway(apiClient,
+                        () => new Pharmacy.Infrastructure.Persistence.EfSaleRepository(AppHost.Database.CreateContext()),
+                        () => new Pharmacy.Infrastructure.Persistence.EfReceivingRepository(AppHost.Database.CreateContext()),
+                        AppHost.Session))
+            }));
 
         navigation.Register(new ScreenDefinition("purchases.orders", "menu.purchases",
             () => new OrdersView
