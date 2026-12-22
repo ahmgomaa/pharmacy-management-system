@@ -1,0 +1,77 @@
+<Window x:Class="Pharmacy.Desktop.Views.DeliveryDispatchDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:loc="clr-namespace:Pharmacy.Desktop.Core.Localization;assembly=Pharmacy.Desktop.Core"
+        Title="{Binding Title}"
+        Width="460" Height="330"
+        WindowStartupLocation="CenterOwner"
+        ResizeMode="NoResize"
+        Background="{StaticResource SurfaceBrush}"
+        ShowInTaskbar="False"
+        PreviewKeyDown="OnPreviewKeyDown">
+    <Window.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
+
+        <Style x:Key="FieldLabel" TargetType="TextBlock" BasedOn="{StaticResource HeaderLabel}">
+            <Setter Property="Margin" Value="0,0,0,2" />
+        </Style>
+    </Window.Resources>
+
+    <Grid Margin="24">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <TextBlock Grid.Row="0" FontSize="{StaticResource HeadlineSmall}" FontWeight="Medium" Margin="0,6,0,12"
+                   Text="{Binding Title}" />
+
+        <StackPanel Grid.Row="1" Margin="0,0,0,8">
+            <TextBlock Style="{StaticResource FieldLabel}"
+                       Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[delivery.invoice]}" />
+            <TextBlock FontSize="{StaticResource BodyMedium}" FontWeight="SemiBold" Text="{Binding InvoiceNumber}" />
+            <TextBlock FontSize="{StaticResource LabelSmall}" Foreground="{StaticResource OnSurfaceVariantBrush}"
+                       Text="{Binding Address}" TextTrimming="CharacterEllipsis" />
+        </StackPanel>
+
+        <Grid Grid.Row="2" Margin="0,0,0,8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="12" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <StackPanel Grid.Column="0">
+                <TextBlock Style="{StaticResource FieldLabel}"
+                           Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[delivery.courier]}" />
+                <ComboBox ItemsSource="{Binding Couriers}" SelectedItem="{Binding SelectedCourier, Mode=TwoWay}"
+                          DisplayMemberPath="FullName" />
+            </StackPanel>
+            <StackPanel Grid.Column="2">
+                <TextBlock Style="{StaticResource FieldLabel}"
+                           Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[delivery.cod]}" />
+                <TextBlock FontSize="{StaticResource BodyMedium}" FontWeight="SemiBold" Text="{Binding CodLabel}" />
+            </StackPanel>
+        </Grid>
+
+        <Grid Grid.Row="4" Margin="0,12,0,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBlock Grid.Column="0" VerticalAlignment="Center" FontSize="{StaticResource LabelSmall}"
+                       Foreground="{StaticResource ErrorBrush}" TextTrimming="CharacterEllipsis"
+                       Text="{Binding StatusMessage}"
+                       Visibility="{Binding HasStatus, Converter={StaticResource BoolToVisibility}}" />
+            <StackPanel Grid.Column="1" Orientation="Horizontal">
+                <Button Style="{StaticResource TextButton}" Command="{Binding CancelCommand}" Click="OnCancelClick"
+                        Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[delivery.cancel]}" />
+                <Button Style="{StaticResource PrimaryButton}" Margin="8,0,0,0" Command="{Binding SaveCommand}"
+                        Click="OnSaveClick"
+                        Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[delivery.dispatchAction]}" />
+            </StackPanel>
+        </Grid>
+    </Grid>
+</Window>

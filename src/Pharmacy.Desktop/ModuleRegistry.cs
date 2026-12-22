@@ -17,6 +17,10 @@ using Pharmacy.Desktop.Core.Modules.StockCount;
 using Pharmacy.Desktop.Core.Navigation;
 using Pharmacy.Desktop.Views;
 
+using Pharmacy.Desktop.Core.Modules.Receivables;
+
+using Pharmacy.Desktop.Core.Modules.Delivery;
+
 namespace Pharmacy.Desktop;
 
 public static class ModuleRegistry
@@ -45,6 +49,12 @@ public static class ModuleRegistry
         navigation.Register(new ScreenDefinition("inventory.shortages", "menu.shortages", () => new PlaceholderView()));
         navigation.Register(new ScreenDefinition("customers.master", "menu.customers",
             () => new CustomersView { DataContext = new CustomersViewModel(apiClient, loc) }));
+
+        navigation.Register(new ScreenDefinition("customers.receivables", "menu.receivables",
+            () => new ReceivablesView { DataContext = new ReceivablesViewModel(apiClient, loc) }));
+
+        navigation.Register(new ScreenDefinition("delivery.orders", "menu.delivery",
+            () => new DeliveryOrdersView { DataContext = new DeliveryOrdersViewModel(apiClient, loc) }));
         navigation.Register(new ScreenDefinition("clinical.prescriptions", "prescription.title",
             () => new PrescriptionsView { DataContext = new PrescriptionsViewModel(apiClient, loc) }));
         navigation.Register(new ScreenDefinition("suppliers.master", "menu.suppliers", () => new PlaceholderView()));

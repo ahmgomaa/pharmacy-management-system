@@ -27,6 +27,8 @@ using Pharmacy.Desktop.Core.Navigation;
 using Pharmacy.Desktop.Printing;
 using Pharmacy.Desktop.Views;
 
+using Pharmacy.Desktop.Core.Modules.Delivery;
+
 namespace Pharmacy.Desktop.Harness;
 
 public static class ScreenshotHarness
@@ -269,6 +271,32 @@ public static class ScreenshotHarness
             }
         });
         ordersShellViewModel.Dispose();
+        var statementCustomer = (await apiClient.GetCustomersAsync(null, CancellationToken.None)).Value?.FirstOrDefault();
+        if (statementCustomer is not null)
+        {
+            var statementEditor = new CustomerEditViewModel(apiClient, loc, statementCustomer);
+            statementEditor.TabIndex = 4;
+            statementEditor.LoadStatementAsync().GetAwaiter().GetResult();
+            var statementDialog = new CustomerDialog { DataContext = statementEditor };
+            Render(statementDialog, 640, 430, Path.Combine(directory, "10b-customer-statement-en.png"));
+        }
+
+        var deliveryNavigation = new NavigationService();
+        ModuleRegistry.Register(deliveryNavigation, apiClient, loc);
+        var deliveryShellViewModel = new ShellViewModel(AppConfig.FromEnvironment(), session, deliveryNavigation, loc, new DemoApiClient());
+        var deliveryWindow = new ShellWindow { DataContext = deliveryShellViewModel };
+
+        await RenderAsync(deliveryWindow, 1280, 760, Path.Combine(directory, "20-delivery-orders-en.png"), async () =>
+        {
+            deliveryNavigation.Select("delivery.orders");
+            if (deliveryNavigation.CurrentContent is DeliveryOrdersView { DataContext: DeliveryOrdersViewModel deliveryOrders })
+            {
+                await deliveryOrders.LoadAsync();
+                deliveryOrders.Selected = deliveryOrders.Orders.FirstOrDefault();
+                await Task.Delay(50);
+            }
+        });
+        deliveryShellViewModel.Dispose();
 
         var productNavigation = new NavigationService();
         ModuleRegistry.Register(productNavigation, apiClient, loc);
