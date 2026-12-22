@@ -59,6 +59,12 @@ public sealed record BarcodeLabelLayout(
     private const double ItemCodeFontRatio = 0.72;
     private const double ItemNameFontRatio = 0.92;
 
+    /// <summary>The smallest a name may be set before it is cut with an ellipsis instead.</summary>
+    public const double MinimumTextMm = 1.5;
+
+    /// <summary>The pharmacy name never goes below this, however long the item name is.</summary>
+    public const double MinimumCompanyNameMm = 1.8;
+
     /// <summary>How much larger the item name stays than the pharmacy name, whatever the name's length.</summary>
     private const double ItemNameDominance = 1.18;
 
@@ -198,20 +204,9 @@ public sealed record BarcodeLabelLayout(
 
                 case LabelField.ItemName:
                 {
-                    // The most prominent line on the label after the barcode: two lines at most, wrapped
-                    // on words, each line shrunk only if it still will not fit its half of the band.
-                    // A name that fits one line gets the whole band and is as large as the width allows;
-                    // only a name too long for that is wrapped onto two lines and takes half the band each.
-                    var wrapFont = box.Height * 0.55;
-                    var lines = WrapByWord(label.Name, box.Width, wrapFont, ItemNameLines);
-                    var lineHeight = lines.Count <= 1 ? box.Height : box.Height / 2;
-                    var startFont = lineHeight * ItemNameFontRatio;
-                    for (var line = 0; line < lines.Count; line++)
-                    {
-                        texts.Add(Fit(box.Field, lines[line], box, box.Y + (line * lineHeight), lineHeight,
-                            startFont, true, LabelAlign.Center));
-                    }
-
+                    // One line, sized to the band and shrunk until it fits the width; below the smallest
+                    // readable size it ends in an ellipsis rather than wrapping onto a second line.
+                    texts.Add(FitName(label.Name, box, box.Height * ItemNameFontRatio));
                     break;
                 }
             }
@@ -222,7 +217,7 @@ public sealed record BarcodeLabelLayout(
         var itemNameText = texts.FirstOrDefault(text => text.Text.Length > 0 && IsItemName(text, boxes));
         if (itemNameText is not null)
         {
-            var ceiling = itemNameText.FontSizeMm / ItemNameDominance;
+            var ceiling = Math.Max(itemNameText.FontSizeMm / ItemNameDominance, MinimumCompanyNameMm);
             for (var index = 0; index < texts.Count; index++)
             {
                 var text = texts[index];
@@ -259,6 +254,28 @@ public sealed record BarcodeLabelLayout(
         }
 
         return new LabelText(value, box.X, yMm, box.Width, heightMm, font, bold, align);
+    }
+
+    /// <summary>
+    /// The item name on one line: the band's height sets the starting size, the width decides the rest.
+    /// A name that will not fit at the smallest readable size is cut and ends in an ellipsis, so it can
+    /// never spill into the field beside it or wrap onto a second line.
+    /// </summary>
+    private static LabelText FitName(string? name, LabelFieldBox box, double startFontMm)
+    {
+        var value = name ?? string.Empty;
+        var widestFont = value.Length == 0
+            ? startFontMm
+            : box.Width * FitSafety / (value.Length * BoldGlyphWidth);
+        var font = Math.Max(MinimumTextMm, Math.Min(startFontMm, widestFont));
+
+        if (value.Length > 0 && EstimatedWidth(value, font) > box.Width)
+        {
+            var keep = Math.Max(1, (int)Math.Floor(box.Width * FitSafety / (font * BoldGlyphWidth)) - 1);
+            value = value[..Math.Min(value.Length, keep)].TrimEnd() + "…";
+        }
+
+        return new LabelText(value, box.X, box.Y, box.Width, box.Height, font, true, LabelAlign.Center);
     }
 
     /// <summary>

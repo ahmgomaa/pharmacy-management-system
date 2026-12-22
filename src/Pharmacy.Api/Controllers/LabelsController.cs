@@ -100,6 +100,14 @@ public sealed class LabelsController(PmsDbContext db) : ControllerBase
             {
                 return (code, InternalBarcode.BarcodeType, true);
             }
+
+            // The insert lost a race, so the row is already there: read it back and use it. Generating a
+            // second code here would give the same item two barcodes depending on who asked first.
+            var raced = await ReadBarcodeAsync(productId, cancellationToken);
+            if (raced is not null)
+            {
+                return (raced.Barcode, raced.BarcodeType, false);
+            }
         }
 
         // Every attempt collided: another item already holds these codes, so print whichever one landed.
@@ -141,6 +149,19 @@ public sealed class LabelsController(PmsDbContext db) : ControllerBase
             if (inserted > 0)
             {
                 return (code, InternalBarcode.BarcodeType, true);
+            }
+
+            var raced = await db.Database.SqlQuery<ExistingBarcodeRow>($"""
+                SELECT barcode AS "Barcode", barcode_type AS "BarcodeType"
+                FROM medicine_barcodes
+                WHERE medicine_id = {productId} AND barcode_type = {InternalBarcode.BarcodeType}
+                ORDER BY created_at
+                LIMIT 1
+                """).FirstOrDefaultAsync(cancellationToken);
+
+            if (raced is not null)
+            {
+                return (raced.Barcode, raced.BarcodeType, false);
             }
         }
 

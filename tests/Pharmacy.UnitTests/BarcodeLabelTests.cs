@@ -160,44 +160,68 @@ public sealed class BarcodeLabelTests
     }
 
     [Fact]
-    public void A_long_item_name_wraps_onto_two_lines_and_each_line_fits_its_box()
+    public void A_long_item_name_stays_on_one_line_and_ends_in_an_ellipsis()
     {
         var longName = Sample(name: "Augmentin 1g film coated tablets twenty one tablets per pack");
         var layout = BarcodeLabelLayout.Build(longName, new LabelSpec());
         var nameBox = layout.Boxes.Single(box => box.Field == LabelField.ItemName);
 
-        var nameLines = layout.Texts
-            .Where(text => text.YMm >= nameBox.Y - 0.0001 && text.YMm < nameBox.Y + nameBox.Height)
-            .Where(text => !string.Equals(text.Text, "MED-0001", StringComparison.Ordinal))
-            .ToList();
+        var nameLines = layout.Texts.Where(text => text.YMm >= nameBox.Y - 0.0001).ToList();
 
-        Assert.Equal(2, nameLines.Count);
-        Assert.All(nameLines, line => Assert.True(
-            BarcodeLabelLayout.EstimatedWidth(line.Text, line.FontSizeMm) <= nameBox.Width + 0.001,
-            $"{line.Text} is wider than the name band"));
-        Assert.All(nameLines, line => Assert.True(line.YMm + line.HeightMm <= nameBox.Y + nameBox.Height + 0.0001));
-
-        // Neither line breaks a word: every word of the name is present, whole.
-        var joined = string.Join(" ", nameLines.Select(line => line.Text));
-        foreach (var word in "Augmentin 1g film coated tablets twenty one tablets per pack".Split(' '))
-        {
-            Assert.Contains(word, joined);
-        }
+        Assert.Single(nameLines);
+        Assert.EndsWith("…", nameLines[0].Text);
+        Assert.True(BarcodeLabelLayout.EstimatedWidth(nameLines[0].Text, nameLines[0].FontSizeMm) <= nameBox.Width + 0.001);
+        Assert.True(nameLines[0].FontSizeMm >= BarcodeLabelLayout.MinimumTextMm);
     }
 
     [Fact]
-    public void A_two_line_name_is_still_larger_than_the_pharmacy_name()
+    public void A_short_name_is_printed_whole_and_larger_than_a_long_one()
     {
-        var layout = BarcodeLabelLayout.Build(Sample(), new LabelSpec());
-        var company = layout.Texts.Single(text => text.Text == "Al Nour Pharmacy");
-        var nameBox = layout.Boxes.Single(box => box.Field == LabelField.ItemName);
-        var nameLines = layout.Texts
-            .Where(text => text.Bold && text.YMm >= nameBox.Y - 0.0001)
-            .ToList();
+        var spec = new LabelSpec();
+        var shortName = BarcodeLabelLayout.Build(Sample(name: "Congestal 20 tabs"), spec);
+        var longName = BarcodeLabelLayout.Build(
+            Sample(name: "Augmentin 1g film coated tablets twenty one tablets per pack"), spec);
 
-        Assert.NotEmpty(nameLines);
-        Assert.All(nameLines, line => Assert.True(line.FontSizeMm > company.FontSizeMm,
-            $"{line.Text} at {line.FontSizeMm:0.00} mm is not larger than the pharmacy name at {company.FontSizeMm:0.00} mm"));
+        string NameOf(BarcodeLabelLayout layout)
+        {
+            var box = layout.Boxes.Single(candidate => candidate.Field == LabelField.ItemName);
+            return layout.Texts.Single(text => text.YMm >= box.Y - 0.0001).Text;
+        }
+
+        double FontOf(BarcodeLabelLayout layout)
+        {
+            var box = layout.Boxes.Single(candidate => candidate.Field == LabelField.ItemName);
+            return layout.Texts.Single(text => text.YMm >= box.Y - 0.0001).FontSizeMm;
+        }
+
+        Assert.Equal("Congestal 20 tabs", NameOf(shortName));
+        Assert.DoesNotContain("…", NameOf(shortName));
+        Assert.True(FontOf(shortName) > FontOf(longName), "a short name must not be set at the long name's size");
+        Assert.True(FontOf(shortName) > 2.5, $"a short name came out at {FontOf(shortName):0.00} mm");
+    }
+
+    [Fact]
+    public void The_item_name_leads_the_pharmacy_name_until_it_has_to_be_cut()
+    {
+        var spec = new LabelSpec();
+
+        // A name that fits is the larger of the two.
+        var shortLayout = BarcodeLabelLayout.Build(Sample(name: "Congestal 20 tabs"), spec);
+        var shortCompany = shortLayout.Texts.Single(text => text.Text == "Al Nour Pharmacy");
+        var shortBand = shortLayout.Boxes.Single(box => box.Field == LabelField.ItemName);
+        var shortName = shortLayout.Texts.Single(text => text.YMm >= shortBand.Y - 0.0001);
+        Assert.True(shortName.FontSizeMm > shortCompany.FontSizeMm);
+
+        // A name that has to be cut stops the pharmacy name shrinking any further than its floor.
+        var longLayout = BarcodeLabelLayout.Build(
+            Sample(name: "Augmentin 1g film coated tablets twenty one tablets per pack"), spec);
+        var longCompany = longLayout.Texts.Single(text => text.Text == "Al Nour Pharmacy");
+        var longBand = longLayout.Boxes.Single(box => box.Field == LabelField.ItemName);
+        var longName = longLayout.Texts.Single(text => text.YMm >= longBand.Y - 0.0001);
+
+        Assert.EndsWith("…", longName.Text);
+        Assert.True(longName.FontSizeMm >= BarcodeLabelLayout.MinimumTextMm);
+        Assert.Equal(BarcodeLabelLayout.MinimumCompanyNameMm, longCompany.FontSizeMm, 3);
     }
 
     [Fact]
