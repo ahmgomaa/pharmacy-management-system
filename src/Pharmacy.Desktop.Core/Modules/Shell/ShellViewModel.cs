@@ -12,9 +12,9 @@ public sealed class ShellViewModel : ObservableObject, IDisposable
     private static readonly (string HeaderKey, (string TitleKey, string ScreenId)[] Items)[] MenuDefinition =
     [
         ("menu.sales", [("menu.sale", "sales.pos"), ("menu.returns", "sales.returns"), ("menu.shift", "sales.shift")]),
-        ("menu.purchases", [("menu.receiving", "purchases.receiving"), ("menu.orders", "purchases.orders")]),
         ("menu.inventory", [("menu.products", "catalog.medicines"), ("menu.stockcount", "inventory.count"), ("menu.expiry", "inventory.expiry")]),
-        ("menu.clinical", [("prescription.title", "clinical.prescriptions")]),
+        ("menu.purchases", [("menu.receiving", "purchases.receiving"), ("menu.orders", "purchases.orders"), ("menu.supplierPayments", "purchases.supplierPayments")]),
+        ("menu.inventory", [("menu.products", "catalog.medicines"), ("menu.stockcount", "inventory.count")]),        ("menu.clinical", [("prescription.title", "clinical.prescriptions")]),
         ("menu.shortages", [("menu.shortagesList", "inventory.shortages")]),
         ("menu.customers", [("menu.customersList", "customers.master"), ("menu.receivables", "customers.receivables"), ("menu.delivery", "delivery.orders")]),
         ("menu.suppliers", [("menu.suppliersList", "suppliers.master")]),

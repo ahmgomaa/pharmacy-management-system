@@ -118,6 +118,9 @@ Purpose: receive stock. Header: Serial, Invoice No, Store, Pharmacy, Supplier (d
 ### 7. Orders and suppliers: built
 Purpose: purchase orders, supplier returns, balances. Tabs: a new order with its lines, an existing order with its receiving, supplier returns, supplier balances, and reorder suggestions. The reorder tab groups the items under their minimum by the supplier who last supplied them; the left grid is the suppliers with their item count, units and value, the right grid the suggested lines with available, minimum, the daily rate, days of stock left, an editable suggested quantity, the pack size, the last cost and the reason. The primary action (F9) raises one purchase order for the selected supplier with the quantities as edited, then re-reads the suggestions so the group just ordered leaves the list. Header: the date window and the filters. Actions: post the order, receive it, post the return.
 
+### 7b. Supplier balances and payments: built
+Purpose: see what is owed and pay it. Header: search, the date range and Show. Main: the supplier grid (code, name, purchased, paid, owed) above the selected supplier's payments (number, date, method, source, reference, who recorded it, amount), and a card on the right that takes the amount, how it was paid (cash, InstaPay or wallet, never a card), the drawer or safe for cash, and a reference. Totals: suppliers, purchased, paid, total owed. Actions: Record payment (F9), Refresh (F5), F2 to the search. Refuses: no supplier chosen, an amount that is not positive, a method the till does not pay with, and a cash payment with no open shift.
+
 ### 8. Products and batches: partly built
 The catalogue grid lists products with prices and flags. Creating and editing products, the batch list and the consumption column are API-only today.
 

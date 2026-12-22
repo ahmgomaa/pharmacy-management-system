@@ -1,0 +1,391 @@
+using System.Collections.ObjectModel;
+using System.Globalization;
+using Pharmacy.Desktop.Core.Infrastructure;
+using Pharmacy.Desktop.Core.Localization;
+
+namespace Pharmacy.Desktop.Core.Modules.Suppliers;
+
+/// <summary>
+/// What each supplier is owed and the payments that bring the balance down. A payment comes out of
+/// the drawer or a safe (cash), or is a label for an InstaPay or wallet transfer; there is no card.
+/// </summary>
+/// <summary>A drawer or safe in the source picker, named in the reader's language.</summary>
+public sealed record PaymentSourceOption(Guid Id, string Label)
+{
+    public override string ToString() => Label;
+}
+
+public sealed class SupplierPaymentsViewModel : ObservableObject
+{
+    private static readonly string[] AllowedMethods = ["CASH", "INSTAPAY", "WALLET"];
+
+    private readonly IApiClient _apiClient;
+    private readonly Loc _loc;
+    private readonly Func<DateOnly> _today;
+    private string _searchText = string.Empty;
+    private string _fromText;
+    private string _toText;
+    private SupplierBalanceRow? _selected;
+    private decimal _amount;
+    private string _method = "CASH";
+    private string _reference = string.Empty;
+    private PaymentSourceOption? _container;
+    private string? _statusMessage;
+    private bool _isBusy;
+
+    public SupplierPaymentsViewModel(IApiClient apiClient, Loc loc, Func<DateOnly>? today = null)
+    {
+        _apiClient = apiClient;
+        _loc = loc;
+        _today = today ?? (() => DateOnly.FromDateTime(DateTime.Today));
+
+        var todayValue = _today();
+        _fromText = FormatDate(todayValue.AddDays(-30));
+        _toText = FormatDate(todayValue);
+
+        Suppliers = new ObservableCollection<SupplierBalanceRow>();
+        Payments = new ObservableCollection<SupplierPaymentRow>();
+        Containers = new ObservableCollection<PaymentSourceOption>();
+        RefreshCommand = new AsyncRelayCommand(LoadAsync, () => !IsBusy);
+        PayCommand = new AsyncRelayCommand(PayAsync, () => !IsBusy && Selected is not null);
+    }
+
+    public ObservableCollection<SupplierBalanceRow> Suppliers { get; }
+
+    public ObservableCollection<SupplierPaymentRow> Payments { get; }
+
+    public ObservableCollection<PaymentSourceOption> Containers { get; }
+
+    public AsyncRelayCommand RefreshCommand { get; }
+
+    public AsyncRelayCommand PayCommand { get; }
+
+    public string SearchText
+    {
+        get => _searchText;
+        set => SetProperty(ref _searchText, value);
+    }
+
+    public string FromText
+    {
+        get => _fromText;
+        set => SetProperty(ref _fromText, value);
+    }
+
+    public string ToText
+    {
+        get => _toText;
+        set => SetProperty(ref _toText, value);
+    }
+
+    public SupplierBalanceRow? Selected
+    {
+        get => _selected;
+        set
+        {
+            if (SetProperty(ref _selected, value))
+            {
+                OnPropertyChanged(nameof(SelectedLabel));
+                OnPropertyChanged(nameof(OwedLabel));
+                PayCommand.RaiseCanExecuteChanged();
+                _ = LoadPaymentsAsync();
+            }
+        }
+    }
+
+    public string SelectedLabel => Selected is null ? _loc["supplier.payments.noSelection"] : Selected.Name;
+
+    public string OwedLabel => Selected is null ? _loc.FormatMoney(0) : _loc.FormatMoney(Selected.Owed);
+
+    public decimal Amount
+    {
+        get => _amount;
+        set => SetProperty(ref _amount, value);
+    }
+
+    public string Method
+    {
+        get => _method;
+        set
+        {
+            if (SetProperty(ref _method, value))
+            {
+                OnPropertyChanged(nameof(IsCash));
+            }
+        }
+    }
+
+    public bool IsCash => _method == "CASH";
+
+    public string Reference
+    {
+        get => _reference;
+        set => SetProperty(ref _reference, value);
+    }
+
+    public PaymentSourceOption? Container
+    {
+        get => _container;
+        set => SetProperty(ref _container, value);
+    }
+
+    public string? StatusMessage
+    {
+        get => _statusMessage;
+        private set
+        {
+            if (SetProperty(ref _statusMessage, value))
+            {
+                OnPropertyChanged(nameof(HasStatus));
+            }
+        }
+    }
+
+    public bool HasStatus => !string.IsNullOrWhiteSpace(StatusMessage);
+
+    public bool IsBusy
+    {
+        get => _isBusy;
+        private set
+        {
+            if (SetProperty(ref _isBusy, value))
+            {
+                RefreshCommand.RaiseCanExecuteChanged();
+                PayCommand.RaiseCanExecuteChanged();
+            }
+        }
+    }
+
+    public bool IsEmpty => Suppliers.Count == 0;
+
+    public string EmptyMessage => _loc["supplier.payments.empty"];
+
+    public string CountLabel => Suppliers.Count.ToString(CultureInfo.InvariantCulture);
+
+    public string PurchasedLabel => _loc.FormatMoney(Suppliers.Sum(row => row.Purchased));
+
+    public string PaidLabel => _loc.FormatMoney(Suppliers.Sum(row => row.Paid));
+
+    public string TotalOwedLabel => _loc.FormatMoney(Suppliers.Sum(row => row.Owed));
+
+    public string Hint => _loc["supplier.payments.hint"];
+
+    public async Task LoadAsync()
+    {
+        if (IsBusy)
+        {
+            return;
+        }
+
+        IsBusy = true;
+        try
+        {
+            if (Containers.Count == 0)
+            {
+                var containers = await _apiClient.GetCashContainersAsync(CancellationToken.None);
+                if (containers.IsSuccess && containers.Value is not null)
+                {
+                    foreach (var container in containers.Value)
+                    {
+                        Containers.Add(new PaymentSourceOption(container.Id, _loc.IsArabic ? container.NameAr : container.NameEn));
+                    }
+
+                    Container = Containers.FirstOrDefault();
+                }
+            }
+
+            var balances = await _apiClient.GetSupplierBalancesAsync(SearchText, CancellationToken.None);
+            var keep = Selected?.Id;
+            Suppliers.Clear();
+            if (!balances.IsSuccess || balances.Value is null)
+            {
+                StatusMessage = DescribeError(balances.Error, "supplier.payments.failed");
+                RaiseTotals();
+                return;
+            }
+
+            foreach (var row in balances.Value)
+            {
+                Suppliers.Add(new SupplierBalanceRow(row, _loc));
+            }
+
+            Selected = Suppliers.FirstOrDefault(row => row.Id == keep) ?? Suppliers.FirstOrDefault();
+            StatusMessage = null;
+            RaiseTotals();
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    public async Task LoadPaymentsAsync()
+    {
+        if (Selected is null || !TryReadRange(out var from, out var to))
+        {
+            Payments.Clear();
+            return;
+        }
+
+        var result = await _apiClient.GetSupplierPaymentsAsync(Selected.Id, from, to, CancellationToken.None);
+        Payments.Clear();
+        if (result.IsSuccess && result.Value is not null)
+        {
+            foreach (var payment in result.Value)
+            {
+                Payments.Add(new SupplierPaymentRow(payment, _loc));
+            }
+        }
+    }
+
+    public async Task<bool> PayAsync()
+    {
+        if (Selected is null)
+        {
+            StatusMessage = _loc["supplier.payments.noSelection"];
+            return false;
+        }
+
+        if (Amount <= 0)
+        {
+            StatusMessage = _loc["supplier.payments.amountPositive"];
+            return false;
+        }
+
+        if (!AllowedMethods.Contains(Method))
+        {
+            StatusMessage = _loc["supplier.payments.badMethod"];
+            return false;
+        }
+
+        SupplierPaymentDto? recorded = null;
+        IsBusy = true;
+        try
+        {
+            var input = new SupplierPaymentInput(Selected.Id, Amount, Method,
+                string.IsNullOrWhiteSpace(Reference) ? null : Reference.Trim(),
+                Method == "CASH" ? Container?.Id : null);
+
+            var paid = await _apiClient.CreateSupplierPaymentAsync(input, CancellationToken.None);
+            if (!paid.IsSuccess || paid.Value is null)
+            {
+                StatusMessage = DescribeError(paid.Error, "supplier.payments.failed");
+                return false;
+            }
+
+            recorded = paid.Value;
+            Payments.Insert(0, new SupplierPaymentRow(paid.Value, _loc));
+            Amount = 0;
+            Reference = string.Empty;
+            StatusMessage = _loc["supplier.payments.saved"] + " " + _loc.FormatMoney(paid.Value.Amount);
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+
+        // Reload outside the busy guard so the balances come back from the server with the payment in.
+        await LoadAsync();
+        return recorded is not null;
+    }
+
+    private void RaiseTotals()
+    {
+        OnPropertyChanged(nameof(IsEmpty));
+        OnPropertyChanged(nameof(CountLabel));
+        OnPropertyChanged(nameof(PurchasedLabel));
+        OnPropertyChanged(nameof(PaidLabel));
+        OnPropertyChanged(nameof(TotalOwedLabel));
+    }
+
+    private bool TryReadRange(out DateOnly from, out DateOnly to)
+    {
+        from = default;
+        to = default;
+
+        var hasFrom = DateOnly.TryParseExact(FromText.Trim(), "yyyy-MM-dd", CultureInfo.InvariantCulture,
+            DateTimeStyles.None, out from);
+        var hasTo = DateOnly.TryParseExact(ToText.Trim(), "yyyy-MM-dd", CultureInfo.InvariantCulture,
+            DateTimeStyles.None, out to);
+
+        return hasFrom && hasTo && from <= to;
+    }
+
+    private string DescribeError(ApiErrorBody? error, string fallbackKey)
+    {
+        if (error is null)
+        {
+            return _loc[fallbackKey];
+        }
+
+        if (_loc.IsArabic && !string.IsNullOrWhiteSpace(error.MessageAr))
+        {
+            return error.MessageAr!;
+        }
+
+        return string.IsNullOrWhiteSpace(error.Message) ? _loc[fallbackKey] : error.Message!;
+    }
+
+    private static string FormatDate(DateOnly value) => value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+}
+
+/// <summary>One supplier with what was bought, what was paid and what is still owed.</summary>
+public sealed class SupplierBalanceRow(SupplierBalanceDto row, Loc loc)
+{
+    public Guid Id { get; } = row.Id;
+
+    public string SupplierCode { get; } = row.SupplierCode;
+
+    public string Name { get; } = row.Name;
+
+    public string? Phone { get; } = row.Phone;
+
+    public decimal Purchased { get; } = row.Purchased;
+
+    public decimal Paid { get; } = row.Paid;
+
+    public decimal Owed { get; } = row.Owed;
+
+    public string PurchasedLabel { get; } = loc.FormatMoney(row.Purchased);
+
+    public string PaidLabel { get; } = loc.FormatMoney(row.Paid);
+
+    public string OwedLabel { get; } = loc.FormatMoney(row.Owed);
+}
+
+/// <summary>One payment to a supplier, with where it came from and who recorded it.</summary>
+public sealed class SupplierPaymentRow(SupplierPaymentDto row, Loc loc)
+{
+    public Guid Id { get; } = row.Id;
+
+    public string Number { get; } = row.Number;
+
+    public string SupplierName { get; } = row.SupplierName;
+
+    public DateTime PaidAt { get; } = row.PaidAt.LocalDateTime;
+
+    public decimal Amount { get; } = row.Amount;
+
+    public string AmountLabel { get; } = loc.FormatMoney(row.Amount);
+
+    public string Method { get; } = row.PaymentMethod switch
+    {
+        "CASH" => loc["tender.cash"],
+        "INSTAPAY" => loc["tender.instapay"],
+        "WALLET" => loc["tender.wallet"],
+        _ => row.PaymentMethod
+    };
+
+    public string? Reference { get; } = row.Reference;
+
+    public string Source { get; } = row.PaymentMethod == "CASH"
+        ? (string.IsNullOrWhiteSpace(row.ContainerName) ? loc["tender.cash"] : row.ContainerName!)
+        : row.PaymentMethod switch
+        {
+            "INSTAPAY" => loc["tender.instapay"],
+            "WALLET" => loc["tender.wallet"],
+            _ => row.PaymentMethod
+        };
+
+    public string? CreatedByName { get; } = row.CreatedByName;
+}
