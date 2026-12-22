@@ -1,0 +1,573 @@
+using System.Collections.ObjectModel;
+using System.ComponentModel;
+using System.Globalization;
+using Pharmacy.Desktop.Core.Infrastructure;
+using Pharmacy.Desktop.Core.Localization;
+
+namespace Pharmacy.Desktop.Core.Modules.StockCount;
+
+/// <summary>
+/// The stock count screen: build the count sheet from a search, type what was counted against each
+/// batch, read the difference against the system quantity, then start the count on the server and
+/// post it once. After the count is started the sheet is read-only: the server has the counted
+/// quantities, so a change means a new count rather than an edit of this one.
+/// </summary>
+public sealed class StockCountViewModel : ObservableObject
+{
+    private readonly IApiClient _apiClient;
+    private readonly Loc _loc;
+    private string _searchText = string.Empty;
+    private string _scope = string.Empty;
+    private string? _statusMessage;
+    private MedicineDto? _selectedResult;
+    private Guid? _countId;
+    private string _countNumber = string.Empty;
+    private string _status = string.Empty;
+    private bool _isBusy;
+
+    public StockCountViewModel(IApiClient apiClient, Loc loc)
+    {
+        _apiClient = apiClient;
+        _loc = loc;
+
+        Lines = new ObservableCollection<StockCountLine>();
+        Results = new ObservableCollection<MedicineDto>();
+
+        SearchCommand = new AsyncRelayCommand(SearchAsync, () => !IsBusy);
+        AddResultCommand = new AsyncRelayCommand(AddSelectedAsync, () => !IsBusy && IsEditable && _selectedResult is not null);
+        RemoveLineCommand = new RelayCommand<StockCountLine>(RemoveLine);
+        ClearCommand = new RelayCommand(Clear, () => !IsBusy && (!HasCount || IsPosted));
+        StartCommand = new AsyncRelayCommand(StartAsync, () => !IsBusy && IsEditable && Lines.Count > 0);
+        PostCommand = new AsyncRelayCommand(PostAsync, () => !IsBusy && HasCount && !IsPosted);
+        RefreshCommand = new AsyncRelayCommand(RefreshAsync, () => !IsBusy && HasCount);
+
+        Lines.CollectionChanged += OnLinesChanged;
+        Results.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasResults));
+    }
+
+    public ObservableCollection<StockCountLine> Lines { get; }
+
+    public ObservableCollection<MedicineDto> Results { get; }
+
+    public AsyncRelayCommand SearchCommand { get; }
+    public AsyncRelayCommand AddResultCommand { get; }
+    public RelayCommand<StockCountLine> RemoveLineCommand { get; }
+    public RelayCommand ClearCommand { get; }
+    public AsyncRelayCommand StartCommand { get; }
+    public AsyncRelayCommand PostCommand { get; }
+    public AsyncRelayCommand RefreshCommand { get; }
+
+    public string SearchText
+    {
+        get => _searchText;
+        set => SetProperty(ref _searchText, value);
+    }
+
+    public MedicineDto? SelectedResult
+    {
+        get => _selectedResult;
+        set
+        {
+            if (SetProperty(ref _selectedResult, value))
+            {
+                AddResultCommand.RaiseCanExecuteChanged();
+            }
+        }
+    }
+
+    public bool HasResults => Results.Count > 0;
+
+    /// <summary>The note the count carries: the shelf, the section or why it was counted.</summary>
+    public string Scope
+    {
+        get => _scope;
+        set => SetProperty(ref _scope, value);
+    }
+
+    public Guid? CountId
+    {
+        get => _countId;
+        private set
+        {
+            if (SetProperty(ref _countId, value))
+            {
+                RaiseCountState();
+            }
+        }
+    }
+
+    public bool HasCount => CountId is not null;
+
+    public bool IsLocked => HasCount;
+
+    public bool IsEditable => !HasCount;
+
+    public bool IsPosted => string.Equals(_status, "APPROVED", StringComparison.OrdinalIgnoreCase);
+
+    public string CountNumber
+    {
+        get => _countNumber;
+        private set
+        {
+            if (SetProperty(ref _countNumber, value))
+            {
+                OnPropertyChanged(nameof(CountNumberLabel));
+            }
+        }
+    }
+
+    public string CountNumberLabel => string.IsNullOrWhiteSpace(CountNumber) ? "—" : CountNumber;
+
+    public string Status
+    {
+        get => _status;
+        private set
+        {
+            if (SetProperty(ref _status, value))
+            {
+                OnPropertyChanged(nameof(StatusLabel));
+                OnPropertyChanged(nameof(StatusTone));
+                OnPropertyChanged(nameof(IsPosted));
+            }
+        }
+    }
+
+    public string StatusLabel => Status.ToUpperInvariant() switch
+    {
+        "COUNTING" or "OPEN" => _loc["stockcount.status.counting"],
+        "PENDING_APPROVAL" => _loc["stockcount.status.pending"],
+        "APPROVED" => _loc["stockcount.status.posted"],
+        "CANCELLED" => _loc["stockcount.status.cancelled"],
+        _ => _loc["stockcount.status.none"]
+    };
+
+    public string StatusTone => Status.ToUpperInvariant() switch
+    {
+        "COUNTING" or "OPEN" or "PENDING_APPROVAL" => "counting",
+        "APPROVED" => "posted",
+        _ => "draft"
+    };
+
+    public string DateLabel => DateTime.Now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+    public string MachineLabel => Environment.MachineName;
+
+    public bool IsEmpty => Lines.Count == 0;
+
+    public string? StatusMessage
+    {
+        get => _statusMessage;
+        private set
+        {
+            if (SetProperty(ref _statusMessage, value))
+            {
+                OnPropertyChanged(nameof(HasStatus));
+            }
+        }
+    }
+
+    public bool HasStatus => !string.IsNullOrWhiteSpace(StatusMessage);
+
+    public bool IsBusy
+    {
+        get => _isBusy;
+        private set
+        {
+            if (SetProperty(ref _isBusy, value))
+            {
+                SearchCommand.RaiseCanExecuteChanged();
+                AddResultCommand.RaiseCanExecuteChanged();
+                ClearCommand.RaiseCanExecuteChanged();
+                StartCommand.RaiseCanExecuteChanged();
+                PostCommand.RaiseCanExecuteChanged();
+                RefreshCommand.RaiseCanExecuteChanged();
+            }
+        }
+    }
+
+    public int LineCount => Lines.Count;
+
+    public decimal SystemTotal => Lines.Sum(line => line.SystemQuantity);
+
+    public decimal CountedTotal => Lines.Sum(line => line.CountedQuantity);
+
+    public decimal DifferenceTotal => Math.Round(Lines.Sum(line => line.Difference), 3, MidpointRounding.AwayFromZero);
+
+    public int VarianceCount => Lines.Count(line => line.Difference != 0);
+
+    public string CountLabel => LineCount + " " + _loc["stockcount.items"];
+
+    public string SystemTotalLabel => FormatQuantity(SystemTotal);
+
+    public string CountedTotalLabel => FormatQuantity(CountedTotal);
+
+    public string DifferenceTotalLabel => (DifferenceTotal > 0 ? "+" : string.Empty) + FormatQuantity(DifferenceTotal);
+
+    public string DifferenceTotalSign => DifferenceTotal < 0 ? "short" : DifferenceTotal > 0 ? "over" : "even";
+
+    public string VarianceLabel => VarianceCount + " " + _loc["stockcount.variances"];
+
+    /// <summary>
+    /// F9 on the screen and the primary button both come through here: start the count when it has
+    /// not been started, post it once it has.
+    /// </summary>
+    public Task<bool> AdvanceAsync() => HasCount ? PostAsync() : StartAsync();
+
+    public async Task SearchAsync()
+    {
+        if (string.IsNullOrWhiteSpace(SearchText))
+        {
+            Results.Clear();
+            return;
+        }
+
+        IsBusy = true;
+        try
+        {
+            var result = await _apiClient.GetPageAsync(SearchText.Trim(), 1, 20, CancellationToken.None);
+            Results.Clear();
+
+            if (!result.IsSuccess || result.Value is null)
+            {
+                StatusMessage = _loc["stockcount.failed"];
+                return;
+            }
+
+            foreach (var product in result.Value.Items)
+            {
+                Results.Add(product);
+            }
+
+            if (Results.Count == 0)
+            {
+                StatusMessage = _loc["sale.noResults"];
+                return;
+            }
+
+            StatusMessage = null;
+
+            // A single match is what a barcode or a full name gives, so add it without a second click.
+            if (Results.Count == 1)
+            {
+                await AddProductAsync(Results[0]);
+            }
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    public async Task<bool> AddProductAsync(MedicineDto? product)
+    {
+        if (product is null)
+        {
+            return false;
+        }
+
+        if (!IsEditable)
+        {
+            StatusMessage = _loc["stockcount.locked"];
+            return false;
+        }
+
+        IsBusy = true;
+        try
+        {
+            var result = await _apiClient.GetBatchesAsync(product.Id, CancellationToken.None);
+            if (!result.IsSuccess || result.Value is null)
+            {
+                StatusMessage = _loc["stockcount.batchesFailed"];
+                return false;
+            }
+
+            var batches = result.Value
+                .OrderBy(batch => batch.ExpiryDate)
+                .ThenBy(batch => batch.BatchNumber, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
+            if (batches.Count == 0)
+            {
+                StatusMessage = _loc["stockcount.noStock"];
+                return false;
+            }
+
+            var added = 0;
+            foreach (var batch in batches)
+            {
+                if (Lines.Any(line => line.BatchId == batch.Id))
+                {
+                    continue;
+                }
+
+                Lines.Add(new StockCountLine(product, batch));
+                added++;
+            }
+
+            if (added == 0)
+            {
+                StatusMessage = _loc["stockcount.alreadyListed"];
+                return false;
+            }
+
+            StatusMessage = null;
+            Results.Clear();
+            SearchText = string.Empty;
+            RaiseTotals();
+            return true;
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    public async Task<bool> AddSelectedAsync()
+    {
+        var product = _selectedResult;
+        if (product is null)
+        {
+            return false;
+        }
+
+        return await AddProductAsync(product);
+    }
+
+    public void RemoveLine(StockCountLine? line)
+    {
+        if (line is null || !IsEditable)
+        {
+            return;
+        }
+
+        Lines.Remove(line);
+        RaiseTotals();
+    }
+
+    /// <summary>
+    /// Starts a new sheet. A count that is still counting is not thrown away from here: it exists on
+    /// the server and would stay behind as an open count, so it is posted or left alone first.
+    /// </summary>
+    public void Clear()
+    {
+        if (HasCount && !IsPosted)
+        {
+            StatusMessage = _loc["stockcount.locked"];
+            return;
+        }
+
+        Lines.Clear();
+        Results.Clear();
+        SearchText = string.Empty;
+        Scope = string.Empty;
+        CountId = null;
+        CountNumber = string.Empty;
+        Status = string.Empty;
+        StatusMessage = null;
+        RaiseTotals();
+        OnPropertyChanged(nameof(IsEmpty));
+    }
+
+    public async Task<bool> StartAsync()
+    {
+        if (HasCount)
+        {
+            return false;
+        }
+
+        if (Lines.Count == 0)
+        {
+            StatusMessage = _loc["stockcount.emptySheet"];
+            return false;
+        }
+
+        if (Lines.Any(line => line.CountedQuantity < 0))
+        {
+            StatusMessage = _loc["stockcount.negative"];
+            return false;
+        }
+
+        IsBusy = true;
+        try
+        {
+            var inputs = Lines
+                .Select(line => new StockCountLineInput(line.BatchId, line.CountedQuantity))
+                .ToList();
+            var scope = string.IsNullOrWhiteSpace(Scope) ? null : Scope.Trim();
+
+            var result = await _apiClient.CreateStockCountAsync(inputs, scope, CancellationToken.None);
+            if (!result.IsSuccess || result.Value is null)
+            {
+                StatusMessage = DescribeError(result.Error, _loc["stockcount.startFailed"]);
+                return false;
+            }
+
+            Apply(result.Value);
+            StatusMessage = _loc["stockcount.started"] + " " + CountNumber;
+            return true;
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    public async Task<bool> PostAsync()
+    {
+        if (CountId is not { } countId)
+        {
+            StatusMessage = _loc["stockcount.notStarted"];
+            return false;
+        }
+
+        if (IsPosted)
+        {
+            StatusMessage = _loc["stockcount.alreadyPosted"];
+            return false;
+        }
+
+        IsBusy = true;
+        try
+        {
+            var result = await _apiClient.PostStockCountAsync(countId, CancellationToken.None);
+            if (!result.IsSuccess || result.Value is null)
+            {
+                StatusMessage = DescribeError(result.Error, _loc["stockcount.postFailed"]);
+                return false;
+            }
+
+            Apply(result.Value);
+            StatusMessage = _loc["stockcount.posted"] + " " + CountNumber;
+            return true;
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    public async Task<bool> RefreshAsync()
+    {
+        if (CountId is not { } countId)
+        {
+            return false;
+        }
+
+        IsBusy = true;
+        try
+        {
+            var result = await _apiClient.GetStockCountAsync(countId, CancellationToken.None);
+            if (!result.IsSuccess || result.Value is null)
+            {
+                StatusMessage = DescribeError(result.Error, _loc["stockcount.refreshFailed"]);
+                return false;
+            }
+
+            Apply(result.Value);
+            StatusMessage = null;
+            return true;
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    private void Apply(StockCountDetailDto detail)
+    {
+        CountId = detail.Id;
+        CountNumber = detail.CountNumber;
+        Status = detail.Status;
+
+        if (!string.IsNullOrWhiteSpace(detail.Scope))
+        {
+            Scope = detail.Scope!;
+        }
+
+        foreach (var serverLine in detail.Lines)
+        {
+            var line = Lines.FirstOrDefault(candidate => candidate.BatchId == serverLine.BatchId);
+            line?.ApplyServerValues(serverLine.SystemQuantity, serverLine.CountedQuantity, serverLine.Difference);
+        }
+
+        RaiseTotals();
+    }
+
+    private void OnLinesChanged(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
+    {
+        if (e.OldItems is not null)
+        {
+            foreach (StockCountLine line in e.OldItems)
+            {
+                line.PropertyChanged -= OnLineChanged;
+            }
+        }
+
+        if (e.NewItems is not null)
+        {
+            foreach (StockCountLine line in e.NewItems)
+            {
+                line.PropertyChanged += OnLineChanged;
+            }
+        }
+
+        RaiseTotals();
+    }
+
+    private void OnLineChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(StockCountLine.CountedQuantity) or nameof(StockCountLine.Difference)
+            or nameof(StockCountLine.DifferenceLabel) or nameof(StockCountLine.DifferenceSign)
+            or nameof(StockCountLine.SystemQuantity))
+        {
+            RaiseTotals();
+        }
+    }
+
+    private void RaiseCountState()
+    {
+        OnPropertyChanged(nameof(HasCount));
+        OnPropertyChanged(nameof(IsLocked));
+        OnPropertyChanged(nameof(IsEditable));
+        OnPropertyChanged(nameof(IsPosted));
+        AddResultCommand.RaiseCanExecuteChanged();
+        StartCommand.RaiseCanExecuteChanged();
+        PostCommand.RaiseCanExecuteChanged();
+        RefreshCommand.RaiseCanExecuteChanged();
+    }
+
+    private void RaiseTotals()
+    {
+        OnPropertyChanged(nameof(LineCount));
+        OnPropertyChanged(nameof(IsEmpty));
+        OnPropertyChanged(nameof(CountLabel));
+        OnPropertyChanged(nameof(SystemTotal));
+        OnPropertyChanged(nameof(SystemTotalLabel));
+        OnPropertyChanged(nameof(CountedTotal));
+        OnPropertyChanged(nameof(CountedTotalLabel));
+        OnPropertyChanged(nameof(DifferenceTotal));
+        OnPropertyChanged(nameof(DifferenceTotalLabel));
+        OnPropertyChanged(nameof(DifferenceTotalSign));
+        OnPropertyChanged(nameof(VarianceCount));
+        OnPropertyChanged(nameof(VarianceLabel));
+        ClearCommand.RaiseCanExecuteChanged();
+        StartCommand.RaiseCanExecuteChanged();
+    }
+
+    private static string FormatQuantity(decimal value) => value.ToString("0.###", CultureInfo.InvariantCulture);
+
+    private string DescribeError(ApiErrorBody? error, string fallback)
+    {
+        if (error is null)
+        {
+            return fallback;
+        }
+
+        if (_loc.IsArabic && !string.IsNullOrWhiteSpace(error.MessageAr))
+        {
+            return error.MessageAr!;
+        }
+
+        return string.IsNullOrWhiteSpace(error.Message) ? fallback : error.Message!;
+    }
+}

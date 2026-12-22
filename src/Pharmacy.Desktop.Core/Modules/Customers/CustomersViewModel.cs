@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Globalization;
 using Pharmacy.Desktop.Core.Infrastructure;
 using Pharmacy.Desktop.Core.Localization;
 
@@ -11,25 +12,30 @@ public sealed class CustomersViewModel : ObservableObject
     private string _searchText = string.Empty;
     private string? _statusMessage;
     private bool _isBusy;
-    private CustomerDto? _selected;
+    private CustomerRow? _selected;
 
     public CustomersViewModel(IApiClient apiClient, Loc loc)
     {
         _apiClient = apiClient;
         _loc = loc;
 
-        Customers = new ObservableCollection<CustomerDto>();
+        Customers = new ObservableCollection<CustomerRow>();
         SearchCommand = new AsyncRelayCommand(LoadAsync, () => !IsBusy);
+        RefreshCommand = new AsyncRelayCommand(LoadAsync, () => !IsBusy);
         NewCommand = new RelayCommand(NewCustomer);
         EditCommand = new RelayCommand(EditSelected, () => _selected is not null);
     }
 
     public event Action<CustomerEditViewModel>? EditRequested;
 
-    public ObservableCollection<CustomerDto> Customers { get; }
+    public ObservableCollection<CustomerRow> Customers { get; }
 
     public AsyncRelayCommand SearchCommand { get; }
+
+    public AsyncRelayCommand RefreshCommand { get; }
+
     public RelayCommand NewCommand { get; }
+
     public RelayCommand EditCommand { get; }
 
     public string SearchText
@@ -38,7 +44,7 @@ public sealed class CustomersViewModel : ObservableObject
         set => SetProperty(ref _searchText, value);
     }
 
-    public CustomerDto? Selected
+    public CustomerRow? Selected
     {
         get => _selected;
         set
@@ -46,9 +52,12 @@ public sealed class CustomersViewModel : ObservableObject
             if (SetProperty(ref _selected, value))
             {
                 EditCommand.RaiseCanExecuteChanged();
+                OnPropertyChanged(nameof(HasSelection));
             }
         }
     }
+
+    public bool HasSelection => _selected is not null;
 
     public string? StatusMessage
     {
@@ -72,11 +81,26 @@ public sealed class CustomersViewModel : ObservableObject
             if (SetProperty(ref _isBusy, value))
             {
                 SearchCommand.RaiseCanExecuteChanged();
+                RefreshCommand.RaiseCanExecuteChanged();
             }
         }
     }
 
-    public string CountLabel => Customers.Count + " " + _loc["customer.count"];
+    public int Count => Customers.Count;
+
+    public int ActiveCount => Customers.Count(row => row.IsActive);
+
+    public decimal CreditTotal => Customers.Sum(row => row.CreditLimit);
+
+    public string CountLabel => Count.ToString(CultureInfo.InvariantCulture);
+
+    public string ActiveLabel => ActiveCount.ToString(CultureInfo.InvariantCulture);
+
+    public string CreditTotalLabel => _loc.FormatMoney(CreditTotal);
+
+    public bool IsEmpty => Customers.Count == 0;
+
+    public string EmptyMessage => _loc["customer.empty"];
 
     public async Task LoadAsync()
     {
@@ -89,16 +113,19 @@ public sealed class CustomersViewModel : ObservableObject
             if (!result.IsSuccess || result.Value is null)
             {
                 StatusMessage = DescribeError(result.Error);
+                Selected = null;
+                NotifyTotals();
                 return;
             }
 
             foreach (var customer in result.Value)
             {
-                Customers.Add(customer);
+                Customers.Add(new CustomerRow(customer, _loc));
             }
 
             StatusMessage = null;
-            OnPropertyChanged(nameof(CountLabel));
+            Selected = null;
+            NotifyTotals();
         }
         finally
         {
@@ -109,7 +136,7 @@ public sealed class CustomersViewModel : ObservableObject
     public void NewCustomer()
     {
         var editor = new CustomerEditViewModel(_apiClient, _loc);
-        editor.Saved += savedCustomer => { _ = LoadAsync(); };
+        editor.Saved += saved => { _ = LoadAsync(); };
         EditRequested?.Invoke(editor);
     }
 
@@ -120,9 +147,21 @@ public sealed class CustomersViewModel : ObservableObject
             return;
         }
 
-        var editor = new CustomerEditViewModel(_apiClient, _loc, _selected);
-        editor.Saved += savedCustomer => { _ = LoadAsync(); };
+        var editor = new CustomerEditViewModel(_apiClient, _loc, _selected.Customer);
+        editor.Saved += saved => { _ = LoadAsync(); };
         EditRequested?.Invoke(editor);
+    }
+
+    private void NotifyTotals()
+    {
+        OnPropertyChanged(nameof(Count));
+        OnPropertyChanged(nameof(ActiveCount));
+        OnPropertyChanged(nameof(CreditTotal));
+        OnPropertyChanged(nameof(CountLabel));
+        OnPropertyChanged(nameof(ActiveLabel));
+        OnPropertyChanged(nameof(CreditTotalLabel));
+        OnPropertyChanged(nameof(IsEmpty));
+        OnPropertyChanged(nameof(EmptyMessage));
     }
 
     private string DescribeError(ApiErrorBody? error)

@@ -3,12 +3,15 @@ using Pharmacy.Desktop.Core.Localization;
 using Pharmacy.Desktop.Core.Modules.Catalog;
 using Pharmacy.Desktop.Core.Modules.Customers;
 using Pharmacy.Desktop.Core.Modules.Dashboard;
+using Pharmacy.Desktop.Core.Modules.Prescriptions;
 using Pharmacy.Desktop.Core.Modules.Products;
+using Pharmacy.Desktop.Core.Modules.Purchasing;
 using Pharmacy.Desktop.Core.Modules.Receiving;
 using Pharmacy.Desktop.Core.Modules.Reports;
 using Pharmacy.Desktop.Core.Modules.Returns;
 using Pharmacy.Desktop.Core.Modules.Sales;
 using Pharmacy.Desktop.Core.Modules.Shifts;
+using Pharmacy.Desktop.Core.Modules.StockCount;
 using Pharmacy.Desktop.Core.Navigation;
 using Pharmacy.Desktop.Views;
 
@@ -32,10 +35,16 @@ public static class ModuleRegistry
         navigation.Register(new ScreenDefinition("purchases.receiving", "menu.receiving",
             () => new ReceivingView { DataContext = new ReceivingViewModel(apiClient, loc) }));
 
-        navigation.Register(new ScreenDefinition("purchases.orders", "menu.purchases", () => new PlaceholderView()));
+        navigation.Register(new ScreenDefinition("purchases.orders", "menu.purchases",
+            () => new OrdersView
+            {
+                DataContext = new OrdersViewModel(PurchasingGatewayFactory.Create(AppHost.Sessions), apiClient, loc)
+            }));
         navigation.Register(new ScreenDefinition("inventory.shortages", "menu.shortages", () => new PlaceholderView()));
         navigation.Register(new ScreenDefinition("customers.master", "menu.customers",
             () => new CustomersView { DataContext = new CustomersViewModel(apiClient, loc) }));
+        navigation.Register(new ScreenDefinition("clinical.prescriptions", "prescription.title",
+            () => new PrescriptionsView { DataContext = new PrescriptionsViewModel(apiClient, loc) }));
         navigation.Register(new ScreenDefinition("suppliers.master", "menu.suppliers", () => new PlaceholderView()));
         navigation.Register(new ScreenDefinition("finance.cash", "menu.finance", () => new PlaceholderView()));
         navigation.Register(new ScreenDefinition("dashboard.home", "menu.dashboard",
@@ -43,7 +52,8 @@ public static class ModuleRegistry
         navigation.Register(new ScreenDefinition("reports.center", "menu.reports",
             () => new ReportsView { DataContext = new ReportsViewModel(apiClient, loc) }));
         navigation.Register(new ScreenDefinition("settings.general", "menu.settings", () => new PlaceholderView()));
-        navigation.Register(new ScreenDefinition("inventory.count", "menu.stockcount", () => new PlaceholderView()));
+        navigation.Register(new ScreenDefinition("inventory.count", "menu.stockcount",
+            () => new StockCountView { DataContext = new StockCountViewModel(apiClient, loc) }));
         navigation.Register(new ScreenDefinition("help.about", "menu.about", () => new PlaceholderView()));
     }
 }

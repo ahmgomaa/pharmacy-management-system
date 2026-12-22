@@ -46,6 +46,12 @@ public interface IApiClient : IMedicinesGateway
     Task<ApiResult<IReadOnlyList<ConsumptionDto>>> GetConsumptionAsync(string? query, bool sortByConsumption,
         CancellationToken cancellationToken);
 
+    Task<ApiResult<StockCountDetailDto>> CreateStockCountAsync(IReadOnlyList<StockCountLineInput> lines, string? scope,
+        CancellationToken cancellationToken);
+
+    Task<ApiResult<StockCountDetailDto>> PostStockCountAsync(Guid stockCountId, CancellationToken cancellationToken);
+
+    Task<ApiResult<StockCountDetailDto>> GetStockCountAsync(Guid stockCountId, CancellationToken cancellationToken);
     Task<ApiResult<IReadOnlyList<SalesSummaryRowDto>>> GetSalesSummaryAsync(DateOnly from, DateOnly to,
         CancellationToken cancellationToken);
 
@@ -58,4 +64,16 @@ public interface IApiClient : IMedicinesGateway
 
     Task<ApiResult<IReadOnlyList<IntegrationMessageDto>>> GetIntegrationMessagesAsync(string? status,
         CancellationToken cancellationToken);
+    Task<ApiResult<IReadOnlyList<PrescriptionDto>>> GetPrescriptionsAsync(string? query, string? status,
+        CancellationToken cancellationToken);
+
+    Task<ApiResult<PrescriptionDetailDto>> GetPrescriptionAsync(Guid id, CancellationToken cancellationToken);
+
+    Task<ApiResult<PrescriptionDto>> CreatePrescriptionAsync(PrescriptionWrite write, CancellationToken cancellationToken);
+
+    Task<ApiResult<PrescriptionDetailDto>> DispensePrescriptionAsync(Guid prescriptionId, Guid saleId,
+        CancellationToken cancellationToken);
+
+    Task<ApiResult<IReadOnlyList<ControlledRegisterEntryDto>>> GetControlledRegisterAsync(string? query,
+        DateOnly? from, DateOnly? to, CancellationToken cancellationToken);
 }

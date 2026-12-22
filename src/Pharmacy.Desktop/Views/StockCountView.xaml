@@ -1,0 +1,338 @@
+<UserControl x:Class="Pharmacy.Desktop.Views.StockCountView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:loc="clr-namespace:Pharmacy.Desktop.Core.Localization;assembly=Pharmacy.Desktop.Core"
+             PreviewKeyDown="OnPreviewKeyDown">
+    <UserControl.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
+        <Style x:Key="Caption" TargetType="TextBlock" BasedOn="{StaticResource HeaderLabel}" />
+        <Style x:Key="Num" TargetType="TextBlock">
+            <Setter Property="FlowDirection" Value="LeftToRight" />
+            <Setter Property="HorizontalAlignment" Value="Right" />
+        </Style>
+        <Style x:Key="DiffCell" TargetType="TextBlock" BasedOn="{StaticResource Num}">
+            <Setter Property="Foreground" Value="{StaticResource OnSurfaceVariantBrush}" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding DifferenceSign}" Value="short">
+                    <Setter Property="Foreground" Value="{StaticResource StockOutBrush}" />
+                    <Setter Property="FontWeight" Value="SemiBold" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding DifferenceSign}" Value="over">
+                    <Setter Property="Foreground" Value="{StaticResource StockOkBrush}" />
+                    <Setter Property="FontWeight" Value="SemiBold" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="StripCell" TargetType="Border">
+            <Setter Property="Background" Value="{StaticResource SurfaceContainerLowBrush}" />
+            <Setter Property="BorderBrush" Value="{StaticResource OutlineVariantBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="{StaticResource ShapeExtraSmall}" />
+            <Setter Property="Padding" Value="4,1" />
+            <Setter Property="Margin" Value="0,0,2,0" />
+        </Style>
+        <Style x:Key="StripValue" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{StaticResource OnSurfaceBrush}" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="FlowDirection" Value="LeftToRight" />
+            <Setter Property="HorizontalAlignment" Value="Right" />
+        </Style>
+        <Style x:Key="TotalDiff" TargetType="TextBlock" BasedOn="{StaticResource StripValue}">
+            <Setter Property="Foreground" Value="{StaticResource OnSurfaceBrush}" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding DifferenceTotalSign}" Value="short">
+                    <Setter Property="Foreground" Value="{StaticResource StockOutBrush}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding DifferenceTotalSign}" Value="over">
+                    <Setter Property="Foreground" Value="{StaticResource StockOkBrush}" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="RailButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+            <Setter Property="Margin" Value="2,1" />
+            <Setter Property="Padding" Value="2,4" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="FontSize" Value="10" />
+        </Style>
+    </UserControl.Resources>
+
+    <Grid Background="{StaticResource AppBackgroundBrush}">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
+
+        <Grid Grid.Column="0" Margin="4">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <!-- Header block: the count document and the item search -->
+            <Border Grid.Row="0" Style="{StaticResource GroupFrame}" Margin="0,0,0,4">
+                <StackPanel>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+
+                        <TextBlock Grid.Column="0" VerticalAlignment="Center" FontSize="14" FontWeight="SemiBold"
+                                   Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[stockcount.title]}" />
+
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="14,0,0,0" VerticalAlignment="Center">
+                            <TextBlock Style="{StaticResource Caption}" Margin="0,0,4,0"
+                                       Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[stockcount.countNo]}" />
+                            <TextBlock Style="{StaticResource StripValue}" MinWidth="130" HorizontalAlignment="Left"
+                                       Text="{Binding CountNumberLabel}" />
+                        </StackPanel>
+
+                        <StackPanel Grid.Column="2" Orientation="Horizontal" Margin="14,0,0,0" VerticalAlignment="Center">
+                            <TextBlock Style="{StaticResource Caption}" Margin="0,0,4,0"
+                                       Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[stockcount.status]}" />
+                            <Border Padding="7,1" CornerRadius="{StaticResource ShapeExtraSmall}"
+                                    Background="{StaticResource SurfaceContainerBrush}"
+                                    BorderBrush="{StaticResource OutlineVariantBrush}" BorderThickness="1">
+                                <TextBlock FontSize="11" FontWeight="SemiBold" Text="{Binding StatusLabel}">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Foreground" Value="{StaticResource OnSurfaceVariantBrush}" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding StatusTone}" Value="counting">
+                                                    <Setter Property="Foreground" Value="{StaticResource StockLowBrush}" />
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding StatusTone}" Value="posted">
+                                                    <Setter Property="Foreground" Value="{StaticResource StockOkBrush}" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                            </Border>
+                        </StackPanel>
+
+                        <StackPanel Grid.Column="3" Orientation="Horizontal" Margin="14,0,0,0" VerticalAlignment="Center">
+                            <TextBlock Style="{StaticResource Caption}" Margin="0,0,4,0"
+                                       Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[stockcount.scope]}" />
+                            <TextBox Width="210" IsReadOnly="{Binding IsLocked}"
+                                     ToolTip="{Binding Source={x:Static loc:Loc.Instance}, Path=[stockcount.scopeHint]}"
+                                     Text="{Binding Scope, UpdateSourceTrigger=PropertyChanged}" />
+                        </StackPanel>
+
+                        <StackPanel Grid.Column="4" Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock Style="{StaticResource Caption}" Margin="0,0,4,0"
+                                       Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[sale.date]}" />
+                            <TextBlock Style="{StaticResource StripValue}" HorizontalAlignment="Left" Text="{Binding DateLabel}" />
+                        </StackPanel>
+                    </Grid>
+
+                    <Grid Margin="0,6,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+
+                        <TextBox x:Name="SearchBox" Grid.Column="0" Width="300"
+                                 ToolTip="{Binding Source={x:Static loc:Loc.Instance}, Path=[stockcount.search]}"
+                                 Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"
+                                 KeyDown="OnSearchKeyDown" />
+                        <Button Grid.Column="1" MinWidth="70" Margin="4,0,0,0" Command="{Binding SearchCommand}"
+                                Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[medicines.searchAction]}" />
+                        <Button Grid.Column="2" MinWidth="110" Margin="4,0,0,0" Command="{Binding AddResultCommand}"
+                                Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[stockcount.addItem]}" />
+                        <TextBlock Grid.Column="3" Margin="12,0,0,0" VerticalAlignment="Center"
+                                   Foreground="{StaticResource OnSurfaceVariantBrush}"
+                                   Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[stockcount.hint]}" />
+                    </Grid>
+                </StackPanel>
+            </Border>
+
+            <!-- Search results: double-click, or Enter on a single match, puts the item's batches on the sheet -->
+            <Border Grid.Row="1" Margin="0,0,0,4" Padding="3" CornerRadius="{StaticResource ShapeMedium}"
+                    Background="{StaticResource SurfaceContainerLowBrush}"
+                    BorderBrush="{StaticResource OutlineVariantBrush}" BorderThickness="1"
+                    Visibility="{Binding HasResults, Converter={StaticResource BoolToVisibility}}">
+                <DataGrid x:Name="ResultsGrid" Height="104" AutoGenerateColumns="False" IsReadOnly="True"
+                          ItemsSource="{Binding Results}" SelectedItem="{Binding SelectedResult}"
+                          MouseDoubleClick="OnResultDoubleClick">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.code]}" Binding="{Binding Sku}" Width="100" />
+                        <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.itemName]}" Binding="{Binding NameAr}" Width="*" MinWidth="200" />
+                        <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.salePrice]}" Binding="{Binding SellingPrice, StringFormat={}{0:0.00}}" Width="90">
+                            <DataGridTextColumn.ElementStyle>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="FlowDirection" Value="LeftToRight" />
+                                    <Setter Property="HorizontalAlignment" Value="Right" />
+                                </Style>
+                            </DataGridTextColumn.ElementStyle>
+                        </DataGridTextColumn>
+                    </DataGrid.Columns>
+                </DataGrid>
+            </Border>
+
+            <!-- The count sheet: one row per batch, counted quantity editable until the count starts -->
+            <Border Grid.Row="2" Style="{StaticResource SunkenFrame}" Margin="0,0,0,4">
+                <Grid>
+                    <DataGrid x:Name="LinesGrid" AutoGenerateColumns="False" IsReadOnly="{Binding IsLocked}"
+                              CanUserAddRows="False" CanUserDeleteRows="False"
+                              ItemsSource="{Binding Lines}" SelectionUnit="FullRow" PreviewKeyDown="OnGridKeyDown">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.code]}" Binding="{Binding Sku}" Width="96" IsReadOnly="True" />
+                            <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.itemName]}" Binding="{Binding NameEn}" Width="*" MinWidth="180" IsReadOnly="True" />
+                            <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.batchNumber]}" Binding="{Binding BatchNumber}" Width="96" IsReadOnly="True" />
+                            <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.expiry]}" Binding="{Binding ExpiryLabel}" Width="88" IsReadOnly="True" />
+                            <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.systemQty]}" Binding="{Binding SystemLabel}" Width="92" IsReadOnly="True">
+                                <DataGridTextColumn.ElementStyle>
+                                    <Style TargetType="TextBlock" BasedOn="{StaticResource Num}" />
+                                </DataGridTextColumn.ElementStyle>
+                            </DataGridTextColumn>
+                            <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.countedQty]}" Binding="{Binding CountedQuantity, UpdateSourceTrigger=PropertyChanged, StringFormat={}{0:0.###}}" Width="92">
+                                <DataGridTextColumn.ElementStyle>
+                                    <Style TargetType="TextBlock" BasedOn="{StaticResource Num}" />
+                                </DataGridTextColumn.ElementStyle>
+                            </DataGridTextColumn>
+                            <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.difference]}" Binding="{Binding DifferenceLabel}" Width="92" IsReadOnly="True">
+                                <DataGridTextColumn.ElementStyle>
+                                    <Style TargetType="TextBlock" BasedOn="{StaticResource DiffCell}" />
+                                </DataGridTextColumn.ElementStyle>
+                            </DataGridTextColumn>
+                        </DataGrid.Columns>
+                    </DataGrid>
+
+                    <TextBlock HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="520" TextWrapping="Wrap"
+                               TextAlignment="Center" Foreground="{StaticResource OnSurfaceVariantBrush}"
+                               Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[stockcount.empty]}"
+                               Visibility="{Binding IsEmpty, Converter={StaticResource BoolToVisibility}}" />
+                </Grid>
+            </Border>
+
+            <!-- Totals strip -->
+            <Border Grid.Row="3" Style="{StaticResource GroupFrame}" Margin="0,0,0,4">
+                <Grid HorizontalAlignment="Right">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+
+                    <StackPanel Grid.Column="0" Orientation="Horizontal">
+                        <Border Style="{StaticResource StripCell}"><TextBlock Style="{StaticResource Caption}" Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[stockcount.lines]}" /></Border>
+                        <Border Style="{StaticResource StripCell}" Width="80"><TextBlock Style="{StaticResource StripValue}" Text="{Binding CountLabel}" /></Border>
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="10,0,0,0">
+                        <Border Style="{StaticResource StripCell}"><TextBlock Style="{StaticResource Caption}" Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[stockcount.systemTotal]}" /></Border>
+                        <Border Style="{StaticResource StripCell}" Width="88"><TextBlock Style="{StaticResource StripValue}" Text="{Binding SystemTotalLabel}" /></Border>
+                    </StackPanel>
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" Margin="10,0,0,0">
+                        <Border Style="{StaticResource StripCell}"><TextBlock Style="{StaticResource Caption}" Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[stockcount.countedTotal]}" /></Border>
+                        <Border Style="{StaticResource StripCell}" Width="88"><TextBlock Style="{StaticResource StripValue}" Text="{Binding CountedTotalLabel}" /></Border>
+                    </StackPanel>
+                    <StackPanel Grid.Column="3" Orientation="Horizontal" Margin="10,0,0,0">
+                        <Border Style="{StaticResource StripCell}"><TextBlock Style="{StaticResource Caption}" Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[stockcount.differenceTotal]}" /></Border>
+                        <Border Style="{StaticResource StripCell}" Width="80"><TextBlock Style="{StaticResource TotalDiff}" Text="{Binding DifferenceTotalLabel}" /></Border>
+                    </StackPanel>
+                    <StackPanel Grid.Column="4" Orientation="Horizontal" Margin="10,0,0,0">
+                        <Border Style="{StaticResource StripCell}"><TextBlock Style="{StaticResource Caption}" Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[stockcount.variancesLabel]}" /></Border>
+                        <Border Style="{StaticResource StripCell}" Width="72"><TextBlock Style="{StaticResource StripValue}" Text="{Binding VarianceLabel}" /></Border>
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <!-- Action row: the errors of the last action, then the buttons -->
+            <Border Grid.Row="4" Style="{StaticResource GroupFrame}" Margin="0,0,0,4">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Grid.Column="0" VerticalAlignment="Center" Foreground="{StaticResource ErrorBrush}"
+                               Text="{Binding StatusMessage}"
+                               Visibility="{Binding HasStatus, Converter={StaticResource BoolToVisibility}}" />
+                    <StackPanel Grid.Column="1" Orientation="Horizontal">
+                        <Button MinWidth="130" Style="{StaticResource PrimaryButton}" Command="{Binding StartCommand}"
+                                Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[stockcount.start]}" />
+                        <Button MinWidth="120" Margin="4,0,0,0" Command="{Binding PostCommand}"
+                                Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[stockcount.post]}" />
+                        <Button MinWidth="90" Margin="4,0,0,0" Command="{Binding ClearCommand}"
+                                Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[stockcount.clear]}" />
+                        <Button MinWidth="110" Margin="4,0,0,0" Command="{Binding RefreshCommand}"
+                                Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[stockcount.refresh]}" />
+                        <Button MinWidth="70" Margin="10,0,0,0" Style="{StaticResource TextButton}" Click="OnExitClick"
+                                Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[sale.exit]}" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <!-- Status band -->
+            <Border Grid.Row="5" Background="{StaticResource StatusBandBrush}"
+                    BorderBrush="{StaticResource OutlineVariantBrush}" BorderThickness="0,1,0,0" Padding="4,2">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0" Orientation="Horizontal">
+                        <TextBlock Style="{StaticResource Caption}" Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[status.machine]}" />
+                        <TextBlock Margin="4,0,12,0" Style="{StaticResource Caption}" Text="{Binding MachineLabel}" />
+                        <TextBlock Style="{StaticResource Caption}" Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[stockcount.scope]}" />
+                        <TextBlock Margin="4,0,0,0" Style="{StaticResource Caption}" Text="{Binding Scope}" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="2" Orientation="Horizontal">
+                        <TextBlock Style="{StaticResource Caption}" Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[status.pointOfSale]}" />
+                        <TextBlock Margin="4,0,0,0" Style="{StaticResource Caption}" Text="{Binding DateLabel}" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+        </Grid>
+
+        <!-- Icon rail -->
+        <Border Grid.Column="1" Width="104" Background="{StaticResource RailBrush}"
+                BorderBrush="{StaticResource OutlineVariantBrush}" BorderThickness="1,0,0,0">
+            <StackPanel Margin="2">
+                <Button Style="{StaticResource RailButton}" Command="{Binding ClearCommand}">
+                    <StackPanel><TextBlock Text="📄" HorizontalAlignment="Center" /><TextBlock HorizontalAlignment="Center"
+                        Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[stockcount.rail.new]}" /></StackPanel>
+                </Button>
+                <Button Style="{StaticResource RailButton}" Command="{Binding StartCommand}">
+                    <StackPanel><TextBlock Text="▶" HorizontalAlignment="Center" /><TextBlock HorizontalAlignment="Center"
+                        Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[stockcount.rail.start]}" /></StackPanel>
+                </Button>
+                <Button Style="{StaticResource RailButton}" Command="{Binding PostCommand}">
+                    <StackPanel><TextBlock Text="💾" HorizontalAlignment="Center" /><TextBlock HorizontalAlignment="Center"
+                        Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[stockcount.rail.post]}" /></StackPanel>
+                </Button>
+                <Button Style="{StaticResource RailButton}" Click="OnRailSearch">
+                    <StackPanel><TextBlock Text="🔍" HorizontalAlignment="Center" /><TextBlock HorizontalAlignment="Center"
+                        Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[sale.rail.addItem]}" /></StackPanel>
+                </Button>
+                <Button Style="{StaticResource RailButton}" Click="OnRailRemove">
+                    <StackPanel><TextBlock Text="✖" HorizontalAlignment="Center" /><TextBlock HorizontalAlignment="Center"
+                        Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[sale.rail.removeItem]}" /></StackPanel>
+                </Button>
+                <Button Style="{StaticResource RailButton}" Click="OnExitClick">
+                    <StackPanel><TextBlock Text="⏻" HorizontalAlignment="Center" /><TextBlock HorizontalAlignment="Center"
+                        Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[sale.exit]}" /></StackPanel>
+                </Button>
+            </StackPanel>
+        </Border>
+    </Grid>
+</UserControl>

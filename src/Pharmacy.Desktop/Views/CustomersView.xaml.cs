@@ -1,7 +1,6 @@
+using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
-using Pharmacy.Desktop.Core.Infrastructure;
-using Pharmacy.Desktop.Core.Localization;
 using Pharmacy.Desktop.Core.Modules.Customers;
 
 namespace Pharmacy.Desktop.Views;
@@ -33,15 +32,38 @@ public partial class CustomersView : UserControl
         {
             case Key.F2:
                 e.Handled = true;
-                SearchBox.Focus();
-                SearchBox.SelectAll();
+                FocusSearch();
                 break;
-            case Key.F9:
+            case Key.F3:
+                e.Handled = true;
+                viewModel.NewCustomer();
+                break;
+            case Key.F4:
+                e.Handled = true;
+                viewModel.EditSelected();
+                break;
+            case Key.F5:
                 e.Handled = true;
                 await viewModel.LoadAsync();
                 break;
+            case Key.Enter:
+                if (!SearchBox.IsKeyboardFocusWithin)
+                {
+                    e.Handled = true;
+                    viewModel.EditSelected();
+                }
+
+                break;
         }
     }
+
+    private void FocusSearch()
+    {
+        SearchBox.Focus();
+        SearchBox.SelectAll();
+    }
+
+    private void OnSearchIconClick(object sender, RoutedEventArgs e) => FocusSearch();
 
     private async void OnSearchKeyDown(object sender, KeyEventArgs e)
     {
@@ -54,9 +76,9 @@ public partial class CustomersView : UserControl
 
     private void OnGridDoubleClick(object sender, MouseButtonEventArgs e)
     {
-        if (CustomersGrid.SelectedItem is CustomerDto customer && ViewModel is { } viewModel)
+        if (CustomersGrid.SelectedItem is CustomerRow row && ViewModel is { } viewModel)
         {
-            viewModel.Selected = customer;
+            viewModel.Selected = row;
             viewModel.EditSelected();
         }
     }

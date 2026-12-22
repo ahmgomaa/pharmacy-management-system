@@ -1,0 +1,1051 @@
+using System.Collections.ObjectModel;
+using System.Globalization;
+using Pharmacy.Desktop.Core.Infrastructure;
+using Pharmacy.Desktop.Core.Localization;
+
+namespace Pharmacy.Desktop.Core.Modules.Purchasing;
+
+/// <summary>
+/// The orders and suppliers screen: the purchase orders the pharmacy raised, the lines of the selected one,
+/// receiving it into batches, returning stock to a supplier and the balance each supplier is owed.
+/// One screen with four tabs so the keyboard stays on one window the way the counter staff work.
+/// </summary>
+public sealed class OrdersViewModel : ObservableObject
+{
+    private readonly IPurchasingGateway _gateway;
+    private readonly IApiClient _apiClient;
+    private readonly Loc _loc;
+    private readonly List<PurchaseOrderDto> _loadedOrders = [];
+    private readonly List<SupplierReturnDto> _loadedReturns = [];
+
+    private PurchaseOrderDto? _selectedOrder;
+    private SupplierDto? _selectedNewSupplier;
+    private SupplierOption? _selectedSupplierFilter;
+    private SupplierDto? _selectedReturnSupplier;
+    private string? _statusMessage;
+    private bool _isBusy;
+    private int _selectedTab;
+    private string _statusFilter = string.Empty;
+    private string _searchText = string.Empty;
+    private string _productSearchText = string.Empty;
+    private string _returnSearchText = string.Empty;
+    private string _expectedDateText = DateTime.Today.AddDays(3).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+    private string _notes = string.Empty;
+    private string _returnReason = string.Empty;
+    private string _returnType = "STANDARD";
+    private string _fromDateText = string.Empty;
+    private string _toDateText = string.Empty;
+
+    public OrdersViewModel(IPurchasingGateway gateway, IApiClient apiClient, Loc loc)
+    {
+        _gateway = gateway;
+        _apiClient = apiClient;
+        _loc = loc;
+
+        Suppliers = new ObservableCollection<SupplierDto>();
+        SupplierFilterOptions = new ObservableCollection<SupplierOption>();
+        Orders = new ObservableCollection<PurchaseOrderDto>();
+        SelectedLines = new ObservableCollection<PurchaseOrderLineDto>();
+        ReceiveLines = new ObservableCollection<ReceiveLineItem>();
+        Returns = new ObservableCollection<SupplierReturnDto>();
+        Balances = new ObservableCollection<SupplierDto>();
+        NewOrderLines = new ObservableCollection<NewOrderLine>();
+        ReturnLines = new ObservableCollection<ReturnLineItem>();
+        ProductResults = new ObservableCollection<MedicineDto>();
+        ReturnProductResults = new ObservableCollection<MedicineDto>();
+
+        SupplierFilterOptions.Add(new SupplierOption(null, _loc["orders.allSuppliers"]));
+
+        RefreshCommand = new AsyncRelayCommand(LoadAsync, () => !IsBusy);
+        SearchProductsCommand = new AsyncRelayCommand(SearchProductsAsync, () => !IsBusy);
+        SearchReturnProductsCommand = new AsyncRelayCommand(SearchReturnProductsAsync, () => !IsBusy);
+        AddProductCommand = new RelayCommand<MedicineDto>(AddProduct);
+        AddReturnProductCommand = new RelayCommand<MedicineDto>(product => _ = AddReturnProductAsync(product));
+        RemoveNewLineCommand = new RelayCommand<NewOrderLine>(RemoveNewLine);
+        RemoveReturnLineCommand = new RelayCommand<ReturnLineItem>(RemoveReturnLine);
+        PostOrderCommand = new AsyncRelayCommand(PostOrderAsync, () => !IsBusy && NewOrderLines.Count > 0);
+        ReceiveCommand = new AsyncRelayCommand(ReceiveAsync, () => !IsBusy && SelectedOrder?.CanReceive == true);
+        PostReturnCommand = new AsyncRelayCommand(PostReturnAsync, () => !IsBusy && ReturnLines.Count > 0);
+        NewOrderCommand = new RelayCommand(StartNewOrder);
+        ClearCommand = new RelayCommand(ClearDraft);
+        ApplyFiltersCommand = new AsyncRelayCommand(ApplyFiltersAsync, () => !IsBusy);
+        SelectStatusCommand = new RelayCommand<string>(SelectStatus);
+        SelectReturnTypeCommand = new RelayCommand<string>(SelectReturnType);
+
+        NewOrderLines.CollectionChanged += (_, _) => RaiseTotals();
+        ReturnLines.CollectionChanged += (_, _) => RaiseTotals();
+        Orders.CollectionChanged += (_, _) => RaiseTotals();
+        Returns.CollectionChanged += (_, _) => RaiseTotals();
+        ReceiveLines.CollectionChanged += (_, _) => OnPropertyChanged(nameof(ReceiveQuantity));
+    }
+
+    public ObservableCollection<SupplierDto> Suppliers { get; }
+    public ObservableCollection<SupplierOption> SupplierFilterOptions { get; }
+    public ObservableCollection<PurchaseOrderDto> Orders { get; }
+    public ObservableCollection<PurchaseOrderLineDto> SelectedLines { get; }
+    public ObservableCollection<ReceiveLineItem> ReceiveLines { get; }
+    public ObservableCollection<SupplierReturnDto> Returns { get; }
+    public ObservableCollection<SupplierDto> Balances { get; }
+    public ObservableCollection<NewOrderLine> NewOrderLines { get; }
+    public ObservableCollection<ReturnLineItem> ReturnLines { get; }
+    public ObservableCollection<MedicineDto> ProductResults { get; }
+    public ObservableCollection<MedicineDto> ReturnProductResults { get; }
+
+    public AsyncRelayCommand RefreshCommand { get; }
+    public AsyncRelayCommand SearchProductsCommand { get; }
+    public AsyncRelayCommand SearchReturnProductsCommand { get; }
+    public RelayCommand<MedicineDto> AddProductCommand { get; }
+    public RelayCommand<MedicineDto> AddReturnProductCommand { get; }
+    public RelayCommand<NewOrderLine> RemoveNewLineCommand { get; }
+    public RelayCommand<ReturnLineItem> RemoveReturnLineCommand { get; }
+    public AsyncRelayCommand PostOrderCommand { get; }
+    public AsyncRelayCommand ReceiveCommand { get; }
+    public AsyncRelayCommand PostReturnCommand { get; }
+    public RelayCommand NewOrderCommand { get; }
+    public RelayCommand ClearCommand { get; }
+    public AsyncRelayCommand ApplyFiltersCommand { get; }
+    public RelayCommand<string> SelectStatusCommand { get; }
+    public RelayCommand<string> SelectReturnTypeCommand { get; }
+
+    public string Title => _loc["orders.title"];
+
+    public int SelectedTab
+    {
+        get => _selectedTab;
+        set
+        {
+            if (SetProperty(ref _selectedTab, value))
+            {
+                OnPropertyChanged(nameof(OrderTotalLabel));
+                OnPropertyChanged(nameof(LineCountLabel));
+                OnPropertyChanged(nameof(PrimaryActionLabel));
+            }
+        }
+    }
+
+    public string PrimaryActionLabel => SelectedTab switch
+    {
+        1 => _loc["orders.receive"],
+        2 => _loc["orders.postReturn"],
+        _ => _loc["orders.postOrder"]
+    };
+
+    public PurchaseOrderDto? SelectedOrder
+    {
+        get => _selectedOrder;
+        set
+        {
+            if (!SetProperty(ref _selectedOrder, value))
+            {
+                return;
+            }
+
+            OnPropertyChanged(nameof(HasSelectedOrder));
+            OnPropertyChanged(nameof(OrderTotalLabel));
+            OnPropertyChanged(nameof(SelectedOrderTitle));
+            OnPropertyChanged(nameof(LineCountLabel));
+            ReceiveCommand.RaiseCanExecuteChanged();
+            _ = LoadSelectedOrderAsync();
+        }
+    }
+
+    public bool HasSelectedOrder => _selectedOrder is not null;
+
+    public string SelectedOrderTitle => _selectedOrder is null
+        ? _loc["orders.selectOrder"]
+        : _selectedOrder.Number + " · " + _selectedOrder.SupplierLabel + " · " + _selectedOrder.StatusLabel;
+
+    public SupplierDto? SelectedNewSupplier
+    {
+        get => _selectedNewSupplier;
+        set => SetProperty(ref _selectedNewSupplier, value);
+    }
+
+    public SupplierOption? SelectedSupplierFilter
+    {
+        get => _selectedSupplierFilter;
+        set
+        {
+            if (SetProperty(ref _selectedSupplierFilter, value))
+            {
+                OnPropertyChanged(nameof(BalanceLabel));
+                _ = LoadOrdersAsync();
+                _ = LoadReturnsAsync();
+            }
+        }
+    }
+
+    public SupplierDto? SelectedReturnSupplier
+    {
+        get => _selectedReturnSupplier;
+        set => SetProperty(ref _selectedReturnSupplier, value);
+    }
+
+    public string SearchText
+    {
+        get => _searchText;
+        set
+        {
+            if (SetProperty(ref _searchText, value))
+            {
+                OnPropertyChanged(nameof(VisibleOrders));
+            }
+        }
+    }
+
+    /// <summary>The order rows the grid shows: the server page, narrowed by the search box.</summary>
+    public IEnumerable<PurchaseOrderDto> VisibleOrders => string.IsNullOrWhiteSpace(SearchText)
+        ? Orders
+        : Orders.Where(order =>
+            order.Number.Contains(SearchText, StringComparison.OrdinalIgnoreCase) ||
+            order.SupplierLabel.Contains(SearchText, StringComparison.OrdinalIgnoreCase));
+
+    public string FromDateText
+    {
+        get => _fromDateText;
+        set => SetProperty(ref _fromDateText, value);
+    }
+
+    public string ToDateText
+    {
+        get => _toDateText;
+        set => SetProperty(ref _toDateText, value);
+    }
+
+    public string ProductSearchText
+    {
+        get => _productSearchText;
+        set => SetProperty(ref _productSearchText, value);
+    }
+
+    public string ReturnSearchText
+    {
+        get => _returnSearchText;
+        set => SetProperty(ref _returnSearchText, value);
+    }
+
+    public string ExpectedDateText
+    {
+        get => _expectedDateText;
+        set => SetProperty(ref _expectedDateText, value);
+    }
+
+    public string Notes
+    {
+        get => _notes;
+        set => SetProperty(ref _notes, value);
+    }
+
+    public string ReturnReason
+    {
+        get => _returnReason;
+        set => SetProperty(ref _returnReason, value);
+    }
+
+    public string ReturnType
+    {
+        get => _returnType;
+        private set
+        {
+            if (SetProperty(ref _returnType, value))
+            {
+                OnPropertyChanged(nameof(IsStandardReturn));
+                OnPropertyChanged(nameof(IsExpiryReturn));
+            }
+        }
+    }
+
+    public bool IsStandardReturn
+    {
+        get => _returnType == "STANDARD";
+        set
+        {
+            if (value && _returnType != "STANDARD")
+            {
+                SelectReturnType("STANDARD");
+            }
+        }
+    }
+
+    public bool IsExpiryReturn
+    {
+        get => _returnType == "EXPIRY";
+        set
+        {
+            if (value && _returnType != "EXPIRY")
+            {
+                SelectReturnType("EXPIRY");
+            }
+        }
+    }
+
+    public string StatusFilter => _statusFilter;
+
+    public bool IsStatusAll
+    {
+        get => string.IsNullOrEmpty(_statusFilter);
+        set
+        {
+            if (value && !string.IsNullOrEmpty(_statusFilter))
+            {
+                SelectStatus(null);
+            }
+        }
+    }
+
+    public bool IsStatusApproved
+    {
+        get => _statusFilter == "APPROVED";
+        set
+        {
+            if (value && _statusFilter != "APPROVED")
+            {
+                SelectStatus("APPROVED");
+            }
+        }
+    }
+
+    public bool IsStatusPartlyReceived
+    {
+        get => _statusFilter == "PARTIALLY_RECEIVED";
+        set
+        {
+            if (value && _statusFilter != "PARTIALLY_RECEIVED")
+            {
+                SelectStatus("PARTIALLY_RECEIVED");
+            }
+        }
+    }
+
+    public bool IsStatusReceived
+    {
+        get => _statusFilter == "RECEIVED";
+        set
+        {
+            if (value && _statusFilter != "RECEIVED")
+            {
+                SelectStatus("RECEIVED");
+            }
+        }
+    }
+
+    public string? StatusMessage
+    {
+        get => _statusMessage;
+        private set
+        {
+            if (SetProperty(ref _statusMessage, value))
+            {
+                OnPropertyChanged(nameof(HasStatus));
+            }
+        }
+    }
+
+    public bool HasStatus => !string.IsNullOrWhiteSpace(StatusMessage);
+
+    public bool IsBusy
+    {
+        get => _isBusy;
+        private set
+        {
+            if (SetProperty(ref _isBusy, value))
+            {
+                RefreshCommand.RaiseCanExecuteChanged();
+                ApplyFiltersCommand.RaiseCanExecuteChanged();
+                PostOrderCommand.RaiseCanExecuteChanged();
+                ReceiveCommand.RaiseCanExecuteChanged();
+                PostReturnCommand.RaiseCanExecuteChanged();
+                SearchProductsCommand.RaiseCanExecuteChanged();
+                SearchReturnProductsCommand.RaiseCanExecuteChanged();
+            }
+        }
+    }
+
+    public decimal NewOrderTotal => Math.Round(NewOrderLines.Sum(line => line.LineTotal), 2, MidpointRounding.AwayFromZero);
+
+    public decimal ReceiveTotal => Math.Round(ReceiveLines.Sum(line => line.LineTotal), 2, MidpointRounding.AwayFromZero);
+
+    public decimal ReturnCredit => Math.Round(ReturnLines.Sum(line => line.Credit), 2, MidpointRounding.AwayFromZero);
+
+    public decimal ReturnedCredit => Math.Round(Returns.Sum(item => item.TotalCredit), 2, MidpointRounding.AwayFromZero);
+
+    public decimal SelectedSupplierBalance => _selectedSupplierFilter?.Id is { } supplierId
+        ? Balances.FirstOrDefault(supplier => supplier.Id == supplierId)?.Balance ?? 0m
+        : Balances.Sum(supplier => supplier.Balance);
+
+    public string OrderCountLabel => Orders.Count + " " + _loc["orders.ordersSuffix"];
+
+    public string LineCountLabel => (SelectedTab == 0 ? NewOrderLines.Count : SelectedLines.Count) + " " + _loc["orders.linesSuffix"];
+
+    public string OrderTotalLabel => _loc.FormatMoney(SelectedTab == 0 ? NewOrderTotal : _selectedOrder?.Total ?? 0m);
+
+    public string ReturnsLabel => _loc.FormatMoney(ReturnedCredit);
+
+    public string BalanceLabel => _loc.FormatMoney(SelectedSupplierBalance);
+
+    public string ReceiveQuantity => ReceiveLines.Sum(line => line.Quantity).ToString("0.###", CultureInfo.InvariantCulture);
+
+    public string ReceiveTotalLabel => _loc.FormatMoney(ReceiveTotal);
+
+    public string ReturnCreditLabel => _loc.FormatMoney(ReturnCredit);
+
+    public string Hint => _loc["orders.hint"];
+
+    public async Task LoadAsync()
+    {
+        IsBusy = true;
+        try
+        {
+            await LoadSuppliersAsync();
+            await LoadOrdersAsync();
+            await LoadReturnsAsync();
+            StatusMessage = null;
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    public async Task LoadOrdersAsync()
+    {
+        var filter = new OrderFilter(string.IsNullOrEmpty(_statusFilter) ? null : _statusFilter,
+            _selectedSupplierFilter?.Id, ParseDate(FromDateText), ParseDate(ToDateText), 1, 200);
+
+        var result = await _gateway.GetOrdersAsync(filter, CancellationToken.None);
+        var previous = _selectedOrder?.Id;
+
+        Orders.Clear();
+
+        if (result.IsSuccess && result.Value is not null)
+        {
+            _loadedOrders.Clear();
+            _loadedOrders.AddRange(result.Value);
+            foreach (var order in result.Value)
+            {
+                Orders.Add(order);
+            }
+        }
+        else
+        {
+            foreach (var order in _loadedOrders.Where(Matches))
+            {
+                Orders.Add(order);
+            }
+
+            StatusMessage = DescribeError(result.Error, _loc["orders.failed"]);
+        }
+
+        OnPropertyChanged(nameof(VisibleOrders));
+        SelectedOrder = Orders.FirstOrDefault(order => order.Id == previous) ?? Orders.FirstOrDefault();
+        RaiseTotals();
+    }
+
+    public async Task LoadSelectedOrderAsync()
+    {
+        SelectedLines.Clear();
+        ReceiveLines.Clear();
+
+        if (_selectedOrder is not { } order)
+        {
+            OnPropertyChanged(nameof(LineCountLabel));
+            return;
+        }
+
+        if (!order.HasLines)
+        {
+            var detail = await _gateway.GetOrderAsync(order.Id, CancellationToken.None);
+            if (detail.IsSuccess && detail.Value is { } loaded)
+            {
+                order = loaded;
+                var index = Orders.IndexOf(Orders.FirstOrDefault(row => row.Id == loaded.Id)!);
+                if (index >= 0)
+                {
+                    Orders[index] = loaded;
+                }
+
+                _selectedOrder = loaded;
+                OnPropertyChanged(nameof(SelectedOrder));
+                OnPropertyChanged(nameof(SelectedOrderTitle));
+            }
+        }
+
+        foreach (var line in order.Lines)
+        {
+            SelectedLines.Add(line);
+            if (order.CanReceive && line.Remaining > 0)
+            {
+                ReceiveLines.Add(new ReceiveLineItem(line));
+            }
+        }
+
+        OnPropertyChanged(nameof(LineCountLabel));
+        OnPropertyChanged(nameof(OrderTotalLabel));
+        OnPropertyChanged(nameof(ReceiveQuantity));
+        OnPropertyChanged(nameof(ReceiveTotalLabel));
+        ReceiveCommand.RaiseCanExecuteChanged();
+    }
+
+    public async Task SearchProductsAsync()
+    {
+        ProductResults.Clear();
+        if (string.IsNullOrWhiteSpace(ProductSearchText))
+        {
+            return;
+        }
+
+        IsBusy = true;
+        try
+        {
+            var result = await _apiClient.GetPageAsync(ProductSearchText, 1, 15, CancellationToken.None);
+            if (!result.IsSuccess || result.Value is null)
+            {
+                StatusMessage = _loc["medicines.failed"];
+                return;
+            }
+
+            foreach (var product in result.Value.Items)
+            {
+                ProductResults.Add(product);
+            }
+
+            if (ProductResults.Count == 0)
+            {
+                StatusMessage = _loc["sale.noResults"];
+            }
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    public async Task SearchReturnProductsAsync()
+    {
+        ReturnProductResults.Clear();
+        if (string.IsNullOrWhiteSpace(ReturnSearchText))
+        {
+            return;
+        }
+
+        IsBusy = true;
+        try
+        {
+            var result = await _apiClient.GetPageAsync(ReturnSearchText, 1, 15, CancellationToken.None);
+            if (!result.IsSuccess || result.Value is null)
+            {
+                StatusMessage = _loc["medicines.failed"];
+                return;
+            }
+
+            foreach (var product in result.Value.Items)
+            {
+                ReturnProductResults.Add(product);
+            }
+
+            if (ReturnProductResults.Count == 0)
+            {
+                StatusMessage = _loc["sale.noResults"];
+            }
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    public void AddProduct(MedicineDto? product)
+    {
+        if (product is null)
+        {
+            return;
+        }
+
+        var existing = NewOrderLines.FirstOrDefault(line => line.ProductId == product.Id);
+        if (existing is not null)
+        {
+            existing.Quantity += 1;
+        }
+        else
+        {
+            NewOrderLines.Add(new NewOrderLine(product));
+        }
+
+        StatusMessage = null;
+        ProductResults.Clear();
+        ProductSearchText = string.Empty;
+        RaiseTotals();
+    }
+
+    public async Task AddReturnProductAsync(MedicineDto? product)
+    {
+        if (product is null)
+        {
+            return;
+        }
+
+        var batches = await _apiClient.GetBatchesAsync(product.Id, CancellationToken.None);
+        var sellable = batches.Value?.Where(batch => batch.OnHand > 0).ToList() ?? [];
+        if (sellable.Count == 0)
+        {
+            StatusMessage = _loc["orders.noBatches"];
+            return;
+        }
+
+        ReturnLines.Add(new ReturnLineItem(product, sellable));
+        StatusMessage = null;
+        ReturnProductResults.Clear();
+        ReturnSearchText = string.Empty;
+        RaiseTotals();
+    }
+
+    public void RemoveNewLine(NewOrderLine? line)
+    {
+        if (line is not null)
+        {
+            NewOrderLines.Remove(line);
+            RaiseTotals();
+        }
+    }
+
+    public void RemoveReturnLine(ReturnLineItem? line)
+    {
+        if (line is not null)
+        {
+            ReturnLines.Remove(line);
+            RaiseTotals();
+        }
+    }
+
+    public void StartNewOrder()
+    {
+        SelectedTab = 0;
+        StatusMessage = null;
+    }
+
+    public void ClearDraft()
+    {
+        NewOrderLines.Clear();
+        ProductResults.Clear();
+        ProductSearchText = string.Empty;
+        Notes = string.Empty;
+        ExpectedDateText = DateTime.Today.AddDays(3).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        RaiseTotals();
+    }
+
+    public async Task<bool> PostOrderAsync()
+    {
+        if (NewOrderLines.Count == 0)
+        {
+            StatusMessage = _loc["orders.linesRequired"];
+            return false;
+        }
+
+        if (NewOrderLines.Any(line => line.Quantity <= 0))
+        {
+            StatusMessage = _loc["orders.quantityRequired"];
+            return false;
+        }
+
+        var expected = ParseDate(ExpectedDateText);
+        if (!string.IsNullOrWhiteSpace(ExpectedDateText) && expected is null)
+        {
+            StatusMessage = _loc["orders.dateInvalid"];
+            return false;
+        }
+
+        IsBusy = true;
+        try
+        {
+            var input = new PurchaseOrderInput(_selectedNewSupplier?.Id, expected,
+                string.IsNullOrWhiteSpace(Notes) ? null : Notes.Trim(),
+                NewOrderLines.Select(line => new PurchaseOrderLineInput(line.ProductId, line.Quantity, line.UnitCost)).ToList());
+
+            var result = await _gateway.CreateOrderAsync(input, CancellationToken.None);
+            if (!result.IsSuccess || result.Value is null)
+            {
+                StatusMessage = DescribeError(result.Error, _loc["orders.failed"]);
+                return false;
+            }
+
+            var created = ComposeCreatedOrder(result.Value, input);
+            _loadedOrders.Insert(0, created);
+            Orders.Insert(0, created);
+            OnPropertyChanged(nameof(VisibleOrders));
+            SelectedTab = 1;
+            StatusMessage = _loc["orders.created"] + " " + created.Number;
+            ClearDraft();
+            SelectedOrder = created;
+            RaiseTotals();
+            return true;
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    public async Task<bool> ReceiveAsync()
+    {
+        if (_selectedOrder is not { } order)
+        {
+            StatusMessage = _loc["orders.selectOrder"];
+            return false;
+        }
+
+        if (!order.CanReceive)
+        {
+            StatusMessage = _loc["orders.notReceivable"];
+            return false;
+        }
+
+        var lines = ReceiveLines.Where(line => line.Quantity > 0).ToList();
+        if (lines.Count == 0)
+        {
+            StatusMessage = _loc["orders.quantityRequired"];
+            return false;
+        }
+
+        if (lines.Any(line => string.IsNullOrWhiteSpace(line.BatchNumber)))
+        {
+            StatusMessage = _loc["receiving.batchRequired"];
+            return false;
+        }
+
+        if (lines.Any(line => line.Expiry < DateOnly.FromDateTime(DateTime.Today)))
+        {
+            StatusMessage = _loc["orders.expiryPassed"];
+            return false;
+        }
+
+        if (lines.Any(line => line.Quantity > line.Remaining))
+        {
+            StatusMessage = _loc["orders.overReceipt"];
+            return false;
+        }
+
+        IsBusy = true;
+        try
+        {
+            var input = lines.Select(line => new ReceiveLineInput(line.LineId, line.BatchNumber.Trim(), line.Expiry,
+                line.Quantity, line.UnitCost)).ToList();
+
+            var result = await _gateway.ReceiveOrderAsync(order.Id, input, CancellationToken.None);
+            if (!result.IsSuccess || result.Value is null)
+            {
+                StatusMessage = DescribeError(result.Error, _loc["orders.failed"]);
+                return false;
+            }
+
+            var receipt = result.Value;
+            var received = ApplyReceipt(order, receipt, lines);
+            var index = Orders.IndexOf(Orders.FirstOrDefault(row => row.Id == order.Id)!);
+            if (index >= 0)
+            {
+                Orders[index] = received;
+            }
+
+            var loadedIndex = _loadedOrders.FindIndex(row => row.Id == order.Id);
+            if (loadedIndex >= 0)
+            {
+                _loadedOrders[loadedIndex] = received;
+            }
+
+            _selectedOrder = received;
+            OnPropertyChanged(nameof(SelectedOrder));
+            OnPropertyChanged(nameof(SelectedOrderTitle));
+            OnPropertyChanged(nameof(VisibleOrders));
+            await LoadSelectedOrderAsync();
+            StatusMessage = _loc["orders.receivedMessage"] + " " + receipt.ReceiptNumber;
+            RaiseTotals();
+            return true;
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    public async Task<bool> PostReturnAsync()
+    {
+        if (ReturnLines.Count == 0)
+        {
+            StatusMessage = _loc["orders.linesRequired"];
+            return false;
+        }
+
+        if (string.IsNullOrWhiteSpace(ReturnReason))
+        {
+            StatusMessage = _loc["orders.reasonRequired"];
+            return false;
+        }
+
+        var missingBatch = ReturnLines.FirstOrDefault(line => line.SelectedBatch is null);
+        if (missingBatch is not null)
+        {
+            StatusMessage = _loc["orders.batchRequired"];
+            return false;
+        }
+
+        var over = ReturnLines.FirstOrDefault(line => line.Quantity > line.OnHand);
+        if (over is not null)
+        {
+            StatusMessage = _loc["orders.returnExceeds"] + " " + over.OnHand.ToString("0.###", CultureInfo.InvariantCulture);
+            return false;
+        }
+
+        IsBusy = true;
+        try
+        {
+            var input = new SupplierReturnInput(_selectedReturnSupplier?.Id ?? _selectedNewSupplier?.Id,
+                ReturnReason.Trim(), _returnType,
+                ReturnLines.Select(line => new SupplierReturnLineInput(line.SelectedBatch!.Id, line.Quantity)).ToList());
+
+            var result = await _gateway.CreateReturnAsync(input, CancellationToken.None);
+            if (!result.IsSuccess || result.Value is null)
+            {
+                StatusMessage = DescribeError(result.Error, _loc["orders.failed"]);
+                return false;
+            }
+
+            var created = ComposeCreatedReturn(result.Value, input);
+            _loadedReturns.Insert(0, created);
+            Returns.Insert(0, created);
+            StatusMessage = _loc["orders.returned"] + " " + created.Number + " · " + _loc.FormatMoney(created.TotalCredit);
+            ReturnLines.Clear();
+            ReturnReason = string.Empty;
+            RaiseTotals();
+            return true;
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    /// <summary>The F9 action of whichever tab is open, so the key and the button run the same code.</summary>
+    public Task<bool> PrimaryActionAsync() => SelectedTab switch
+    {
+        1 => ReceiveAsync(),
+        2 => PostReturnAsync(),
+        _ => PostOrderAsync()
+    };
+
+    /// <summary>Re-reads the lists with the date window the user typed, refusing a date it cannot parse.</summary>
+    public async Task ApplyFiltersAsync()
+    {
+        if ((!string.IsNullOrWhiteSpace(FromDateText) && ParseDate(FromDateText) is null) ||
+            (!string.IsNullOrWhiteSpace(ToDateText) && ParseDate(ToDateText) is null))
+        {
+            StatusMessage = _loc["orders.dateInvalid"];
+            return;
+        }
+
+        await LoadOrdersAsync();
+        await LoadReturnsAsync();
+        StatusMessage = null;
+    }
+
+    public void SelectStatus(string? status)
+    {
+        _statusFilter = status ?? string.Empty;
+        OnPropertyChanged(nameof(StatusFilter));
+        OnPropertyChanged(nameof(IsStatusAll));
+        OnPropertyChanged(nameof(IsStatusApproved));
+        OnPropertyChanged(nameof(IsStatusPartlyReceived));
+        OnPropertyChanged(nameof(IsStatusReceived));
+        _ = LoadOrdersAsync();
+    }
+
+    public void SelectReturnType(string? returnType) =>
+        ReturnType = string.Equals(returnType, "EXPIRY", StringComparison.OrdinalIgnoreCase) ? "EXPIRY" : "STANDARD";
+
+    private async Task LoadSuppliersAsync()
+    {
+        var result = await _gateway.GetSuppliersAsync(null, CancellationToken.None);
+        Suppliers.Clear();
+        Balances.Clear();
+        SupplierFilterOptions.Clear();
+        SupplierFilterOptions.Add(new SupplierOption(null, _loc["orders.allSuppliers"]));
+
+        if (result.IsSuccess && result.Value is not null)
+        {
+            foreach (var supplier in result.Value)
+            {
+                Suppliers.Add(supplier);
+                Balances.Add(supplier);
+                SupplierFilterOptions.Add(new SupplierOption(supplier.Id, supplier.Name));
+            }
+
+            _selectedNewSupplier ??= Suppliers.FirstOrDefault();
+            _selectedReturnSupplier ??= Suppliers.FirstOrDefault();
+            OnPropertyChanged(nameof(SelectedNewSupplier));
+            OnPropertyChanged(nameof(SelectedReturnSupplier));
+            OnPropertyChanged(nameof(BalanceLabel));
+            return;
+        }
+
+        StatusMessage = DescribeError(result.Error, _loc["orders.failed"]);
+    }
+
+    private async Task LoadReturnsAsync()
+    {
+        var filter = new OrderFilter(null, _selectedSupplierFilter?.Id, ParseDate(FromDateText), ParseDate(ToDateText),
+            1, 200);
+        var result = await _gateway.GetReturnsAsync(filter, CancellationToken.None);
+        Returns.Clear();
+
+        if (result.IsSuccess && result.Value is not null)
+        {
+            _loadedReturns.Clear();
+            _loadedReturns.AddRange(result.Value);
+            foreach (var item in result.Value)
+            {
+                Returns.Add(item);
+            }
+
+            return;
+        }
+
+        foreach (var item in _loadedReturns)
+        {
+            Returns.Add(item);
+        }
+    }
+
+    private bool Matches(PurchaseOrderDto order)
+    {
+        if (!string.IsNullOrEmpty(_statusFilter) &&
+            !string.Equals(order.Status, _statusFilter, StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        if (_selectedSupplierFilter?.Id is { } supplierId && order.SupplierId != supplierId)
+        {
+            return false;
+        }
+
+        return string.IsNullOrWhiteSpace(SearchText) ||
+               order.Number.Contains(SearchText, StringComparison.OrdinalIgnoreCase) ||
+               order.SupplierLabel.Contains(SearchText, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// Fills in what the create response leaves out: the server answers with ids, the number and the total,
+    /// while the supplier name and the product names are known here from the draft the user typed.
+    /// </summary>
+    private PurchaseOrderDto ComposeCreatedOrder(PurchaseOrderDto response, PurchaseOrderInput input)
+    {
+        var supplier = Suppliers.FirstOrDefault(candidate => candidate.Id == response.SupplierId)
+                       ?? Suppliers.FirstOrDefault(candidate => candidate.Id == input.SupplierId)
+                       ?? _selectedNewSupplier;
+
+        var lines = response.Lines.Count > 0 && response.Lines.All(line => !string.IsNullOrWhiteSpace(line.ProductName))
+            ? response.Lines
+            : NewOrderLines.Select(line => new PurchaseOrderLineDto(Guid.NewGuid(), line.ProductId, line.NameEn,
+                Guid.Empty, line.Quantity, line.UnitCost, 0m, line.Quantity)).ToList();
+
+        var total = response.Total > 0
+            ? response.Total
+            : Math.Round(lines.Sum(line => line.LineTotal), 2, MidpointRounding.AwayFromZero);
+
+        return new PurchaseOrderDto(response.Id, string.IsNullOrWhiteSpace(response.Number) ? "-" : response.Number,
+            response.SupplierId == Guid.Empty ? supplier?.Id ?? Guid.Empty : response.SupplierId,
+            string.IsNullOrWhiteSpace(response.SupplierName) ? supplier?.Name ?? string.Empty : response.SupplierName,
+            response.OrderDate, input.ExpectedDate, string.IsNullOrWhiteSpace(response.Status) ? "APPROVED" : response.Status,
+            input.Notes, total, response.ReceivedTotal, lines);
+    }
+
+    /// <summary>Applies a posted receipt to the order in hand, so the row reflects it even if the reload lags.</summary>
+    private static PurchaseOrderDto ApplyReceipt(PurchaseOrderDto order, ReceiveReceiptDto receipt,
+        IReadOnlyList<ReceiveLineItem> sent)
+    {
+        var lines = order.Lines.Select(line =>
+        {
+            var accepted = receipt.Lines.Where(item => item.LineId == line.LineId).Sum(item => item.Quantity);
+            if (accepted <= 0)
+            {
+                accepted = sent.Where(item => item.LineId == line.LineId).Sum(item => item.Quantity);
+            }
+
+            var received = Math.Min(line.Quantity, line.ReceivedQuantity + accepted);
+            return line with { ReceivedQuantity = received, RemainingQuantity = Math.Max(0m, line.Quantity - received) };
+        }).ToList();
+
+        var status = string.IsNullOrWhiteSpace(receipt.PurchaseOrderStatus)
+            ? lines.All(line => line.Remaining <= 0) ? "RECEIVED" : "PARTIALLY_RECEIVED"
+            : receipt.PurchaseOrderStatus;
+
+        return order with { Lines = lines, Status = status };
+    }
+
+    private SupplierReturnDto ComposeCreatedReturn(SupplierReturnDto response, SupplierReturnInput input)
+    {
+        var supplier = Suppliers.FirstOrDefault(candidate => candidate.Id == response.SupplierId)
+                       ?? Suppliers.FirstOrDefault(candidate => candidate.Id == input.SupplierId);
+
+        var lines = response.Lines.Count > 0 && response.Lines.All(line => !string.IsNullOrWhiteSpace(line.ProductName))
+            ? response.Lines
+            : ReturnLines.Select(line => new SupplierReturnLineDto(Guid.NewGuid(), line.SelectedBatch?.Id ?? Guid.Empty,
+                line.SelectedBatch?.BatchNumber ?? string.Empty, line.ProductName, line.Quantity, line.Credit)).ToList();
+
+        var credit = response.TotalCredit > 0
+            ? response.TotalCredit
+            : Math.Round(lines.Sum(line => line.Credit), 2, MidpointRounding.AwayFromZero);
+
+        return new SupplierReturnDto(response.Id, string.IsNullOrWhiteSpace(response.Number) ? "-" : response.Number,
+            input.ReturnType, supplier?.Id ?? response.SupplierId, supplier?.Name ?? response.SupplierName,
+            response.ReturnDate, string.IsNullOrWhiteSpace(response.Status) ? "POSTED" : response.Status, credit, lines);
+    }
+
+    private void RaiseTotals()
+    {
+        OnPropertyChanged(nameof(NewOrderTotal));
+        OnPropertyChanged(nameof(ReceiveTotal));
+        OnPropertyChanged(nameof(ReceiveTotalLabel));
+        OnPropertyChanged(nameof(ReturnCredit));
+        OnPropertyChanged(nameof(ReturnCreditLabel));
+        OnPropertyChanged(nameof(ReturnedCredit));
+        OnPropertyChanged(nameof(SelectedSupplierBalance));
+        OnPropertyChanged(nameof(OrderCountLabel));
+        OnPropertyChanged(nameof(LineCountLabel));
+        OnPropertyChanged(nameof(OrderTotalLabel));
+        OnPropertyChanged(nameof(ReturnsLabel));
+        OnPropertyChanged(nameof(BalanceLabel));
+        OnPropertyChanged(nameof(ReceiveQuantity));
+        PostOrderCommand.RaiseCanExecuteChanged();
+        PostReturnCommand.RaiseCanExecuteChanged();
+        ReceiveCommand.RaiseCanExecuteChanged();
+    }
+
+    private static DateOnly? ParseDate(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return null;
+        }
+
+        return DateOnly.TryParse(text.Trim(), CultureInfo.InvariantCulture, DateTimeStyles.None, out var date)
+            ? date
+            : null;
+    }
+
+    private string DescribeError(ApiErrorBody? error, string fallback)
+    {
+        if (error is null)
+        {
+            return fallback;
+        }
+
+        if (_loc.IsArabic && !string.IsNullOrWhiteSpace(error.MessageAr))
+        {
+            return error.MessageAr!;
+        }
+
+        return string.IsNullOrWhiteSpace(error.Message) ? fallback : error.Message!;
+    }
+}
+
+/// <summary>One entry of the supplier filter: no id means every supplier.</summary>
+public sealed record SupplierOption(Guid? Id, string Name);
