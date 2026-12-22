@@ -242,16 +242,20 @@ public sealed class EfSalesReturnWriteRepository(PmsDbContext db) : ISalesReturn
         // Number the return from the branch sequence, like the sale, so the printed number has a gap-free
         // order and concurrent tills cannot collide on a random suffix.
         var periodKey = today.Year.ToString();
+        var returnPrefix = "RET-" + periodKey + "-%";
+        var lockKey = "SALES_RETURN-" + periodKey;
+
+        // The number has to be unique across the program - the table carries a unique constraint on the number
+        // itself, not only per branch - so it is taken from the highest number any branch has printed this year,
+        // under a lock that keeps two tills from taking the same one.
         await db.Database.ExecuteSqlInterpolatedAsync($"""
-            INSERT INTO number_sequences (document_type, branch_id, period_key, prefix, last_value)
-            VALUES ('SALES_RETURN', {branchId}, {periodKey}, 'RET-', 1)
-            ON CONFLICT (document_type, branch_id, period_key)
-            DO UPDATE SET last_value = number_sequences.last_value + 1
+            SELECT pg_advisory_xact_lock(hashtext({lockKey}))
             """, cancellationToken);
 
         var sequence = await db.Database.SqlQuery<long>($"""
-            SELECT last_value AS "Value" FROM number_sequences
-            WHERE document_type = 'SALES_RETURN' AND branch_id = {branchId} AND period_key = {periodKey}
+            SELECT (coalesce(max(nullif(regexp_replace(r.return_number, '^RET-[0-9][0-9][0-9][0-9]-', ''), '')::bigint), 0) + 1)::bigint AS "Value"
+            FROM sales_returns r
+            WHERE r.return_number LIKE {returnPrefix}
             """).SingleAsync(cancellationToken);
 
         var returnId = Guid.NewGuid();
