@@ -49,7 +49,7 @@ public sealed class InProcessBasicDataGateway(Func<PmsDbContext>? contextFactory
                        (SELECT count(*)::int FROM medicines md
                         WHERE md.manufacturer_id = m.id AND md.is_active) AS "ProductCount"
                 FROM manufacturers m
-                WHERE ({term} IS NULL OR m.name ILIKE '%' || {term} || '%'
+                WHERE ({term}::text IS NULL OR m.name ILIKE '%' || {term} || '%'
                        OR m.name_ar ILIKE '%' || {term} || '%')
                 ORDER BY m.name
                 LIMIT {PageSize}
@@ -204,7 +204,7 @@ public sealed class InProcessBasicDataGateway(Func<PmsDbContext>? contextFactory
                         WHERE md.category_id = c.id AND md.is_active) AS "ProductCount"
                 FROM categories c
                 LEFT JOIN categories p ON p.id = c.parent_id
-                WHERE ({term} IS NULL OR c.name_en ILIKE '%' || {term} || '%'
+                WHERE ({term}::text IS NULL OR c.name_en ILIKE '%' || {term} || '%'
                        OR c.name_ar ILIKE '%' || {term} || '%')
                 ORDER BY c.name_en
                 LIMIT {PageSize}
@@ -338,7 +338,7 @@ public sealed class InProcessBasicDataGateway(Func<PmsDbContext>? contextFactory
                         WHERE md.default_location_id = l.id AND md.is_active) AS "ProductCount"
                 FROM storage_locations l
                 WHERE l.branch_id = {branchId}
-                  AND ({term} IS NULL OR l.location_code ILIKE '%' || {term} || '%'
+                  AND ({term}::text IS NULL OR l.location_code ILIKE '%' || {term} || '%'
                        OR l.zone ILIKE '%' || {term} || '%'
                        OR l.cabinet ILIKE '%' || {term} || '%'
                        OR l.shelf ILIKE '%' || {term} || '%'
@@ -470,7 +470,7 @@ public sealed class InProcessBasicDataGateway(Func<PmsDbContext>? contextFactory
                            OR (p.doctor_id IS NULL AND p.prescriber_name = d.full_name)) AS "PrescriptionCount"
                 FROM doctors d
                 WHERE d.branch_id = {branchId}
-                  AND ({term} IS NULL OR d.full_name ILIKE '%' || {term} || '%'
+                  AND ({term}::text IS NULL OR d.full_name ILIKE '%' || {term} || '%'
                        OR d.clinic ILIKE '%' || {term} || '%'
                        OR d.phone ILIKE '%' || {term} || '%')
                 ORDER BY d.full_name
@@ -631,7 +631,7 @@ public sealed class InProcessBasicDataGateway(Func<PmsDbContext>? contextFactory
                        (SELECT count(*)::int FROM delivery_orders d WHERE d.courier_id = c.id) AS "DeliveryCount"
                 FROM couriers c
                 WHERE c.branch_id = {branchId}
-                  AND ({term} IS NULL OR c.full_name ILIKE '%' || {term} || '%'
+                  AND ({term}::text IS NULL OR c.full_name ILIKE '%' || {term} || '%'
                        OR c.phone ILIKE '%' || {term} || '%')
                 ORDER BY c.full_name
                 """).ToListAsync(cancellationToken);
@@ -742,7 +742,7 @@ public sealed class InProcessBasicDataGateway(Func<PmsDbContext>? contextFactory
                        a.holder_name AS "HolderName", a.is_active AS "IsActive", a.row_version AS "RowVersion"
                 FROM payment_accounts a
                 WHERE a.branch_id = {branchId}
-                  AND ({term} IS NULL OR a.name ILIKE '%' || {term} || '%'
+                  AND ({term}::text IS NULL OR a.name ILIKE '%' || {term} || '%'
                        OR a.account_number ILIKE '%' || {term} || '%'
                        OR a.holder_name ILIKE '%' || {term} || '%')
                 ORDER BY a.kind, a.name
