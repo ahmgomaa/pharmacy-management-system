@@ -219,6 +219,16 @@ public static class ScreenshotHarness
         var dialog = new CustomerDialog { DataContext = dialogEditor };
         Render(dialog, 640, 430, Path.Combine(directory, "10-customer-dialog-en.png"));
 
+        var statementCustomer = (await apiClient.GetCustomersAsync(null, CancellationToken.None)).Value?.FirstOrDefault();
+        if (statementCustomer is not null)
+        {
+            var statementEditor = new CustomerEditViewModel(apiClient, loc, statementCustomer);
+            statementEditor.TabIndex = 4;
+            statementEditor.LoadStatementAsync().GetAwaiter().GetResult();
+            var statementDialog = new CustomerDialog { DataContext = statementEditor };
+            Render(statementDialog, 640, 430, Path.Combine(directory, "10b-customer-statement-en.png"));
+        }
+
         var productNavigation = new NavigationService();
         ModuleRegistry.Register(productNavigation, apiClient, loc);
         var productShellViewModel = new ShellViewModel(AppConfig.FromEnvironment(), session, productNavigation, loc, new DemoApiClient());
