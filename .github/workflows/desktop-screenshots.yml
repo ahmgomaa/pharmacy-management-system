@@ -12,17 +12,22 @@ on:
       - 'src/Pharmacy.Desktop/Assets/**'
       - 'src/Pharmacy.Desktop/App.xaml'
       - 'src/Pharmacy.Desktop/App.xaml.cs'
+      - 'src/Pharmacy.Desktop/Harness/**'
+      - '.github/workflows/desktop-screenshots.yml'
 
-# Branch runs queue instead of cancelling each other; only a new run on main
-# cancels an older one.
+# One run per branch: a newer push to the same branch supersedes the older run.
+# Main queues instead of cancelling - merges land every minute or two there and a
+# run cancelled mid-capture uploads nothing.
 concurrency:
   group: desktop-screenshots-${{ github.ref }}
-  cancel-in-progress: ${{ github.ref == 'refs/heads/main' }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   capture:
     runs-on: windows-latest
-    timeout-minutes: 10
+    # Job ceiling sits above the per-step caps (build 5 + test 3 + capture 6) so the
+    # step caps do the capping and a slow runner does not kill a healthy run.
+    timeout-minutes: 20
 
     steps:
       - uses: actions/checkout@v4
