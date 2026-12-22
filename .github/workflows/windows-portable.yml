@@ -265,20 +265,20 @@ jobs:
           $env:PGCONNECT_TIMEOUT = '10'
 
           # pg_ctl hands its pipes to the postgres it starts, and that process keeps them open, so piping its
-          # output into Write-Host waits on a pipe that never closes. It is started and waited on as a process
-          # instead, and its exit code is the answer.
+          # output waits on a pipe that never closes. Its words go to a file, and its exit code is the answer.
           function Start-Cluster {
-            $ctl = Start-Process -FilePath "$pg\pg_ctl.exe" -NoNewWindow -PassThru -Wait `
-              -ArgumentList '-D', $data, '-o', "-p $port", '-l', (Join-Path $root 'logs\proof-postgres.log'), '-w', 'start'
-            if ($ctl.ExitCode -ne 0) { throw "the engine would not start for the count ($($ctl.ExitCode))" }
+            $said = Join-Path $PWD 'pg-start.txt'
+            & "$pg\pg_ctl.exe" -D $data -o "-p $port" -l (Join-Path $root 'logs\proof-postgres.log') -w start *> $said
+            if ($LASTEXITCODE -ne 0) { Get-Content $said -ErrorAction SilentlyContinue | Write-Host; throw "the engine would not start for the count ($LASTEXITCODE)" }
             Write-Host "the engine is up on port $port"
           }
           function Stop-Cluster {
-            $ctl = Start-Process -FilePath "$pg\pg_ctl.exe" -NoNewWindow -PassThru -Wait `
-              -ArgumentList '-D', $data, '-m', 'fast', '-w', 'stop'
-            if ($ctl.ExitCode -ne 0) { throw "the engine would not stop ($($ctl.ExitCode))" }
+            $said = Join-Path $PWD 'pg-stop.txt'
+            & "$pg\pg_ctl.exe" -D $data -m fast -w stop *> $said
+            if ($LASTEXITCODE -ne 0) { Get-Content $said -ErrorAction SilentlyContinue | Write-Host; throw "the engine would not stop ($LASTEXITCODE)" }
             Write-Host 'the engine is stopped'
           }
+
           function Get-SaleCount {
             $count = & "$pg\psql.exe" -w -h 127.0.0.1 -p $port -U postgres -d pms -tAc 'select count(*) from sales' 2>&1
             if ($LASTEXITCODE -ne 0) { throw "the sale count could not be read: $count" }
