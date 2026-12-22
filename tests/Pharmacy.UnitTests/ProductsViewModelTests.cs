@@ -210,4 +210,30 @@ public sealed class ProductsViewModelTests
 
         Assert.Contains("Release is not available yet", viewModel.QuarantineHint);
     }
+
+    [Fact]
+    public async Task The_reason_box_appears_only_for_a_batch_that_can_still_be_blocked()
+    {
+        var viewModel = Create();
+        Assert.False(viewModel.ShowQuarantineReason);
+
+        await viewModel.LoadAsync();
+        viewModel.Selected = viewModel.Products[0];
+        await viewModel.LoadBatchesAsync();
+
+        Assert.True(viewModel.ShowQuarantineReason);
+
+        viewModel.SelectedBatch = null;
+        Assert.False(viewModel.ShowQuarantineReason);
+    }
+
+    [Fact]
+    public async Task The_items_total_is_the_number_and_the_caption_carries_the_word()
+    {
+        var viewModel = Create();
+        await viewModel.LoadAsync();
+
+        Assert.Equal(viewModel.Products.Count.ToString("N0"), viewModel.CountLabel);
+        Assert.DoesNotContain("items", viewModel.CountLabel);
+    }
 }
