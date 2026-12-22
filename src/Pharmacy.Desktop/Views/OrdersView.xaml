@@ -42,32 +42,13 @@
         <controls:ScreenLayout Grid.Column="0">
             <controls:ScreenLayout.HeaderContent>
                 <StackPanel>
-                    <TextBlock FontSize="{StaticResource HeadlineSmall}" FontWeight="Medium" Margin="0,0,0,4"
-                               Text="{Binding Title}" />
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
-                        <StackPanel Grid.Column="0" Orientation="Horizontal">
-                            <TextBlock Style="{StaticResource Caption}" Margin="0,0,4,0"
-                                       Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[purchase.supplier]}" />
-                            <ComboBox Width="196" ItemsSource="{Binding SupplierFilterOptions}"
-                                      SelectedItem="{Binding SelectedSupplierFilter}" DisplayMemberPath="Name" />
-                            <TextBlock Style="{StaticResource Caption}" Margin="12,0,4,0"
-                                       Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.status]}" />
-                            <ToggleButton Style="{StaticResource SegmentedFirst}" IsChecked="{Binding IsStatusAll, Mode=TwoWay}"
-                                          Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.status.all]}" />
-                            <ToggleButton Style="{StaticResource SegmentedMiddle}" IsChecked="{Binding IsStatusApproved, Mode=TwoWay}"
-                                          Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.status.approved]}" />
-                            <ToggleButton Style="{StaticResource SegmentedMiddle}" IsChecked="{Binding IsStatusPartlyReceived, Mode=TwoWay}"
-                                          Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.status.partial]}" />
-                            <ToggleButton Style="{StaticResource SegmentedLast}" IsChecked="{Binding IsStatusReceived, Mode=TwoWay}"
-                                          Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.status.received]}" />
-                            <TextBox x:Name="OrderSearchBox" Width="170" Margin="12,0,0,0"
-                                     ToolTip="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.search]}"
-                                     Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" />
-                        </StackPanel>
+                        <TextBlock Grid.Column="0" VerticalAlignment="Center" FontSize="{StaticResource HeadlineSmall}"
+                                   FontWeight="Medium" Text="{Binding Title}" />
                         <StackPanel Grid.Column="1" Orientation="Horizontal">
                             <Button MinWidth="90" Command="{Binding RefreshCommand}"
                                     Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.refresh]}" />
@@ -76,6 +57,37 @@
                                     Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.new]}" />
                         </StackPanel>
                     </Grid>
+
+                    <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+                        <TextBlock Style="{StaticResource Caption}" Margin="0,0,4,0"
+                                   Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[purchase.supplier]}" />
+                        <ComboBox Width="196" ItemsSource="{Binding SupplierFilterOptions}"
+                                  SelectedItem="{Binding SelectedSupplierFilter}" DisplayMemberPath="Name" />
+                        <TextBlock Style="{StaticResource Caption}" Margin="12,0,4,0"
+                                   Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.status]}" />
+                        <ToggleButton Style="{StaticResource SegmentedFirst}" IsChecked="{Binding IsStatusAll, Mode=TwoWay}"
+                                      Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.status.all]}" />
+                        <ToggleButton Style="{StaticResource SegmentedMiddle}" IsChecked="{Binding IsStatusApproved, Mode=TwoWay}"
+                                      Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.status.approved]}" />
+                        <ToggleButton Style="{StaticResource SegmentedMiddle}" IsChecked="{Binding IsStatusPartlyReceived, Mode=TwoWay}"
+                                      Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.status.partial]}" />
+                        <ToggleButton Style="{StaticResource SegmentedLast}" IsChecked="{Binding IsStatusReceived, Mode=TwoWay}"
+                                      Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.status.received]}" />
+                    </StackPanel>
+
+                    <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+                        <TextBlock Style="{StaticResource Caption}" Margin="0,0,4,0"
+                                   Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.from]}" />
+                        <TextBox Width="92" Text="{Binding FromDateText, UpdateSourceTrigger=PropertyChanged}" />
+                        <TextBlock Style="{StaticResource Caption}" Margin="8,0,4,0"
+                                   Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.to]}" />
+                        <TextBox Width="92" Text="{Binding ToDateText, UpdateSourceTrigger=PropertyChanged}" />
+                        <Button MinWidth="70" Margin="6,0,0,0" Command="{Binding ApplyFiltersCommand}"
+                                Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[medicines.searchAction]}" />
+                        <TextBox x:Name="OrderSearchBox" Width="170" Margin="12,0,0,0"
+                                 ToolTip="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.search]}"
+                                 Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" />
+                    </StackPanel>
                 </StackPanel>
             </controls:ScreenLayout.HeaderContent>
 

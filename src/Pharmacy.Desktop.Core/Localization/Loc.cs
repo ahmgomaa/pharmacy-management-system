@@ -452,6 +452,8 @@ public sealed class Loc : ObservableObject
         ["orders.status.received"] = ("تم الاستلام", "Received"),
         ["orders.search"] = ("رقم الأمر أو المورد (F2)", "Order number or supplier (F2)"),
         ["orders.refresh"] = ("تحديث F5", "Refresh F5"),
+        ["orders.from"] = ("من", "From"),
+        ["orders.to"] = ("إلى", "To"),
         ["orders.new"] = ("أمر جديد", "New order"),
         ["orders.number"] = ("رقم الأمر", "Order No."),
         ["orders.date"] = ("التاريخ", "Date"),
