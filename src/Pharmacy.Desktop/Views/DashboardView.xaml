@@ -80,12 +80,14 @@
                                Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[dashboard.expiry]}" />
                     <DataGrid Grid.Row="1" AutoGenerateColumns="False" IsReadOnly="True" ItemsSource="{Binding Expiring}">
                         <DataGrid.Columns>
-                            <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.sku]}" Binding="{Binding Sku}" Width="90" MinWidth="90" />
-                            <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.product]}" Binding="{Binding NameEn}" Width="*" MinWidth="140" />
-                            <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.batch]}" Binding="{Binding BatchNumber}" Width="80" MinWidth="80" />
-                            <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.expiry]}" Binding="{Binding ExpiryDate, StringFormat={}{0:yyyy-MM-dd}}" Width="84" MinWidth="84" />
-                            <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.daysLeft]}" Binding="{Binding DaysLeft}" Width="70" MinWidth="70" ElementStyle="{StaticResource NumCell}" />
-                            <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.onHand]}" Binding="{Binding OnHand, StringFormat={}{0:0.###}}" Width="62" MinWidth="62" ElementStyle="{StaticResource NumCell}" />
+                            <!-- The widths add up to less than the panel so the last column is not pushed under
+                                 the vertical scrollbar and cut off at the frame edge. -->
+                            <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.sku]}" Binding="{Binding Sku}" Width="84" MinWidth="84" />
+                            <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.product]}" Binding="{Binding NameEn}" Width="*" MinWidth="120" />
+                            <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.batch]}" Binding="{Binding BatchNumber}" Width="72" MinWidth="72" />
+                            <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.expiry]}" Binding="{Binding ExpiryDate, StringFormat={}{0:yyyy-MM-dd}}" Width="80" MinWidth="80" />
+                            <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.daysLeft]}" Binding="{Binding DaysLeft}" Width="60" MinWidth="60" ElementStyle="{StaticResource NumCell}" />
+                            <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.onHand]}" Binding="{Binding OnHand, StringFormat={}{0:0.###}}" Width="66" MinWidth="66" ElementStyle="{StaticResource NumCell}" />
                         </DataGrid.Columns>
                     </DataGrid>
                 </Grid>
