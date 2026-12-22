@@ -38,16 +38,22 @@ jobs:
         shell: pwsh
         run: |
           $root = "C:\Program Files\PostgreSQL"
-          if (-not (Test-Path $root)) {
-            Write-Host "No PostgreSQL on the image; installing."
-            choco install postgresql16 --params '/Password:postgres' --no-progress -y
+          # No installer here on purpose: downloading one burned eight minutes and never reached
+          # the capture. If the image has no usable server, say which versions were found and stop.
+          $found = @()
+          if (Test-Path $root) {
+            $found = Get-ChildItem $root -Directory | Select-Object -ExpandProperty Name
+          }
+          Write-Host "PostgreSQL versions on the image: $($found -join ', ')"
+          if ($found.Count -eq 0) {
+            throw "No PostgreSQL under $root. The runner image no longer carries it; the workflow needs a decision, not an installer."
           }
           $bin = Get-ChildItem $root -Directory |
             Sort-Object { [int]($_.Name -replace '\D', '') } -Descending |
             Select-Object -First 1 |
             ForEach-Object { Join-Path $_.FullName "bin" }
           if (-not (Test-Path (Join-Path $bin "initdb.exe"))) {
-            throw "No initdb.exe under $root"
+            throw "No initdb.exe in $bin"
           }
           Write-Host "Using $bin"
           $bin | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
