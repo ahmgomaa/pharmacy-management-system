@@ -1,0 +1,154 @@
+# UI specification
+
+This is the design authority for the desktop client. Every colour, font, metric and control style lives in one file, `src/Pharmacy.Desktop/Themes/Classic.xaml`; screens carry layout only. If something on a screen disagrees with this page, the page wins.
+
+The look is Material 3 (Material You) on a dense counter layout: Material colour roles, shape and type, but the row heights, paddings and positions of a till application.
+
+## 1. Foundations
+
+### Colour roles
+
+Light scheme, generated from one blue seed. Each role is a brush in the theme file.
+
+| Role | Hex | Used for |
+| --- | --- | --- |
+| primary | `#2563EB` | Primary action, focus ring, active menu item, selected tab |
+| on-primary | `#FFFFFF` | Text on primary |
+| primary-container | `#DCE6FF` | Selected grid row tint, menu highlight |
+| on-primary-container | `#001A43` | Text on primary-container |
+| surface | `#F4F6F8` | Window background |
+| surface-container-low | `#F1F4F9` | Tonal buttons, icon rail |
+| surface-container | `#EAEEF5` | Grid header row |
+| surface-container-high | `#E3E8F0` | Raised containers, group frames |
+| on-surface | `#1A1C1E` | Body text |
+| on-surface-variant | `#5A6070` | Captions, labels, header captions |
+| outline | `#8A90A0` | Strong separators |
+| outline-variant | `#E3E7ED` | Panel and grid borders |
+| field-border | `#D5DAE1` | Input borders |
+| error | `#BA1A1A` | Error text and flags |
+| online | `#1B8A3A` | Connection dot |
+
+Selection is `#E8F0FE` with `on-surface` text; hover is `#F7F9FC`. Grid lines are `#EEF1F5`.
+
+### Type
+
+Google Sans, bundled with the application (`Assets/Fonts/GoogleSans.ttf`, SIL Open Font License 1.1, licence text beside it). Fallbacks are Segoe UI then Noto Sans. Weights used: 400, 500, 700.
+
+| Token | Size | Weight | Used for |
+| --- | --- | --- | --- |
+| label-small | 11 | 400 | Grid cells, captions, labels, status strip |
+| body-small | 12 | 400 | Body text, buttons, fields |
+| body-medium | 13 | 400 | Totals values |
+| title-small | 14 | 500 | Panel headings, invoice title |
+| headline-small | 20 | 500 | Screen titles |
+
+The Net figure in a totals strip is 13 semibold and darker than its neighbours.
+
+### Spacing and shape
+
+Spacing scale: 2, 4, 6, 8, 12, 16. Panel padding 6. Field padding 6,3. Button padding 12,3.
+
+| Element | Radius |
+| --- | --- |
+| Panels, cards, menus | 12 |
+| Inputs, combos | 8 |
+| Buttons, chips | pill |
+| Badges, menu item highlight | 4 |
+
+### Elevation
+
+Material tonal elevation: a higher surface role rather than a shadow. The only shadows are one soft drop shadow under menus and dialogs.
+
+### Icons
+
+The icon rails use text glyphs today (📄 new, 💾 save, 🖨 print, 🔍 add item, ✖ remove, 📌 hold, ↩ restore, ⏻ exit). Replacing them with Material Symbols is a planned change; the rail geometry will not change when it happens.
+
+## 2. Components and their states
+
+Every component is styled in the theme file. A screen never sets colours or fonts itself.
+
+**Filled button** (primary action): primary background, on-primary text. Hover 8% white state layer, pressed 16%, focus 2px primary ring, disabled 40% opacity. Example: Save.
+
+**Tonal button** (default action): surface-container-low background, 1px outline-variant border, on-surface text. Same state layers, black at 6% and 12%. Example: Clear all, Gridview.
+
+**Text button** (cancel, dismiss): transparent background, primary text, primary state layer. Example: Cancel in a dialog.
+
+**Icon button**: 32x32, transparent, 4px radius, tonal state layer, tooltip required.
+
+**Text field**: white, 1px field-border, 8px radius, label-small label above or leading. Focus: 2px primary border. Disabled: surface-container-low fill, on-surface-variant text. Error: 1px error border and an error message in label-small under the field. Read-only fields look like fields but take no focus.
+
+**Combo box**: same outline as a text field, chevron on the trailing edge, menu of items on the surface with 12px radius and a shadow.
+
+**Checkbox and radio**: 18px, 2px outline, primary fill when checked, 8px focus ring. A radio group is laid out in one row with 12px between items.
+
+**Tab strip**: tabs on the surface, active tab primary text with a 2px primary underline, inactive on-surface-variant, 32px tall.
+
+**Data grid**: header row surface-container with label-small on-surface-variant captions and a 1px bottom border, 24px tall. Rows 22px, no vertical grid lines, one 1px horizontal separator per row, white background, no striping. Hover #F7F9FC, selected #E8F0FE with on-surface text. Cells 4px horizontal padding; numbers right aligned in a left-to-right run; dates `yyyy-MM-dd`. Empty state: one centred line of on-surface-variant text inside the grid area.
+
+**Totals strip cell**: label-small label on surface-container, value in a white cell with 1px outline-variant border, 4px radius, value right aligned.
+
+**Status bar item**: label-small, on-surface-variant label then on-surface value, separated by a 1px outline-variant divider.
+
+**Dialog**: surface, 12px radius, headline-small title, 24px padding, actions right aligned with the primary action last, one soft shadow, modal.
+
+**Message and alert**: inline, never a popup. Errors are error-coloured label-small text in the action row, replaced by the next action. A destructive action asks for confirmation in a dialog naming the record and the consequence.
+
+## 3. Screens
+
+Each screen uses the same four regions: header block, main grid, totals strip, action row, plus the icon rail on the left where the reference has one. Built means it is wired into the shell and has a screenshot from the Windows run.
+
+### 1. Login and lock: built
+Purpose: sign in. Regions: a single card, no grid. Fields: username, password, server address (read-only). Buttons: Sign in. Refuses: nothing; a failed sign-in shows the server's message inline. Quick-PIN unlock is not built.
+
+### 2. Sale (Point of sale): built
+Purpose: sell, take payment, print. Header: Invoice No, Date, Time, Box, Notes, Receiver, Supplier (empty, no model), User, Customer, general search, and the four invoice-type radios (Cash default, Visa live, Credit and Home delivery disabled). Grid columns in order: Bar Code, Item Name, Unit, Expiry, Qty, Sale price, Balance, Total. Balance is real on-hand across the item's active batches, read-only, red at zero. Totals strip: Count, Gross, After discount, Disc %, Disc Value, Rounding, Net, Available. Action row: Save (F9), Clear all, Gridview, Suspended (F8), Package (disabled), Kobon (disabled), Exit, plus tendered and change. Rail: New, Save, Print, Add item, Remove item, Held invoices, Restore invoices, Exit. Refuses: paying an empty sale, selling a batch past expiry, selling more than the batch holds, a prescription-only item without a prescription.
+
+### 3. Product search: built, inside Sale
+Purpose: find an item and add it. F2 focuses the search, Enter searches, double-click adds the earliest-expiring sellable batch. Gridview returns the cursor here.
+
+### 4. Return against a receipt: built
+Purpose: return items. Header: receipt number and the sale summary. Grid: item, sold, return quantity, restock flag, refund. Totals: refund. Actions: Post (F9), Clear, All restock, None restock. Refuses: a quantity above what was sold, a receipt that does not exist.
+
+### 5. Shift: built
+Purpose: open, move cash, close. Regions: shift summary, cash movement grid, open panel, close panel. Shows opening float, expected cash, counted cash and variance from the server. Actions: Refresh (F5), Open, Record movement, Close (F9). Refuses: a negative amount, closing a closed shift.
+
+### 6. Goods receiving / purchase invoice: built
+Purpose: receive stock. Header: Serial, Invoice No, Store, Pharmacy, Supplier (disabled, defaults server-side), Supplier for the pharmacy (empty, no model), Invoice date, Notes, search. Settlement block: Discount value, Extra tax %, Total, Balances (disabled), Supplier balance (empty). Grid: Code, Item Name, Unit, Qty, Expiry, Bonus, Current balance, Sale price, Cost. Footer: items count, barcode quantity, total. Actions: Save (F9), New invoice, Close. Refuses: a line without a batch number or with a quantity of zero.
+
+### 7. Orders and suppliers: not built
+Purpose: purchase orders, supplier returns, balances. The APIs exist.
+
+### 8. Products and batches: partly built
+The catalogue grid lists products with prices and flags. Creating and editing products, the batch list and the consumption column are API-only today.
+
+### 9. Stock count: not built
+Purpose: count and post differences. APIs exist.
+
+### 10. Dashboard: not built
+Purpose: expiry, low stock, failed messages. Report endpoints exist.
+
+### 11. Prescriptions and register: not built
+### 12. Customers and delivery: API only
+The customers API (list, get, create, update with row-version check) exists; the list screen and the edit dialog with its tab strip are next.
+### 13. Reports: not built
+`GET /reports/{name}` and `GET /products/consumption` exist.
+### 14. Integration queue: not built
+APIs exist.
+### 15. Admin: not built
+User, role and setting APIs exist from the previous phase.
+
+## 4. Rules
+
+**Density that must not change**: grid row 22, grid header 24, tab strip 32, panel padding 6, field padding 6,3, button padding 12,3, status strip 24. These were set against the reference and keep roughly forty rows visible on a 1024x768 counter screen.
+
+**Numbers** are right aligned in a left-to-right run even in an Arabic layout, so decimal points line up. Money is `EGP 0.00`. Quantities show up to three decimals with trailing zeros dropped. Dates are `yyyy-MM-dd`; timestamps `yyyy-MM-dd HH:mm`.
+
+**Errors** surface in the action row in error colour, in the user's language, and are replaced by the next action. A field-level error also marks its field. Nothing is reported by a modal popup.
+
+**Destructive actions** (void a sale, remove a line, recall a batch) name the record and the consequence and need an explicit confirm; nothing destructive is one click away with no undo.
+
+**Keyboard map** on the sale screen and every screen built on the same template: F2 search, F3 customer, F4 discount, F6 alternatives, F8 hold or suspend, F9 pay or save, Esc remove the selected line. F5 refreshes a screen that reads server state. A button and its key call the same code path, so they cannot drift.
+
+## 5. Deliberately not Material
+
+The grid is dense on purpose: 22px rows, thin separators, no vertical lines, no zebra striping, no card-per-row, no generous padding. It is a till: a cashier reads forty rows at a glance and works at keyboard speed. Do not "fix" it into a roomy Material list. The same applies to the totals strip, which is a single line of small cells rather than Material chips, and to the icon rail, which is a fixed narrow column rather than a navigation drawer.
