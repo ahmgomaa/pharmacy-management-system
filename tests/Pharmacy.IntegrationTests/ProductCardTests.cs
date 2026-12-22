@@ -23,7 +23,7 @@ public sealed class ProductCardTests(ApiFactory factory) : IClassFixture<ApiFact
         return client;
     }
 
-    private static async Task<Guid> CreateProductAsync(string sku)
+    private static async Task<(Guid Id, string Sku)> CreateProductAsync(string sku)
     {
         var connectionString = Environment.GetEnvironmentVariable("ConnectionStrings__Pms")
             ?? "Host=localhost;Port=5432;Database=pms;Username=postgres;Password=postgres";
@@ -44,10 +44,13 @@ public sealed class ProductCardTests(ApiFactory factory) : IClassFixture<ApiFact
             SELECT @sku, @nameEn, @nameAr, (SELECT id FROM tax_rates ORDER BY tax_code LIMIT 1), 12.50, 5
             RETURNING id
             """, connection);
-        command.Parameters.AddWithValue("sku", sku);
-        command.Parameters.AddWithValue("nameEn", "Card test " + sku);
+        // The sku is tagged per run: a fixed code collides with the same test's earlier row, or with a seeded
+        // catalogue, and a suite that only passes on a virgin database cannot be trusted.
+        var uniqueSku = sku + "-" + Guid.NewGuid().ToString("N")[..6];
+        command.Parameters.AddWithValue("sku", uniqueSku);
+        command.Parameters.AddWithValue("nameEn", "Card test " + uniqueSku);
         command.Parameters.AddWithValue("nameAr", "صنف بطاقة");
-        return (Guid)(await command.ExecuteScalarAsync())!;
+        return ((Guid)(await command.ExecuteScalarAsync())!, uniqueSku);
     }
 
     [Fact]
@@ -74,7 +77,7 @@ public sealed class ProductCardTests(ApiFactory factory) : IClassFixture<ApiFact
     public async Task The_card_carries_the_product_its_units_its_ingredients_and_its_stock()
     {
         using var client = await CreateSignedInClientAsync();
-        var id = await CreateProductAsync("CARD-1");
+        var (id, sku) = await CreateProductAsync("CARD-1");
 
         var response = await client.GetAsync($"/products/{id}/card");
 
@@ -83,8 +86,8 @@ public sealed class ProductCardTests(ApiFactory factory) : IClassFixture<ApiFact
         var root = payload.RootElement;
 
         var product = root.GetProperty("product");
-        Assert.Equal("CARD-1", product.GetProperty("sku").GetString());
-        Assert.Equal("Card test CARD-1", product.GetProperty("nameEn").GetString());
+        Assert.Equal(sku, product.GetProperty("sku").GetString());
+        Assert.Equal("Card test " + sku, product.GetProperty("nameEn").GetString());
         Assert.Equal(5m, product.GetProperty("minimumStock").GetDecimal());
 
         Assert.Equal(JsonValueKind.Array, root.GetProperty("units").ValueKind);
@@ -100,7 +103,7 @@ public sealed class ProductCardTests(ApiFactory factory) : IClassFixture<ApiFact
     public async Task The_card_shows_the_ingredients_that_were_written()
     {
         using var client = await CreateSignedInClientAsync();
-        var id = await CreateProductAsync("CARD-2");
+        var (id, _) = await CreateProductAsync("CARD-2");
 
         await client.PutAsJsonAsync($"/products/{id}/active-ingredients", new
         {
