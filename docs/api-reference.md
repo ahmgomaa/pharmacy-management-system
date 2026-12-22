@@ -38,6 +38,18 @@ Conventions:
 | `POST /stock-counts/{id:guid}/post` | POST | `/stock-counts/{id:guid}/post` | `inventory.adjust` | Post the differences of a count | - | 201 with the created record, or 200 for actions | `COUNT_ALREADY_POSTED`, `NOT_ALLOWED`, `NOT_FOUND` |
 | `GET /stock-counts/{id:guid}` | GET | `/stock-counts/{id:guid}` | `inventory.view` | One count with its differences | - | 200 with the rows, or `{ items: [...] }` for lists | `NOT_FOUND` |
 
+## Added after the first alignment
+
+| Method | Path | Permission | Purpose | Request body | Success | Error codes |
+| --- | --- | --- | --- | --- | --- | --- |
+| GET | `/customers` | `customers.view` | List or search customers by name, code or mobile | - | 200 with `{ items, page, pageSize, totalCount }` | `NOT_ALLOWED` |
+| GET | `/customers/{id}` | `customers.view` | One customer | - | 200 | `NOT_FOUND` |
+| POST | `/customers` | `customers.manage` | Create a customer, generating the code when it is omitted | `CustomerWriteRequest` | 201 | `INVALID_REQUEST`, `DUPLICATE_CODE` |
+| PUT | `/customers/{id}` | `customers.manage` | Update a customer, refusing a stale row version | `CustomerWriteRequest` | 200 | `INVALID_REQUEST`, `NOT_FOUND`, `ROW_VERSION_CONFLICT` |
+| GET | `/products/consumption` | `medicines.view` | Units sold minus units returned in the last 30 and 90 days, per day, with the last sale date and on-hand | - | 200 with `{ items, definition }` | `NOT_ALLOWED` |
+
+Consumption is computed from the sale lines and the posted returns every time it is read. It is defined as units sold in the window, minus units returned against those sales in the same window, divided by the days in the window, so returns reduce consumption and no cached counter can drift.
+
 ## Coverage against section 12
 
 Every request listed in section 12 of the design document now has a route: login, product search, alternatives, product create and update, batch stock, goods receipts, sales create and lookup, sales returns, shift open and close, cash movements, stock adjustments, stock counts and posting, purchase orders, supplier returns, batch recall, reports, the integration queue and health.

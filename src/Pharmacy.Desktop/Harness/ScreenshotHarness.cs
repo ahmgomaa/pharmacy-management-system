@@ -7,6 +7,7 @@ using Pharmacy.Desktop.Core.Infrastructure;
 using Pharmacy.Desktop.Core.Localization;
 using Pharmacy.Desktop.Core.Modules.Catalog;
 using Pharmacy.Desktop.Core.Modules.Login;
+using Pharmacy.Desktop.Core.Modules.Customers;
 using Pharmacy.Desktop.Core.Modules.Receiving;
 using Pharmacy.Desktop.Core.Modules.Returns;
 using Pharmacy.Desktop.Core.Modules.Sales;
@@ -184,6 +185,32 @@ public static class ScreenshotHarness
             }
         });
         receivingShellViewModel.Dispose();
+
+        var customerNavigation = new NavigationService();
+        ModuleRegistry.Register(customerNavigation, apiClient, loc);
+        var customerShellViewModel = new ShellViewModel(AppConfig.FromEnvironment(), session, customerNavigation, loc, new DemoApiClient());
+        var customerWindow = new ShellWindow { DataContext = customerShellViewModel };
+
+        await RenderAsync(customerWindow, 1280, 760, Path.Combine(directory, "09-customers-en.png"), async () =>
+        {
+            customerNavigation.Select("customers.master");
+            if (customerNavigation.CurrentContent is CustomersView { DataContext: CustomersViewModel customers })
+            {
+                await customers.LoadAsync();
+            }
+        });
+        customerShellViewModel.Dispose();
+
+        var dialogEditor = new CustomerEditViewModel(apiClient, loc)
+        {
+            Code = "CUS-00004",
+            Name = "Nour El Din",
+            Phone = "01234567890",
+            Address = "Giza, Mohandessin",
+            CreditLimit = 750m
+        };
+        var dialog = new CustomerDialog { DataContext = dialogEditor };
+        Render(dialog, 640, 430, Path.Combine(directory, "10-customer-dialog-en.png"));
 
         var englishNavigation = new NavigationService();
         ModuleRegistry.Register(englishNavigation, apiClient, loc);

@@ -1,0 +1,91 @@
+<Window x:Class="Pharmacy.Desktop.Views.CustomerDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:loc="clr-namespace:Pharmacy.Desktop.Core.Localization;assembly=Pharmacy.Desktop.Core"
+        Title="{Binding Title}"
+        Width="640" Height="430"
+        WindowStartupLocation="CenterOwner"
+        ResizeMode="NoResize"
+        Background="{StaticResource SurfaceBrush}"
+        ShowInTaskbar="False">
+    <Window.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
+        <Style x:Key="Caption" TargetType="TextBlock" BasedOn="{StaticResource HeaderLabel}" />
+    </Window.Resources>
+
+    <Grid Margin="12">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <TextBlock Grid.Row="0" FontSize="20" FontWeight="Medium" Margin="0,0,0,8" Text="{Binding Title}" />
+
+        <TabControl Grid.Row="1" Background="{StaticResource PanelBrush}">
+            <TabItem Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[customer.tab.general]}">
+                <Grid Margin="12">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+
+                    <TextBlock Grid.Row="0" Grid.Column="0" Style="{StaticResource Caption}" Margin="0,0,8,8" Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[customer.code]}" />
+                    <TextBox Grid.Row="0" Grid.Column="1" Margin="0,0,16,8" Text="{Binding Code, UpdateSourceTrigger=PropertyChanged}" />
+                    <TextBlock Grid.Row="0" Grid.Column="2" Style="{StaticResource Caption}" Margin="0,0,8,8" Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[customer.phone]}" />
+                    <TextBox Grid.Row="0" Grid.Column="3" Margin="0,0,0,8" Text="{Binding Phone, UpdateSourceTrigger=PropertyChanged}" />
+
+                    <TextBlock Grid.Row="1" Grid.Column="0" Style="{StaticResource Caption}" Margin="0,0,8,8" Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[customer.name]}" />
+                    <TextBox Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="3" Margin="0,0,0,8" Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" />
+
+                    <TextBlock Grid.Row="2" Grid.Column="0" Style="{StaticResource Caption}" Margin="0,0,8,8" Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[customer.address]}" />
+                    <TextBox Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="3" Margin="0,0,0,8" Text="{Binding Address, UpdateSourceTrigger=PropertyChanged}" />
+
+                    <TextBlock Grid.Row="3" Grid.Column="0" Style="{StaticResource Caption}" Margin="0,0,8,0" Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[customer.creditLimit]}" />
+                    <TextBox Grid.Row="3" Grid.Column="1" Margin="0,0,16,0" Text="{Binding CreditLimit, UpdateSourceTrigger=PropertyChanged}" />
+                    <CheckBox Grid.Row="3" Grid.Column="3" VerticalAlignment="Center" IsChecked="{Binding IsActive}"
+                              Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[customer.active]}" />
+                </Grid>
+            </TabItem>
+
+            <TabItem Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[customer.tab.discounts]}">
+                <TextBlock Margin="12" Foreground="{StaticResource MutedTextBrush}"
+                           Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[customer.tab.empty]}" />
+            </TabItem>
+            <TabItem Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[customer.tab.contracts]}">
+                <TextBlock Margin="12" Foreground="{StaticResource MutedTextBrush}"
+                           Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[customer.tab.empty]}" />
+            </TabItem>
+            <TabItem Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[customer.tab.extra]}">
+                <TextBlock Margin="12" Foreground="{StaticResource MutedTextBrush}"
+                           Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[customer.tab.empty]}" />
+            </TabItem>
+        </TabControl>
+
+        <Grid Grid.Row="2" Margin="0,10,0,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBlock Grid.Column="0" VerticalAlignment="Center" Foreground="{StaticResource ErrorBrush}"
+                       Text="{Binding StatusMessage}"
+                       Visibility="{Binding HasStatus, Converter={StaticResource BoolToVisibility}}" />
+            <StackPanel Grid.Column="1" Orientation="Horizontal">
+                <Button MinWidth="100" Command="{Binding CancelCommand}" Click="OnCancelClick"
+                        Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[customer.cancel]}" />
+                <Button MinWidth="100" Margin="8,0,0,0" Style="{StaticResource PrimaryButton}"
+                        Command="{Binding SaveCommand}" Click="OnSaveClick"
+                        Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[customer.save]}" />
+            </StackPanel>
+        </Grid>
+    </Grid>
+</Window>

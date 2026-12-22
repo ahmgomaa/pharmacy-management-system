@@ -414,6 +414,79 @@ public sealed class ApiClient(HttpClient httpClient, SessionStore sessionStore) 
             batchCount), 200);
     }
 
+    public async Task<ApiResult<IReadOnlyList<CustomerDto>>> GetCustomersAsync(string? query, CancellationToken cancellationToken)
+    {
+        var path = string.IsNullOrWhiteSpace(query)
+            ? "/customers?pageSize=200"
+            : "/customers?pageSize=200&q=" + Uri.EscapeDataString(query.Trim());
+
+        var response = await SendAsync(HttpMethod.Get, path, null, cancellationToken);
+        if (!response.IsSuccessStatusCode)
+        {
+            return ApiResult<IReadOnlyList<CustomerDto>>.Fail(await ReadErrorAsync(response, cancellationToken), (int)response.StatusCode);
+        }
+
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
+        var items = new List<CustomerDto>();
+        if (TryGetProperty(document.RootElement, "items") is { ValueKind: JsonValueKind.Array } array)
+        {
+            foreach (var element in array.EnumerateArray())
+            {
+                items.Add(ReadCustomer(element));
+            }
+        }
+
+        return ApiResult<IReadOnlyList<CustomerDto>>.Ok(items, 200);
+    }
+
+    public async Task<ApiResult<CustomerDto>> GetCustomerAsync(Guid id, CancellationToken cancellationToken)
+    {
+        var response = await SendAsync(HttpMethod.Get, $"/customers/{id}", null, cancellationToken);
+        if (!response.IsSuccessStatusCode)
+        {
+            return ApiResult<CustomerDto>.Fail(await ReadErrorAsync(response, cancellationToken), (int)response.StatusCode);
+        }
+
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
+        return ApiResult<CustomerDto>.Ok(ReadCustomer(document.RootElement), 200);
+    }
+
+    public async Task<ApiResult<CustomerDto>> SaveCustomerAsync(CustomerWrite customer, CancellationToken cancellationToken)
+    {
+        var body = new
+        {
+            customerCode = customer.CustomerCode,
+            fullName = customer.FullName,
+            phone = customer.Phone,
+            address = customer.Address,
+            creditLimit = customer.CreditLimit,
+            isActive = customer.IsActive,
+            rowVersion = customer.RowVersion
+        };
+
+        var isNew = customer.Id is null;
+        var path = isNew ? "/customers" : $"/customers/{customer.Id}";
+        var response = await SendAsync(isNew ? HttpMethod.Post : HttpMethod.Put, path, body, cancellationToken);
+
+        if (!response.IsSuccessStatusCode)
+        {
+            return ApiResult<CustomerDto>.Fail(await ReadErrorAsync(response, cancellationToken), (int)response.StatusCode);
+        }
+
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
+        return ApiResult<CustomerDto>.Ok(ReadCustomer(document.RootElement), isNew ? 201 : 200);
+    }
+
+    private static CustomerDto ReadCustomer(JsonElement element) => new(
+        ReadGuid(element, "id") ?? Guid.Empty,
+        ReadString(element, "customerCode") ?? string.Empty,
+        ReadString(element, "fullName") ?? string.Empty,
+        ReadString(element, "phone"),
+        ReadString(element, "address"),
+        ReadDecimal(element, "creditLimit") ?? 0m,
+        element.TryGetProperty("isActive", out var active) && active.ValueKind == JsonValueKind.True,
+        (int)(ReadDecimal(element, "rowVersion") ?? 0m));
+
     private async Task<HttpResponseMessage> SendAsync(HttpMethod method, string path, object? body, CancellationToken cancellationToken)
     {
         var request = new HttpRequestMessage(method, path);

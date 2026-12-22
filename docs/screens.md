@@ -15,7 +15,7 @@ The fifteen screens of section 11 of the design document, and where each one sta
 | 9 | Stock count | Not built | Count and post differences. The APIs are done. |
 | 10 | Dashboard | Not built | Expiry, low stock and failed messages. The report endpoints exist. |
 | 11 | Prescriptions and register | Not built | Record, dispense and review prescriptions, controlled register. |
-| 12 | Customers and delivery | Not built | Profiles, credit and delivery status. |
+| 12 | Customers and delivery | List and edit dialog built | The customer list searches by name, code or mobile, and the edit dialog is a tabbed card (general, discounts, contracts, extra data) saving through the customers API with a row-version guard. Delivery status and the remaining tabs are not built. |
 | 13 | Reports | Not built | Sales, profit, stock and audit reports. `GET /reports/{name}` is done. |
 | 14 | Integration queue | Not built | Pending and rejected messages with retry. The APIs are done. |
 | 15 | Admin | Not built | Users, counters, printers and backup. User, role and setting APIs exist from the previous phase. |

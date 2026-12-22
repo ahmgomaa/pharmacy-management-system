@@ -120,6 +120,68 @@ public class DemoApiClient : IApiClient
             new GoodsReceiptResultDto(Guid.NewGuid(), "GRN-" + DateTime.Now.ToString("yyyyMMdd") + "-DEMO01", "POSTED", lines.Count),
             200));
 
+    private readonly List<CustomerDto> _customers =
+    [
+        new(Guid.Parse("88888888-8888-8888-8888-888888888881"), "CUS-00001", "Ahmed Gamal", "01001234567", "Giza, Dokki", 500m, true, 1),
+        new(Guid.Parse("88888888-8888-8888-8888-888888888882"), "CUS-00002", "Mona Salah", "01112223334", "Cairo, Nasr City", 0m, true, 1),
+        new(Guid.Parse("88888888-8888-8888-8888-888888888883"), "CUS-00003", "Mostafa Kamel", "01098765432", "Alexandria, Sidi Gaber", 1500m, true, 1)
+    ];
+
+    public Task<ApiResult<IReadOnlyList<CustomerDto>>> GetCustomersAsync(string? query, CancellationToken cancellationToken)
+    {
+        var matches = string.IsNullOrWhiteSpace(query)
+            ? _customers
+            : _customers.Where(customer =>
+                customer.FullName.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+                customer.CustomerCode.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+                (customer.Phone?.Contains(query, StringComparison.Ordinal) ?? false)).ToList();
+
+        return Task.FromResult(ApiResult<IReadOnlyList<CustomerDto>>.Ok(matches, 200));
+    }
+
+    public Task<ApiResult<CustomerDto>> GetCustomerAsync(Guid id, CancellationToken cancellationToken)
+    {
+        var found = _customers.FirstOrDefault(customer => customer.Id == id);
+        return Task.FromResult(found is null
+            ? ApiResult<CustomerDto>.Fail(new ApiErrorBody("NOT_FOUND", "No customer exists with this identifier.", null), 404)
+            : ApiResult<CustomerDto>.Ok(found, 200));
+    }
+
+    public Task<ApiResult<CustomerDto>> SaveCustomerAsync(CustomerWrite customer, CancellationToken cancellationToken)
+    {
+        if (customer.Id is { } id)
+        {
+            var index = _customers.FindIndex(existing => existing.Id == id);
+            if (index < 0)
+            {
+                return Task.FromResult(ApiResult<CustomerDto>.Fail(
+                    new ApiErrorBody("NOT_FOUND", "No customer exists with this identifier.", null), 404));
+            }
+
+            var updated = _customers[index] with
+            {
+                FullName = customer.FullName,
+                Phone = customer.Phone,
+                Address = customer.Address,
+                CreditLimit = customer.CreditLimit,
+                IsActive = customer.IsActive,
+                RowVersion = _customers[index].RowVersion + 1
+            };
+
+            _customers[index] = updated;
+            return Task.FromResult(ApiResult<CustomerDto>.Ok(updated, 200));
+        }
+
+        var code = string.IsNullOrWhiteSpace(customer.CustomerCode)
+            ? "CUS-" + (_customers.Count + 1).ToString("D5")
+            : customer.CustomerCode!;
+
+        var created = new CustomerDto(Guid.NewGuid(), code, customer.FullName, customer.Phone, customer.Address,
+            customer.CreditLimit, customer.IsActive, 1);
+        _customers.Add(created);
+        return Task.FromResult(ApiResult<CustomerDto>.Ok(created, 201));
+    }
+
     private static Guid StableId(Guid productId, byte suffix)
     {
         var bytes = productId.ToByteArray();

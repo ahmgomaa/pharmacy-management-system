@@ -1,0 +1,180 @@
+using Pharmacy.Desktop.Core.Infrastructure;
+using Pharmacy.Desktop.Core.Localization;
+
+namespace Pharmacy.Desktop.Core.Modules.Customers;
+
+/// <summary>The edit dialog: a tabbed form over one customer, with a row-version guard on save.</summary>
+public sealed class CustomerEditViewModel : ObservableObject
+{
+    private readonly IApiClient _apiClient;
+    private readonly Loc _loc;
+    private string _code = string.Empty;
+    private string _name = string.Empty;
+    private string _phone = string.Empty;
+    private string _address = string.Empty;
+    private decimal _creditLimit;
+    private bool _isActive = true;
+    private string? _statusMessage;
+    private string _selectedTab = "general";
+    private Guid? _id;
+    private int? _rowVersion;
+    private bool _isBusy;
+
+    public CustomerEditViewModel(IApiClient apiClient, Loc loc, CustomerDto? customer = null)
+    {
+        _apiClient = apiClient;
+        _loc = loc;
+
+        SaveCommand = new AsyncRelayCommand(SaveAsync, () => !IsBusy);
+        CancelCommand = new RelayCommand(() => Cancelled?.Invoke());
+
+        if (customer is not null)
+        {
+            Load(customer);
+        }
+    }
+
+    public event Action<CustomerDto>? Saved;
+
+    public event Action? Cancelled;
+
+    public AsyncRelayCommand SaveCommand { get; }
+    public RelayCommand CancelCommand { get; }
+
+    public string Title => _id is null ? _loc["customer.new"] : _loc["customer.edit"];
+
+    public Guid? Id => _id;
+
+    public int? RowVersion => _rowVersion;
+
+    public string Code
+    {
+        get => _code;
+        set => SetProperty(ref _code, value);
+    }
+
+    public string Name
+    {
+        get => _name;
+        set => SetProperty(ref _name, value);
+    }
+
+    public string Phone
+    {
+        get => _phone;
+        set => SetProperty(ref _phone, value);
+    }
+
+    public string Address
+    {
+        get => _address;
+        set => SetProperty(ref _address, value);
+    }
+
+    public decimal CreditLimit
+    {
+        get => _creditLimit;
+        set => SetProperty(ref _creditLimit, value < 0 ? 0 : value);
+    }
+
+    public bool IsActive
+    {
+        get => _isActive;
+        set => SetProperty(ref _isActive, value);
+    }
+
+    public string SelectedTab
+    {
+        get => _selectedTab;
+        set => SetProperty(ref _selectedTab, value);
+    }
+
+    public string? StatusMessage
+    {
+        get => _statusMessage;
+        private set
+        {
+            if (SetProperty(ref _statusMessage, value))
+            {
+                OnPropertyChanged(nameof(HasStatus));
+            }
+        }
+    }
+
+    public bool HasStatus => !string.IsNullOrWhiteSpace(StatusMessage);
+
+    public bool IsBusy
+    {
+        get => _isBusy;
+        private set
+        {
+            if (SetProperty(ref _isBusy, value))
+            {
+                SaveCommand.RaiseCanExecuteChanged();
+            }
+        }
+    }
+
+    public void Load(CustomerDto customer)
+    {
+        _id = customer.Id;
+        _rowVersion = customer.RowVersion;
+        Code = customer.CustomerCode;
+        Name = customer.FullName;
+        Phone = customer.Phone ?? string.Empty;
+        Address = customer.Address ?? string.Empty;
+        CreditLimit = customer.CreditLimit;
+        IsActive = customer.IsActive;
+        OnPropertyChanged(nameof(Title));
+    }
+
+    public async Task<bool> SaveAsync()
+    {
+        if (string.IsNullOrWhiteSpace(Name))
+        {
+            StatusMessage = _loc["customer.nameRequired"];
+            SelectedTab = "general";
+            return false;
+        }
+
+        IsBusy = true;
+        try
+        {
+            var write = new CustomerWrite(_id, string.IsNullOrWhiteSpace(Code) ? null : Code.Trim(), Name.Trim(),
+                string.IsNullOrWhiteSpace(Phone) ? null : Phone.Trim(),
+                string.IsNullOrWhiteSpace(Address) ? null : Address.Trim(),
+                CreditLimit, IsActive, _rowVersion);
+
+            var result = await _apiClient.SaveCustomerAsync(write, CancellationToken.None);
+            if (!result.IsSuccess || result.Value is null)
+            {
+                StatusMessage = DescribeError(result.Error);
+                return false;
+            }
+
+            Load(result.Value);
+            StatusMessage = _loc["customer.saved"];
+            Saved?.Invoke(result.Value);
+            return true;
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    private string DescribeError(ApiErrorBody? error)
+    {
+        if (error is null)
+        {
+            return _loc["customer.failed"];
+        }
+
+        if (_loc.IsArabic && !string.IsNullOrWhiteSpace(error.MessageAr))
+        {
+            return error.MessageAr!;
+        }
+
+        return string.IsNullOrWhiteSpace(error.Message) ? _loc["customer.failed"] : error.Message!;
+    }
+}
