@@ -101,7 +101,10 @@
                                 <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.sku]}" Binding="{Binding Sku}" Width="110" />
                                 <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.nameAr]}" Binding="{Binding NameAr}" Width="*" MinWidth="160" />
                                 <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.nameEn]}" Binding="{Binding NameEn}" Width="*" MinWidth="160" />
-                                <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.onHand]}" Binding="{Binding OnHand, StringFormat={}{0:0.###}}" Width="90" ElementStyle="{StaticResource NumCell}" />
+                                <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.onHand]}" Binding="{Binding OnHand, StringFormat={}{0:0.###}}" Width="80" ElementStyle="{StaticResource NumCell}" />
+                                <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.available]}" Binding="{Binding Available, StringFormat={}{0:0.###}}" Width="80" ElementStyle="{StaticResource NumCell}" />
+                                <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.quarantined]}" Binding="{Binding Quarantined, StringFormat={}{0:0.###}}" Width="86" ElementStyle="{StaticResource NumCell}" />
+                                <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.expired]}" Binding="{Binding Expired, StringFormat={}{0:0.###}}" Width="76" ElementStyle="{StaticResource NumCell}" />
                                 <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.minimum]}" Binding="{Binding MinimumStock, StringFormat={}{0:0.###}}" Width="100" ElementStyle="{StaticResource NumCell}" />
                             </DataGrid.Columns>
                         </DataGrid>

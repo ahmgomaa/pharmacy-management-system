@@ -67,6 +67,10 @@ public partial class SaleView : UserControl
             case SaleKeyAction.Hold:
                 viewModel.Hold();
                 break;
+            case SaleKeyAction.Prescription:
+                PrescriptionBox.Focus();
+                PrescriptionBox.SelectAll();
+                break;
             case SaleKeyAction.Pay:
                 await PayAsync();
                 break;
@@ -81,6 +85,15 @@ public partial class SaleView : UserControl
                 }
 
                 break;
+        }
+    }
+
+    private async void OnPrescriptionKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter && ViewModel is { } viewModel)
+        {
+            e.Handled = true;
+            await viewModel.FindPrescriptionAsync();
         }
     }
 

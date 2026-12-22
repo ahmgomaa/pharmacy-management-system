@@ -90,13 +90,12 @@
                         <StackPanel Grid.Row="0" Grid.Column="2" Margin="12,0,0,0">
                             <StackPanel Orientation="Horizontal" Margin="0,0,0,2">
                                 <TextBlock Width="70" Style="{StaticResource Caption}" Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[purchase.supplier]}" />
-                                <ComboBox Width="150" IsEnabled="False">
-                                    <ComboBoxItem Content="{Binding SupplierLabel}" IsSelected="True" />
-                                </ComboBox>
+                                <ComboBox Width="180" ItemsSource="{Binding Suppliers}" DisplayMemberPath="Label"
+                                          SelectedItem="{Binding SelectedSupplier, Mode=TwoWay}" />
                             </StackPanel>
                             <StackPanel Orientation="Horizontal">
-                                <TextBlock Width="96" Style="{StaticResource Caption}" TextTrimming="CharacterEllipsis" Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[purchase.supplierForPharmacy]}" />
-                                <TextBox Width="150" IsReadOnly="True" Text="" />
+                                <TextBlock Width="96" Style="{StaticResource Caption}" TextTrimming="CharacterEllipsis" Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[purchase.supplierBalance]}" />
+                                <TextBlock Width="150" Style="{StaticResource Caption}" Text="{Binding SupplierBalanceLabel}" />
                             </StackPanel>
                         </StackPanel>
 
@@ -106,8 +105,9 @@
                                 <TextBlock Width="110" Style="{StaticResource StripValue}" Text="{Binding InvoiceDateLabel}" />
                             </StackPanel>
                             <StackPanel Orientation="Horizontal">
-                                <TextBlock Width="84" Style="{StaticResource Caption}" Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[sale.notes]}" />
-                                <TextBox Width="110" Text="{Binding Notes, UpdateSourceTrigger=PropertyChanged}" />
+                                <TextBlock Width="84" Style="{StaticResource Caption}" Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[purchase.shelf]}" />
+                                <TextBox Width="110" ToolTip="{Binding Source={x:Static loc:Loc.Instance}, Path=[purchase.shelfHint]}"
+                                         Text="{Binding ShelfLocation, UpdateSourceTrigger=PropertyChanged}" />
                             </StackPanel>
                         </StackPanel>
 
@@ -175,7 +175,8 @@
                         <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.unit]}" Binding="{Binding UnitLabel}" Width="64" IsReadOnly="True" />
                         <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.quantity]}" Binding="{Binding Quantity, UpdateSourceTrigger=PropertyChanged, StringFormat={}{0:0.###}}" Width="70" />
                         <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.expiry]}" Binding="{Binding ExpiryDate, StringFormat={}{0:yyyy-MM-dd}}" Width="92" />
-                        <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.bonus]}" Binding="{Binding Bonus, StringFormat={}{0:0.###}}" Width="60" IsReadOnly="True" />
+                        <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.batch]}" Binding="{Binding BatchNumber, UpdateSourceTrigger=PropertyChanged}" Width="90" />
+                        <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.bonus]}" Binding="{Binding Bonus, UpdateSourceTrigger=PropertyChanged, StringFormat={}{0:0.###}}" Width="60" />
                         <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.currentBalance]}" Binding="{Binding CurrentBalanceLabel}" Width="96" IsReadOnly="True" />
                         <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.salePrice]}" Binding="{Binding SellingPrice, StringFormat={}{0:0.00}}" Width="80" IsReadOnly="True" />
                         <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.cost]}" Binding="{Binding UnitCost, UpdateSourceTrigger=PropertyChanged, StringFormat={}{0:0.00}}" Width="80" />

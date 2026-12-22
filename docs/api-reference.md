@@ -59,6 +59,27 @@ Conventions:
 | POST | `/prescriptions/{id}/dispense` | `prescriptions.validate` | Dispense a receipt against a prescription: link the sale, move the dispensed quantities, write the controlled register entries. Idempotent on the sale | `{ saleId }` | 200 with `{ header, items }` | `NOT_FOUND`, `PRESCRIPTION_MISMATCH`, `OVER_DISPENSED`, `PRESCRIPTION_EXPIRED`, `PRESCRIPTION_REJECTED`, `PRESCRIPTION_EXHAUSTED` |
 | GET | `/controlled-register` | `clinical.view_controlled` | The append-only MED-014 register, filterable by text and date range | - | 200 with `{ items, page, pageSize, totalCount }` | `NOT_ALLOWED` |
 
+## Compliance: ETA documents and EDA track and trace
+
+| Method | Path | Permission | Purpose | Request body | Success | Error codes |
+| --- | --- | --- | --- | --- | --- | --- |
+| GET | `/tax-documents` | `finance.view` | The e-invoice and e-receipt documents with their state, searchable by invoice, authority UUID or error | - | 200 with `{ items, page, pageSize, totalCount }` | `NOT_ALLOWED` |
+| POST | `/tax-documents/{id}/retry` | `settings.manage` | Put a refused document back to PENDING and queue it again in the outbox | - | 200 with `{ id, status, queued }` | `NOT_FOUND`, `ALREADY_PENDING`, `ALREADY_ACCEPTED` |
+| GET | `/tax-settings` | `settings.manage` | The taxpayer registration and the environment | - | 200 with `{ taxpayerRegistration, environment, environments, ready }` | `NOT_ALLOWED` |
+| PUT | `/tax-settings` | `settings.manage` | Save the taxpayer registration and the environment | `{ taxpayerRegistration, environment }` | 200 with the saved settings | `INVALID_REQUEST` |
+| GET | `/traceability/events` | `inventory.view` | The DataMatrix reporting events with serial, batch, medicine and reported state | - | 200 with `{ items, page, pageSize, totalCount }` | `NOT_ALLOWED` |
+| POST | `/traceability/events/{id}/retry` | `settings.manage` | Queue a refused reporting event again | - | 200 with `{ id, submittedStatus, queued }` | `NOT_FOUND`, `ALREADY_PENDING` |
+| POST | `/traceability/batches/{id}/quarantine` | `inventory.adjust` | Block a batch the authority will not accept: quarantine the batch and its serials, take its stock off the shelf | `{ reason }` | 200 with `{ id, batchNumber, status, quarantined, reason }` | `NOT_FOUND`, `BATCH_BLOCKED` |
+
+A retry is never a state the sender cannot see: it puts the document or event back to PENDING and inserts a row in `integration_outbox` for `ETA` or `EDA_DTTS`, which is the queue the sender reads. An accepted document is refused a retry, because the authority has already registered it.
+
+`GET /reports/stock-on-hand` answers one row per active medicine with `sku`, `nameAr`, `nameEn`, `onHand`,
+`available`, `quarantined`, `expired` and `minimumStock`, plus a `definition` string. `onHand` is every unit on
+the shelf whatever state its batch is in; `available` is what can be sold, meaning active batches that are not
+expired less what is reserved; `quarantined` covers quarantined and recalled batches; `expired` is batches past
+their expiry date. Quarantined and expired units are also part of `onHand`, so the columns are not additive.
+`GET /reports/expiry` takes `days` (default 90) and lists the batches that run out inside that window.
+
 Consumption is computed from the sale lines and the posted returns every time it is read. It is defined as units sold in the window, minus units returned against those sales in the same window, divided by the days in the window, so returns reduce consumption and no cached counter can drift.
 
 ## Coverage against section 12
