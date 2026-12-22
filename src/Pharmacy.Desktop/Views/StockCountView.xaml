@@ -147,19 +147,32 @@
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
 
-                        <TextBox x:Name="SearchBox" Grid.Column="0" Width="300"
+                        <TextBox x:Name="SearchBox" Grid.Column="0" Width="260"
                                  ToolTip="{Binding Source={x:Static loc:Loc.Instance}, Path=[stockcount.search]}"
                                  Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"
                                  KeyDown="OnSearchKeyDown" />
                         <Button Grid.Column="1" MinWidth="70" Margin="4,0,0,0" Command="{Binding SearchCommand}"
                                 Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[medicines.searchAction]}" />
-                        <Button Grid.Column="2" MinWidth="110" Margin="4,0,0,0" Command="{Binding AddResultCommand}"
+                        <Button Grid.Column="2" MinWidth="100" Margin="4,0,0,0" Command="{Binding AddResultCommand}"
                                 Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[stockcount.addItem]}" />
-                        <TextBlock Grid.Column="3" Margin="12,0,0,0" VerticalAlignment="Center"
-                                   Foreground="{StaticResource OnSurfaceVariantBrush}"
+                        <TextBlock Grid.Column="3" Margin="10,0,0,0" VerticalAlignment="Center"
+                                   TextTrimming="CharacterEllipsis" Foreground="{StaticResource OnSurfaceVariantBrush}"
                                    Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[stockcount.hint]}" />
+                        <TextBlock Grid.Column="4" Style="{StaticResource Caption}" Margin="10,0,4,0" VerticalAlignment="Center"
+                                   Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[stockcount.approver]}" />
+                        <ComboBox Grid.Column="5" Width="180" VerticalAlignment="Center" ItemsSource="{Binding Approvers}"
+                                  SelectedItem="{Binding SelectedApprover, Mode=TwoWay}"
+                                  ToolTip="{Binding Source={x:Static loc:Loc.Instance}, Path=[stockcount.approverHint]}">
+                            <ComboBox.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding Label}" />
+                                </DataTemplate>
+                            </ComboBox.ItemTemplate>
+                        </ComboBox>
                     </Grid>
                 </StackPanel>
             </Border>
