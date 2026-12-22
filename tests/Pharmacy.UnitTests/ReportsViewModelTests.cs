@@ -184,6 +184,19 @@ public sealed class ReportsViewModelTests
     }
 
     [Fact]
+    public async Task Edit_on_a_sales_invoice_asks_the_shell_to_open_it_in_the_till()
+    {
+        var viewModel = Create(Today);
+        await viewModel.LoadAsync();
+        Guid? asked = null;
+        viewModel.EditSalesInvoiceRequested = id => asked = id;
+
+        viewModel.EditSalesInvoiceCommand.Execute(viewModel.SalesInvoiceRows[0]);
+
+        Assert.Equal(viewModel.SalesInvoiceRows[0].Id, asked);
+    }
+
+    [Fact]
     public async Task The_movement_tab_lists_movements_and_can_narrow_to_one_item()
     {
         var viewModel = Create(Today);

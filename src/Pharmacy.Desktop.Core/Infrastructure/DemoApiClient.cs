@@ -55,9 +55,11 @@ public class DemoApiClient : IApiClient
                 new List<SaleDetailLineDto>
                 {
                     new(Guid.Parse("33333333-3333-3333-3333-333333333333"), Guid.Parse("11111111-1111-1111-1111-111111111113"),
-                        "بنادول إكسترا 24 قرص", "Panadol Extra 24 tabs", 2m, 1.77m, 0.28m, 3.54m),
+                        "بنادول إكسترا 24 قرص", "Panadol Extra 24 tabs", 2m, 1.77m, 0.28m, 3.54m,
+                        StableId(Guid.Parse("11111111-1111-1111-1111-111111111113"), 1), "B2408", new DateOnly(2027, 1, 1), 24),
                     new(Guid.Parse("33333333-3333-3333-3333-333333333334"), Guid.Parse("11111111-1111-1111-1111-111111111114"),
-                        "كونجستال 20 قرص", "Congestal 20 tabs", 1m, 1.80m, 0.23m, 1.80m)
+                        "كونجستال 20 قرص", "Congestal 20 tabs", 1m, 1.80m, 0.23m, 1.80m,
+                        StableId(Guid.Parse("11111111-1111-1111-1111-111111111114"), 1), "B2501", new DateOnly(2027, 8, 1), 20)
                 }),
             200));
 
@@ -552,6 +554,7 @@ public class DemoApiClient : IApiClient
             var method = methods[index % methods.Length];
             var paid = method == "CREDIT" ? Math.Round(total * 0.4m, 2) : total;
             rows.Add(new SalesInvoiceRowDto(
+                StableId(new Guid("44444444-4444-4444-4444-444444444444"), (byte)(index + 1)),
                 "INV-" + day.ToString("yyyyMMdd") + "-" + (index + 1).ToString("D3"),
                 new DateTimeOffset(day.ToDateTime(new TimeOnly(9 + (index % 8), (index * 5) % 60)), TimeSpan.FromHours(2)),
                 names[index % names.Length],
@@ -836,6 +839,45 @@ public class DemoApiClient : IApiClient
     public int DispenseCallCount { get; private set; }
 
     public Guid? LastSaleId { get; private set; }
+
+    /// <summary>The demo till keeps the invoice's own prices and only re-adds the lines it is given.</summary>
+    public async Task<ApiResult<SaleDetailDto>> UpdateSaleAsync(Guid saleId, IReadOnlyList<SaleLineInput> lines,
+        IReadOnlyList<SalePaymentInput> payments, Guid? prescriptionId, CancellationToken cancellationToken)
+    {
+        if (lines.Count == 0)
+        {
+            return ApiResult<SaleDetailDto>.Fail(new ApiErrorBody("INVALID_REQUEST", "A sale needs at least one line.", null), 400);
+        }
+
+        if (prescriptionId is null && lines.Any(line => IsControlledBatch(line.BatchId)))
+        {
+            return ApiResult<SaleDetailDto>.Fail(
+                new ApiErrorBody("PRESCRIPTION_REQUIRED",
+                    "This is a controlled medicine and needs a prescription before it can be sold.", null), 409);
+        }
+
+        var current = await GetSaleAsync(saleId, cancellationToken);
+        if (!current.IsSuccess || current.Value is null)
+        {
+            return current;
+        }
+
+        var priced = new List<SaleDetailLineDto>();
+        for (var index = 0; index < lines.Count; index++)
+        {
+            var existing = index < current.Value.Lines.Count ? current.Value.Lines[index] : null;
+            var unitPrice = existing?.UnitPrice ?? 1.77m;
+            var lineTotal = Math.Round(unitPrice * lines[index].Units, 2, MidpointRounding.AwayFromZero);
+            priced.Add(new SaleDetailLineDto(existing?.Id ?? Guid.NewGuid(), existing?.ProductId ?? Guid.Empty,
+                existing?.NameAr ?? "صنف", existing?.NameEn ?? "Item", lines[index].Units, unitPrice, 0m, lineTotal,
+                lines[index].BatchId, existing?.BatchNumber ?? "B2408", existing?.ExpiryDate, existing?.UnitsPerPack ?? 1));
+        }
+
+        var total = priced.Sum(line => line.LineTotal);
+        return ApiResult<SaleDetailDto>.Ok(new SaleDetailDto(saleId, current.Value.InvoiceNumber, current.Value.SaleDate,
+            total, "PAID", "COMPLETED", priced, current.Value.DiscountPercent,
+            payments.FirstOrDefault()?.Method ?? current.Value.PaymentMethod), 200);
+    }
 
     public Task<ApiResult<SaleResultDto>> CreateSaleAsync(Guid shiftId, IReadOnlyList<SaleLineInput> lines,
         IReadOnlyList<SalePaymentInput> payments, Guid? prescriptionId, CancellationToken cancellationToken)

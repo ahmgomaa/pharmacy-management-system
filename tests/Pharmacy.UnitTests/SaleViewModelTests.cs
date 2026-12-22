@@ -24,6 +24,30 @@ public sealed class SaleViewModelTests
     }
 
     [Fact]
+    public async Task An_invoice_reopens_in_the_till_and_the_pay_key_saves_the_correction()
+    {
+        var (viewModel, client) = Create();
+        var today = DateOnly.FromDateTime(DateTime.Today);
+        var invoices = await client.GetSalesInvoicesAsync(today, today, CancellationToken.None);
+        var invoice = invoices.Value![0];
+
+        Assert.True(await viewModel.LoadForEditAsync(invoice.Id));
+
+        Assert.True(viewModel.IsEditing);
+        Assert.Equal(2, viewModel.Cart.Count);
+        var detail = await client.GetSaleAsync(invoice.Id, CancellationToken.None);
+        Assert.Contains(detail.Value!.InvoiceNumber, viewModel.EditBanner);
+        Assert.NotEqual(new Loc()["sale.pay"], viewModel.PayLabel);
+
+        viewModel.Cart[0].Units = 3m;
+        Assert.True(await viewModel.PayAsync());
+
+        // The correction is saved on the invoice that was open, and the till is free for the next customer.
+        Assert.False(viewModel.IsEditing);
+        Assert.Empty(viewModel.Cart);
+    }
+
+    [Fact]
     public async Task F7_is_the_prescription_key()
     {
         Assert.Equal(SaleKeyAction.Prescription, SaleKeyMap.Resolve("F7"));

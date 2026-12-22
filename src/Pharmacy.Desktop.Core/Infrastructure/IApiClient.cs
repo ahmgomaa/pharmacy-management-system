@@ -20,6 +20,9 @@ public interface IApiClient : IMedicinesGateway
 
     Task<ApiResult<SaleDetailDto>> GetSaleAsync(Guid saleId, CancellationToken cancellationToken);
 
+    Task<ApiResult<SaleDetailDto>> UpdateSaleAsync(Guid saleId, IReadOnlyList<SaleLineInput> lines,
+        IReadOnlyList<SalePaymentInput> payments, Guid? prescriptionId, CancellationToken cancellationToken);
+
     Task<ApiResult<ReturnResultDto>> CreateSalesReturnAsync(Guid saleId, string? reason,
         IReadOnlyList<ReturnLineInput> lines, CancellationToken cancellationToken);
 

@@ -61,8 +61,20 @@ public static class ModuleRegistry
 
             return new DashboardView { DataContext = dashboard };
         }));
-        navigation.Register(new ScreenDefinition("reports.center", "menu.reports",
-            () => new ReportsView { DataContext = new ReportsViewModel(apiClient, loc) }));
+        navigation.Register(new ScreenDefinition("reports.center", "menu.reports", () =>
+        {
+            var reports = new ReportsViewModel(apiClient, loc);
+            reports.EditSalesInvoiceRequested = saleId =>
+            {
+                if (navigation.Select("sales.pos") &&
+                    navigation.CurrentContent is SaleView { DataContext: SaleViewModel sale })
+                {
+                    _ = sale.LoadForEditAsync(saleId);
+                }
+            };
+
+            return new ReportsView { DataContext = reports };
+        }));
         navigation.Register(new ScreenDefinition("settings.general", "menu.settings", () => new PlaceholderView()));
         navigation.Register(new ScreenDefinition("inventory.count", "menu.stockcount",
             () => new StockCountView { DataContext = new StockCountViewModel(apiClient, loc) }));

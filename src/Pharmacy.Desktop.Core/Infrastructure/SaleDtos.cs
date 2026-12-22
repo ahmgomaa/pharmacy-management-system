@@ -16,10 +16,12 @@ public sealed record SaleSummaryDto(Guid Id, string InvoiceNumber, DateTimeOffse
     string PaymentStatus, string Status);
 
 public sealed record SaleDetailLineDto(Guid Id, Guid ProductId, string NameAr, string NameEn, decimal Units,
-    decimal UnitPrice, decimal TaxAmount, decimal LineTotal);
+    decimal UnitPrice, decimal TaxAmount, decimal LineTotal, Guid BatchId = default, string BatchNumber = "",
+    DateOnly? ExpiryDate = null, int UnitsPerPack = 1);
 
 public sealed record SaleDetailDto(Guid Id, string InvoiceNumber, DateTimeOffset SaleDate, decimal TotalAmount,
-    string PaymentStatus, string Status, IReadOnlyList<SaleDetailLineDto> Lines);
+    string PaymentStatus, string Status, IReadOnlyList<SaleDetailLineDto> Lines,
+    decimal DiscountPercent = 0m, string PaymentMethod = "CASH");
 
 public sealed record ReturnLineInput(Guid SaleLineId, decimal Quantity, bool Restockable);
 

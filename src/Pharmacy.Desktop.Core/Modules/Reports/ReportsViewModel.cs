@@ -49,6 +49,13 @@ public sealed class ReportsViewModel : ObservableObject
         SetRangeCommand = new AsyncRelayCommand<string>(range => { ApplyRange(range); return LoadAsync(); });
         GroupByCommand = new RelayCommand<string>(mode => ItemGroupBy = string.IsNullOrWhiteSpace(mode) ? "item" : mode);
         ToggleGroupCommand = new RelayCommand<ItemSalesViewRow>(ToggleGroup);
+        EditSalesInvoiceCommand = new RelayCommand<SalesInvoiceRowDto>(row =>
+        {
+            if (row is not null)
+            {
+                EditSalesInvoiceRequested?.Invoke(row.Id);
+            }
+        });
         MovementFilterCommand = new AsyncRelayCommand(LoadMovementsAsync, () => !IsBusy);
         RunCommand = new AsyncRelayCommand(LoadAsync, () => !IsBusy);
     }
@@ -102,6 +109,11 @@ public sealed class ReportsViewModel : ObservableObject
     public RelayCommand<string> GroupByCommand { get; private set; } = default!;
 
     public RelayCommand<ItemSalesViewRow> ToggleGroupCommand { get; private set; } = default!;
+
+    /// <summary>Set by the shell so an invoice opens in the till it was written on, not in a dialog.</summary>
+    public Action<Guid>? EditSalesInvoiceRequested { get; set; }
+
+    public RelayCommand<SalesInvoiceRowDto> EditSalesInvoiceCommand { get; private set; } = default!;
 
     public string ItemCountLabel => _itemSales.Count.ToString(CultureInfo.InvariantCulture);
 

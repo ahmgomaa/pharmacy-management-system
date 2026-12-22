@@ -121,6 +121,30 @@ public static class ScreenshotHarness
         });
         saleShellViewModel.Dispose();
 
+        var editNavigation = new NavigationService();
+        ModuleRegistry.Register(editNavigation, apiClient, loc);
+        var editShellViewModel = new ShellViewModel(AppConfig.FromEnvironment(), session, editNavigation, loc, new DemoApiClient());
+        var editWindow = new ShellWindow { DataContext = editShellViewModel };
+
+        await RenderAsync(editWindow, 1280, 760, Path.Combine(directory, "17-sale-edit-en.png"), async () =>
+        {
+            editNavigation.Select("sales.pos");
+            await Task.Delay(400);
+            if (editNavigation.CurrentContent is SaleView { DataContext: SaleViewModel sale })
+            {
+                var today = DateOnly.FromDateTime(DateTime.Today);
+                var invoices = await apiClient.GetSalesInvoicesAsync(today.AddDays(-60), today, CancellationToken.None);
+                var invoice = invoices.Value?.FirstOrDefault(row => row.Status == "COMPLETED");
+                if (invoice is not null)
+                {
+                    await sale.LoadForEditAsync(invoice.Id);
+                }
+            }
+
+            await Task.Delay(200);
+        });
+        editShellViewModel.Dispose();
+
         var returnNavigation = new NavigationService();
         ModuleRegistry.Register(returnNavigation, apiClient, loc);
         var returnShellViewModel = new ShellViewModel(AppConfig.FromEnvironment(), session, returnNavigation, loc, new DemoApiClient());

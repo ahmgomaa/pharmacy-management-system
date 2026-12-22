@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Collections.ObjectModel;
 using System.Text;
 using Pharmacy.Desktop.Core.Infrastructure;
@@ -21,6 +22,8 @@ public sealed class SaleViewModel : ObservableObject
     private List<SaleLineItem>? _held;
     private string _prescriptionQuery = string.Empty;
     private PrescriptionDto? _prescription;
+    private Guid? _editingSaleId;
+    private string _editingInvoice = string.Empty;
 
     public SaleViewModel(IApiClient apiClient, Loc loc, string userName = "")
     {
@@ -40,6 +43,7 @@ public sealed class SaleViewModel : ObservableObject
         ResumeCommand = new RelayCommand(Resume, () => _held is not null);
         ClearCommand = new RelayCommand(ClearCart, () => Cart.Count > 0);
         FindPrescriptionCommand = new AsyncRelayCommand(FindPrescriptionAsync);
+        CancelEditCommand = new RelayCommand(CancelEdit, () => IsEditing);
 
         Cart.CollectionChanged += (_, _) =>
         {
@@ -66,6 +70,17 @@ public sealed class SaleViewModel : ObservableObject
     public RelayCommand HoldCommand { get; }
     public RelayCommand ResumeCommand { get; }
     public RelayCommand ClearCommand { get; }
+
+    public RelayCommand CancelEditCommand { get; }
+
+    /// <summary>True while a posted invoice is open in the till for correction.</summary>
+    public bool IsEditing => _editingSaleId is not null;
+
+    public string EditBanner => IsEditing
+        ? string.Format(CultureInfo.InvariantCulture, _loc["sale.editing"], _editingInvoice)
+        : string.Empty;
+
+    public string PayLabel => IsEditing ? _loc["sale.saveChanges"] : _loc["sale.pay"];
 
     public AsyncRelayCommand FindPrescriptionCommand { get; }
 
@@ -516,6 +531,12 @@ public sealed class SaleViewModel : ObservableObject
             return false;
         }
 
+        // The pay key saves the correction while an invoice is open, so there is one key for both.
+        if (IsEditing)
+        {
+            return await SaveEditsAsync();
+        }
+
         if (_shift is null)
         {
             await EnsureShiftAsync();
@@ -581,6 +602,101 @@ public sealed class SaleViewModel : ObservableObject
         {
             IsBusy = false;
         }
+    }
+
+    /// <summary>
+    /// Reopens a posted invoice in the till itself, line for line on the batches it was sold from. Saving
+    /// re-prices it on the server, so the pharmacist corrects the invoice where it was written.
+    /// </summary>
+    public async Task<bool> LoadForEditAsync(Guid saleId)
+    {
+        IsBusy = true;
+        try
+        {
+            var detail = await _apiClient.GetSaleAsync(saleId, CancellationToken.None);
+            if (!detail.IsSuccess || detail.Value is null)
+            {
+                StatusMessage = DescribeError(detail.Error);
+                return false;
+            }
+
+            var value = detail.Value;
+            if (!string.Equals(value.Status, "COMPLETED", StringComparison.OrdinalIgnoreCase))
+            {
+                StatusMessage = _loc["sale.editRefused"];
+                return false;
+            }
+
+            ClearCart();
+            foreach (var line in value.Lines)
+            {
+                Cart.Add(new SaleLineItem(line.ProductId, line.NameAr, line.NameEn, line.BatchId, line.BatchNumber,
+                    line.ExpiryDate ?? DateOnly.FromDateTime(DateTime.Today), line.UnitPrice, line.Units, line.UnitsPerPack));
+            }
+
+            _editingSaleId = saleId;
+            _editingInvoice = value.InvoiceNumber;
+            PaymentMethod = string.IsNullOrWhiteSpace(value.PaymentMethod) ? "CASH" : value.PaymentMethod;
+            StatusMessage = string.Format(CultureInfo.InvariantCulture, _loc["sale.editing"], value.InvoiceNumber);
+            RaiseEditing();
+            await RefreshBalancesAsync();
+            return true;
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    /// <summary>Saves the corrected invoice and leaves edit mode; the server refuses what the till would refuse.</summary>
+    public async Task<bool> SaveEditsAsync()
+    {
+        if (_editingSaleId is not { } saleId || Cart.Count == 0)
+        {
+            return false;
+        }
+
+        IsBusy = true;
+        try
+        {
+            var lines = Cart.Select(line => new SaleLineInput(line.BatchId, line.Units)).ToList();
+            var payments = new List<SalePaymentInput> { new(PaymentMethod, Math.Max(Tendered, Total)) };
+            var result = await _apiClient.UpdateSaleAsync(saleId, lines, payments, PrescriptionId, CancellationToken.None);
+            if (!result.IsSuccess || result.Value is null)
+            {
+                StatusMessage = DescribeError(result.Error);
+                return false;
+            }
+
+            StatusMessage = _loc["sale.edited"] + " " + result.Value.InvoiceNumber;
+            CancelEdit();
+            ClearCart();
+            return true;
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    private void CancelEdit()
+    {
+        if (_editingSaleId is null)
+        {
+            return;
+        }
+
+        _editingSaleId = null;
+        _editingInvoice = string.Empty;
+        RaiseEditing();
+    }
+
+    private void RaiseEditing()
+    {
+        OnPropertyChanged(nameof(IsEditing));
+        OnPropertyChanged(nameof(EditBanner));
+        OnPropertyChanged(nameof(PayLabel));
+        CancelEditCommand.RaiseCanExecuteChanged();
     }
 
     /// <summary>After a sale posts, the balances on screen must match the shelf again.</summary>

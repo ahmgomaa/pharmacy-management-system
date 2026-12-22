@@ -27,7 +27,7 @@ public sealed record ItemSalesRowDto(Guid MedicineId, string Sku, string NameEn,
 public sealed record ItemSaleLineDto(DateOnly Day, string InvoiceNumber, decimal Quantity, decimal Value);
 
 /// <summary>A sales invoice over the range: who bought, how it was paid, what it came to and what is still owed.</summary>
-public sealed record SalesInvoiceRowDto(string InvoiceNumber, DateTimeOffset SoldAt, string Customer, string PaymentMethod,
+public sealed record SalesInvoiceRowDto(Guid Id, string InvoiceNumber, DateTimeOffset SoldAt, string Customer, string PaymentMethod,
     decimal Total, decimal Paid, decimal Remaining, string Status);
 
 /// <summary>A supplier invoice over the range: who supplied, what it came to, what is paid and what remains.</summary>

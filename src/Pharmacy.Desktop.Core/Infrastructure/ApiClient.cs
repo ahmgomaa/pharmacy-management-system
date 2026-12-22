@@ -234,7 +234,11 @@ public sealed class ApiClient(HttpClient httpClient, SessionStore sessionStore) 
                     ReadDecimal(element, "units") ?? 0m,
                     ReadDecimal(element, "unitPrice") ?? 0m,
                     ReadDecimal(element, "taxAmount") ?? 0m,
-                    ReadDecimal(element, "lineTotal") ?? 0m));
+                    ReadDecimal(element, "lineTotal") ?? 0m,
+                    ReadGuid(element, "batchId") ?? Guid.Empty,
+                    ReadString(element, "batchNumber") ?? string.Empty,
+                    ReadDate(element, "expiryDate"),
+                    (int)(ReadDecimal(element, "unitsPerPack") ?? 1m)));
             }
         }
 
@@ -245,7 +249,29 @@ public sealed class ApiClient(HttpClient httpClient, SessionStore sessionStore) 
             ReadDecimal(root, "totalAmount") ?? 0m,
             ReadString(root, "paymentStatus") ?? string.Empty,
             ReadString(root, "status") ?? string.Empty,
-            lines), 200);
+            lines,
+            ReadDecimal(root, "discountPercent") ?? 0m,
+            ReadString(root, "paymentMethod") ?? "CASH"), 200);
+    }
+
+    /// <summary>Saves an edited invoice. The server re-prices it, moves the stock and writes the audit row.</summary>
+    public async Task<ApiResult<SaleDetailDto>> UpdateSaleAsync(Guid saleId, IReadOnlyList<SaleLineInput> lines,
+        IReadOnlyList<SalePaymentInput> payments, Guid? prescriptionId, CancellationToken cancellationToken)
+    {
+        var body = new
+        {
+            prescriptionId,
+            lines = lines.Select(line => new { batchId = line.BatchId, units = line.Units }),
+            payments = payments.Select(payment => new { method = payment.Method, amount = payment.Amount })
+        };
+
+        var response = await SendAsync(HttpMethod.Put, $"/sales/{saleId}", body, cancellationToken);
+        if (!response.IsSuccessStatusCode)
+        {
+            return ApiResult<SaleDetailDto>.Fail(await ReadErrorAsync(response, cancellationToken), (int)response.StatusCode);
+        }
+
+        return await GetSaleAsync(saleId, cancellationToken);
     }
 
     public async Task<ApiResult<ReturnResultDto>> CreateSalesReturnAsync(Guid saleId, string? reason,
@@ -967,6 +993,7 @@ public sealed class ApiClient(HttpClient httpClient, SessionStore sessionStore) 
             foreach (var element in rows.EnumerateArray())
             {
                 items.Add(new SalesInvoiceRowDto(
+                    ReadGuid(element, "id") ?? Guid.Empty,
                     ReadString(element, "invoiceNumber") ?? string.Empty,
                     ReadDateTime(element, "soldAt") ?? DateTimeOffset.MinValue,
                     ReadString(element, "customer") ?? string.Empty,

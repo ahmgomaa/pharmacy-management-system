@@ -157,7 +157,7 @@ public sealed class ReportsController(PmsDbContext db, ICurrentRequestContext re
             {
                 var day = from ?? DateOnly.FromDateTime(DateTime.UtcNow);
                 var rows = await db.Database.SqlQuery<DayReceiptRow>($"""
-                    SELECT s.invoice_number AS "InvoiceNumber",
+                    SELECT s.id AS "Id", s.invoice_number AS "InvoiceNumber",
                            s.sale_date AS "SoldAt",
                            s.total_amount AS "Total",
                            s.payment_status AS "PaymentStatus"
@@ -338,7 +338,7 @@ public sealed record StockRow(string Sku, string NameAr, string NameEn, decimal 
 
 public sealed record ExpiryRow(string Sku, string NameAr, string NameEn, string BatchNumber, DateOnly ExpiryDate, decimal OnHand);
 
-public sealed record SalesInvoiceRow(string InvoiceNumber, DateTimeOffset SoldAt, string Customer, string PaymentMethod,
+public sealed record SalesInvoiceRow(Guid Id, string InvoiceNumber, DateTimeOffset SoldAt, string Customer, string PaymentMethod,
     decimal Total, decimal Paid, decimal Remaining, string Status);
 
 public sealed record PurchaseInvoiceRow(string Supplier, string InvoiceNumber, DateOnly InvoiceDate, decimal Total,
