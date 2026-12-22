@@ -24,7 +24,7 @@ public static class AppHost
     public static PharmacyDatabase Database { get; private set; } = new(Pharmacy.Desktop.Core.Data.DatabaseConnection.Default);
 
     /// <summary>Who is at the till, which branch and which shift: filled at sign-in, read by every repository call.</summary>
-    public static Pharmacy.Desktop.Core.Data.SessionContext Session { get; } = new();
+    public static SessionContext Session => SessionContext.Current;
 
     public static void Initialize()
     {
@@ -51,6 +51,10 @@ public static class AppHost
             BaseAddress = new Uri(Config.ApiBaseUrl.TrimEnd('/') + "/"),
             Timeout = TimeSpan.FromSeconds(timeoutSeconds)
         };
+
+        // Sign-in and sign-out write the person and their branch into the database session here, once,
+        // rather than in each screen that needs them.
+        Sessions.Changed += signedIn => SessionBinder.Apply(Session, signedIn);
 
         ApiClient = new ApiClient(httpClient, Sessions);
         ModuleRegistry.Register(Navigation, ApiClient, Loc);
