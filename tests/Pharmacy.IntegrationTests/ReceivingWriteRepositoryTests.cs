@@ -23,6 +23,64 @@ public sealed class ReceivingWriteRepositoryTests(ApiFactory factory) : IClassFi
     }
 
     [Fact]
+    public async Task The_invoice_keeps_the_cash_the_company_discount_the_real_price_the_due_date_and_the_notes()
+    {
+        await using var db = NewContext();
+        var repository = new EfReceivingWriteRepository(db);
+
+        var productId = await CreateProductAsync(db);
+        var branchId = await db.Database.SqlQuery<Guid>($"""
+            SELECT id AS "Value" FROM branches WHERE is_active ORDER BY name_en LIMIT 1
+            """).FirstAsync();
+        var userId = await db.Database.SqlQuery<Guid>($"""
+            SELECT id AS "Value" FROM users ORDER BY id LIMIT 1
+            """).FirstAsync();
+        await PermissionGrants.GrantAsync(db, userId, "purchases.receive", "inventory.view");
+
+        var batchNumber = "TEST-DET-" + Guid.NewGuid().ToString("N")[..8].ToUpperInvariant();
+        var invoiceNumber = "INV-" + Guid.NewGuid().ToString("N")[..8].ToUpperInvariant();
+        var due = new DateOnly(2030, 3, 15);
+
+        var result = await repository.PostAsync(new GoodsReceiptWriteRequest(branchId, userId, null,
+            [new GoodsReceiptWriteLine(productId, batchNumber, new DateOnly(2030, 1, 1), 10m, 5m, "DAY",
+                DiscountAmount: 5m)],
+            SupplierInvoiceNumber: invoiceNumber,
+            SupplierInvoiceDate: new DateOnly(2030, 1, 2),
+            DueDate: due,
+            CashPaid: 20m,
+            CompanyDiscount: 3m,
+            RealPurchasePrice: 4.5m,
+            Notes: "short-dated pack swapped"));
+
+        Assert.True(result.Success, result.ErrorMessage);
+
+        var invoice = await db.Database.SqlQuery<InvoiceRow>($"""
+            SELECT cash_paid AS "CashPaid", company_discount_amount AS "CompanyDiscount",
+                   real_purchase_price AS "RealPrice", due_date AS "DueDate", notes AS "Notes",
+                   total_amount AS "Total"
+            FROM supplier_invoices WHERE supplier_id = (
+                SELECT supplier_id FROM supplier_invoices WHERE invoice_number = {invoiceNumber})
+            AND invoice_number = {invoiceNumber}
+            """).SingleAsync();
+
+        Assert.Equal(20m, invoice.CashPaid);
+        Assert.Equal(3m, invoice.CompanyDiscount);
+        Assert.Equal(4.5m, invoice.RealPrice);
+        Assert.Equal(due, invoice.DueDate);
+        Assert.Equal("short-dated pack swapped", invoice.Notes);
+        Assert.Equal(45m, invoice.Total);
+
+        // Cash beyond what the invoice leaves to pay is refused rather than recorded as an overpayment nobody
+        // meant to make.
+        var refused = await repository.PostAsync(new GoodsReceiptWriteRequest(branchId, userId, null,
+            [new GoodsReceiptWriteLine(productId, batchNumber + "-B", new DateOnly(2030, 1, 1), 1m, 5m, "DAY")],
+            SupplierInvoiceNumber: invoiceNumber + "-B",
+            CashPaid: 500m));
+        Assert.False(refused.Success);
+        Assert.Equal("CASH_EXCEEDS_PAYABLE", refused.ErrorCode);
+    }
+
+    [Fact]
     public async Task A_line_discount_reduces_the_payable_and_a_discount_that_leaves_nothing_to_pay_is_refused()
     {
         await using var db = NewContext();
@@ -277,6 +335,9 @@ public sealed class ReceivingWriteRepositoryTests(ApiFactory factory) : IClassFi
             JOIN batches b ON b.id = sb.batch_id
             WHERE sb.branch_id = {branchId} AND b.medicine_id = {productId} AND b.batch_number = {batchNumber}
             """).SingleAsync();
+
+    private sealed record InvoiceRow(decimal CashPaid, decimal CompanyDiscount, decimal? RealPrice, DateOnly? DueDate,
+        string? Notes, decimal Total);
 
     private sealed record MovementRow(string MovementType, decimal Quantity, string ReferenceType, Guid ReferenceId);
 

@@ -119,6 +119,63 @@ public sealed class ReceivingViewModel : ObservableObject
     public RelayCommand<ReceivingLineItem> RemoveLineCommand { get; }
     public RelayCommand ClearCommand { get; }
 
+    private decimal _cashPaid;
+    private decimal _companyDiscount;
+    private decimal? _realPurchasePrice;
+    private DateTime? _dueDate;
+    private string _notes = string.Empty;
+
+    /// <summary>What was handed to the distributor with the delivery. Recorded on the invoice; the drawer
+    /// movement itself is the supplier payment path's job.</summary>
+    public decimal CashPaid
+    {
+        get => _cashPaid;
+        set
+        {
+            var clamped = value < 0 ? 0 : value;
+            if (SetProperty(ref _cashPaid, clamped))
+            {
+                OnPropertyChanged(nameof(RemainingLabel));
+            }
+        }
+    }
+
+    /// <summary>The distributor's own discount, beside the ordinary one.</summary>
+    public decimal CompanyDiscount
+    {
+        get => _companyDiscount;
+        set
+        {
+            var clamped = value < 0 ? 0 : value;
+            if (SetProperty(ref _companyDiscount, clamped))
+            {
+                OnPropertyChanged(nameof(RemainingLabel));
+            }
+        }
+    }
+
+    /// <summary>The price actually negotiated, when it differs from the printed one.</summary>
+    public decimal? RealPurchasePrice
+    {
+        get => _realPurchasePrice;
+        set => SetProperty(ref _realPurchasePrice, value);
+    }
+
+    public DateTime? DueDate
+    {
+        get => _dueDate;
+        set => SetProperty(ref _dueDate, value);
+    }
+
+    public string Notes
+    {
+        get => _notes;
+        set => SetProperty(ref _notes, value ?? string.Empty);
+    }
+
+    /// <summary>What is still owed on this invoice after the cash handed over.</summary>
+    public string RemainingLabel => _loc.FormatMoney(Math.Max(0m, GrandTotal - CashPaid));
+
     private string _quickAddText = string.Empty;
 
     /// <summary>The quick-add box: a barcode or short code typed or scanned straight onto the delivery.</summary>
@@ -453,7 +510,13 @@ public sealed class ReceivingViewModel : ObservableObject
         IsBusy = true;
         try
         {
-            var result = await _gateway.PostAsync(supplierId, lines, invoiceNumber, CancellationToken.None);
+            var details = new ReceivingInvoiceDetails(
+                DueDate is { } due ? DateOnly.FromDateTime(due) : null,
+                CashPaid,
+                CompanyDiscount,
+                RealPurchasePrice,
+                string.IsNullOrWhiteSpace(Notes) ? null : Notes.Trim());
+            var result = await _gateway.PostAsync(supplierId, lines, invoiceNumber, CancellationToken.None, details);
             if (!result.IsSuccess || result.Value is null)
             {
                 StatusMessage = DescribeError(result.Error);
@@ -464,6 +527,10 @@ public sealed class ReceivingViewModel : ObservableObject
             StatusMessage = _loc["receiving.saved"] + " " + result.Value.ReceiptNumber;
             Lines.Clear();
             InvoiceNumber = string.Empty;
+            CashPaid = 0m;
+            CompanyDiscount = 0m;
+            RealPurchasePrice = null;
+            Notes = string.Empty;
             RaiseTotals();
             return true;
         }

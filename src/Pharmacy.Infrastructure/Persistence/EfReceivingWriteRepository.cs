@@ -247,13 +247,40 @@ public sealed class EfReceivingWriteRepository(PmsDbContext db) : IReceivingWrit
                 return rate <= 0m ? 0m : net - net / (1m + rate);
             }), 2, MidpointRounding.AwayFromZero);
 
+            // What he handed the distributor, the distributor's own discount beside the ordinary one, the real
+            // price he negotiated, the due date and his notes are part of the document, so they are written with
+            // it. The cash itself is not posted from here: paying a supplier moves the drawer, and that is the
+            // supplier payment path's job, not the delivery's.
+            if (request.CashPaid < 0m)
+            {
+                await transaction.RollbackAsync(cancellationToken);
+                return GoodsReceiptWriteResult.Fail("INVALID_REQUEST", "Cash paid cannot be negative.", 400);
+            }
+
+            if (request.CompanyDiscount < 0m)
+            {
+                await transaction.RollbackAsync(cancellationToken);
+                return GoodsReceiptWriteResult.Fail("INVALID_REQUEST", "The company discount cannot be negative.", 400);
+            }
+
+            if (request.CashPaid > subtotal - discountTotal)
+            {
+                await transaction.RollbackAsync(cancellationToken);
+                return GoodsReceiptWriteResult.Fail("CASH_EXCEEDS_PAYABLE",
+                    "The cash paid is more than the invoice leaves to pay.", 400);
+            }
+
             var invoiceId = Guid.NewGuid();
             await db.Database.ExecuteSqlInterpolatedAsync($"""
                 INSERT INTO supplier_invoices (id, supplier_id, goods_receipt_id, branch_id, invoice_number, invoice_date,
-                                               subtotal, discount_amount, tax_amount, total_amount, status)
+                                               due_date, subtotal, discount_amount, tax_amount, total_amount, status,
+                                               cash_paid, company_discount_amount, real_purchase_price, notes)
                 VALUES ({invoiceId}, {supplierId.Value}, {receiptId}, {branchId}, {invoiceNumber},
                         {request.SupplierInvoiceDate ?? DateOnly.FromDateTime(DateTime.UtcNow)},
-                        {subtotal}, {discountTotal}, 0, {subtotal - discountTotal}, 'UNPAID')
+                        {request.DueDate},
+                        {subtotal}, {discountTotal}, 0, {subtotal - discountTotal}, 'UNPAID',
+                        {request.CashPaid}, {request.CompanyDiscount}, {request.RealPurchasePrice},
+                        {(string.IsNullOrWhiteSpace(request.Notes) ? null : request.Notes.Trim())})
                 """, cancellationToken);
 
             foreach (var (line, _, _, name) in prepared)
