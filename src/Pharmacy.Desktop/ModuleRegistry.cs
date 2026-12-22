@@ -166,10 +166,18 @@ public static class ModuleRegistry
             }));
         navigation.Register(new ScreenDefinition("help.about", "menu.about", () => new PlaceholderView()));
 
+        // The basic data screens keep the lists the whole program is built on: companies, categories, shelves,
+        // doctors, couriers and the pharmacy's own bank and wallet accounts. The server they asked for is gone
+        // from the finished program, so they read and write the terminal's database and ask it for the
+        // permission at the moment of the write.
+        Pharmacy.Desktop.Core.Modules.BasicData.IBasicDataGateway BasicDataGateway() =>
+            new Pharmacy.Desktop.Core.Data.InProcessBasicDataGateway(
+                () => AppHost.Database.CreateContext(), AppHost.Session);
+
         navigation.Register(new ScreenDefinition("basicdata.companies", "menu.basicdata.companies",
             () => new CompaniesView { DataContext = new CompaniesViewModel(apiClient, loc) }));
         navigation.Register(new ScreenDefinition("basicdata.categories", "menu.basicdata.categories",
-            () => new CategoriesView { DataContext = new CategoriesViewModel(apiClient, loc) }));
+            () => new CategoriesView { DataContext = new CategoriesViewModel(BasicDataGateway(), loc) }));
         navigation.Register(new ScreenDefinition("basicdata.locations", "menu.basicdata.locations",
             () => new StorageLocationsView { DataContext = new StorageLocationsViewModel(apiClient, loc) }));
         navigation.Register(new ScreenDefinition("basicdata.doctors", "menu.basicdata.doctors",
