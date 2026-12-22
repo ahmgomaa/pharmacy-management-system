@@ -42,8 +42,8 @@ public sealed class ProductImportController(IItemImportWriter writer) : Controll
             return this.ProblemWithCode(StatusCodes.Status400BadRequest, "INVALID_REQUEST", "The file is empty.");
         }
 
-        var header = rows[0].Select(column => column.Trim().TrimStart('\uFEFF').ToLowerInvariant()).ToList();
-        var missing = ItemClassifier.RequiredColumns.Where(column => !header.Contains(column)).ToList();
+        var header = ItemImportPreview.ReadHeader(rows[0]);
+        var missing = ItemImportPreview.MissingColumns(header);
         if (missing.Count > 0)
         {
             return this.ProblemWithCode(StatusCodes.Status400BadRequest, "MISSING_COLUMNS",
@@ -51,50 +51,25 @@ public sealed class ProductImportController(IItemImportWriter writer) : Controll
         }
 
         var known = await writer.LoadKnownAsync(cancellationToken);
-        var seenBarcodes = new Dictionary<string, int>(StringComparer.Ordinal);
-        var counts = new Dictionary<string, int> { [ItemClassifier.AddStatus] = 0, [ItemClassifier.DuplicateStatus] = 0, [ItemClassifier.ConflictStatus] = 0, [ItemClassifier.ErrorStatus] = 0 };
-        var samples = new List<ImportPreviewRow>();
-        var conflicts = new List<ImportConflict>();
-        var withPackSize = 0;
-        var needsPackSize = 0;
-        var singleContainers = 0;
-        var packRows = new List<ImportPackRow>();
-        var needsRows = new List<ImportNeedsRow>();
 
-        for (var index = 1; index < rows.Count; index++)
-        {
-            var row = new ImportRow(header, rows[index], index + 1);
-            var status = ItemClassifier.Classify(row, known, seenBarcodes, conflicts, barcodePolicy);
-            counts[status]++;
-            if (samples.Count < 200)
-            {
-                samples.Add(new ImportPreviewRow(row.RowNumber, status, row.Name, row.Company, row.Barcode, row.Reason));
-            }
-
-            if (status == ItemClassifier.AddStatus)
-            {
-                ItemClassifier.CountPack(row, ref withPackSize, ref needsPackSize, packRows, needsRows);
-                if (row.IsSingleContainer)
-                {
-                    singleContainers++;
-                }
-            }
-        }
+        // The classification itself lives in the application layer: the desktop's import screen runs the
+        // same call over its own database, so the two cannot drift apart the way two copies do.
+        var preview = ItemImportPreview.Build(header, rows, known, barcodePolicy);
 
         return Ok(new
         {
             fileName = file.FileName,
-            totalRows = rows.Count - 1,
-            counts,
-            samples,
-            conflicts = conflicts.Take(200).ToList(),
-            conflictCount = conflicts.Count,
-            willAdd = counts[ItemClassifier.AddStatus],
-            withPackSize,
-            needsPackSize,
-            singleContainers,
-            packSamples = packRows.Take(200).ToList(),
-            needsSamples = needsRows.Take(200).ToList()
+            totalRows = preview.TotalRows,
+            counts = preview.Counts,
+            samples = preview.Samples,
+            conflicts = preview.Conflicts.Take(ItemImportPreview.SampleLimit).ToList(),
+            conflictCount = preview.ConflictCount,
+            willAdd = preview.WillAdd,
+            withPackSize = preview.WithPackSize,
+            needsPackSize = preview.NeedsPackSize,
+            singleContainers = preview.SingleContainers,
+            packSamples = preview.PackSamples.Take(ItemImportPreview.SampleLimit).ToList(),
+            needsSamples = preview.NeedsSamples.Take(ItemImportPreview.SampleLimit).ToList()
         });
     }
 
@@ -117,8 +92,13 @@ public sealed class ProductImportController(IItemImportWriter writer) : Controll
 
         using var reader = new StreamReader(file.OpenReadStream(), Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
         var rows = CsvReader.ReadAll(reader);
-        var header = rows[0].Select(column => column.Trim().TrimStart('\uFEFF').ToLowerInvariant()).ToList();
-        var missing = ItemClassifier.RequiredColumns.Where(column => !header.Contains(column)).ToList();
+        if (rows.Count == 0)
+        {
+            return this.ProblemWithCode(StatusCodes.Status400BadRequest, "INVALID_REQUEST", "The file is empty.");
+        }
+
+        var header = ItemImportPreview.ReadHeader(rows[0]);
+        var missing = ItemImportPreview.MissingColumns(header);
         if (missing.Count > 0)
         {
             return this.ProblemWithCode(StatusCodes.Status400BadRequest, "MISSING_COLUMNS",

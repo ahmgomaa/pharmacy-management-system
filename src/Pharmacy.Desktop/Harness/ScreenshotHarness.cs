@@ -117,28 +117,56 @@ public static class ScreenshotHarness
         var loc = Loc.Instance;
         loc.SetLanguage(false);
 
-        var loginViewModel = new LoginViewModel(new DemoApiClient(), new SessionStore(), loc)
+        // The door a pharmacist actually opens: the real sign-in screen, the real view model, the database the
+        // terminal sits on, and the password the installer set. A capture that starts past the login proves the
+        // screens behind it and nothing at all about the install.
+        var loginViewModel = AppHost.CreateLoginViewModel();
+        loginViewModel.Username = Environment.GetEnvironmentVariable("PMS_ADMIN_USER") is { Length: > 0 } adminUser
+            ? adminUser
+            : "admin";
+        var loginWindow = new LoginWindow { DataContext = loginViewModel };
+        Render(loginWindow, 520, 640, Path.Combine(directory, "01-login-en.png"));
+
+        var adminPassword = Environment.GetEnvironmentVariable("PMS_ADMIN_PASSWORD");
+        UserSession session;
+        if (string.IsNullOrWhiteSpace(adminPassword))
         {
-            Username = "admin"
-        };
-        Render(new LoginWindow { DataContext = loginViewModel }, 520, 640, Path.Combine(directory, "01-login-en.png"));
+            // A mode with no database behind it (the demo captures) cannot sign in, and says so where the run
+            // can see it instead of pretending the door opened.
+            var (userId, branchId) = await ResolveSessionIdentityAsync();
+            session = new UserSession
+            {
+                Token = "demo-token",
+                UserId = userId,
+                Username = "admin",
+                FullName = "System Administrator",
+                Permissions = ["users.manage", "medicines.view", "inventory.adjust", "purchases.create"],
+                DefaultBranchId = branchId,
+                ExpiresAt = DateTimeOffset.Now.AddHours(8)
+            };
+            File.AppendAllText(Path.Combine(directory, "timings.log"),
+                "01-login-en.png\tnot signed in: no admin password configured for this mode" + Environment.NewLine);
+        }
+        else
+        {
+            // The window is detached first: it shows the shell itself when a person signs in, and a capture
+            // does not want a second window opening underneath it.
+            loginWindow.DataContext = null;
+            loginViewModel.Password = adminPassword;
+            if (!await loginViewModel.SignInAsync())
+            {
+                throw new InvalidOperationException(
+                    "The program could not be signed into with the installer's admin password: "
+                    + (loginViewModel.ErrorMessage ?? "no reason given"));
+            }
+
+            session = AppHost.Sessions.Current
+                ?? throw new InvalidOperationException("Sign-in succeeded but left no session behind.");
+            loginWindow.Close();
+        }
 
         var liveClient = await TryCreateLiveClientAsync();
         var apiClient = liveClient ?? (IApiClient)new DemoApiClient();
-
-        // The session names a real user and branch when the database answers: the till's own reads go
-        // to the database now, and a made-up branch would ask it about a branch that does not exist.
-        var (userId, branchId) = await ResolveSessionIdentityAsync();
-        var session = new UserSession
-        {
-            Token = "demo-token",
-            UserId = userId,
-            Username = "admin",
-            FullName = "System Administrator",
-            Permissions = ["users.manage", "medicines.view", "inventory.adjust", "purchases.create"],
-            DefaultBranchId = branchId,
-            ExpiresAt = DateTimeOffset.Now.AddHours(8)
-        };
 
         AppHost.Sessions.Set(session);
 
@@ -157,6 +185,69 @@ public static class ScreenshotHarness
         CaptureMenuBar(loc, session, apiClient, directory);
 
         shellViewModel.Dispose();
+
+        // Inventory -> Import items from a file, opened the way a pharmacy opens it, writing to the database the
+        // terminal sits on. The label is asserted against the words the guide prints, so a renamed menu item
+        // cannot leave the guide pointing at a screen nobody can find.
+        var importFile = Environment.GetEnvironmentVariable("PMS_IMPORT_FILE");
+        if (string.IsNullOrWhiteSpace(importFile) || !File.Exists(importFile))
+        {
+            File.AppendAllText(Path.Combine(directory, "timings.log"),
+                "03-import-en.png\tskipped, no import file configured for this mode" + Environment.NewLine);
+        }
+        else
+        {
+            var importNavigation = new NavigationService();
+            ModuleRegistry.Register(importNavigation, apiClient, loc);
+            var importShellViewModel = new ShellViewModel(AppConfig.FromEnvironment(), session, importNavigation, loc,
+                new DemoApiClient());
+            var importWindow = new ShellWindow { DataContext = importShellViewModel };
+
+            await RenderAsync(importWindow, 1280, 760, Path.Combine(directory, "03-import-en.png"), async () =>
+            {
+                var label = loc["menu.importItems"];
+                if (!string.Equals(label, "Import items from a file", StringComparison.Ordinal))
+                {
+                    throw new InvalidOperationException(
+                        $"The menu item says '{label}'; the guide tells the pharmacy 'Import items from a file'.");
+                }
+
+                var importItem = importShellViewModel.MenuItems.FirstOrDefault(item => item.ScreenId == "catalog.import")
+                    ?? throw new InvalidOperationException("Inventory -> Import items from a file is not in the menu.");
+                importShellViewModel.OpenScreenCommand.Execute(importItem);
+
+                if (importNavigation.CurrentContent is not ProductImportView { DataContext: ProductImportViewModel import })
+                {
+                    throw new InvalidOperationException("The import screen did not open from its menu item.");
+                }
+
+                import.SetFile(importFile);
+                await import.PreviewAsync();
+                if (import.HasStatus)
+                {
+                    throw new InvalidOperationException("The import preview refused the file: " + import.StatusMessage);
+                }
+
+                if (import.Rows.Count == 0)
+                {
+                    throw new InvalidOperationException("The import preview listed no rows.");
+                }
+
+                await import.ImportAsync();
+                if (import.Failed > 0)
+                {
+                    throw new InvalidOperationException(
+                        "The import screen failed " + import.Failed + " row(s): " + string.Join(" | ", import.Failures));
+                }
+
+                if (import.Added <= 0)
+                {
+                    throw new InvalidOperationException("The import screen added no items, so the screen cannot write.");
+                }
+            });
+
+            importShellViewModel.Dispose();
+        }
 
         var saleNavigation = new NavigationService();
         ModuleRegistry.Register(saleNavigation, apiClient, loc);

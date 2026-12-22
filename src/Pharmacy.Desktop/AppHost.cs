@@ -26,11 +26,20 @@ public static class AppHost
     /// <summary>Who is at the till, which branch and which shift: filled at sign-in, read by every repository call.</summary>
     public static SessionContext Session => SessionContext.Current;
 
+    /// <summary>
+    /// Whether an API address was set up at all - an environment variable or the terminal's own settings. A
+    /// machine installed from docs/windows-install.md has none: it talks to PostgreSQL and nothing else, so
+    /// sign-in must not be spent on a connection that cannot answer.
+    /// </summary>
+    public static bool ServerConfigured { get; private set; }
+
     public static void Initialize()
     {
         // The administration screen keeps the terminal's address and printer in a local file; the
         // environment variable still wins when one is set, which is how CI and the screenshots run.
         var terminal = new ClientSettingsStore().Load();
+        ServerConfigured = !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("PMS_API_URL"))
+            || !string.IsNullOrWhiteSpace(terminal.ApiBaseUrl);
         if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("PMS_API_URL"))
             && !string.IsNullOrWhiteSpace(terminal.ApiBaseUrl))
         {
@@ -63,7 +72,14 @@ public static class AppHost
         TelemetryReporter.ConfigureFromSettings(terminal, Config.Version);
     }
 
-    public static LoginViewModel CreateLoginViewModel() => new(ApiClient, Sessions, Loc);
+    /// <summary>
+    /// The sign-in screen: the database the terminal sits on, and the server only when one was configured.
+    /// </summary>
+    public static LoginViewModel CreateLoginViewModel() =>
+        new(ApiClient, Sessions, Loc,
+            localSignIn: (username, password, cancellationToken) =>
+                new LocalSignIn(() => Database.CreateContext()).SignInAsync(username, password, cancellationToken),
+            serverConfigured: ServerConfigured);
 
     public static ShellViewModel CreateShellViewModel(UserSession session) =>
         new(Config, session, Navigation, Loc, ApiClient);

@@ -13,7 +13,8 @@ public sealed class ShellViewModel : ObservableObject, IDisposable
     [
         ("menu.sales", [("menu.sale", "sales.pos"), ("menu.returns", "sales.returns"), ("menu.returnsList", "sales.returnsList"), ("menu.shift", "sales.shift")]),
         ("menu.purchases", [("menu.receiving", "purchases.receiving"), ("menu.orders", "purchases.orders"), ("menu.supplierPayments", "purchases.supplierPayments")]),
-        ("menu.inventory", [("menu.products", "catalog.medicines"), ("menu.stockcount", "inventory.count"), ("menu.expiry", "inventory.expiry")]),
+        ("menu.inventory", [("menu.products", "catalog.medicines"), ("menu.importItems", "catalog.import"),
+            ("menu.stockcount", "inventory.count"), ("menu.expiry", "inventory.expiry")]),
         ("menu.clinical", [("prescription.title", "clinical.prescriptions")]),
         ("menu.shortages", [("menu.shortagesList", "inventory.shortages")]),
         ("menu.customers", [("menu.customersList", "customers.master"), ("menu.receivables", "customers.receivables"), ("menu.delivery", "delivery.orders")]),

@@ -1,0 +1,3 @@
+product_id,trade_name_en,trade_name_ar,company,category,dosage_form,route,strength,pack_size,primary_barcode,price,cost,quantity,expiry,ingredients,description_en
+PMS-0101,Zithromax 200mg 6 tabs,زيثروماكس 200 مجم 6 أقراص,Pfizer,Antibiotics,Tablets,ORAL,200 mg,6 tabs,6221023011010,96.00,78.00,40,2028-09-30,Azithromycin,Antibiotic for chest and throat infections
+PMS-0102,Ventolin Inhaler 100mcg,فنتولين بخاخ 100 ميكروجرام,GSK,Respiratory,Inhaler,INHALATION,100 mcg,200 doses,6221023011027,68.50,55.00,25,2028-12-31,Salbutamol,Relieves wheezing and shortness of breath

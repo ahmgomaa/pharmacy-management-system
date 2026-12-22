@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
+using Pharmacy.Desktop.Core.Data;
 using Pharmacy.Desktop.Core.Infrastructure;
 using Pharmacy.Desktop.Core.Localization;
 
@@ -14,6 +15,7 @@ public sealed class ProductImportViewModel : ObservableObject
     private const int BatchSize = 500;
 
     private readonly IApiClient _apiClient;
+    private readonly IItemImportGateway _import;
     private readonly Loc _loc;
     private string? _filePath;
     private string _fileName = string.Empty;
@@ -26,9 +28,10 @@ public sealed class ProductImportViewModel : ObservableObject
     private string _progress = string.Empty;
     private bool _hasReport;
 
-    public ProductImportViewModel(IApiClient apiClient, Loc loc)
+    public ProductImportViewModel(IApiClient apiClient, Loc loc, IItemImportGateway? importGateway = null)
     {
         _apiClient = apiClient;
+        _import = importGateway ?? new HttpItemImportGateway(apiClient);
         _loc = loc;
 
         Rows = new ObservableCollection<ImportPreviewRowDto>();
@@ -267,7 +270,7 @@ public sealed class ProductImportViewModel : ObservableObject
         IsBusy = true;
         try
         {
-            var result = await _apiClient.ImportPreviewAsync(_filePath, BarcodePolicy, CancellationToken.None);
+            var result = await _import.PreviewAsync(_filePath, BarcodePolicy, CancellationToken.None);
             if (!result.IsSuccess || result.Value is null)
             {
                 StatusMessage = result.Error?.Message ?? _loc["import.failed"];
@@ -330,7 +333,7 @@ public sealed class ProductImportViewModel : ObservableObject
             var hasMore = true;
             while (hasMore)
             {
-                var result = await _apiClient.ImportBatchAsync(_filePath, from, BatchSize, BarcodePolicy, CancellationToken.None);
+                var result = await _import.ImportBatchAsync(_filePath, from, BatchSize, BarcodePolicy, CancellationToken.None);
                 if (!result.IsSuccess || result.Value is null)
                 {
                     StatusMessage = result.Error?.Message ?? _loc["import.failed"];

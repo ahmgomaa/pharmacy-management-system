@@ -50,6 +50,16 @@ public static class ModuleRegistry
                         () => new Pharmacy.Infrastructure.Persistence.EfCatalogueRepository(AppHost.Database.CreateContext())))
             }));
 
+        // Inventory -> Import items from a file. The same screen a pharmacy reaches from the menu and the same
+        // control the dialog hosts; the write goes to the database in process, because the installed program
+        // has no server to post a file to.
+        navigation.Register(new ScreenDefinition("catalog.import", "menu.importItems",
+            () => new ProductImportView
+            {
+                DataContext = new ProductImportViewModel(apiClient, loc,
+                    new Pharmacy.Desktop.Core.Data.LocalItemImportGateway(() => AppHost.Database.CreateContext()))
+            }));
+
         navigation.Register(new ScreenDefinition("sales.pos", "menu.sales",
             () => new SaleView
             {
