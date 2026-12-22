@@ -652,7 +652,8 @@ public sealed class SaleViewModel : ObservableObject
         foreach (var line in lines)
         {
             builder.AppendLine(line.NameAr);
-            builder.AppendLine("  " + line.Units.ToString("0.###") + " x " + line.UnitPrice.ToString("0.00") + " = " + line.LineTotal.ToString("0.00"));
+            builder.AppendLine("  " + line.Units.ToString("0.###") + " " + line.UnitLabel + " x "
+                + line.UnitPrice.ToString("0.00") + " = " + line.LineTotal.ToString("0.00"));
         }
 
         builder.AppendLine(rule);
