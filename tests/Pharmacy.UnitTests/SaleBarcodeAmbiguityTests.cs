@@ -49,7 +49,11 @@ public sealed class SaleBarcodeAmbiguityTests
             CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<SaleCatalogueItem>>([]);
 
-        public Task<IReadOnlyList<SaleCatalogueItem>> GetByBarcodeMatchesAsync(string code, Guid branchId,
+        public Task<IReadOnlyList<Pharmacy.Application.Abstractions.SaleSummary>> SearchSalesAsync(
+        Guid branchId, string? receiptNo, Guid? customerId, int limit, CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<Pharmacy.Application.Abstractions.SaleSummary>>([]);
+
+    public Task<IReadOnlyList<SaleCatalogueItem>> GetByBarcodeMatchesAsync(string code, Guid branchId,
             CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<SaleCatalogueItem>>(
             [

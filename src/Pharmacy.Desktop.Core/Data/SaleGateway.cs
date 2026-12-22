@@ -17,6 +17,9 @@ public sealed class SaleGateway(IApiClient apiClient, Func<ISaleRepository>? rep
     /// </summary>
     public string? UnavailableReason { get; private set; }
 
+    /// <summary>The branch this terminal is signed in to, when it is.</summary>
+    public Guid? BranchId => session.BranchId;
+
     /// <summary>
     /// Whether the database answered the first time this gateway asked. A terminal whose database is down
     /// has to say so on the screen rather than throw on the next keystroke, and asking once keeps that
@@ -166,6 +169,29 @@ public sealed class SaleGateway(IApiClient apiClient, Func<ISaleRepository>? rep
                 new ApiErrorBody("SALE_WRITE_FAILED",
                     "The sale could not be written to this terminal's database: " + exception.GetBaseException().Message,
                     null), 500);
+        }
+    }
+
+    /// <summary>
+    /// A branch's sales, read from the terminal's own database. Null when there is no database, which is the one
+    /// case the caller takes to the server.
+    /// </summary>
+    public async Task<IReadOnlyList<SaleSummary>?> SearchSalesAsync(Guid branchId, string? receiptNo, Guid? customerId,
+        int limit, CancellationToken cancellationToken)
+    {
+        if (repositoryFactory is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            return await repositoryFactory().SearchSalesAsync(branchId, receiptNo, customerId, limit, cancellationToken);
+        }
+        catch (Exception exception)
+        {
+            UnavailableReason = exception.GetBaseException().Message;
+            return null;
         }
     }
 

@@ -60,7 +60,11 @@ public sealed class SaleBatchChoiceTests
             Task.FromResult(new SaleShift(Guid.NewGuid(), Guid.NewGuid(), branchId, openingAmount, "OPEN", DateTimeOffset.Now));
         public Task<IReadOnlyList<SaleCatalogueItem>> SearchAsync(string? term, Guid branchId, int limit = 20,
             CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<SaleCatalogueItem>>([]);
-        public Task<IReadOnlyList<SaleCatalogueItem>> GetByBarcodeMatchesAsync(string code, Guid branchId,
+        public Task<IReadOnlyList<Pharmacy.Application.Abstractions.SaleSummary>> SearchSalesAsync(
+        Guid branchId, string? receiptNo, Guid? customerId, int limit, CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<Pharmacy.Application.Abstractions.SaleSummary>>([]);
+
+    public Task<IReadOnlyList<SaleCatalogueItem>> GetByBarcodeMatchesAsync(string code, Guid branchId,
             CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<SaleCatalogueItem>>([]);
         public Task<SaleCatalogueItem?> GetByBarcodeAsync(string code, Guid branchId,
             CancellationToken cancellationToken = default) => Task.FromResult<SaleCatalogueItem?>(null);
