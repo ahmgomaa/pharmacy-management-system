@@ -10,6 +10,11 @@ on:
   push:
     paths:
       - '.github/workflows/desktop-serverless-screenshots.yml'
+      - 'src/Pharmacy.Desktop/Harness/**'
+      - 'src/Pharmacy.Desktop.Core/Data/**'
+      - 'src/Pharmacy.Infrastructure/Persistence/**'
+      - 'src/Pharmacy.Application/Abstractions/**'
+      - 'database/**'
 
 concurrency:
   group: desktop-serverless-screenshots-${{ github.ref }}
