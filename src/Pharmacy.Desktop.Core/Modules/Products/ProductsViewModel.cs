@@ -228,7 +228,8 @@ public sealed class ProductsViewModel : ObservableObject
         }
     }
 
-    public string CountLabel => Products.Count.ToString(CultureInfo.InvariantCulture) + " " + _loc["medicines.items"];
+    /// <summary>The strip already carries the caption, so the value is the number alone.</summary>
+    public string CountLabel => Products.Count.ToString("N0", CultureInfo.InvariantCulture);
 
     public string TotalOnHandLabel => Quantity(Products.Sum(product => product.OnHand));
 
@@ -256,6 +257,7 @@ public sealed class ProductsViewModel : ObservableObject
             {
                 OnPropertyChanged(nameof(CanQuarantine));
                 OnPropertyChanged(nameof(SelectedBatchBlocked));
+                OnPropertyChanged(nameof(ShowQuarantineReason));
                 QuarantineCommand.RaiseCanExecuteChanged();
             }
         }
@@ -279,6 +281,9 @@ public sealed class ProductsViewModel : ObservableObject
         _selectedBatch is not null && !IsBlocked(_selectedBatch) && !string.IsNullOrWhiteSpace(QuarantineReason);
 
     public bool SelectedBatchBlocked => _selectedBatch is not null && IsBlocked(_selectedBatch);
+
+    /// <summary>The reason belongs to a batch that can still be blocked, so it is hidden the rest of the time.</summary>
+    public bool ShowQuarantineReason => _selectedBatch is not null && !IsBlocked(_selectedBatch);
 
     public string QuarantineLabel => _loc["products.quarantine"] + " (F7)";
 
@@ -429,5 +434,5 @@ public sealed class ProductsViewModel : ObservableObject
 
     private void NotifyBatchHint() => OnPropertyChanged(nameof(ShowBatchHint));
 
-    private static string Quantity(decimal value) => value.ToString("0.###", CultureInfo.InvariantCulture);
+    private static string Quantity(decimal value) => value.ToString("#,##0.###", CultureInfo.InvariantCulture);
 }
