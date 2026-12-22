@@ -22,6 +22,8 @@ public sealed class OrdersViewModel : ObservableObject
     private SupplierDto? _selectedNewSupplier;
     private SupplierOption? _selectedSupplierFilter;
     private SupplierDto? _selectedReturnSupplier;
+    private SupplierReturnDto? _selectedReturn;
+    private Guid? _editingReturnId;
     private string? _statusMessage;
     private bool _isBusy;
     private int _selectedTab;
@@ -69,6 +71,9 @@ public sealed class OrdersViewModel : ObservableObject
         PostOrderCommand = new AsyncRelayCommand(PostOrderAsync, () => !IsBusy && NewOrderLines.Count > 0);
         ReceiveCommand = new AsyncRelayCommand(ReceiveAsync, () => !IsBusy && SelectedOrder?.CanReceive == true);
         PostReturnCommand = new AsyncRelayCommand(PostReturnAsync, () => !IsBusy && ReturnLines.Count > 0);
+        SaveDraftCommand = new AsyncRelayCommand(SaveDraftAsync, () => !IsBusy && ReturnLines.Count > 0);
+        DeleteDraftCommand = new AsyncRelayCommand(DeleteDraftAsync, () => !IsBusy && SelectedReturn?.IsDraft == true);
+        NewReturnCommand = new RelayCommand(ClearReturnEditor);
         NewOrderCommand = new RelayCommand(StartNewOrder);
         ClearCommand = new RelayCommand(ClearDraft);
         ApplyFiltersCommand = new AsyncRelayCommand(ApplyFiltersAsync, () => !IsBusy);
@@ -108,6 +113,9 @@ public sealed class OrdersViewModel : ObservableObject
     public AsyncRelayCommand PostOrderCommand { get; }
     public AsyncRelayCommand ReceiveCommand { get; }
     public AsyncRelayCommand PostReturnCommand { get; }
+    public AsyncRelayCommand SaveDraftCommand { get; }
+    public AsyncRelayCommand DeleteDraftCommand { get; }
+    public RelayCommand NewReturnCommand { get; }
     public RelayCommand NewOrderCommand { get; }
     public RelayCommand ClearCommand { get; }
     public AsyncRelayCommand ApplyFiltersCommand { get; }
@@ -264,6 +272,35 @@ public sealed class OrdersViewModel : ObservableObject
         get => _selectedReturnSupplier;
         set => SetProperty(ref _selectedReturnSupplier, value);
     }
+
+    public SupplierReturnDto? SelectedReturn
+    {
+        get => _selectedReturn;
+        set
+        {
+            if (SetProperty(ref _selectedReturn, value))
+            {
+                OnPropertyChanged(nameof(IsEditingDraft));
+                OnPropertyChanged(nameof(ReturnEditorTitle));
+                OnPropertyChanged(nameof(ReturnEditorHint));
+                DeleteDraftCommand.RaiseCanExecuteChanged();
+                if (value is { IsDraft: true })
+                {
+                    _ = LoadReturnEditorAsync(value);
+                }
+            }
+        }
+    }
+
+    public bool IsEditingDraft => _editingReturnId is not null;
+
+    public string ReturnEditorTitle => _editingReturnId is null
+        ? _loc["orders.newReturn"]
+        : _loc["orders.editingDraft"] + " " + (SelectedReturn?.Number ?? string.Empty);
+
+    public string ReturnEditorHint => _editingReturnId is null
+        ? _loc["orders.newReturnHint"]
+        : _loc["orders.editingDraftHint"];
 
     public string SearchText
     {
@@ -451,6 +488,8 @@ public sealed class OrdersViewModel : ObservableObject
                 PostOrderCommand.RaiseCanExecuteChanged();
                 ReceiveCommand.RaiseCanExecuteChanged();
                 PostReturnCommand.RaiseCanExecuteChanged();
+                SaveDraftCommand.RaiseCanExecuteChanged();
+                DeleteDraftCommand.RaiseCanExecuteChanged();
                 SearchProductsCommand.RaiseCanExecuteChanged();
                 SearchReturnProductsCommand.RaiseCanExecuteChanged();
             }
@@ -908,6 +947,31 @@ public sealed class OrdersViewModel : ObservableObject
             return false;
         }
 
+        if (_editingReturnId is { } draftId)
+        {
+            IsBusy = true;
+            try
+            {
+                var posted = await _gateway.PostReturnDraftAsync(draftId, CancellationToken.None);
+                if (!posted.IsSuccess || posted.Value is null)
+                {
+                    StatusMessage = DescribeError(posted.Error, _loc["orders.failed"]);
+                    return false;
+                }
+
+                var postedRow = ComposeCreatedReturn(posted.Value, new SupplierReturnInput(
+                    _selectedReturnSupplier?.Id, ReturnReason.Trim(), _returnType, [])) with { Status = "POSTED" };
+                ReplaceReturn(postedRow);
+                StatusMessage = _loc["orders.returned"] + " " + postedRow.Number + " · " + _loc.FormatMoney(postedRow.TotalCredit);
+                ClearReturnEditor();
+                return true;
+            }
+            finally
+            {
+                IsBusy = false;
+            }
+        }
+
         IsBusy = true;
         try
         {
@@ -935,6 +999,170 @@ public sealed class OrdersViewModel : ObservableObject
         {
             IsBusy = false;
         }
+    }
+
+    public async Task LoadReturnEditorAsync(SupplierReturnDto draft)
+    {
+        var result = await _gateway.GetReturnAsync(draft.Id, CancellationToken.None);
+        var header = result.IsSuccess && result.Value is not null ? result.Value : draft;
+
+        ReturnLines.Clear();
+        foreach (var line in header.Lines)
+        {
+            var batch = new BatchDto(line.BatchId, line.ProductId, line.BatchNumber, DateOnly.FromDateTime(DateTime.Today),
+                "ACTIVE", line.Quantity, line.Quantity > 0 ? Math.Round(line.Credit / line.Quantity, 2) : 0m);
+            ReturnLines.Add(new ReturnLineItem(line.Sku, line.ProductName, batch, line.Quantity));
+        }
+
+        ReturnReason = header.Reason;
+        ReturnType = string.Equals(header.ReturnType, "EXPIRY", StringComparison.OrdinalIgnoreCase) ? "EXPIRY" : "STANDARD";
+        _selectedReturnSupplier = Suppliers.FirstOrDefault(supplier => supplier.Id == header.SupplierId);
+        OnPropertyChanged(nameof(SelectedReturnSupplier));
+        _editingReturnId = header.Id;
+        OnPropertyChanged(nameof(IsEditingDraft));
+        OnPropertyChanged(nameof(ReturnEditorTitle));
+        OnPropertyChanged(nameof(ReturnEditorHint));
+        RaiseTotals();
+    }
+
+    public void ClearReturnEditor()
+    {
+        ReturnLines.Clear();
+        ReturnReason = string.Empty;
+        _editingReturnId = null;
+        _selectedReturn = null;
+        OnPropertyChanged(nameof(SelectedReturn));
+        OnPropertyChanged(nameof(IsEditingDraft));
+        OnPropertyChanged(nameof(ReturnEditorTitle));
+        OnPropertyChanged(nameof(ReturnEditorHint));
+        DeleteDraftCommand.RaiseCanExecuteChanged();
+        RaiseTotals();
+    }
+
+    public async Task<bool> SaveDraftAsync()
+    {
+        if (ReturnLines.Count == 0)
+        {
+            StatusMessage = _loc["orders.linesRequired"];
+            return false;
+        }
+
+        var missingBatch = ReturnLines.FirstOrDefault(line => line.SelectedBatch is null);
+        if (missingBatch is not null)
+        {
+            StatusMessage = _loc["orders.batchRequired"];
+            return false;
+        }
+
+        IsBusy = true;
+        try
+        {
+            var lines = ReturnLines.Select(line => new SupplierReturnLineInput(line.SelectedBatch!.Id, line.Quantity)).ToList();
+            var reason = string.IsNullOrWhiteSpace(ReturnReason) ? _loc["orders.draftReason"] : ReturnReason.Trim();
+
+            if (_editingReturnId is { } id)
+            {
+                var updated = await _gateway.UpdateReturnAsync(id, reason, lines, CancellationToken.None);
+                if (!updated.IsSuccess || updated.Value is null)
+                {
+                    StatusMessage = DescribeError(updated.Error, _loc["orders.failed"]);
+                    return false;
+                }
+
+                ReplaceReturn(updated.Value);
+                StatusMessage = _loc["orders.draftSaved"] + " " + updated.Value.Number;
+                return true;
+            }
+
+            var input = new SupplierReturnInput(_selectedReturnSupplier?.Id, reason, _returnType, lines, true);
+            var result = await _gateway.CreateReturnAsync(input, CancellationToken.None);
+            if (!result.IsSuccess || result.Value is null)
+            {
+                StatusMessage = DescribeError(result.Error, _loc["orders.failed"]);
+                return false;
+            }
+
+            var created = ComposeCreatedReturn(result.Value, input) with { Status = "DRAFT" };
+            _loadedReturns.Insert(0, created);
+            Returns.Insert(0, created);
+            _editingReturnId = created.Id;
+            _selectedReturn = created;
+            OnPropertyChanged(nameof(SelectedReturn));
+            OnPropertyChanged(nameof(IsEditingDraft));
+            OnPropertyChanged(nameof(ReturnEditorTitle));
+            OnPropertyChanged(nameof(ReturnEditorHint));
+            DeleteDraftCommand.RaiseCanExecuteChanged();
+            StatusMessage = _loc["orders.draftSaved"] + " " + created.Number;
+            RaiseTotals();
+            return true;
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    public async Task<bool> DeleteDraftAsync()
+    {
+        if (_editingReturnId is not { } id)
+        {
+            StatusMessage = _loc["orders.selectDraft"];
+            return false;
+        }
+
+        IsBusy = true;
+        try
+        {
+            var result = await _gateway.DeleteReturnAsync(id, CancellationToken.None);
+            if (!result.IsSuccess)
+            {
+                StatusMessage = DescribeError(result.Error, _loc["orders.failed"]);
+                return false;
+            }
+
+            var removed = _loadedReturns.FirstOrDefault(item => item.Id == id);
+            _loadedReturns.RemoveAll(item => item.Id == id);
+            var row = Returns.FirstOrDefault(item => item.Id == id);
+            if (row is not null)
+            {
+                Returns.Remove(row);
+            }
+
+            ClearReturnEditor();
+            StatusMessage = _loc["orders.draftDeleted"] + " " + (removed?.Number ?? string.Empty);
+            RaiseTotals();
+            return true;
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    private void ReplaceReturn(SupplierReturnDto updated)
+    {
+        for (var index = 0; index < Returns.Count; index++)
+        {
+            if (Returns[index].Id == updated.Id)
+            {
+                Returns[index] = updated;
+                break;
+            }
+        }
+
+        for (var index = 0; index < _loadedReturns.Count; index++)
+        {
+            if (_loadedReturns[index].Id == updated.Id)
+            {
+                _loadedReturns[index] = updated;
+                break;
+            }
+        }
+
+        _selectedReturn = updated;
+        OnPropertyChanged(nameof(SelectedReturn));
+        DeleteDraftCommand.RaiseCanExecuteChanged();
+        RaiseTotals();
     }
 
     /// <summary>The F9 action of whichever tab is open, so the key and the button run the same code.</summary>

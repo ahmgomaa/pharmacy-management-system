@@ -75,6 +75,13 @@ public sealed class DemoPurchasingGateway : IPurchasingGateway
                 "يونايتد للأدوية / UCP", new DateOnly(2026, 12, 5), "POSTED", 133.50m,
                 ReturnLines(("B2601", "أوغمنتين 1 جم 14 قرص", 3m, 44.50m)))
         ];
+
+        _returns.Insert(0, new SupplierReturnDto(Guid.Parse("bbbbbbbb-0000-0000-0000-000000000033"),
+            "PRET-20261221-5C4D10", "STANDARD", Multicare, "مالتي كير / MultiCare", new DateOnly(2026, 12, 21),
+            "DRAFT", 44.50m, ReturnLines(("B2604", "فنتولين بخاخ 100 ميكروجرام", 1m, 44.50m)))
+        {
+            Reason = "علبة تالفة / Damaged carton"
+        });
     }
 
     public Task<ApiResult<IReadOnlyList<SupplierDto>>> GetSuppliersAsync(string? query, CancellationToken cancellationToken)
@@ -191,11 +198,84 @@ public sealed class DemoPurchasingGateway : IPurchasingGateway
             "B" + DateTime.Now.ToString("yyMM"), string.Empty, line.Quantity, Math.Round(line.Quantity * 30m, 2))).ToList();
 
         var created = new SupplierReturnDto(Guid.NewGuid(), number, input.ReturnType, supplier.Id, supplier.Name,
-            DateOnly.FromDateTime(DateTime.Today), "POSTED",
+            DateOnly.FromDateTime(DateTime.Today), input.Draft ? "DRAFT" : "POSTED",
             Math.Round(lines.Sum(line => line.Credit), 2, MidpointRounding.AwayFromZero), lines);
 
         _returns.Insert(0, created);
         return Task.FromResult(ApiResult<SupplierReturnDto>.Ok(created, 201));
+    }
+
+    public Task<ApiResult<SupplierReturnDto>> GetReturnAsync(Guid id, CancellationToken cancellationToken)
+    {
+        var found = _returns.FirstOrDefault(item => item.Id == id);
+        return Task.FromResult(found is null
+            ? ApiResult<SupplierReturnDto>.Fail(new ApiErrorBody("NOT_FOUND", "No supplier return with that id.", null), 404)
+            : ApiResult<SupplierReturnDto>.Ok(found, 200));
+    }
+
+    public Task<ApiResult<SupplierReturnDto>> UpdateReturnAsync(Guid id, string reason,
+        IReadOnlyList<SupplierReturnLineInput> lines, CancellationToken cancellationToken)
+    {
+        var index = _returns.FindIndex(item => item.Id == id);
+        if (index < 0)
+        {
+            return Task.FromResult(ApiResult<SupplierReturnDto>.Fail(
+                new ApiErrorBody("NOT_FOUND", "No supplier return with that id.", null), 404));
+        }
+
+        if (!_returns[index].IsDraft)
+        {
+            return Task.FromResult(ApiResult<SupplierReturnDto>.Fail(
+                new ApiErrorBody("NOT_A_DRAFT", "Only a draft can be edited.", null), 409));
+        }
+
+        var mapped = lines.Select(line => new SupplierReturnLineDto(Guid.NewGuid(), line.BatchId, "B" + DateTime.Now.ToString("yyMM"),
+            string.Empty, line.Quantity, Math.Round(line.Quantity * 30m, 2))).ToList();
+        var updated = _returns[index] with
+        {
+            Lines = mapped,
+            TotalCredit = Math.Round(mapped.Sum(line => line.Credit), 2, MidpointRounding.AwayFromZero)
+        };
+
+        _returns[index] = updated;
+        return Task.FromResult(ApiResult<SupplierReturnDto>.Ok(updated, 200));
+    }
+
+    public Task<ApiResult<SupplierReturnDto>> PostReturnDraftAsync(Guid id, CancellationToken cancellationToken)
+    {
+        var index = _returns.FindIndex(item => item.Id == id);
+        if (index < 0)
+        {
+            return Task.FromResult(ApiResult<SupplierReturnDto>.Fail(
+                new ApiErrorBody("NOT_FOUND", "No supplier return with that id.", null), 404));
+        }
+
+        if (!_returns[index].IsDraft)
+        {
+            return Task.FromResult(ApiResult<SupplierReturnDto>.Fail(
+                new ApiErrorBody("NOT_A_DRAFT", "Only a draft can be posted.", null), 409));
+        }
+
+        var posted = _returns[index] with { Status = "POSTED" };
+        _returns[index] = posted;
+        return Task.FromResult(ApiResult<SupplierReturnDto>.Ok(posted, 200));
+    }
+
+    public Task<ApiResult<bool>> DeleteReturnAsync(Guid id, CancellationToken cancellationToken)
+    {
+        var index = _returns.FindIndex(item => item.Id == id);
+        if (index < 0)
+        {
+            return Task.FromResult(ApiResult<bool>.Fail(new ApiErrorBody("NOT_FOUND", "No supplier return with that id.", null), 404));
+        }
+
+        if (!_returns[index].IsDraft)
+        {
+            return Task.FromResult(ApiResult<bool>.Fail(new ApiErrorBody("NOT_A_DRAFT", "Only a draft can be deleted.", null), 409));
+        }
+
+        _returns.RemoveAt(index);
+        return Task.FromResult(ApiResult<bool>.Ok(true, 204));
     }
 
     private static PurchaseOrderDto Order(string id, string number, Guid supplierId, string supplierName, DateOnly orderDate,
