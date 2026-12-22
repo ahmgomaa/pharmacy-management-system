@@ -288,12 +288,22 @@ public sealed class EfSaleWriteRepository(PmsDbContext db) : ISaleWriteRepositor
 
         if (creditAmount > 0m && request.CustomerId is not null)
         {
-            // Lock the customer row so two tills cannot both spend the same remaining credit.
-            await db.Database.SqlQuery<Guid>($"""
-                SELECT c.id AS "Value" FROM customers c WHERE c.id = {request.CustomerId.Value} FOR UPDATE
+            // Lock the customer row so two tills cannot both spend the same remaining credit, then check the
+            // limit again under that lock. The check above the transaction is only a fast refusal: two sales
+            // that both pass it can still commit, and the second one takes credit the customer does not have.
+            var lockedLimit = await db.Database.SqlQuery<decimal>($"""
+                SELECT c.credit_limit AS "Value" FROM customers c WHERE c.id = {request.CustomerId.Value} FOR UPDATE
                 """).SingleAsync(cancellationToken);
 
             var balanceNow = await LedgerBalanceAsync(request.CustomerId.Value, cancellationToken);
+            var remainingNow = lockedLimit - balanceNow;
+            if (creditAmount > remainingNow)
+            {
+                await transaction.RollbackAsync(cancellationToken);
+                return SaleWriteResult.Fail("CREDIT_LIMIT_EXCEEDED",
+                    $"The customer has {remainingNow:0.00} of credit left and {creditAmount:0.00} was put on account.");
+            }
+
             await db.Database.ExecuteSqlInterpolatedAsync($"""
                 INSERT INTO customer_ledger (customer_id, branch_id, document_type, document_id, debit, credit, balance_after)
                 VALUES ({request.CustomerId.Value}, {request.BranchId}, 'SALE', {saleId}, {creditAmount}, 0,
