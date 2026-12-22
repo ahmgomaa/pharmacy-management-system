@@ -204,9 +204,13 @@ public sealed class ImportRow
 
         /// <summary>
         /// One bottle, tube, spray or ampoule is what you sell, so those rows need no pack size and must
-        /// not appear on the list of rows that do.
+        /// not appear on the list of rows that do. A row that states how many pieces are inside is not one
+        /// of these, whatever its form says: a cream in twelve sachets is twelve sachets to sell, so it
+        /// belongs with the rows that came with a pack size and nowhere else. Counting it in both columns
+        /// is what made the three figures add up to more rows than the file has.
         /// </summary>
-        public bool IsSingleContainer => FormKey is { } form && SingleContainerForms.Contains(form);
+        public bool IsSingleContainer =>
+            FormKey is { } form && SingleContainerForms.Contains(form) && PiecesPerPack is not > 1;
 
         private static readonly HashSet<string> SingleContainerForms = new(StringComparer.Ordinal)
         {

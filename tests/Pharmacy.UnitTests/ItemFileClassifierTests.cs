@@ -95,5 +95,11 @@ public sealed class ItemFileClassifierTests
         Assert.Equal(12_649, withPackSize);
         Assert.Equal(10_407, needsPackSize);
         Assert.Equal(15_671, singleContainers);
+
+        // The three lists are a partition of the rows that were added: every imported row is on exactly one
+        // of them, so the numbers have to add up. This is the check that catches a classifier counting a row
+        // twice - a container that states its piece count was on two lists, and the figures came to 38,757
+        // against 38,727 added, which is how it was found.
+        Assert.Equal(counts[ItemClassifier.AddStatus], withPackSize + needsPackSize + singleContainers);
     }
 }
