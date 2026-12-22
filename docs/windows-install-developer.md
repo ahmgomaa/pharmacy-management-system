@@ -38,6 +38,10 @@ installing a till should never read a paragraph about a CI artifact and think th
 The artifact is `windows-clean-install` (screenshots, sidecars, install log). A failed screen writes a sidecar
 next to its frame and the step fails by name, so a blank frame cannot pass as a green job.
 
+A new screen is not proved until it is in that list. `ScreenshotHarness` walks a fixed list of screens, so one
+nobody added there is never photographed and no run goes red about it; add its capture step in the same commit
+as the screen.
+
 ## Where the program's own paths are
 
 - Sign-in: `Pharmacy.Desktop.Core/Data/LocalSignIn.cs` runs the API's `LoginHandler` over the terminal's own
