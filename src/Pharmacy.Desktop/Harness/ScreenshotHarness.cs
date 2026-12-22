@@ -129,7 +129,6 @@ public static class ScreenshotHarness
             Username = "admin",
             FullName = "System Administrator",
             Permissions = ["users.manage", "medicines.view", "inventory.adjust", "purchases.create"],
-            DefaultBranchId = Guid.NewGuid(),
             DefaultBranchId = branchId,
             ExpiresAt = DateTimeOffset.Now.AddHours(8)
         };
