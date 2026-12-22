@@ -23,6 +23,14 @@ The fifteen screens of section 11 of the design document, plus the expiry screen
 | 17 | Controlled register report | Built | `GET /controlled-register` over a date range: every entry with its sequence, date and time, medicine, class, quantity, batch, patient, prescriber, pharmacist, prescription and invoice, with the entry count and the total quantity. F5 runs it again. Reached from the Reports menu. |
 | 18 | Expiry management | Built | Three horizon cards, next 30, 31 to 60 and 61 to 90 days, each listing its batches sorted by days left with item, batch, expiry, days left, on hand, cost value and status, and each carrying its own total value at risk; the header carries the 90 day total. A row can be quarantined or released (inventory.adjust), written into a draft supplier return (purchases.create) that moves no stock until it is posted, or counted as that one batch, which puts the batch on the stock count sheet. Buttons a user's permissions do not cover are hidden, and the API refusal stays underneath. Batches already expired but still in stock sit in the 30 day card with negative days left. Reached from the Inventory menu. |
 
+<<<<<<< HEAD
+=======
+Every screen is captured at the size the harness asks for, 1280x760 for the full screens, 520x640 for the login window and
+640x430 for the customer dialog, so a screen with many fixed columns is checked at the same width as the rest.
+
+Screenshots come from the desktop workflow run on Windows. The run writes twenty: login, the shell in English and Arabic, the menu bar, the sale screen, the return, the shift, goods receiving, the customers list and its dialog, products and batches, the stock count, the dashboard, orders and suppliers, prescriptions and the controlled register, the reports, the patient card and the controlled register report.
+
+>>>>>>> origin/feat/basic-data-screens
 ## Basic data
 
 Six master screens behind the Basic data menu. Each one is the same shape: a search field, a grid, a
@@ -45,10 +53,14 @@ under the field that failed, the error line above the buttons, Save on F9 and Ca
 already used, a duplicate shelf code and a stale row version come back from the server into that error line.
 
 Screenshots come from the desktop workflow run on Windows. The run writes seventeen: login, the shell in English and Arabic, the menu bar, the sale screen, the return, the shift, goods receiving, the customers list and its dialog, products and batches, the stock count, the dashboard, orders and suppliers, prescriptions and the controlled register, and the reports.
+<<<<<<< HEAD
 Every screen is captured at the size the harness asks for, 1280x760 for the full screens, 520x640 for the login window and
 640x430 for the customer dialog, so a screen with many fixed columns is checked at the same width as the rest.
 
 Screenshots come from the desktop workflow run on Windows. The run writes twenty-one: login, the shell in English and Arabic, the menu bar, the sale screen, the return, the shift, goods receiving, the customers list and its dialog, products and batches, the stock count, the dashboard, orders and suppliers, supplier balances and payments, prescriptions and the controlled register, the reports, the patient card and the controlled register report.
+=======
+
+>>>>>>> origin/feat/basic-data-screens
 ## Shell
 
 The top line is a classic drop-down menu bar: Sales, Purchases, Inventory, Shortages, Customers, Suppliers, Finance, Reports, Basic data, System and Help, each holding its screens, in Arabic right to left and in English left to right. The pharmacy name, branch, register, version, working date, clock, user, shift, connection state and the language toggle sit in a status band under the menu bar.

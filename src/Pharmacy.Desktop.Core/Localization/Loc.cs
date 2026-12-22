@@ -1007,6 +1007,10 @@ public sealed class Loc : ObservableObject
         ["menu.basicdata.doctors"] = ("الأطباء", "Doctors"),
         ["menu.basicdata.couriers"] = ("المناديب", "Couriers"),
         ["menu.basicdata.accounts"] = ("البنوك والمحافظ", "Banks and wallets"),
+<<<<<<< HEAD
+=======
+
+>>>>>>> origin/feat/basic-data-screens
         ["patient.title"] = ("بطاقة المريض", "Patient card"),
         ["patient.search"] = ("بحث بالاسم أو الموبايل أو الكود (F2)", "Search by name, mobile or code (F2)"),
         ["patient.open"] = ("فتح البطاقة", "Open card"),
