@@ -18,7 +18,7 @@ namespace Pharmacy.Api.Controllers;
 public sealed class ReorderController(PmsDbContext db, ICurrentRequestContext requestContext) : ControllerBase
 {
     [HttpGet("/reorder-suggestions")]
-    [RequirePermission("medicines.view")]
+    [RequirePermission("purchases.create")]
     public async Task<IActionResult> List([FromQuery] string? q = null, [FromQuery] int page = 1,
         [FromQuery] int pageSize = 100, CancellationToken cancellationToken = default)
     {
@@ -62,7 +62,7 @@ public sealed class ReorderController(PmsDbContext db, ICurrentRequestContext re
             ),
             last_delivery AS (
                 SELECT DISTINCT ON (gri.medicine_id)
-                       gri.medicine_id, gri.unit_cost, gr.supplier_id, gr.posted_at
+                       gri.medicine_id, gri.effective_unit_cost, gr.supplier_id, gr.posted_at
                 FROM goods_receipt_items gri
                 JOIN goods_receipts gr ON gr.id = gri.goods_receipt_id AND gr.status = 'POSTED'
                 ORDER BY gri.medicine_id, gr.posted_at DESC
@@ -75,7 +75,7 @@ public sealed class ReorderController(PmsDbContext db, ICurrentRequestContext re
                    round(((coalesce(sold.qty30, 0) - coalesce(returned.qty30, 0)) / 30.0)::numeric, 3) AS "PerDay30",
                    round(((coalesce(sold.qty90, 0) - coalesce(returned.qty90, 0)) / 90.0)::numeric, 3) AS "PerDay90",
                    coalesce(m.units_per_pack, 1)::int AS "PackSize",
-                   coalesce(last_delivery.unit_cost, latest.effective_unit_cost, 0)::numeric AS "LastCost",
+                   coalesce(last_delivery.effective_unit_cost, latest.effective_unit_cost, 0)::numeric AS "LastCost",
                    coalesce(last_delivery.supplier_id, latest.supplier_id) AS "LastSupplierId",
                    s.name AS "LastSupplierName",
                    last_delivery.posted_at AS "LastDeliveredAt"
@@ -103,12 +103,33 @@ public sealed class ReorderController(PmsDbContext db, ICurrentRequestContext re
             LIMIT {pageSize} OFFSET {offset}
             """).ToListAsync(cancellationToken);
 
+        var totalCount = await db.Database.SqlQuery<int>($"""
+            WITH available AS (
+                SELECT b.medicine_id,
+                       coalesce(sum(CASE WHEN b.status = 'ACTIVE' AND b.expiration_date >= CURRENT_DATE
+                                         THEN sb.on_hand - sb.reserved ELSE 0 END), 0)::numeric AS qty
+                FROM batches b
+                JOIN stock_balances sb ON sb.batch_id = b.id AND sb.branch_id = {branchId}
+                GROUP BY b.medicine_id
+            )
+            SELECT count(*)::int AS "Value"
+            FROM medicines m
+            LEFT JOIN available ON available.medicine_id = m.id
+            WHERE m.is_active
+              AND m.minimum_stock > 0
+              AND coalesce(available.qty, 0) < m.minimum_stock
+              AND (CAST({term} AS text) IS NULL
+                   OR m.name_ar ILIKE '%' || CAST({term} AS text) || '%'
+                   OR m.name_en ILIKE '%' || CAST({term} AS text) || '%'
+                   OR m.sku ILIKE '%' || CAST({term} AS text) || '%')
+            """).SingleAsync(cancellationToken);
+
         return Ok(new
         {
             items,
             page,
             pageSize,
-            totalCount = items.Count,
+            totalCount,
             definition = "An item is suggested when what can be sold is under its minimum stock. Available counts active, unexpired batches less what is reserved; the sales rate is units sold minus units returned over the window divided by its days; the last cost and supplier come from the most recent posted goods receipt, or from the newest batch when nothing was received yet."
         });
     }

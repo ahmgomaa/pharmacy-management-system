@@ -491,6 +491,11 @@ public sealed class OrdersViewModel : ObservableObject
             await LoadSuppliersAsync();
             await LoadOrdersAsync();
             await LoadReturnsAsync();
+            if (SelectedTab == 4)
+            {
+                await FetchReorderAsync();
+            }
+
             StatusMessage = null;
         }
         finally
@@ -998,6 +1003,18 @@ public sealed class OrdersViewModel : ObservableObject
         IsBusy = true;
         try
         {
+            await FetchReorderAsync();
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    /// <summary>Reads the suggestions without touching the busy flag, so a reload can run inside another action.</summary>
+    private async Task FetchReorderAsync()
+    {
+        {
             var result = await _gateway.GetReorderSuggestionsAsync(null, CancellationToken.None);
             ReorderGroups.Clear();
             SelectedReorderGroup = null;
@@ -1024,10 +1041,6 @@ public sealed class OrdersViewModel : ObservableObject
             OnPropertyChanged(nameof(ReorderCountLabel));
             OnPropertyChanged(nameof(ReorderLines));
             OnPropertyChanged(nameof(ReorderTotalLabel));
-        }
-        finally
-        {
-            IsBusy = false;
         }
     }
 
@@ -1065,6 +1078,10 @@ public sealed class OrdersViewModel : ObservableObject
             _loadedOrders.Insert(0, created);
             Orders.Insert(0, created);
             OnPropertyChanged(nameof(VisibleOrders));
+
+            // The suggestion list is re-read before the confirmation is written, so the buyer sees the order
+            // number and the group he just ordered is gone from the list instead of inviting a second order.
+            await FetchReorderAsync();
             StatusMessage = _loc["orders.created"] + " " + created.Number;
             SelectedTab = 1;
             SelectedOrder = created;

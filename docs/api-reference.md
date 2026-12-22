@@ -20,6 +20,7 @@ Conventions:
 | `POST /products` | POST | `/products` | `medicines.create` | Create a product | `ProductWriteRequest` | 201 with the created record, or 200 for actions | `DUPLICATE_SKU`, `INVALID_REQUEST` |
 | `PUT /products/{id:guid}` | PUT | `/products/{id:guid}` | `medicines.edit` | Update a product | `ProductWriteRequest` | 200 with the updated record | `INVALID_REQUEST`, `NOT_FOUND`, `ROW_VERSION_CONFLICT` |
 | `POST /purchase-orders` | POST | `/purchase-orders` | `purchases.create` | Raise a purchase order with lines | `PurchaseOrderRequest` | 201 with the created record, or 200 for actions | `INVALID_REQUEST`, `NOT_ALLOWED`, `NOT_FOUND` |
+| `GET /reorder-suggestions` | GET | `/reorder-suggestions?q=&page=&pageSize=` | `purchases.create` | What to buy next: items whose sellable stock is under their minimum stock, with the sales rate, pack size and last cost and supplier | - | 200 with the rows, `page`, `pageSize`, `totalCount` and a `definition` string | `NOT_ALLOWED` |
 | `GET /purchase-orders` | GET | `/purchase-orders?status=&supplierId=&from=&to=&page=&pageSize=` | `purchases.create` | Paged purchase orders for the branch | - | 200 `PagedResult<PurchaseOrderRow>` | `NOT_ALLOWED` |
 | `GET /purchase-orders/{id}` | GET | `/purchase-orders/{id}` | `purchases.create` | One purchase order with its lines and received quantities | - | 200 `{ order, lines }` | `NOT_ALLOWED`, `NOT_FOUND` |
 | `POST /traceability/batches/{id}/release` | POST | `/traceability/batches/{id}/release` | `inventory.adjust` | Undo a quarantine taken by mistake: the batch goes back on sale and the units come back | `{ reason }` | 200 with `{ id, batchNumber, status, restored, reason }` | `NOT_FOUND`, `NOT_QUARANTINED` |
@@ -78,6 +79,13 @@ A stock count records the person who counted it (`counted_by`) when it is create
 approver in `{ "approverId": "..." }`. The approver has to be an active user other than the counter; the
 schema's `CHECK (approved_by <> counted_by)` is what that enforces. A count posted without an approver by the
 person who counted it answers 409 `APPROVER_REQUIRED`, and naming the counter answers 409 `SELF_APPROVAL`.
+
+`GET /reorder-suggestions` suggests an item when its available stock is under its minimum stock. Available counts
+active, unexpired batches less what is reserved; the sales rate is units sold minus units returned over the window
+divided by its days; the last cost and supplier come from the most recent posted goods receipt's effective unit
+cost (the cost spread over any bonus units), or from the newest batch when nothing was received yet. The desktop
+turns a supplier's group into a purchase order, and the quantities it proposes are a proposal only: the buyer
+edits them and the order is raised through the normal purchase-order route.
 
 Consumption is computed from the sale lines and the posted returns every time it is read. It is defined as units sold in the window, minus units returned against those sales in the same window, divided by the days in the window, so returns reduce consumption and no cached counter can drift.
 

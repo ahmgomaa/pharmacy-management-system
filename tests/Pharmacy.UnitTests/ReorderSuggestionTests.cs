@@ -159,4 +159,21 @@ public sealed class ReorderSuggestionTests
         Assert.True(viewModel.IsTabReorder);
         Assert.Equal("Create order F9", viewModel.PrimaryActionLabel);
     }
+
+    [Fact]
+    public async Task Refreshing_while_the_reorder_tab_is_open_reads_the_suggestions_again()
+    {
+        var loc = new Loc();
+        loc.SetLanguage(false);
+        var viewModel = new OrdersViewModel(new DemoPurchasingGateway(), new DemoApiClient(), loc);
+        await viewModel.LoadAsync();
+        viewModel.SelectedTab = 4;
+        await viewModel.LoadReorderAsync();
+
+        viewModel.ReorderGroups.Clear();
+        await viewModel.LoadAsync();
+
+        Assert.NotEmpty(viewModel.ReorderGroups);
+        Assert.NotNull(viewModel.SelectedReorderGroup);
+    }
 }
