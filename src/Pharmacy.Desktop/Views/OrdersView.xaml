@@ -93,12 +93,32 @@
 
             <controls:ScreenLayout.MainContent>
                 <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="1.5*" />
-                        <ColumnDefinition Width="2*" />
-                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
 
-                    <DataGrid x:Name="OrdersGrid" Grid.Column="0" Margin="4" AutoGenerateColumns="False" IsReadOnly="True"
+                    <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="2,2,0,4">
+                        <ToggleButton Style="{StaticResource SegmentedFirst}" IsChecked="{Binding IsTabNew, Mode=TwoWay}"
+                                      Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.tab.new]}" />
+                        <ToggleButton Style="{StaticResource SegmentedMiddle}" IsChecked="{Binding IsTabOrder, Mode=TwoWay}"
+                                      Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.tab.order]}" />
+                        <ToggleButton Style="{StaticResource SegmentedMiddle}" IsChecked="{Binding IsTabReturns, Mode=TwoWay}"
+                                      Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.tab.returns]}" />
+                        <ToggleButton Style="{StaticResource SegmentedMiddle}" IsChecked="{Binding IsTabBalances, Mode=TwoWay}"
+                                      Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.tab.balances]}" />
+                        <ToggleButton Style="{StaticResource SegmentedLast}" IsChecked="{Binding IsTabReorder, Mode=TwoWay}"
+                                      Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.tab.reorder]}" />
+                    </StackPanel>
+
+                    <Grid Grid.Row="1">
+                        <Grid Visibility="{Binding IsSectionsVisible, Converter={StaticResource BoolToVisibility}}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="1.5*" />
+                                <ColumnDefinition Width="2*" />
+                            </Grid.ColumnDefinitions>
+
+                            <DataGrid x:Name="OrdersGrid" Grid.Column="0" Margin="4" AutoGenerateColumns="False" IsReadOnly="True"
                               ItemsSource="{Binding VisibleOrders}" SelectedItem="{Binding SelectedOrder}">
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.number]}"
@@ -119,27 +139,8 @@
                         </DataGrid.Columns>
                     </DataGrid>
 
-                    <Grid Grid.Column="1" Margin="0,4,4,4">
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="*" />
-                        </Grid.RowDefinitions>
-
-                        <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="2,0,0,4">
-                            <ToggleButton Style="{StaticResource SegmentedFirst}" IsChecked="{Binding IsTabNew, Mode=TwoWay}"
-                                          Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.tab.new]}" />
-                            <ToggleButton Style="{StaticResource SegmentedMiddle}" IsChecked="{Binding IsTabOrder, Mode=TwoWay}"
-                                          Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.tab.order]}" />
-                            <ToggleButton Style="{StaticResource SegmentedMiddle}" IsChecked="{Binding IsTabReturns, Mode=TwoWay}"
-                                          Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.tab.returns]}" />
-                            <ToggleButton Style="{StaticResource SegmentedMiddle}" IsChecked="{Binding IsTabBalances, Mode=TwoWay}"
-                                          Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.tab.balances]}" />
-                            <ToggleButton Style="{StaticResource SegmentedLast}" IsChecked="{Binding IsTabReorder, Mode=TwoWay}"
-                                          Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.tab.reorder]}" />
-                        </StackPanel>
-
-                        <Grid Grid.Row="1">
-                        <Grid Visibility="{Binding IsTabNew, Converter={StaticResource BoolToVisibility}}">
+                            <Grid Grid.Column="1">
+<Grid Visibility="{Binding IsTabNew, Converter={StaticResource BoolToVisibility}}">
                             <Grid Margin="6">
                                 <Grid.RowDefinitions>
                                     <RowDefinition Height="Auto" />
@@ -217,7 +218,7 @@
                                 </DataGrid>
                             </Grid>
                         </Grid>
-                        <Grid Visibility="{Binding IsTabOrder, Converter={StaticResource BoolToVisibility}}">
+<Grid Visibility="{Binding IsTabOrder, Converter={StaticResource BoolToVisibility}}">
                             <Grid Margin="6">
                                 <Grid.RowDefinitions>
                                     <RowDefinition Height="Auto" />
@@ -334,7 +335,7 @@
                                 </DataGrid>
                             </Grid>
                         </Grid>
-                        <Grid Visibility="{Binding IsTabReturns, Converter={StaticResource BoolToVisibility}}">
+<Grid Visibility="{Binding IsTabReturns, Converter={StaticResource BoolToVisibility}}">
                             <Grid Margin="6">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="1.05*" />
@@ -445,8 +446,44 @@
                                 </Grid>
                             </Grid>
                         </Grid>
+<Grid Visibility="{Binding IsTabBalances, Converter={StaticResource BoolToVisibility}}">
+                            <DataGrid Margin="6" AutoGenerateColumns="False" IsReadOnly="True" ItemsSource="{Binding Balances}">
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.code]}"
+                                                        Binding="{Binding SupplierCode}" Width="86" MinWidth="86" />
+                                    <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.supplier]}"
+                                                        Binding="{Binding Name}" Width="*" MinWidth="180" />
+                                    <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.phone]}"
+                                                        Binding="{Binding Phone}" Width="110" MinWidth="110" />
+                                    <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.taxNo]}"
+                                                        Binding="{Binding TaxRegNo}" Width="110" MinWidth="110" />
+                                    <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.opening]}"
+                                                        Binding="{Binding OpeningBalance, StringFormat={}{0:0.00}}" Width="92" MinWidth="92">
+                                        <DataGridTextColumn.ElementStyle>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="FlowDirection" Value="LeftToRight" />
+                                                <Setter Property="HorizontalAlignment" Value="Right" />
+                                            </Style>
+                                        </DataGridTextColumn.ElementStyle>
+                                    </DataGridTextColumn>
+                                    <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.balance]}"
+                                                        Binding="{Binding Balance, StringFormat={}{0:0.00}}" Width="100" MinWidth="100">
+                                        <DataGridTextColumn.ElementStyle>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="FlowDirection" Value="LeftToRight" />
+                                                <Setter Property="HorizontalAlignment" Value="Right" />
+                                                <Setter Property="FontWeight" Value="SemiBold" />
+                                                <Setter Property="Foreground" Value="{StaticResource TertiaryBrush}" />
+                                            </Style>
+                                        </DataGridTextColumn.ElementStyle>
+                                    </DataGridTextColumn>
+                                </DataGrid.Columns>
+                            </DataGrid>
+                        </Grid>
+                            </Grid>
+                        </Grid>
 
-                        <Grid Visibility="{Binding IsTabReorder, Converter={StaticResource BoolToVisibility}}">
+<Grid Visibility="{Binding IsTabReorder, Converter={StaticResource BoolToVisibility}}">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="1*" MinWidth="260" />
                                 <ColumnDefinition Width="2.2*" />
@@ -502,41 +539,6 @@
                                     </DataGrid.Columns>
                                 </DataGrid>
                             </Grid>
-                        </Grid>
-                        <Grid Visibility="{Binding IsTabBalances, Converter={StaticResource BoolToVisibility}}">
-                            <DataGrid Margin="6" AutoGenerateColumns="False" IsReadOnly="True" ItemsSource="{Binding Balances}">
-                                <DataGrid.Columns>
-                                    <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.code]}"
-                                                        Binding="{Binding SupplierCode}" Width="86" MinWidth="86" />
-                                    <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.supplier]}"
-                                                        Binding="{Binding Name}" Width="*" MinWidth="180" />
-                                    <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.phone]}"
-                                                        Binding="{Binding Phone}" Width="110" MinWidth="110" />
-                                    <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.taxNo]}"
-                                                        Binding="{Binding TaxRegNo}" Width="110" MinWidth="110" />
-                                    <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.opening]}"
-                                                        Binding="{Binding OpeningBalance, StringFormat={}{0:0.00}}" Width="92" MinWidth="92">
-                                        <DataGridTextColumn.ElementStyle>
-                                            <Style TargetType="TextBlock">
-                                                <Setter Property="FlowDirection" Value="LeftToRight" />
-                                                <Setter Property="HorizontalAlignment" Value="Right" />
-                                            </Style>
-                                        </DataGridTextColumn.ElementStyle>
-                                    </DataGridTextColumn>
-                                    <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.balance]}"
-                                                        Binding="{Binding Balance, StringFormat={}{0:0.00}}" Width="100" MinWidth="100">
-                                        <DataGridTextColumn.ElementStyle>
-                                            <Style TargetType="TextBlock">
-                                                <Setter Property="FlowDirection" Value="LeftToRight" />
-                                                <Setter Property="HorizontalAlignment" Value="Right" />
-                                                <Setter Property="FontWeight" Value="SemiBold" />
-                                                <Setter Property="Foreground" Value="{StaticResource TertiaryBrush}" />
-                                            </Style>
-                                        </DataGridTextColumn.ElementStyle>
-                                    </DataGridTextColumn>
-                                </DataGrid.Columns>
-                            </DataGrid>
-                        </Grid>
                         </Grid>
                     </Grid>
                 </Grid>

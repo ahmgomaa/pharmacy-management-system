@@ -130,6 +130,7 @@ public sealed class OrdersViewModel : ObservableObject
                 OnPropertyChanged(nameof(IsTabReturns));
                 OnPropertyChanged(nameof(IsTabBalances));
                 OnPropertyChanged(nameof(IsTabReorder));
+                OnPropertyChanged(nameof(IsSectionsVisible));
                 OnPropertyChanged(nameof(OrderTotalLabel));
                 OnPropertyChanged(nameof(LineCountLabel));
                 OnPropertyChanged(nameof(PrimaryActionLabel));
@@ -177,6 +178,9 @@ public sealed class OrdersViewModel : ObservableObject
             }
         }
     }
+
+    /// <summary>The order list and the four sections share the width; the reorder section takes all of it.</summary>
+    public bool IsSectionsVisible => _selectedTab != 4;
 
     public bool IsTabReorder
     {
