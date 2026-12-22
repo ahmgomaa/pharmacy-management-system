@@ -104,7 +104,7 @@
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.sku]}" Binding="{Binding Sku}" Width="90" />
                             <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.product]}" Binding="{Binding NameEn}" Width="*" MinWidth="140" />
-                            <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.onHand]}" Binding="{Binding OnHand, StringFormat={}{0:0.###}}" Width="70" ElementStyle="{StaticResource NumCell}" />
+                            <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.available]}" Binding="{Binding Available, StringFormat={}{0:0.###}}" Width="70" ElementStyle="{StaticResource NumCell}" />
                             <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.minimum]}" Binding="{Binding MinimumStock, StringFormat={}{0:0.###}}" Width="76" ElementStyle="{StaticResource NumCell}" />
                             <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.shortfall]}" Binding="{Binding Shortfall, StringFormat={}{0:0.###}}" Width="66" ElementStyle="{StaticResource NumCell}" />
                         </DataGrid.Columns>
