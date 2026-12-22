@@ -74,7 +74,6 @@ expired less what is reserved; `quarantined` covers quarantined and recalled bat
 their expiry date. Quarantined and expired units are also part of `onHand`, so the columns are not additive.
 `GET /reports/expiry` takes `days` (default 90) and lists the batches that run out inside that window.
 
-<<<<<<< HEAD
 Changing a product's `sellingPrice` on `PUT /products/{id}` needs `priceChangeReason` and the
 `medicines.change_price` permission. Without the reason the route answers 400 `PRICE_REASON_REQUIRED`; without
 the permission, 403 `PRICE_PERMISSION_REQUIRED`. The change is written to `medicine_price_history` with the old
@@ -88,12 +87,10 @@ A product carries a default shelf as `defaultLocationCode` on `GET /products`, `
 been used is created as a `storage_locations` row for the user's branch, the same rule the goods receipt route
 applies to a line's `locationCode`. The desktop receiving screen prefills each line from it and the receiver can
 still override the shelf per line, so one delivery can be put away on several shelves.
-=======
 A stock count records the person who counted it (`counted_by`) when it is created, and posting names the
 approver in `{ "approverId": "..." }`. The approver has to be an active user other than the counter; the
 schema's `CHECK (approved_by <> counted_by)` is what that enforces. A count posted without an approver by the
 person who counted it answers 409 `APPROVER_REQUIRED`, and naming the counter answers 409 `SELF_APPROVAL`.
->>>>>>> origin/main
 
 Consumption is computed from the sale lines and the posted returns every time it is read. It is defined as units sold in the window, minus units returned against those sales in the same window, divided by the days in the window, so returns reduce consumption and no cached counter can drift.
 
