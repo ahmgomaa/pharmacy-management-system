@@ -99,7 +99,7 @@ public sealed class StockCountViewModelTests
         Assert.Equal("-1", viewModel.DifferenceTotalLabel);
         Assert.Equal("short", viewModel.DifferenceTotalSign);
         Assert.Equal(2, viewModel.VarianceCount);
-        Assert.Equal("2 lines differ", viewModel.VarianceLabel);
+        Assert.Equal("2", viewModel.VarianceLabel);
     }
 
     [Fact]

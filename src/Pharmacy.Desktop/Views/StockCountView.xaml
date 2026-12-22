@@ -251,7 +251,7 @@
                     </StackPanel>
                     <StackPanel Grid.Column="4" Orientation="Horizontal" Margin="10,0,0,0">
                         <Border Style="{StaticResource StripCell}"><TextBlock Style="{StaticResource Caption}" Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[stockcount.variancesLabel]}" /></Border>
-                        <Border Style="{StaticResource StripCell}" Width="72"><TextBlock Style="{StaticResource StripValue}" Text="{Binding VarianceLabel}" /></Border>
+                        <Border Style="{StaticResource StripCell}" Width="56"><TextBlock Style="{StaticResource StripValue}" Text="{Binding VarianceLabel}" /></Border>
                     </StackPanel>
                 </Grid>
             </Border>
