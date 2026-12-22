@@ -267,6 +267,7 @@ public sealed class Loc : ObservableObject
         ["receiving.clear"] = ("إلغاء", "Clear"),
         ["receiving.hint"] = ("F2 بحث · F9 تسجيل الاستلام · Esc حذف سطر", "F2 search · F9 post receipt · Esc remove line"),
         ["menu.shift"] = ("الوردية", "Shift"),
+        ["menu.prescriptions"] = ("الوصفات", "Prescriptions"),
         ["shift.open"] = ("فتح وردية", "Open shift"),
         ["shift.opening"] = ("النقدية الافتتاحية", "Opening float"),
         ["shift.close"] = ("إغلاق الوردية", "Close shift"),
