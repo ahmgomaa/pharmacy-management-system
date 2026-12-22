@@ -326,6 +326,13 @@ jobs:
 
           Start-Cluster
           $afterSale = Get-SaleCount
+          # When the till adds nothing to its cart, the reason is in the stock the till can see: it sells from
+          # a batch of the session's branch, and a branch with no balance is a till that refuses every item.
+          $stock = & "$pg\psql.exe" -w -h 127.0.0.1 -p $port -U postgres -d pms -tAc "select branch_id || ' on hand ' || sum(on_hand) from stock_balances group by 1"
+          $batches = & "$pg\psql.exe" -w -h 127.0.0.1 -p $port -U postgres -d pms -tAc "select count(*) from batches b join stock_balances sb on sb.batch_id = b.id where sb.on_hand > 0"
+          $open = & "$pg\psql.exe" -w -h 127.0.0.1 -p $port -U postgres -d pms -tAc "select count(*) from cash_sessions where closed_at is null"
+          Write-Host "stock: $stock"
+          Write-Host "batches with stock: $batches; open cash sessions: $open"
           Stop-Cluster
           Write-Host "sales after the sale that the backup does not have: $afterSale"
           if ($afterSale -le $before) { throw "the sale never reached the database: $before before, $afterSale after" }
