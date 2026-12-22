@@ -1,0 +1,252 @@
+using System.Collections.ObjectModel;
+using Pharmacy.Desktop.Core.Infrastructure;
+using Pharmacy.Desktop.Core.Localization;
+
+namespace Pharmacy.Desktop.Core.Modules.Returns;
+
+public sealed class ReturnViewModel : ObservableObject
+{
+    private readonly IApiClient _apiClient;
+    private readonly Loc _loc;
+    private string _receiptNo = string.Empty;
+    private string _reason = string.Empty;
+    private string? _statusMessage;
+    private bool _isBusy;
+    private SaleDetailDto? _sale;
+    private decimal _postedRefund;
+
+    public ReturnViewModel(IApiClient apiClient, Loc loc)
+    {
+        _apiClient = apiClient;
+        _loc = loc;
+
+        Lines = new ObservableCollection<ReturnLineItem>();
+        FindCommand = new AsyncRelayCommand(FindAsync, () => !IsBusy && !string.IsNullOrWhiteSpace(ReceiptNo));
+        PostCommand = new AsyncRelayCommand(PostAsync, () => !IsBusy && RefundTotal > 0);
+        ClearCommand = new RelayCommand(Clear, () => Lines.Count > 0);
+        AllRestockableCommand = new RelayCommand(() => SetAllRestockable(true), () => Lines.Count > 0);
+        NoneRestockableCommand = new RelayCommand(() => SetAllRestockable(false), () => Lines.Count > 0);
+    }
+
+    public ObservableCollection<ReturnLineItem> Lines { get; }
+
+    public AsyncRelayCommand FindCommand { get; }
+    public AsyncRelayCommand PostCommand { get; }
+    public RelayCommand ClearCommand { get; }
+    public RelayCommand AllRestockableCommand { get; }
+    public RelayCommand NoneRestockableCommand { get; }
+
+    public string ReceiptNo
+    {
+        get => _receiptNo;
+        set
+        {
+            if (SetProperty(ref _receiptNo, value))
+            {
+                FindCommand.RaiseCanExecuteChanged();
+            }
+        }
+    }
+
+    public string Reason
+    {
+        get => _reason;
+        set => SetProperty(ref _reason, value);
+    }
+
+    public string? StatusMessage
+    {
+        get => _statusMessage;
+        private set
+        {
+            if (SetProperty(ref _statusMessage, value))
+            {
+                OnPropertyChanged(nameof(HasStatus));
+            }
+        }
+    }
+
+    public bool HasStatus => !string.IsNullOrWhiteSpace(StatusMessage);
+
+    public bool IsBusy
+    {
+        get => _isBusy;
+        private set
+        {
+            if (SetProperty(ref _isBusy, value))
+            {
+                FindCommand.RaiseCanExecuteChanged();
+                PostCommand.RaiseCanExecuteChanged();
+            }
+        }
+    }
+
+    public SaleDetailDto? Sale
+    {
+        get => _sale;
+        private set
+        {
+            if (SetProperty(ref _sale, value))
+            {
+                OnPropertyChanged(nameof(HasSale));
+                OnPropertyChanged(nameof(SaleSummary));
+            }
+        }
+    }
+
+    public bool HasSale => _sale is not null;
+
+    public string SaleSummary => _sale is null
+        ? _loc["return.noSale"]
+        : _sale.InvoiceNumber + " — " + _loc.FormatMoney(_sale.TotalAmount) + " — " + _sale.SaleDate.ToLocalTime().ToString("yyyy-MM-dd HH:mm");
+
+    public decimal RefundTotal => Math.Round(Lines.Sum(line => line.Refund), 2, MidpointRounding.AwayFromZero);
+
+    public string RefundTotalLabel => _loc.FormatMoney(RefundTotal);
+
+    public decimal PostedRefund
+    {
+        get => _postedRefund;
+        private set
+        {
+            if (SetProperty(ref _postedRefund, value))
+            {
+                OnPropertyChanged(nameof(PostedRefundLabel));
+            }
+        }
+    }
+
+    public string PostedRefundLabel => _loc.FormatMoney(PostedRefund);
+
+    public async Task FindAsync()
+    {
+        if (string.IsNullOrWhiteSpace(ReceiptNo))
+        {
+            return;
+        }
+
+        IsBusy = true;
+        try
+        {
+            Lines.Clear();
+            Sale = null;
+            PostedRefund = 0;
+
+            var found = await _apiClient.FindSalesAsync(ReceiptNo, CancellationToken.None);
+            if (!found.IsSuccess || found.Value is null || found.Value.Count == 0)
+            {
+                StatusMessage = DescribeError(found.Error, "return.notFound");
+                return;
+            }
+
+            var summary = found.Value[0];
+            var detail = await _apiClient.GetSaleAsync(summary.Id, CancellationToken.None);
+            if (!detail.IsSuccess || detail.Value is null)
+            {
+                StatusMessage = DescribeError(detail.Error, "return.notFound");
+                return;
+            }
+
+            Sale = detail.Value;
+            foreach (var line in detail.Value.Lines)
+            {
+                var item = new ReturnLineItem(line);
+                item.PropertyChanged += (_, args) =>
+                {
+                    if (args.PropertyName is nameof(ReturnLineItem.Refund) or nameof(ReturnLineItem.Quantity))
+                    {
+                        RaiseTotals();
+                    }
+                };
+                Lines.Add(item);
+            }
+
+            StatusMessage = null;
+            RaiseTotals();
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    public void SetAllRestockable(bool restockable)
+    {
+        foreach (var line in Lines)
+        {
+            line.Restockable = restockable;
+        }
+    }
+
+    public void Clear()
+    {
+        Lines.Clear();
+        Sale = null;
+        PostedRefund = 0;
+        RaiseTotals();
+    }
+
+    public async Task<bool> PostAsync()
+    {
+        if (_sale is null || RefundTotal <= 0)
+        {
+            return false;
+        }
+
+        IsBusy = true;
+        try
+        {
+            var lines = Lines
+                .Where(line => line.Quantity > 0)
+                .Select(line => new ReturnLineInput(line.SaleLineId, line.Quantity, line.Restockable))
+                .ToList();
+
+            if (lines.Count == 0)
+            {
+                return false;
+            }
+
+            var result = await _apiClient.CreateSalesReturnAsync(_sale.Id, string.IsNullOrWhiteSpace(Reason) ? null : Reason,
+                lines, CancellationToken.None);
+
+            if (!result.IsSuccess || result.Value is null)
+            {
+                StatusMessage = DescribeError(result.Error, "return.failed");
+                return false;
+            }
+
+            PostedRefund = result.Value.TotalRefund;
+            StatusMessage = _loc["return.posted"] + " " + result.Value.TotalRefund.ToString("0.00") + " EGP";
+            return true;
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    private void RaiseTotals()
+    {
+        OnPropertyChanged(nameof(RefundTotal));
+        OnPropertyChanged(nameof(RefundTotalLabel));
+        PostCommand.RaiseCanExecuteChanged();
+        ClearCommand.RaiseCanExecuteChanged();
+        AllRestockableCommand.RaiseCanExecuteChanged();
+        NoneRestockableCommand.RaiseCanExecuteChanged();
+    }
+
+    private string DescribeError(ApiErrorBody? error, string fallbackKey)
+    {
+        if (error is null)
+        {
+            return _loc[fallbackKey];
+        }
+
+        if (_loc.IsArabic && !string.IsNullOrWhiteSpace(error.MessageAr))
+        {
+            return error.MessageAr!;
+        }
+
+        return string.IsNullOrWhiteSpace(error.Message) ? _loc[fallbackKey] : error.Message!;
+    }
+}

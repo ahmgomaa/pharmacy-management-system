@@ -181,5 +181,15 @@ public sealed class SaleViewModelTests
         public Task<ApiResult<SaleResultDto>> CreateSaleAsync(Guid shiftId, IReadOnlyList<SaleLineInput> lines,
             IReadOnlyList<SalePaymentInput> payments, CancellationToken cancellationToken) =>
             _inner.CreateSaleAsync(shiftId, lines, payments, cancellationToken);
+
+        public Task<ApiResult<IReadOnlyList<SaleSummaryDto>>> FindSalesAsync(string receiptNo, CancellationToken cancellationToken) =>
+            _inner.FindSalesAsync(receiptNo, cancellationToken);
+
+        public Task<ApiResult<SaleDetailDto>> GetSaleAsync(Guid saleId, CancellationToken cancellationToken) =>
+            _inner.GetSaleAsync(saleId, cancellationToken);
+
+        public Task<ApiResult<ReturnResultDto>> CreateSalesReturnAsync(Guid saleId, string? reason,
+            IReadOnlyList<ReturnLineInput> lines, CancellationToken cancellationToken) =>
+            _inner.CreateSalesReturnAsync(saleId, reason, lines, cancellationToken);
     }
 }

@@ -30,6 +30,40 @@ public sealed class DemoApiClient : IApiClient
             },
             200));
 
+    public Task<ApiResult<IReadOnlyList<SaleSummaryDto>>> FindSalesAsync(string receiptNo, CancellationToken cancellationToken) =>
+        Task.FromResult(ApiResult<IReadOnlyList<SaleSummaryDto>>.Ok(
+            string.IsNullOrWhiteSpace(receiptNo)
+                ? Array.Empty<SaleSummaryDto>()
+                : new List<SaleSummaryDto>
+                {
+                    new(Guid.Parse("22222222-2222-2222-2222-222222222222"), receiptNo.Trim().ToUpperInvariant(),
+                        DateTimeOffset.Now.AddMinutes(-20), 12.50m, "PAID", "COMPLETED")
+                },
+            200));
+
+    public Task<ApiResult<SaleDetailDto>> GetSaleAsync(Guid saleId, CancellationToken cancellationToken) =>
+        Task.FromResult(ApiResult<SaleDetailDto>.Ok(
+            new SaleDetailDto(saleId, "INV-2026-000001", DateTimeOffset.Now.AddMinutes(-20), 12.50m, "PAID", "COMPLETED",
+                new List<SaleDetailLineDto>
+                {
+                    new(Guid.Parse("33333333-3333-3333-3333-333333333333"), Guid.Parse("11111111-1111-1111-1111-111111111113"),
+                        "بنادول إكسترا 24 قرص", "Panadol Extra 24 tabs", 2m, 1.77m, 0.28m, 3.54m),
+                    new(Guid.Parse("33333333-3333-3333-3333-333333333334"), Guid.Parse("11111111-1111-1111-1111-111111111114"),
+                        "كونجستال 20 قرص", "Congestal 20 tabs", 1m, 1.80m, 0.23m, 1.80m)
+                }),
+            200));
+
+    public Task<ApiResult<ReturnResultDto>> CreateSalesReturnAsync(Guid saleId, string? reason,
+        IReadOnlyList<ReturnLineInput> lines, CancellationToken cancellationToken)
+    {
+        var results = lines
+            .Select(line => new ReturnLineResultDto(line.SaleLineId, line.Quantity, Math.Round(line.Quantity * 1.77m, 2), line.Restockable))
+            .ToList();
+
+        return Task.FromResult(ApiResult<ReturnResultDto>.Ok(
+            new ReturnResultDto(Guid.NewGuid(), "POSTED", results.Sum(x => x.Refund), results), 201));
+    }
+
     private static Guid StableId(Guid productId, byte suffix)
     {
         var bytes = productId.ToByteArray();

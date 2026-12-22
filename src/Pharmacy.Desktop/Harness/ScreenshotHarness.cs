@@ -7,6 +7,7 @@ using Pharmacy.Desktop.Core.Infrastructure;
 using Pharmacy.Desktop.Core.Localization;
 using Pharmacy.Desktop.Core.Modules.Catalog;
 using Pharmacy.Desktop.Core.Modules.Login;
+using Pharmacy.Desktop.Core.Modules.Returns;
 using Pharmacy.Desktop.Core.Modules.Sales;
 using Pharmacy.Desktop.Core.Modules.Shell;
 using Pharmacy.Desktop.Core.Navigation;
@@ -107,6 +108,28 @@ public static class ScreenshotHarness
             }
         });
         saleShellViewModel.Dispose();
+
+        var returnNavigation = new NavigationService();
+        ModuleRegistry.Register(returnNavigation, apiClient, loc);
+        var returnShellViewModel = new ShellViewModel(AppConfig.FromEnvironment(), session, returnNavigation, loc, new DemoApiClient());
+        var returnWindow = new ShellWindow { DataContext = returnShellViewModel };
+
+        await RenderAsync(returnWindow, 1280, 760, Path.Combine(directory, "05-return-ar.png"), async () =>
+        {
+            returnNavigation.Select("sales.returns");
+            if (returnNavigation.CurrentContent is ReturnView { DataContext: ReturnViewModel returns })
+            {
+                returns.ReceiptNo = "INV-2026-000001";
+                await returns.FindAsync();
+                if (returns.Lines.Count > 0)
+                {
+                    returns.Lines[0].Quantity = 1;
+                }
+
+                returns.Reason = "العميل رجع باكيت مغلق";
+            }
+        });
+        returnShellViewModel.Dispose();
 
         loc.SetLanguage(false);
         var englishNavigation = new NavigationService();

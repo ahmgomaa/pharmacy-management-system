@@ -11,3 +11,18 @@ public sealed record SaleResultDto(Guid Id, string InvoiceNumber, DateTimeOffset
 public sealed record SalePaymentInput(string Method, decimal Amount);
 
 public sealed record SaleLineInput(Guid BatchId, decimal Units);
+
+public sealed record SaleSummaryDto(Guid Id, string InvoiceNumber, DateTimeOffset SaleDate, decimal TotalAmount,
+    string PaymentStatus, string Status);
+
+public sealed record SaleDetailLineDto(Guid Id, Guid ProductId, string NameAr, string NameEn, decimal Units,
+    decimal UnitPrice, decimal TaxAmount, decimal LineTotal);
+
+public sealed record SaleDetailDto(Guid Id, string InvoiceNumber, DateTimeOffset SaleDate, decimal TotalAmount,
+    string PaymentStatus, string Status, IReadOnlyList<SaleDetailLineDto> Lines);
+
+public sealed record ReturnLineInput(Guid SaleLineId, decimal Quantity, bool Restockable);
+
+public sealed record ReturnResultDto(Guid Id, string Status, decimal TotalRefund, IReadOnlyList<ReturnLineResultDto> Lines);
+
+public sealed record ReturnLineResultDto(Guid SaleLineId, decimal Quantity, decimal Refund, bool Restockable);

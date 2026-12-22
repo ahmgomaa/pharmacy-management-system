@@ -15,4 +15,11 @@ public interface IApiClient : IMedicinesGateway
 
     Task<ApiResult<SaleResultDto>> CreateSaleAsync(Guid shiftId, IReadOnlyList<SaleLineInput> lines,
         IReadOnlyList<SalePaymentInput> payments, CancellationToken cancellationToken);
+
+    Task<ApiResult<IReadOnlyList<SaleSummaryDto>>> FindSalesAsync(string receiptNo, CancellationToken cancellationToken);
+
+    Task<ApiResult<SaleDetailDto>> GetSaleAsync(Guid saleId, CancellationToken cancellationToken);
+
+    Task<ApiResult<ReturnResultDto>> CreateSalesReturnAsync(Guid saleId, string? reason,
+        IReadOnlyList<ReturnLineInput> lines, CancellationToken cancellationToken);
 }

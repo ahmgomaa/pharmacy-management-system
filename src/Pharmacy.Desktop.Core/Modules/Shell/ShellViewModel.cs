@@ -11,6 +11,7 @@ public sealed class ShellViewModel : ObservableObject, IDisposable
     private static readonly (string Id, string TitleKey, string ScreenId)[] MenuDefinition =
     [
         ("sales", "menu.sales", "sales.pos"),
+        ("returns", "menu.returns", "sales.returns"),
         ("purchases", "menu.purchases", "purchases.orders"),
         ("inventory", "menu.inventory", "catalog.medicines"),
         ("shortages", "menu.shortages", "inventory.shortages"),

@@ -7,7 +7,7 @@ The fifteen screens of section 11 of the design document, and where each one sta
 | 1 | Login and lock | Built | Sign in against the API, keeps the token for the session, shows the server address and reports an unreachable server. The quick-PIN unlock is not built yet. |
 | 2 | Sale | Built | F2 search, F3 customer, F4 discount, F6 alternatives, F8 hold, F9 pay, Esc remove line. Picks the earliest-expiring sellable batch, shows the running total, takes cash, card or insurance with tendered and change, and prints the receipt. |
 | 3 | Product search | Built, inside the Sale screen | The F2 search panel of the Sale screen searches name, code and generic and adds a line with its batch. It is not a separate window. |
-| 4 | Return | Not built | Return items against a receipt. The API (`POST /sales/{id}/returns`) is done. |
+| 4 | Return | Built | Look a receipt up by its number, see its lines, choose the quantity per line, mark each line restockable or not, give a reason and post the return. The refund total follows the lines, and the posted refund is shown when the server accepts it. Reached from the Returns menu. |
 | 5 | Shift | Not built as a screen | The Sale screen opens a shift automatically when none is open. Opening with a counted float, cash movements and closing with the counted amount are API-only today. |
 | 6 | Goods receiving | Not built | Add stock from a supplier invoice. The API (`POST /goods-receipts`) is done. |
 | 7 | Orders and suppliers | Not built | Purchase orders, supplier returns and balances. The APIs are done. |
