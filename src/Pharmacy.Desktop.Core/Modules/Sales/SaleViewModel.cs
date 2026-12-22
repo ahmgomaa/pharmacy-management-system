@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Text;
+using Pharmacy.Desktop.Core.Data;
 using Pharmacy.Desktop.Core.Infrastructure;
 using Pharmacy.Desktop.Core.Localization;
 
@@ -8,6 +9,7 @@ namespace Pharmacy.Desktop.Core.Modules.Sales;
 public sealed class SaleViewModel : ObservableObject
 {
     private readonly IApiClient _apiClient;
+    private readonly SaleGateway _gateway;
     private readonly Loc _loc;
     private string _searchText = string.Empty;
     private string _customerName = string.Empty;
@@ -22,9 +24,10 @@ public sealed class SaleViewModel : ObservableObject
     private string _prescriptionQuery = string.Empty;
     private PrescriptionDto? _prescription;
 
-    public SaleViewModel(IApiClient apiClient, Loc loc, string userName = "")
+    public SaleViewModel(IApiClient apiClient, Loc loc, string userName = "", SaleGateway? gateway = null)
     {
         _apiClient = apiClient;
+        _gateway = gateway ?? new SaleGateway(apiClient, null, new SessionContext());
         _loc = loc;
         ReceiverLabel = string.IsNullOrWhiteSpace(userName) ? "-" : userName;
         UserLabel = ReceiverLabel;
@@ -295,9 +298,10 @@ public sealed class SaleViewModel : ObservableObject
         }
     }
 
+    /// <summary>The available quantity of the line under the cursor, nothing else: the tile is sized for a number.</summary>
     public string AvailableQuantityLabel => _selectedLine is null
         ? _loc["sale.availableNone"]
-        : _selectedLine.NameEn + " — " + _selectedLine.OnHand.ToString("0.###");
+        : _selectedLine.OnHand.ToString("0.###");
 
     public string Notes
     {
@@ -321,7 +325,13 @@ public sealed class SaleViewModel : ObservableObject
 
     public async Task EnsureShiftAsync()
     {
-        var current = await _apiClient.GetCurrentShiftAsync(CancellationToken.None);
+        // A terminal that could not reach its database says so instead of quietly working from the server.
+        if (_gateway.UnavailableReason is { } unavailable)
+        {
+            StatusMessage = _loc["sale.databaseUnavailable"] + " " + unavailable;
+        }
+
+        var current = await _gateway.GetCurrentShiftAsync(CancellationToken.None);
         if (current.IsSuccess)
         {
             _shift = current.Value;
@@ -329,7 +339,7 @@ public sealed class SaleViewModel : ObservableObject
             return;
         }
 
-        var opened = await _apiClient.OpenShiftAsync(0m, CancellationToken.None);
+        var opened = await _gateway.OpenShiftAsync(0m, CancellationToken.None);
         if (opened.IsSuccess)
         {
             _shift = opened.Value;
@@ -351,7 +361,7 @@ public sealed class SaleViewModel : ObservableObject
         IsBusy = true;
         try
         {
-            var result = await _apiClient.GetPageAsync(SearchText, 1, 20, CancellationToken.None);
+            var result = await _gateway.GetPageAsync(SearchText, 1, 20, CancellationToken.None);
             Results.Clear();
 
             if (!result.IsSuccess || result.Value is null)
@@ -378,7 +388,7 @@ public sealed class SaleViewModel : ObservableObject
 
     public async Task<bool> AddProductAsync(MedicineDto product)
     {
-        var batches = await _apiClient.GetBatchesAsync(product.Id, CancellationToken.None);
+        var batches = await _gateway.GetBatchesAsync(product.Id, CancellationToken.None);
         if (!batches.IsSuccess || batches.Value is null)
         {
             StatusMessage = DescribeError(batches.Error);
@@ -538,13 +548,19 @@ public sealed class SaleViewModel : ObservableObject
             return false;
         }
 
+        // Read the tender and the money before anything can touch the UI: setting IsBusy re-runs layout,
+        // the segmented control re-asserts Cash, and a credit or wallet sale would post as cash.
+        var tender = PaymentMethod;
+        var tendered = Tendered;
+        var total = Total;
+
         IsBusy = true;
         try
         {
             var snapshot = Cart.ToList();
             var lines = snapshot.Select(line => new SaleLineInput(line.BatchId, line.Units,
                 line.SelectedUnit.Id == Guid.Empty ? null : line.SelectedUnit.Id)).ToList();
-            var payments = new List<SalePaymentInput> { new(PaymentMethod, Math.Max(Tendered, Total)) };
+            var payments = new List<SalePaymentInput> { new(tender, Math.Max(tendered, total)) };
 
             // The pre-check runs before the money is taken, so a cart that does not fit the prescription is
             // refused here instead of after the receipt exists.
@@ -694,7 +710,37 @@ public sealed class SaleViewModel : ObservableObject
             return false;
         }
 
-        var found = await _apiClient.GetPageAsync(code, 1, 5, CancellationToken.None);
+        // A scanner types the code and then Enter, which is exactly what a cashier does, so a scanned
+        // label takes this same path. The code is looked up as a barcode first, because that is what the
+        // label carries, and only then as a catalogue search.
+        var matches = await _gateway.GetByBarcodeMatchesAsync(code, CancellationToken.None);
+        if (matches.Count > 1)
+        {
+            // Two products can carry the same supplier barcode. Nothing is added: the till lists them
+            // and the operator says which one was handed over.
+            Results.Clear();
+            foreach (var match in matches)
+            {
+                Results.Add(match);
+            }
+
+            StatusMessage = _loc["sale.barcodeShared"];
+            row.Error = StatusMessage;
+            return false;
+        }
+
+        if (matches.Count == 1)
+        {
+            var addedFromBarcode = await AddProductAsync(matches[0]);
+            if (!addedFromBarcode)
+            {
+                row.Error = StatusMessage ?? _loc["sale.noStock"];
+            }
+
+            return addedFromBarcode;
+        }
+
+        var found = await _gateway.GetPageAsync(code, 1, 5, CancellationToken.None);
         var product = found.IsSuccess && found.Value is not null
             ? found.Value.Items.FirstOrDefault(item =>
                 string.Equals(item.Sku, code, StringComparison.OrdinalIgnoreCase) ||

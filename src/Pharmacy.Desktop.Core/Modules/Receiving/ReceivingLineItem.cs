@@ -4,6 +4,8 @@ namespace Pharmacy.Desktop.Core.Modules.Receiving;
 
 public sealed class ReceivingLineItem(MedicineDto product) : ObservableObject
 {
+    private string _shelf = product.DefaultLocationCode ?? string.Empty;
+
     private string _batchNumber = "B" + DateTime.Now.ToString("yyMM");
     private DateTime _expiryDate = DateTime.Today.AddYears(2);
     private decimal _quantity = 1;
@@ -56,6 +58,16 @@ public sealed class ReceivingLineItem(MedicineDto product) : ObservableObject
     public decimal LineCost => Math.Round(Quantity * UnitCost, 2, MidpointRounding.AwayFromZero);
 
     public DateOnly Expiry => DateOnly.FromDateTime(ExpiryDate);
+
+    /// <summary>
+    /// Where this line is put away. It starts on the item's own default shelf and the receiver can change it
+    /// line by line, because one delivery can land on several shelves.
+    /// </summary>
+    public string Shelf
+    {
+        get => _shelf;
+        set => SetProperty(ref _shelf, value ?? string.Empty);
+    }
 
     private decimal _bonus;
 

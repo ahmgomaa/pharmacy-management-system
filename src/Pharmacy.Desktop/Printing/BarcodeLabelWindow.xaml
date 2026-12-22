@@ -1,0 +1,112 @@
+<Window x:Class="Pharmacy.Desktop.Printing.BarcodeLabelWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:loc="clr-namespace:Pharmacy.Desktop.Core.Localization;assembly=Pharmacy.Desktop.Core"
+        xmlns:printing="clr-namespace:Pharmacy.Desktop.Printing"
+        Title="{Binding Title}"
+        Width="820" Height="560"
+        WindowStartupLocation="CenterOwner"
+        ResizeMode="NoResize"
+        Background="{StaticResource AppBackgroundBrush}"
+        ShowInTaskbar="False"
+        PreviewKeyDown="OnPreviewKeyDown">
+    <Window.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
+        <Style x:Key="Caption" TargetType="TextBlock" BasedOn="{StaticResource HeaderLabel}" />
+    </Window.Resources>
+
+    <Grid Margin="12">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <Border Grid.Row="0" Style="{StaticResource GroupFrame}" Margin="0,0,0,6">
+            <StackPanel Orientation="Horizontal">
+                <TextBlock FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center"
+                           Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[label.title]}" />
+                <TextBlock Margin="12,0,0,0" VerticalAlignment="Center" Foreground="{StaticResource MutedTextBrush}"
+                           Text="{Binding SizeLabel}" />
+                <TextBlock Margin="12,0,0,0" VerticalAlignment="Center" Foreground="{StaticResource MutedTextBrush}"
+                           Text="{Binding TotalLabel}" />
+            </StackPanel>
+        </Border>
+
+        <Grid Grid.Row="1">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="12" />
+                <ColumnDefinition Width="300" />
+            </Grid.ColumnDefinitions>
+
+            <Border Grid.Column="0" Background="{StaticResource PanelBrush}"
+                    BorderBrush="{StaticResource OutlineVariantBrush}" BorderThickness="1"
+                    CornerRadius="{StaticResource ShapeMedium}" Padding="12">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+                    <TextBlock Grid.Row="0" Style="{StaticResource Caption}" Margin="0,0,0,6"
+                               Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[label.preview]}" />
+                    <Viewbox Grid.Row="1" Stretch="Uniform" StretchDirection="UpOnly" Margin="0,0,0,0">
+                        <printing:LabelVisual Label="{Binding Selected.Label}" Spec="{Binding Spec}" />
+                    </Viewbox>
+                </Grid>
+            </Border>
+
+            <Border Grid.Column="2" Style="{StaticResource GroupFrame}">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+
+                    <TextBlock Grid.Row="0" Style="{StaticResource Caption}" Margin="0,0,0,6"
+                               Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[label.queue]}" />
+
+                    <DataGrid Grid.Row="1" x:Name="QueueGrid" AutoGenerateColumns="False" CanUserAddRows="False"
+                              HorizontalScrollBarVisibility="Disabled"
+                              HeadersVisibility="Column" SelectionMode="Single"
+                              ItemsSource="{Binding Items}" SelectedItem="{Binding Selected}">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.nameEn]}"
+                                                Binding="{Binding Name}" Width="190" IsReadOnly="True" />
+                            <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[label.quantity]}"
+                                                Binding="{Binding Quantity, UpdateSourceTrigger=PropertyChanged}" Width="50" />
+                        </DataGrid.Columns>
+                    </DataGrid>
+
+                    <StackPanel Grid.Row="2" Orientation="Horizontal" Margin="0,6,0,0">
+                        <Button MinWidth="80" Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[label.oneEach]}"
+                                Command="{Binding SetOneEachCommand}" />
+                        <Button MinWidth="80" Margin="6,0,0,0" Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[label.clear]}"
+                                Command="{Binding ClearCommand}" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+        </Grid>
+
+        <Grid Grid.Row="2" Margin="0,6,0,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBlock Grid.Column="0" VerticalAlignment="Center" Foreground="{StaticResource ErrorBrush}"
+                       Text="{Binding LayoutMessage}"
+                       Visibility="{Binding LayoutCheck.IsValid, Converter={StaticResource BoolToVisibility}, ConverterParameter=invert}" />
+            <TextBlock Grid.Column="0" VerticalAlignment="Center" Foreground="{StaticResource MutedTextBrush}"
+                       Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[label.hint]}"
+                       Visibility="{Binding LayoutCheck.IsValid, Converter={StaticResource BoolToVisibility}}" />
+            <StackPanel Grid.Column="1" Orientation="Horizontal">
+                <Button MinWidth="110" Style="{StaticResource PrimaryButton}" Click="OnPrintClick"
+                        IsEnabled="{Binding CanPrint}"
+                        Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[label.print]}" />
+                <Button MinWidth="90" Margin="6,0,0,0" Click="OnCloseClick"
+                        Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[label.close]}" />
+            </StackPanel>
+        </Grid>
+    </Grid>
+</Window>
