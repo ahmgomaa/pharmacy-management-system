@@ -785,7 +785,6 @@ public sealed class Loc : ObservableObject
         ["column.regLicense"] = ("الترخيص", "Licence"),
         ["column.regInvoice"] = ("الفاتورة", "Invoice"),
         ["column.regPrescription"] = ("الوصفة", "Prescription"),
-<<<<<<< HEAD
         ["patient.title"] = ("بطاقة المريض", "Patient card"),
         ["patient.search"] = ("بحث بالاسم أو الموبايل أو الكود (F2)", "Search by name, mobile or code (F2)"),
         ["patient.open"] = ("فتح البطاقة", "Open card"),
@@ -820,8 +819,7 @@ public sealed class Loc : ObservableObject
         ["report.empty"] = ("لا توجد قيود في هذا النطاق.", "No entries in this range."),
         ["report.rangeInvalid"] = ("تاريخ البداية بعد تاريخ النهاية.", "The start date is after the end date."),
         ["report.refresh"] = ("تحديث F5", "Refresh F5"),
-        ["report.hint"] = ("F5 تحديث", "F5 refresh")
-=======
+        ["report.hint"] = ("F5 تحديث", "F5 refresh"),
 
         ["admin.title"] = ("الإدارة", "Administration"),
         ["admin.tab.users"] = ("المستخدمون", "Users"),
@@ -923,7 +921,6 @@ public sealed class Loc : ObservableObject
         ["admin.telemetry.note"] = ("مطفأة افتراضياً. لا تُرسل إلا: الإصدار، واسم الشاشة، ونوع الخطأ ومكانه، وعدد العمليات. لا أسماء عملاء ولا أصناف ولا فواتير ولا أي معرّف من قاعدة البيانات.",
                                     "Off by default. It sends only the version, the screen name, the exception type and its stack, and operation counts. No customer names, no medicines, no invoices, no identifier from the database."),
         ["admin.telemetry.saved"] = ("تم حفظ اختيار بيانات الاستخدام.", "The usage-data choice was saved."),
->>>>>>> origin/main
     };
 
     private bool _isArabic;
