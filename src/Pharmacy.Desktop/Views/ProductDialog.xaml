@@ -136,7 +136,17 @@
                 <TextBox Text="{Binding ControlSchedule, UpdateSourceTrigger=PropertyChanged}" />
             </StackPanel>
 
-            <StackPanel Grid.Row="4" Grid.Column="0" Grid.ColumnSpan="3" Orientation="Horizontal">
+            <StackPanel Grid.Row="4" Grid.Column="0" Grid.ColumnSpan="3" Margin="0,0,0,8"
+                        Visibility="{Binding RequiresPriceReason, Converter={StaticResource BoolToVisibility}}">
+                <TextBlock Style="{StaticResource FieldLabel}"
+                           Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[product.priceReason]}" />
+                <TextBox ToolTip="{Binding Source={x:Static loc:Loc.Instance}, Path=[product.priceReasonHint]}"
+                         Text="{Binding PriceChangeReason, UpdateSourceTrigger=PropertyChanged}" />
+                <TextBlock Style="{StaticResource FieldError}" Text="{Binding PriceReasonError}"
+                           Visibility="{Binding HasPriceReasonError, Converter={StaticResource BoolToVisibility}}" />
+            </StackPanel>
+
+            <StackPanel Grid.Row="5" Grid.Column="0" Grid.ColumnSpan="3" Orientation="Horizontal">
                 <CheckBox Style="{StaticResource DialogCheckBox}" IsChecked="{Binding RequiresRx}"
                           Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[product.rx]}" />
                 <CheckBox Style="{StaticResource DialogCheckBox}" Margin="24,0,0,0" IsChecked="{Binding IsActive}"

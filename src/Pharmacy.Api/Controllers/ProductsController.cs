@@ -146,6 +146,29 @@ public sealed class ProductsController(PmsDbContext db, ICurrentRequestContext r
             return this.ProblemWithCode(StatusCodes.Status400BadRequest, "INVALID_REQUEST", "The tax code does not exist.");
         }
 
+        // A selling price that changes silently is the thing a customer disputes at the counter, and the schema
+        // already carries medicine_price_history with a mandatory reason. The old price is read before the
+        // update so the history row has both figures.
+        var currentPrice = await db.Database.SqlQuery<decimal?>($"""
+            SELECT selling_price AS "Value" FROM medicines WHERE id = {id}
+            """).SingleOrDefaultAsync(cancellationToken);
+
+        var priceChanged = currentPrice is { } previous && previous != request.SellingPrice;
+        if (priceChanged)
+        {
+            if (string.IsNullOrWhiteSpace(request.PriceChangeReason))
+            {
+                return this.ProblemWithCode(StatusCodes.Status400BadRequest, "PRICE_REASON_REQUIRED",
+                    "A price change needs a reason.");
+            }
+
+            if (!requestContext.HasPermission("medicines.change_price"))
+            {
+                return this.ProblemWithCode(StatusCodes.Status403Forbidden, "PRICE_PERMISSION_REQUIRED",
+                    "Changing a selling price needs the medicines.change_price permission.");
+            }
+        }
+
         var affected = await db.Database.ExecuteSqlInterpolatedAsync($"""
             UPDATE medicines
             SET name_en = {request.NameEn},
@@ -175,6 +198,16 @@ public sealed class ProductsController(PmsDbContext db, ICurrentRequestContext r
                 ? this.ProblemWithCode(StatusCodes.Status404NotFound, "NOT_FOUND", "No product exists with this identifier.")
                 : this.ProblemWithCode(StatusCodes.Status409Conflict, "ROW_VERSION_CONFLICT",
                     "The product was modified by another user. Reload it and try again.");
+        }
+
+        if (priceChanged && requestContext.UserId is { } changedBy)
+        {
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO medicine_price_history (medicine_id, selling_price, previous_price, changed_by, reason,
+                                                    effective_from, effective_date)
+                VALUES ({id}, {request.SellingPrice}, {currentPrice!.Value}, {changedBy},
+                        {request.PriceChangeReason!.Trim()}, NOW(), CURRENT_DATE)
+                """, cancellationToken);
         }
 
         return Ok(await LoadAsync(id, cancellationToken));
@@ -239,4 +272,5 @@ public sealed record ProductWriteRequest(
     bool RequiresRx = false,
     string? ControlSchedule = null,
     string? TaxCode = null,
+    string? PriceChangeReason = null,
     int RowVersion = 0);

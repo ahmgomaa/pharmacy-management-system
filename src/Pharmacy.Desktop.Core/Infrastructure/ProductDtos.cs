@@ -16,7 +16,8 @@ public sealed record ProductEditDto(
     bool RequiresRx,
     string? ControlSchedule,
     bool IsActive,
-    int RowVersion);
+    int RowVersion,
+    string? PriceChangeReason = null);
 
 public sealed record ProductWrite(
     Guid? Id,
@@ -30,4 +31,5 @@ public sealed record ProductWrite(
     bool RequiresRx,
     string? ControlSchedule,
     bool IsActive,
-    int RowVersion);
+    int RowVersion,
+    string? PriceChangeReason = null);

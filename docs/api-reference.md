@@ -18,7 +18,7 @@ Conventions:
 | `GET /products` | GET | `/products` | `medicines.view` | Search the catalogue by name, code or generic | - | 200 with the rows, or `{ items: [...] }` for lists | `INVALID_REQUEST` |
 | `GET /products/{id:guid}` | GET | `/products/{id:guid}` | `medicines.view` | One product with its pricing and flags | - | 200 with the rows, or `{ items: [...] }` for lists | `NOT_FOUND` |
 | `POST /products` | POST | `/products` | `medicines.create` | Create a product | `ProductWriteRequest` | 201 with the created record, or 200 for actions | `DUPLICATE_SKU`, `INVALID_REQUEST` |
-| `PUT /products/{id:guid}` | PUT | `/products/{id:guid}` | `medicines.edit` | Update a product | `ProductWriteRequest` | 200 with the updated record | `INVALID_REQUEST`, `NOT_FOUND`, `ROW_VERSION_CONFLICT` |
+| `PUT /products/{id:guid}` | PUT | `/products/{id:guid}` | `medicines.edit` | Update a product; a price change needs a reason and `medicines.change_price` | `ProductWriteRequest` | 200 with the updated record | `INVALID_REQUEST`, `NOT_FOUND`, `PRICE_PERMISSION_REQUIRED`, `PRICE_REASON_REQUIRED`, `ROW_VERSION_CONFLICT` |
 | `POST /purchase-orders` | POST | `/purchase-orders` | `purchases.create` | Raise a purchase order with lines | `PurchaseOrderRequest` | 201 with the created record, or 200 for actions | `INVALID_REQUEST`, `NOT_ALLOWED`, `NOT_FOUND` |
 | `GET /purchase-orders` | GET | `/purchase-orders?status=&supplierId=&from=&to=&page=&pageSize=` | `purchases.create` | Paged purchase orders for the branch | - | 200 `PagedResult<PurchaseOrderRow>` | `NOT_ALLOWED` |
 | `GET /purchase-orders/{id}` | GET | `/purchase-orders/{id}` | `purchases.create` | One purchase order with its lines and received quantities | - | 200 `{ order, lines }` | `NOT_ALLOWED`, `NOT_FOUND` |
@@ -69,6 +69,11 @@ the shelf whatever state its batch is in; `available` is what can be sold, meani
 expired less what is reserved; `quarantined` covers quarantined and recalled batches; `expired` is batches past
 their expiry date. Quarantined and expired units are also part of `onHand`, so the columns are not additive.
 `GET /reports/expiry` takes `days` (default 90) and lists the batches that run out inside that window.
+
+Changing a product's `sellingPrice` on `PUT /products/{id}` needs `priceChangeReason` and the
+`medicines.change_price` permission. Without the reason the route answers 400 `PRICE_REASON_REQUIRED`; without
+the permission, 403 `PRICE_PERMISSION_REQUIRED`. The change is written to `medicine_price_history` with the old
+price, the new price, the user and the reason. A save that does not move the price needs neither.
 
 Consumption is computed from the sale lines and the posted returns every time it is read. It is defined as units sold in the window, minus units returned against those sales in the same window, divided by the days in the window, so returns reduce consumption and no cached counter can drift.
 

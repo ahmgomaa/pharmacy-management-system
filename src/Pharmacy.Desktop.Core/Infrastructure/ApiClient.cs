@@ -551,7 +551,8 @@ public sealed class ApiClient(HttpClient httpClient, SessionStore sessionStore) 
             sellingPrice = product.SellingPrice,
             requiresRx = product.RequiresRx,
             controlSchedule = product.ControlSchedule,
-            rowVersion = product.RowVersion
+            rowVersion = product.RowVersion,
+            priceChangeReason = product.PriceChangeReason
         };
 
         var isNew = product.Id is null;

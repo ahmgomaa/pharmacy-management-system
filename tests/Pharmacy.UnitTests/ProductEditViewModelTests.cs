@@ -19,6 +19,46 @@ public sealed class ProductEditViewModelTests
         return new ProductEditViewModel(new DemoApiClient(), loc, product ?? Product());
     }
 
+    private static (ProductEditViewModel ViewModel, DemoApiClient Client) CreateEditing()
+    {
+        var loc = new Loc();
+        loc.SetLanguage(false);
+        var client = new DemoApiClient();
+        var viewModel = new ProductEditViewModel(client, loc, Product());
+        return (viewModel, client);
+    }
+
+    [Fact]
+    public async Task A_price_change_without_a_reason_is_refused_before_the_save()
+    {
+        var (viewModel, _) = CreateEditing();
+        viewModel.SellingPrice = "99.00";
+
+        Assert.True(viewModel.RequiresPriceReason);
+        Assert.False(await viewModel.SaveAsync());
+        Assert.Equal("A price change needs a reason.", viewModel.PriceReasonError);
+    }
+
+    [Fact]
+    public async Task A_price_change_with_a_reason_is_saved_with_it()
+    {
+        var (viewModel, client) = CreateEditing();
+        viewModel.SellingPrice = "99.00";
+        viewModel.PriceChangeReason = "Manufacturer increase from 1 January";
+
+        Assert.True(await viewModel.SaveAsync(), viewModel.StatusMessage);
+        Assert.Equal("Manufacturer increase from 1 January", client.LastPriceChangeReason);
+    }
+
+    [Fact]
+    public async Task An_unchanged_price_does_not_ask_for_a_reason()
+    {
+        var (viewModel, _) = CreateEditing();
+
+        Assert.False(viewModel.RequiresPriceReason);
+        Assert.True(await viewModel.SaveAsync(), viewModel.StatusMessage);
+    }
+
     [Fact]
     public void The_dialog_starts_from_the_product_it_was_given()
     {
@@ -88,6 +128,7 @@ public sealed class ProductEditViewModelTests
     {
         var editor = Create(Product(rowVersion: 9));
         editor.SellingPrice = "90.00";
+        editor.PriceChangeReason = "Repricing";
 
         Assert.False(await editor.SaveAsync());
         Assert.Contains("changed somewhere else", editor.StatusMessage);
@@ -99,6 +140,7 @@ public sealed class ProductEditViewModelTests
         var editor = Create();
         editor.Sku = "  MED-0001 ";
         editor.SellingPrice = "90.25";
+        editor.PriceChangeReason = "Repricing";
         ProductEditDto? saved = null;
         editor.Saved += product => saved = product;
 

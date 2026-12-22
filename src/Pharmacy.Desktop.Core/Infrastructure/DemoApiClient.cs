@@ -247,6 +247,9 @@ public class DemoApiClient : IApiClient
             : ApiResult<ProductEditDto>.Fail(new ApiErrorBody("NOT_FOUND", "No product exists with this identifier.", null), 404));
     }
 
+    /// <summary>The reason the last demo product save carried, so a test can see the dialog collected one.</summary>
+    public string? LastPriceChangeReason { get; private set; }
+
     public Task<ApiResult<ProductEditDto>> SaveProductAsync(ProductWrite product, CancellationToken cancellationToken)
     {
         var store = ProductStore();
@@ -270,6 +273,15 @@ public class DemoApiClient : IApiClient
             return Task.FromResult(ApiResult<ProductEditDto>.Fail(
                 new ApiErrorBody("ROW_VERSION_CONFLICT", "The product was changed by someone else.", null), 409));
         }
+
+        // The demo applies the same rule as the server: a price that moves needs a reason.
+        if (product.SellingPrice != existing.SellingPrice && string.IsNullOrWhiteSpace(product.PriceChangeReason))
+        {
+            return Task.FromResult(ApiResult<ProductEditDto>.Fail(
+                new ApiErrorBody("PRICE_REASON_REQUIRED", "A price change needs a reason.", null), 400));
+        }
+
+        LastPriceChangeReason = product.PriceChangeReason;
 
         var updated = existing with
         {

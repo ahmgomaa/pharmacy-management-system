@@ -15,6 +15,8 @@ public sealed class ProductEditViewModel : ObservableObject
     private readonly Loc _loc;
     private readonly Guid _id;
     private readonly int _rowVersion;
+    private readonly decimal _originalPrice;
+    private string _priceChangeReason = string.Empty;
     private string _sku = string.Empty;
     private string _nameEn = string.Empty;
     private string _nameAr = string.Empty;
@@ -39,6 +41,7 @@ public sealed class ProductEditViewModel : ObservableObject
         _loc = loc;
         _id = product.Id;
         _rowVersion = product.RowVersion;
+        _originalPrice = product.SellingPrice;
 
         _sku = product.Sku;
         _nameEn = product.NameEn;
@@ -108,8 +111,48 @@ public sealed class ProductEditViewModel : ObservableObject
     public string SellingPrice
     {
         get => _sellingPrice;
-        set => SetProperty(ref _sellingPrice, value);
+        set
+        {
+            if (SetProperty(ref _sellingPrice, value))
+            {
+                OnPropertyChanged(nameof(RequiresPriceReason));
+                PriceReasonError = null;
+            }
+        }
     }
+
+    /// <summary>Why the price is changing. Only asked for, and only required, when the price actually moves.</summary>
+    public string PriceChangeReason
+    {
+        get => _priceChangeReason;
+        set
+        {
+            if (SetProperty(ref _priceChangeReason, value))
+            {
+                PriceReasonError = null;
+                OnPropertyChanged(nameof(HasPriceReasonError));
+            }
+        }
+    }
+
+    public bool RequiresPriceReason => decimal.TryParse(SellingPrice, NumberStyles.Any, CultureInfo.InvariantCulture, out var price)
+                                       && price != _originalPrice;
+
+    private string? _priceReasonError;
+
+    public string? PriceReasonError
+    {
+        get => _priceReasonError;
+        private set
+        {
+            if (SetProperty(ref _priceReasonError, value))
+            {
+                OnPropertyChanged(nameof(HasPriceReasonError));
+            }
+        }
+    }
+
+    public bool HasPriceReasonError => !string.IsNullOrWhiteSpace(PriceReasonError);
 
     public bool RequiresRx
     {
@@ -234,6 +277,12 @@ public sealed class ProductEditViewModel : ObservableObject
             return false;
         }
 
+        if (RequiresPriceReason && string.IsNullOrWhiteSpace(PriceChangeReason))
+        {
+            PriceReasonError = _loc["product.error.priceReason"];
+            return false;
+        }
+
         IsBusy = true;
         try
         {
@@ -249,7 +298,8 @@ public sealed class ProductEditViewModel : ObservableObject
                 RequiresRx,
                 string.IsNullOrWhiteSpace(ControlSchedule) ? "NONE" : ControlSchedule.Trim(),
                 IsActive,
-                _rowVersion);
+                _rowVersion,
+                RequiresPriceReason ? PriceChangeReason.Trim() : null);
 
             var result = await _apiClient.SaveProductAsync(write, CancellationToken.None);
             if (!result.IsSuccess || result.Value is null)
@@ -324,6 +374,7 @@ public sealed class ProductEditViewModel : ObservableObject
         NameArError = null;
         PriceError = null;
         UnitsError = null;
+        PriceReasonError = null;
     }
 
     private static string? Blank(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();

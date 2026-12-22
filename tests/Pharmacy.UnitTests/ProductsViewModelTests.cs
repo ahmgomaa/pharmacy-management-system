@@ -95,6 +95,7 @@ public sealed class ProductsViewModelTests
         await viewModel.EditSelectedAsync();
 
         editor!.SellingPrice = "99.50";
+        editor.PriceChangeReason = "Supplier increase";
 
         Assert.True(await editor.SaveAsync());
         Assert.False(editor.HasStatus);
