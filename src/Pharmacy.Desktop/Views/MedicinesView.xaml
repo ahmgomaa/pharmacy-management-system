@@ -3,7 +3,6 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:loc="clr-namespace:Pharmacy.Desktop.Core.Localization;assembly=Pharmacy.Desktop.Core">
     <UserControl.Resources>
-        <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
         <Style x:Key="NumberCell" TargetType="TextBlock">
             <Setter Property="FlowDirection" Value="LeftToRight" />
             <Setter Property="HorizontalAlignment" Value="Right" />

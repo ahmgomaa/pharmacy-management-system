@@ -10,8 +10,6 @@
         Background="{StaticResource SurfaceBrush}"
         ShowInTaskbar="False">
     <Window.Resources>
-        <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
-        <conv:ClinicalLabelConverter x:Key="ClinicalLabel" />
         <Style x:Key="Caption" TargetType="TextBlock" BasedOn="{StaticResource HeaderLabel}" />
         <Style x:Key="Num" TargetType="TextBlock">
             <Setter Property="FlowDirection" Value="LeftToRight" />
