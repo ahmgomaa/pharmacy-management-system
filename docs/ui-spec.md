@@ -141,6 +141,11 @@ APIs exist.
 ### 15. Admin: not built
 User, role and setting APIs exist from the previous phase.
 
+### 16. Expiry management: built
+Purpose: deal with stock before it expires. Regions: a header block with the title, the 90 day summary (batches and money at risk), the reason field and Refresh (F5); three horizon cards for the next 30, 31 to 60 and 61 to 90 days; a status line that reports what the last action did. Each card carries its own total value at risk and its own grid, sorted by days left ascending, with columns Item, Batch, Expiry date, Days left, On hand, Cost value and Status. Cost value is unit cost times on hand, and the card total is the sum of those rows; a batch sits in exactly one card, so the header total never counts a batch twice.
+
+Actions, per card and on the selected row: Quarantine and Release (whichever fits the row's status), Supplier return (draft) and Count this batch. Quarantine and Release need inventory.adjust and Supplier return needs purchases.create; a user without a permission does not see the button, and the API refuses the call anyway. A supplier return is written as a draft and the status line says no stock has left yet, because posting it is what moves stock and that happens on the supplier returns screen. Count this batch opens the stock count screen with that single batch on the sheet, so counts keep one flow. Batches already past their expiry but still in stock appear in the 30 day card with a negative days left rather than being hidden.
+
 ## 4. Rules
 
 **Density that must not change**: grid row 22, grid header 24, tab strip 32, panel padding 6, field padding 6,3, button padding 12,3, status strip 24. These were set against the reference and keep roughly forty rows visible on a 1024x768 counter screen.

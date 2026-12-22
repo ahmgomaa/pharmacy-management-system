@@ -1,6 +1,6 @@
 # Screen status
 
-The fifteen screens of section 11 of the design document, and where each one stands. A screen is only marked built when it is wired into the shell and has a screenshot from the Windows run.
+The fifteen screens of section 11 of the design document, plus the expiry screen built on top of them, and where each one stands. A screen is only marked built when it is wired into the shell and has a screenshot from the Windows run.
 
 | # | Screen | Status | What it does |
 | --- | --- | --- | --- |
@@ -19,6 +19,7 @@ The fifteen screens of section 11 of the design document, and where each one sta
 | 13 | Reports | Built | Three tabs over `GET /reports/{name}`: the sales summary by day, stock on hand with the minimum stock, and the profit report (revenue, cost of the batches sold, refunds, profit). One date range drives the two dated reports; each tab carries its own totals strip; F5 runs them again. Reached from the Reports menu. |
 | 14 | Integration queue | Dropped | The application is fully local: nothing is sent to an authority and no message queue exists. |
 | 15 | Admin | Not built | Users, counters, printers and backup. User, role and setting APIs exist from the previous phase. |
+| 16 | Expiry management | Built | Three horizon cards, next 30, 31 to 60 and 61 to 90 days, each listing its batches sorted by days left with item, batch, expiry, days left, on hand, cost value and status, and each carrying its own total value at risk; the header carries the 90 day total. A row can be quarantined or released (inventory.adjust), written into a draft supplier return (purchases.create) that moves no stock until it is posted, or counted as that one batch, which puts the batch on the stock count sheet. Buttons a user's permissions do not cover are hidden, and the API refusal stays underneath. Batches already expired but still in stock sit in the 30 day card with negative days left. Reached from the Inventory menu. |
 
 Screenshots come from the desktop workflow run on Windows. The run writes seventeen: login, the shell in English and Arabic, the menu bar, the sale screen, the return, the shift, goods receiving, the customers list and its dialog, products and batches, the stock count, the dashboard, orders and suppliers, prescriptions and the controlled register, and the reports.
 
