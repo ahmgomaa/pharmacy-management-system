@@ -219,9 +219,9 @@
                             <Grid Margin="6">
                                 <Grid.RowDefinitions>
                                     <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
                                     <RowDefinition Height="*" />
-                                    <RowDefinition Height="Auto" />
-                                    <RowDefinition Height="Auto" />
                                 </Grid.RowDefinitions>
 
                                 <TextBlock Grid.Row="0" FontWeight="SemiBold" Margin="0,0,0,4" Text="{Binding SelectedOrderTitle}" />
@@ -298,11 +298,11 @@
                                         <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.itemName]}"
                                                             Binding="{Binding ProductName}" Width="*" MinWidth="140" IsReadOnly="True" />
                                         <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.batch]}"
-                                                            Binding="{Binding BatchNumber, UpdateSourceTrigger=PropertyChanged}" Width="68" MinWidth="68" />
+                                                            Binding="{Binding BatchNumber, UpdateSourceTrigger=PropertyChanged}" Width="64" MinWidth="64" />
                                         <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.expiry]}"
-                                                            Binding="{Binding ExpiryDate, StringFormat={}{0:yyyy-MM-dd}, UpdateSourceTrigger=PropertyChanged}" Width="82" MinWidth="82" />
+                                                            Binding="{Binding ExpiryDate, StringFormat={}{0:yyyy-MM-dd}, UpdateSourceTrigger=PropertyChanged}" Width="78" MinWidth="78" />
                                         <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.qtyToReceive]}"
-                                                            Binding="{Binding Quantity, UpdateSourceTrigger=PropertyChanged, StringFormat={}{0:0.###}}" Width="56" MinWidth="56">
+                                                            Binding="{Binding Quantity, UpdateSourceTrigger=PropertyChanged, StringFormat={}{0:0.###}}" Width="52" MinWidth="52">
                                             <DataGridTextColumn.HeaderStyle>
                                                 <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}">
                                                     <Setter Property="ToolTip" Value="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.qtyHint]}" />
@@ -316,9 +316,9 @@
                                             </DataGridTextColumn.ElementStyle>
                                         </DataGridTextColumn>
                                         <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.bonus]}"
-                                                            Binding="{Binding BonusQuantity, UpdateSourceTrigger=PropertyChanged, StringFormat={}{0:0.###}}" Width="48" MinWidth="48" />
+                                                            Binding="{Binding BonusQuantity, UpdateSourceTrigger=PropertyChanged, StringFormat={}{0:0.###}}" Width="44" MinWidth="44" />
                                         <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.shelf]}"
-                                                            Binding="{Binding ShelfLocation, UpdateSourceTrigger=PropertyChanged}" Width="48" MinWidth="48" />
+                                                            Binding="{Binding ShelfLocation, UpdateSourceTrigger=PropertyChanged}" Width="44" MinWidth="44" />
                                         <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.total]}"
                                                             Binding="{Binding LineTotal, StringFormat={}{0:0.00}}" Width="74" MinWidth="74" IsReadOnly="True">
                                             <DataGridTextColumn.ElementStyle>
