@@ -18,7 +18,7 @@ concurrency:
 jobs:
   capture:
     runs-on: windows-latest
-    timeout-minutes: 25
+    timeout-minutes: 40
 
     steps:
       - uses: actions/checkout@v4
@@ -31,12 +31,26 @@ jobs:
             **/*.csproj
             **/Directory.Packages.props
 
-      - name: Install PostgreSQL
-        timeout-minutes: 8
+      # The runner image usually carries PostgreSQL already; installing it through chocolatey
+      # took longer than the step allowed. Use what is there, install only when it is not.
+      - name: Find or install PostgreSQL
+        timeout-minutes: 15
         shell: pwsh
         run: |
-          choco install postgresql16 --params '/Password:postgres' --no-progress -y
-          "C:\Program Files\PostgreSQL\16\bin" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+          $root = "C:\Program Files\PostgreSQL"
+          if (-not (Test-Path $root)) {
+            Write-Host "No PostgreSQL on the image; installing."
+            choco install postgresql16 --params '/Password:postgres' --no-progress -y
+          }
+          $bin = Get-ChildItem $root -Directory |
+            Sort-Object { [int]($_.Name -replace '\D', '') } -Descending |
+            Select-Object -First 1 |
+            ForEach-Object { Join-Path $_.FullName "bin" }
+          if (-not (Test-Path (Join-Path $bin "initdb.exe"))) {
+            throw "No initdb.exe under $root"
+          }
+          Write-Host "Using $bin"
+          $bin | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
 
       - name: Start a cluster and build the schema
         timeout-minutes: 6
