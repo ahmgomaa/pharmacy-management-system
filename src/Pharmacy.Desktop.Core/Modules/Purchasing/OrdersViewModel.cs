@@ -85,6 +85,7 @@ public sealed class OrdersViewModel : ObservableObject
 
         NewOrderLines.CollectionChanged += (_, _) => RaiseTotals();
         ReturnLines.CollectionChanged += (_, _) => RaiseTotals();
+        ReturnProductResults.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasReturnProductResults));
         Orders.CollectionChanged += (_, _) => RaiseTotals();
         Returns.CollectionChanged += (_, _) => RaiseTotals();
         ReceiveLines.CollectionChanged += (_, _) => OnPropertyChanged(nameof(ReceiveQuantity));
@@ -297,6 +298,8 @@ public sealed class OrdersViewModel : ObservableObject
     }
 
     public bool IsEditingDraft => _editingReturnId is not null;
+
+    public bool HasReturnProductResults => ReturnProductResults.Count > 0;
 
     public string ReturnEditorTitle => _editingReturnId is null
         ? _loc["orders.newReturn"]
