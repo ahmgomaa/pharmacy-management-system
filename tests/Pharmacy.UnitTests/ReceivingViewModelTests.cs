@@ -23,6 +23,29 @@ public sealed class ReceivingViewModelTests
     }
 
     [Fact]
+    public async Task The_results_panel_is_told_when_there_is_something_to_show()
+    {
+        var viewModel = Create();
+        Assert.False(viewModel.HasResults);
+
+        var raised = 0;
+        viewModel.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName == nameof(ReceivingViewModel.HasResults))
+            {
+                raised++;
+            }
+        };
+
+        viewModel.SearchText = "Panadol";
+        await viewModel.SearchAsync();
+
+        Assert.NotEmpty(viewModel.Results);
+        Assert.True(viewModel.HasResults);
+        Assert.True(raised > 0);
+    }
+
+    [Fact]
     public async Task A_receipt_carries_the_supplier_the_invoice_number_the_bonus_and_the_shelf()
     {
         var loc = new Loc();

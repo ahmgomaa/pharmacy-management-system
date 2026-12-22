@@ -77,8 +77,30 @@ jobs:
           $console = Join-Path $PWD 'program-output.txt'
           $errors = Join-Path $PWD 'program-errors.txt'
           $started = Get-Date
-          $p = Start-Process -FilePath $exe -ArgumentList '--screenshots', $out -Wait -PassThru -NoNewWindow `
+          $p = Start-Process -FilePath $exe -ArgumentList '--screenshots', $out -PassThru -NoNewWindow `
             -RedirectStandardOutput $console -RedirectStandardError $errors
+          # A proof that can hang is not a proof. If the program is still there after eight minutes it is stuck,
+          # and what it left behind says where: the frames, the logs, the data folder and the engine processes.
+          $deadline = (Get-Date).AddMinutes(8)
+          while (-not $p.HasExited -and (Get-Date) -lt $deadline) {
+            Start-Sleep -Seconds 15
+            $p.Refresh()
+            $elapsed = [int]((Get-Date) - $started).TotalSeconds
+            $home_ = Join-Path $env:LOCALAPPDATA 'PharmacyManagementSystem'
+            $dataFiles = if (Test-Path (Join-Path $home_ 'data')) { (Get-ChildItem (Join-Path $home_ 'data') -Recurse -File -ErrorAction SilentlyContinue | Measure-Object).Count } else { 0 }
+            $engines = @(Get-Process postgres -ErrorAction SilentlyContinue).Count
+            $frames = @(Get-ChildItem $out -File -ErrorAction SilentlyContinue).Count
+            Write-Host "${elapsed}s: window '$($p.MainWindowTitle)', data files $dataFiles, engine processes $engines, frames $frames"
+          }
+          if (-not $p.HasExited) {
+            Write-Host '::error::the first run never finished; here is what it left'
+            Get-ChildItem $out -File -ErrorAction SilentlyContinue | Select-Object Name, Length | Format-Table | Out-String | Write-Host
+            $logs = Join-Path $env:LOCALAPPDATA 'PharmacyManagementSystem\logs'
+            if (Test-Path $logs) { Get-ChildItem $logs -File | ForEach-Object { Write-Host "--- $($_.Name)"; Get-Content $_.FullName -Tail 40 | Write-Host } }
+            Get-Process postgres -ErrorAction SilentlyContinue | Select-Object Id, StartTime | Format-Table | Out-String | Write-Host
+            & taskkill.exe /F /T /PID $p.Id | Write-Host
+            throw 'the first run never finished'
+          }
           Write-Host "the program exited with code $($p.ExitCode)"
           if (Test-Path $console) { Write-Host '--- what the program printed:'; Get-Content $console | Write-Host }
           if (Test-Path $errors) { Write-Host '--- what the program wrote to stderr:'; Get-Content $errors | Write-Host }

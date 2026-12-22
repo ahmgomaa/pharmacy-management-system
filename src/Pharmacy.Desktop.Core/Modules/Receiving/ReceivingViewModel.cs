@@ -35,6 +35,17 @@ public sealed class ReceivingViewModel : ObservableObject
 
     public ObservableCollection<MedicineDto> Results { get; }
 
+    /// <summary>
+    /// Whether the results panel has anything in it. A count bound to a visibility converter never shows: the
+    /// panel stayed collapsed however many products were found, which is why the search looked broken.
+    /// </summary>
+    public bool HasResults => Results.Count > 0;
+
+    private void RaiseResults()
+    {
+        OnPropertyChanged(nameof(HasResults));
+    }
+
     public ObservableCollection<SupplierDto> Suppliers { get; } = new();
 
     private SupplierDto? _selectedSupplier;
@@ -210,6 +221,7 @@ public sealed class ReceivingViewModel : ObservableObject
         if (string.IsNullOrWhiteSpace(SearchText))
         {
             Results.Clear();
+            RaiseResults();
             return;
         }
 
@@ -223,6 +235,7 @@ public sealed class ReceivingViewModel : ObservableObject
 
             var result = await _gateway.GetPageAsync(SearchText, 1, 20, CancellationToken.None);
             Results.Clear();
+            RaiseResults();
 
             if (!result.IsSuccess || result.Value is null)
             {
@@ -233,6 +246,7 @@ public sealed class ReceivingViewModel : ObservableObject
             foreach (var product in result.Value.Items)
             {
                 Results.Add(product);
+                RaiseResults();
             }
 
             if (Results.Count == 0)

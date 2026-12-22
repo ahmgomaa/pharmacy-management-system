@@ -1,0 +1,107 @@
+using Microsoft.EntityFrameworkCore;
+using Pharmacy.Application.Abstractions;
+using Pharmacy.Infrastructure.Persistence;
+
+namespace Pharmacy.IntegrationTests;
+
+/// <summary>
+/// The books. Every money event posts one entry whose debits equal its credits, and the reconciliation that
+/// already checks every entry for balance stays clean afterwards - an empty set of books passed that check
+/// before, which is why it never caught anything.
+/// </summary>
+[Collection(ShiftCollection.Name)]
+public sealed class JournalEntryTests(ApiFactory factory) : IClassFixture<ApiFactory>
+{
+    private static string ConnectionString =>
+        Environment.GetEnvironmentVariable("ConnectionStrings__Pms")
+        ?? "Host=localhost;Port=5432;Database=pms;Username=postgres;Password=postgres";
+
+    private static PmsDbContext NewContext()
+    {
+        var options = new DbContextOptionsBuilder<PmsDbContext>().UseNpgsql(ConnectionString).Options;
+        return new PmsDbContext(options);
+    }
+
+    [Fact]
+    public async Task A_sale_posts_a_balanced_entry_with_its_revenue_its_vat_and_its_cost()
+    {
+        await using var db = NewContext();
+        var repository = new EfSaleWriteRepository(db);
+        var seed = await SaleSeed.CreateAsync(db);
+
+        var sale = await repository.CreateAsync(new SaleWriteRequest(seed.ShiftId, seed.BranchId, seed.UserId,
+            [new SaleWriteLine(seed.BatchId, 1m, seed.UnitId)],
+            [new SaleWritePayment("CASH", 57m)]));
+
+        Assert.True(sale.Success, sale.ErrorMessage);
+
+        var lines = await LinesAsync(db, "SALE", sale.SaleId);
+        Assert.NotEmpty(lines);
+        Assert.Equal(lines.Sum(line => line.Debit), lines.Sum(line => line.Credit));
+
+        // Revenue is the net, VAT is the tax on it, and the drawer holds the total.
+        Assert.Contains(lines, line => line.AccountCode == JournalWriter.Cash && line.Debit == sale.TotalAmount);
+        Assert.Contains(lines, line => line.AccountCode == JournalWriter.SalesRevenue && line.Credit == sale.Subtotal - sale.DiscountAmount);
+        Assert.Contains(lines, line => line.AccountCode == JournalWriter.OutputVat && line.Credit == sale.TaxAmount);
+
+        // And the cost of what left the shelf is in the entry too, out of inventory.
+        Assert.Contains(lines, line => line.AccountCode == JournalWriter.CostOfGoodsSold && line.Debit > 0m);
+        Assert.Contains(lines, line => line.AccountCode == JournalWriter.Inventory && line.Credit > 0m);
+    }
+
+    [Fact]
+    public async Task A_return_posts_the_mirror_of_the_sale_and_the_drawer_goes_back()
+    {
+        await using var db = NewContext();
+        var sales = new EfSaleWriteRepository(db);
+        var returns = new EfSalesReturnWriteRepository(db);
+        var seed = await SaleSeed.CreateAsync(db);
+
+        var sale = await sales.CreateAsync(new SaleWriteRequest(seed.ShiftId, seed.BranchId, seed.UserId,
+            [new SaleWriteLine(seed.BatchId, 1m, seed.UnitId)],
+            [new SaleWritePayment("CASH", 57m)]));
+        Assert.True(sale.Success, sale.ErrorMessage);
+
+        var returned = await returns.CreateAsync(new SalesReturnWriteRequest(seed.BranchId, seed.UserId, sale.SaleId,
+            "brought back", "CASH", [new SalesReturnWriteLine(sale.Lines[0].Id, 1m, true)]));
+        Assert.True(returned.Success, returned.ErrorMessage);
+
+        var lines = await LinesAsync(db, "SALES_RETURN", returned.ReturnId);
+        Assert.NotEmpty(lines);
+        Assert.Equal(lines.Sum(line => line.Debit), lines.Sum(line => line.Credit));
+
+        // The refund is credited out of the drawer and debited against returns.
+        Assert.Contains(lines, line => line.AccountCode == JournalWriter.Cash && line.Credit == returned.TotalRefund);
+        Assert.Contains(lines, line => line.AccountCode == JournalWriter.SalesReturns && line.Debit > 0m);
+    }
+
+    [Fact]
+    public async Task A_delivery_posts_the_shelf_and_what_is_owed_for_it()
+    {
+        await using var db = NewContext();
+        var repository = new EfReceivingWriteRepository(db);
+        var seed = await ReceivingSeed.CreateAsync(db);
+
+        var receipt = await repository.PostAsync(new GoodsReceiptWriteRequest(seed.BranchId, seed.UserId, seed.SupplierId,
+            [new GoodsReceiptWriteLine(seed.ProductId, "JE-" + Guid.NewGuid().ToString("N")[..6],
+                new DateOnly(2030, 1, 1), 10m, 5m, "DAY")]));
+        Assert.True(receipt.Success, receipt.ErrorMessage);
+
+        var lines = await LinesAsync(db, "GOODS_RECEIPT", receipt.ReceiptId);
+        Assert.Equal(50m, lines.Single(line => line.AccountCode == JournalWriter.Inventory).Debit);
+        Assert.Equal(50m, lines.Single(line => line.AccountCode == JournalWriter.AccountsPayable).Credit);
+        Assert.Equal(lines.Sum(line => line.Debit), lines.Sum(line => line.Credit));
+    }
+
+    private static async Task<List<LineRow>> LinesAsync(PmsDbContext db, string sourceType, Guid sourceId) =>
+        await db.Database.SqlQuery<LineRow>($"""
+            SELECT a.account_code AS "AccountCode", l.debit AS "Debit", l.credit AS "Credit"
+            FROM journal_entries e
+            JOIN journal_lines l ON l.journal_entry_id = e.id
+            JOIN accounts a ON a.id = l.account_id
+            WHERE e.source_type = {sourceType} AND e.source_id = {sourceId}
+            ORDER BY a.account_code
+            """).ToListAsync();
+
+    private sealed record LineRow(string AccountCode, decimal Debit, decimal Credit);
+}
