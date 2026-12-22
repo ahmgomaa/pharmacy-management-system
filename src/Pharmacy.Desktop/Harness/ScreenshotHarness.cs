@@ -566,6 +566,8 @@ public static class ScreenshotHarness
         // Capture at the size the screen is meant to be checked at. Measuring the content
         // instead makes a grid whose fixed columns add up to less than the window render on a
         // narrower canvas than every other screen, which is what collapses its captions.
+        // Callers pass the intended size: 1280x760 for the full screens, 520x640 for the login
+        // window, 640x430 for the customer dialog.
         var pixelWidth = width;
         var pixelHeight = height;
 
