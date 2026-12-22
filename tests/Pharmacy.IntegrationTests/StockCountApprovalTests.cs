@@ -28,7 +28,11 @@ public sealed class StockCountApprovalTests(ApiFactory factory) : IClassFixture<
     }
 
     /// <summary>A pharmacist to approve with: created through the users API so the role grants are the real ones.</summary>
-    private async Task<(string Username, Guid UserId)> CreatePharmacistAsync(HttpClient admin)
+    private Task<(string Username, Guid UserId)> CreatePharmacistAsync(HttpClient admin) =>
+        CreateUserAsync(admin, "Pharmacist", "Approving Pharmacist");
+
+    /// <summary>A user in the named role, so a test can have someone who counts without being able to approve.</summary>
+    private async Task<(string Username, Guid UserId)> CreateUserAsync(HttpClient admin, string roleName, string fullName)
     {
         var roles = await admin.GetAsync("/api/v1/roles");
         roles.EnsureSuccessStatusCode();
@@ -37,17 +41,17 @@ public sealed class StockCountApprovalTests(ApiFactory factory) : IClassFixture<
             ? rolesPayload.RootElement
             : rolesPayload.RootElement.GetProperty("roles");
         var roleId = roleList.EnumerateArray()
-            .First(role => role.GetProperty("name").GetString() == "Pharmacist")
+            .First(role => role.GetProperty("name").GetString() == roleName)
             .GetProperty("id").GetGuid();
 
-        var username = "pharmacist-" + Guid.NewGuid().ToString("N")[..8];
+        var username = "user-" + Guid.NewGuid().ToString("N")[..8];
         const string password = "Approver#2026";
         var branchId = Guid.Parse(admin.DefaultRequestHeaders.GetValues("X-Branch-Id").First());
 
         var created = await admin.PostAsJsonAsync("/api/v1/users", new
         {
             username,
-            fullName = "Approving Pharmacist",
+            fullName,
             temporaryPassword = password,
             roleIds = new[] { roleId },
             branchIds = new[] { branchId }
@@ -229,5 +233,30 @@ public sealed class StockCountApprovalTests(ApiFactory factory) : IClassFixture<
             lines = new[] { new { batchId, countedQuantity = 9m } }
         });
         Assert.Equal(HttpStatusCode.Conflict, secondRecount.StatusCode);
+    }
+
+    /// <summary>
+    /// NOT EXECUTED YET: written while GitHub Actions was down for this account, so it has only been compiled,
+    /// never run against Postgres. Run it with the rest of the integration suite before this branch merges.
+    /// An Inventory Manager can count but cannot approve, so a variance posted without an approver used to park
+    /// on the counter and could never be applied; it has to be refused at post time instead.
+    /// </summary>
+    [Fact]
+    public async Task A_variance_posted_by_someone_else_still_has_to_name_an_approver()
+    {
+        using var admin = await SignedInClientAsync();
+        var (managerName, _) = await CreateUserAsync(admin, "Inventory Manager", "Counting Manager");
+        using var manager = await SignedInClientAsync(managerName, "Approver#2026");
+        var (_, batchId) = await StockAsync(admin, 5m);
+
+        using var created = await CreateCountAsync(manager, batchId, 4m);
+        var countId = created.RootElement.GetProperty("id").GetGuid();
+
+        // The counter is the manager; admin posts the sheet with no approver named.
+        var posted = await admin.PostAsJsonAsync($"/stock-counts/{countId}/post", new { approverId = (Guid?)null });
+
+        Assert.Equal(HttpStatusCode.Conflict, posted.StatusCode);
+        using var payload = JsonDocument.Parse(await posted.Content.ReadAsStringAsync());
+        Assert.Equal("APPROVER_REQUIRED", payload.RootElement.GetProperty("code").GetString());
     }
 }
