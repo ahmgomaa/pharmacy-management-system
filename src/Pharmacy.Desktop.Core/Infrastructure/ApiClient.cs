@@ -843,6 +843,18 @@ public sealed class ApiClient(HttpClient httpClient, SessionStore sessionStore) 
         (int)(ReadDecimal(element, "rowVersion") ?? 0m));
 
 
+    public async Task<ApiResult<string>> GetNextProductCodeAsync(CancellationToken cancellationToken)
+    {
+        var response = await SendAsync(HttpMethod.Get, "/products/next-code", null, cancellationToken);
+        if (!response.IsSuccessStatusCode)
+        {
+            return ApiResult<string>.Fail(await ReadErrorAsync(response, cancellationToken), (int)response.StatusCode);
+        }
+
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
+        return ApiResult<string>.Ok(document.RootElement.GetProperty("code").GetString() ?? string.Empty, 200);
+    }
+
     public async Task<ApiResult<ProductEditDto>> GetProductAsync(Guid id, CancellationToken cancellationToken)
     {
         var response = await SendAsync(HttpMethod.Get, $"/products/{id}", null, cancellationToken);

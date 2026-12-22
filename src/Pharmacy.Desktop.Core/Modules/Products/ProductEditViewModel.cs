@@ -60,6 +60,27 @@ public sealed class ProductEditViewModel : ObservableObject
         CancelCommand = new RelayCommand(() => Cancelled?.Invoke());
     }
 
+    /// <summary>A blank editor for a new item. The code is the one the API says is next, and it prints on the label.</summary>
+    public static ProductEditViewModel ForNew(IApiClient apiClient, Loc loc, string suggestedSku) =>
+        new(apiClient, loc, suggestedSku);
+
+    private ProductEditViewModel(IApiClient apiClient, Loc loc, string suggestedSku)
+    {
+        _apiClient = apiClient;
+        _loc = loc;
+        _id = Guid.Empty;
+        _rowVersion = 0;
+        _originalPrice = 0m;
+        _sku = suggestedSku;
+        _controlSchedule = "NONE";
+
+        SaveCommand = new AsyncRelayCommand(SaveAsync);
+        CancelCommand = new RelayCommand(() => Cancelled?.Invoke());
+    }
+
+    /// <summary>True while the dialog is writing a product that does not exist yet.</summary>
+    public bool IsNew => _id == Guid.Empty;
+
     public event Action<ProductEditDto>? Saved;
 
     public event Action? Cancelled;
@@ -68,7 +89,7 @@ public sealed class ProductEditViewModel : ObservableObject
 
     public RelayCommand CancelCommand { get; }
 
-    public string Title => _loc["product.edit"];
+    public string Title => IsNew ? _loc["product.new"] : _loc["product.edit"];
 
     public Guid Id => _id;
 
@@ -144,7 +165,9 @@ public sealed class ProductEditViewModel : ObservableObject
         }
     }
 
-    public bool RequiresPriceReason => decimal.TryParse(SellingPrice, NumberStyles.Any, CultureInfo.InvariantCulture, out var price)
+    /// <summary>Only an edit asks why the price moved; a new item has no earlier price.</summary>
+    public bool RequiresPriceReason => !IsNew
+                                       && decimal.TryParse(SellingPrice, NumberStyles.Any, CultureInfo.InvariantCulture, out var price)
                                        && price != _originalPrice;
 
     private string? _priceReasonError;
@@ -296,7 +319,7 @@ public sealed class ProductEditViewModel : ObservableObject
         try
         {
             var write = new ProductWrite(
-                _id,
+                IsNew ? null : _id,
                 Sku.Trim(),
                 NameEn.Trim(),
                 NameAr.Trim(),
@@ -314,6 +337,12 @@ public sealed class ProductEditViewModel : ObservableObject
             var result = await _apiClient.SaveProductAsync(write, CancellationToken.None);
             if (!result.IsSuccess || result.Value is null)
             {
+                if (string.Equals(result.Error?.Code, "DUPLICATE_SKU", StringComparison.OrdinalIgnoreCase))
+                {
+                    SkuError = _loc["product.error.codeTaken"];
+                    return false;
+                }
+
                 StatusMessage = string.Equals(result.Error?.Code, "ROW_VERSION_CONFLICT", StringComparison.OrdinalIgnoreCase)
                     ? _loc["product.error.conflict"]
                     : result.Error?.Message ?? _loc["product.error.save"];

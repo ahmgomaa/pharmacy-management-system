@@ -451,6 +451,13 @@ public class DemoApiClient : IApiClient
         return _products;
     }
 
+    public Task<ApiResult<string>> GetNextProductCodeAsync(CancellationToken cancellationToken)
+    {
+        var store = ProductStore();
+        var next = store.Count + 100;
+        return Task.FromResult(ApiResult<string>.Ok("MED-" + next.ToString("D4", System.Globalization.CultureInfo.InvariantCulture), 200));
+    }
+
     public Task<ApiResult<ProductEditDto>> GetProductAsync(Guid id, CancellationToken cancellationToken)
     {
         var store = ProductStore();

@@ -173,4 +173,48 @@ public sealed class ProductEditViewModelTests
         var saved = (await client.GetProductAsync(ProductId, CancellationToken.None)).Value!;
         Assert.Equal("Z1-C03-S2-B1", saved.DefaultLocationCode);
     }
+
+    [Fact]
+    public async Task A_new_product_editor_opens_with_the_next_code_and_saves_as_a_create()
+    {
+        var loc = new Loc();
+        loc.SetLanguage(false);
+        var client = new DemoApiClient();
+        var code = await client.GetNextProductCodeAsync(CancellationToken.None);
+
+        var editor = ProductEditViewModel.ForNew(client, loc, code.Value!);
+        Assert.True(editor.IsNew);
+        Assert.Equal(code.Value, editor.Sku);
+        Assert.Equal("New product", editor.Title);
+
+        var saved = false;
+        editor.Saved += _ => saved = true;
+
+        editor.NameEn = "New item";
+        editor.NameAr = "\u0635\u0646\u0641 \u062c\u062f\u064a\u062f";
+        editor.SellingPrice = "12.50";
+        editor.UnitsPerPack = "20";
+
+        Assert.True(await editor.SaveAsync(), editor.StatusMessage);
+        Assert.True(saved);
+    }
+
+    [Fact]
+    public async Task A_new_product_never_asks_why_the_price_moved()
+    {
+        var loc = new Loc();
+        loc.SetLanguage(false);
+        var client = new DemoApiClient();
+        var editor = ProductEditViewModel.ForNew(client, loc, "MED-9001");
+
+        editor.SellingPrice = "40.00";
+
+        Assert.False(editor.RequiresPriceReason);
+
+        editor.NameEn = "Another item";
+        editor.NameAr = "\u0635\u0646\u0641 \u0622\u062e\u0631";
+        editor.UnitsPerPack = "10";
+
+        Assert.True(await editor.SaveAsync(), editor.StatusMessage);
+    }
 }

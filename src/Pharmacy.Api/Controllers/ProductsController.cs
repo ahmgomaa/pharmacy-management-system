@@ -101,6 +101,20 @@ public sealed class ProductsController(PmsDbContext db, ICurrentRequestContext r
             : Ok(product);
     }
 
+    /// <summary>The next free MED-nnnn code, so the New product dialog opens with a code that prints on the label.</summary>
+    [HttpGet("/products/next-code")]
+    [RequirePermission("medicines.create")]
+    public async Task<IActionResult> NextCode(CancellationToken cancellationToken)
+    {
+        var highest = await db.Database.SqlQuery<int?>($"""
+            SELECT COALESCE(MAX(NULLIF(regexp_replace(sku, '\D', '', 'g'), '')::int), 0) AS "Value"
+            FROM medicines
+            WHERE sku LIKE 'MED-%'
+            """).SingleAsync(cancellationToken);
+
+        return Ok(new { code = "MED-" + ((highest ?? 0) + 1).ToString("D4", System.Globalization.CultureInfo.InvariantCulture) });
+    }
+
     [HttpPost("/products")]
     [RequirePermission("medicines.create")]
     public async Task<IActionResult> Create([FromBody] ProductWriteRequest request, CancellationToken cancellationToken)

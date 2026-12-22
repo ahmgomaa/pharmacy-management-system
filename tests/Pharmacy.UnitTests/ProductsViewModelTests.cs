@@ -210,4 +210,18 @@ public sealed class ProductsViewModelTests
 
         Assert.Contains("Release is not available yet", viewModel.QuarantineHint);
     }
+
+    [Fact]
+    public async Task The_new_product_action_opens_an_editor_with_the_next_code()
+    {
+        var viewModel = Create();
+        ProductEditViewModel? opened = null;
+        viewModel.EditRequested += editor => opened = editor;
+
+        await viewModel.NewProductAsync();
+
+        Assert.NotNull(opened);
+        Assert.True(opened!.IsNew);
+        Assert.StartsWith("MED-", opened.Sku);
+    }
 }

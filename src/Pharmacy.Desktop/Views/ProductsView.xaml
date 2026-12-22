@@ -93,6 +93,14 @@
         <Border Grid.Column="0" Width="92" Background="{StaticResource SurfaceContainerLowBrush}"
                 BorderBrush="{StaticResource OutlineVariantBrush}" BorderThickness="0,0,1,0">
             <StackPanel Margin="4,4,4,4">
+                <Button Style="{StaticResource RailButton}" Command="{Binding NewCommand}"
+                        ToolTip="{Binding Source={x:Static loc:Loc.Instance}, Path=[products.rail.new]}">
+                    <StackPanel>
+                        <TextBlock Text="＋" HorizontalAlignment="Center" />
+                        <TextBlock HorizontalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center"
+                                   Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[products.rail.new]}" />
+                    </StackPanel>
+                </Button>
                 <Button Style="{StaticResource RailButton}" Command="{Binding EditCommand}"
                         ToolTip="{Binding Source={x:Static loc:Loc.Instance}, Path=[products.rail.edit]}">
                     <StackPanel>

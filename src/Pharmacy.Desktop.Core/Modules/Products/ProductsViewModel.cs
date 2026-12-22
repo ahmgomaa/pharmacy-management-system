@@ -42,6 +42,7 @@ public sealed class ProductsViewModel : ObservableObject
         });
         EditCommand = new AsyncRelayCommand(EditSelectedAsync, () => _selected is not null && !IsBusy);
         QuarantineCommand = new AsyncRelayCommand(QuarantineAsync, () => CanQuarantine);
+        NewCommand = new AsyncRelayCommand(NewProductAsync, () => !IsBusy);
     }
 
     /// <summary>Raised with a prepared editor; the view shows it as a modal dialog.</summary>
@@ -61,6 +62,8 @@ public sealed class ProductsViewModel : ObservableObject
     public RelayCommand SortCommand { get; }
 
     public AsyncRelayCommand EditCommand { get; }
+
+    public AsyncRelayCommand NewCommand { get; }
 
     public AsyncRelayCommand QuarantineCommand { get; }
 
@@ -387,6 +390,32 @@ public sealed class ProductsViewModel : ObservableObject
     }
 
     /// <summary>Reads the full product so the dialog starts from the server's copy, not the grid row.</summary>
+    /// <summary>Opens a blank editor with the code the API says is next.</summary>
+    public async Task NewProductAsync()
+    {
+        if (IsBusy)
+        {
+            return;
+        }
+
+        IsBusy = true;
+        try
+        {
+            var code = await _apiClient.GetNextProductCodeAsync(CancellationToken.None);
+            if (!code.IsSuccess || string.IsNullOrWhiteSpace(code.Value))
+            {
+                StatusMessage = code.Error?.Message ?? _loc["products.newFailed"];
+                return;
+            }
+
+            EditRequested?.Invoke(ProductEditViewModel.ForNew(_apiClient, _loc, code.Value!));
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
     public async Task EditSelectedAsync()
     {
         if (_selected is null || IsBusy)

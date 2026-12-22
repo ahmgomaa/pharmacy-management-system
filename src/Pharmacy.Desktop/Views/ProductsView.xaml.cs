@@ -61,6 +61,10 @@ public partial class ProductsView : UserControl
                 e.Handled = true;
                 await PrintLabelsAsync();
                 break;
+            case Key.F9:
+                e.Handled = true;
+                await viewModel.NewProductAsync();
+                break;
             case Key.Enter:
                 if (!SearchBox.IsKeyboardFocusWithin && ProductsGrid.IsKeyboardFocusWithin)
                 {
