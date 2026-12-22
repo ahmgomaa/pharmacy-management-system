@@ -73,7 +73,7 @@ public static class ScreenshotHarness
             UserId = Guid.NewGuid(),
             Username = "admin",
             FullName = "System Administrator",
-            Permissions = ["users.manage", "medicines.view"],
+            Permissions = ["users.manage", "medicines.view", "inventory.adjust", "purchases.create"],
             DefaultBranchId = Guid.NewGuid(),
             ExpiresAt = DateTimeOffset.Now.AddHours(8)
         };
