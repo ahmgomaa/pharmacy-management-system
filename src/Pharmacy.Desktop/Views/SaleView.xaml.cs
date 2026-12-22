@@ -167,6 +167,16 @@ public partial class SaleView : UserControl
             return;
         }
 
+        if (e.Key == Key.Tab)
+        {
+            // Tab walks the row: code -> unit -> quantity -> the next row's code, and Shift+Tab walks back.
+            // The grid keeps the focus, so a cashier never has to touch the mouse.
+            e.Handled = true;
+            CartGrid.CommitEdit(DataGridEditingUnit.Cell, true);
+            await MoveByTabAsync(viewModel, row, Keyboard.Modifiers.HasFlag(ModifierKeys.Shift));
+            return;
+        }
+
         if (e.Key != Key.Enter)
         {
             return;
@@ -182,6 +192,33 @@ public partial class SaleView : UserControl
 
         MoveToNextRow(row);
     }
+
+
+    private async Task MoveByTabAsync(SaleViewModel viewModel, SaleEntryRow row, bool backwards)
+    {
+        var columnIndex = CartGrid.CurrentCell.Column is { } column ? CartGrid.Columns.IndexOf(column) : 0;
+        var rowIndex = viewModel.Rows.IndexOf(row);
+
+        if (SaleGridNavigation.CommitsCodeOnTab(columnIndex, row.Line is null, row.Code))
+        {
+            await viewModel.CommitRowAsync(row);
+        }
+
+        var (targetRow, targetColumn) = SaleGridNavigation.Next(rowIndex, columnIndex,
+            viewModel.Rows.Count, CartGrid.Columns.Count, backwards);
+
+        if (targetRow == rowIndex && targetColumn == columnIndex)
+        {
+            return;
+        }
+
+        var next = viewModel.Rows[targetRow];
+        CartGrid.CurrentCell = new DataGridCellInfo(next, CartGrid.Columns[targetColumn]);
+        CartGrid.SelectedItem = next;
+        CartGrid.ScrollIntoView(next);
+        CartGrid.BeginEdit();
+    }
+
 
     private void MoveToNextRow(SaleEntryRow row)
     {
