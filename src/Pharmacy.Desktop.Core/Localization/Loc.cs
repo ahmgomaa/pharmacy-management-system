@@ -559,6 +559,7 @@ public sealed class Loc : ObservableObject
         ["stockcount.batchAdded"] = ("أضيفت الدفعة إلى كشف الجرد. عدّل الكمية المعدودة ثم ابدأ الجرد.", "The batch is on the count sheet. Set the counted quantity, then start the count."),
         ["stockcount.history"] = ("سجل الجرد", "History"),
         ["stockcount.reason"] = ("سبب الفرق", "Reason"),
+        ["stockcount.reasonHint"] = ("اختياري: اكتب سبب تحرك السطر. السطر الذي تحرك بلا سبب يظهر بالخط المائل: لا يوجد سبب.", "Optional: say why the line moved. A line that moved with no reason shows No reason given in italic."),
         ["stockcount.rail.history"] = ("السجل", "History"),
         ["stockcount.historyTitle"] = ("سجل الجرد", "Count history"),
         ["stockcount.historyFrom"] = ("من", "From"),

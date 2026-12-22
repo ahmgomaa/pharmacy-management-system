@@ -208,8 +208,11 @@
                                     <Style TargetType="TextBlock" BasedOn="{StaticResource Num}" />
                                 </DataGridTextColumn.ElementStyle>
                             </DataGridTextColumn>
-                            <DataGridTemplateColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[stockcount.reason]}"
-                                                    Width="*" MinWidth="150">
+                            <DataGridTemplateColumn Width="*" MinWidth="150">
+                                <DataGridTemplateColumn.Header>
+                                    <TextBlock Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[stockcount.reason]}"
+                                               ToolTip="{Binding Source={x:Static loc:Loc.Instance}, Path=[stockcount.reasonHint]}" />
+                                </DataGridTemplateColumn.Header>
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
                                         <TextBlock Text="{Binding ReasonDisplay}" TextTrimming="CharacterEllipsis"
