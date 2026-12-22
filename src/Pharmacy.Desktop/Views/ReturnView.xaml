@@ -26,6 +26,8 @@
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
 
@@ -38,7 +40,11 @@
             <Button Grid.Column="2" Margin="8,0,0,0" Style="{StaticResource PrimaryButton}"
                     Command="{Binding FindCommand}"
                     Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[return.find]}" />
-            <TextBlock Grid.Column="3" Margin="16,0,0,0" VerticalAlignment="Center" FontSize="13" Foreground="#33415C"
+            <TextBlock Grid.Column="3" Margin="16,0,0,0" VerticalAlignment="Center" Style="{StaticResource Caption}"
+                       Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[return.date]}" />
+            <DatePicker Grid.Column="4" Width="110" Margin="6,0,0,0" VerticalAlignment="Center"
+                        SelectedDate="{Binding ReturnDate}" />
+            <TextBlock Grid.Column="5" Margin="16,0,0,0" VerticalAlignment="Center" FontSize="13" Foreground="#33415C"
                        Text="{Binding SaleSummary}" />
         </Grid>
 

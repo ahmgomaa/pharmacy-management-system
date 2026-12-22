@@ -703,6 +703,7 @@ public sealed class Loc : ObservableObject
         ["return.refund"] = ("قيمة الإرجاع", "Refund"),
         ["return.post"] = ("تسجيل الإرجاع (F9)", "Post return (F9)"),
         ["return.posted"] = ("تم تسجيل الإرجاع بقيمة", "Return posted for"),
+        ["return.date"] = ("تاريخ المرتجع", "Return date"),
         ["return.restock"] = ("إعادة للمخزن", "Restock"),
         ["return.all"] = ("الكل للمخزن", "All restock"),
         ["return.none"] = ("لا شيء للمخزن", "None restock"),

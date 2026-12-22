@@ -19,7 +19,7 @@ public sealed class SalesReturnGateway(
     private bool? _databaseAnswered;
 
     public async Task<ApiResult<ReturnResultDto>> CreateAsync(Guid saleId, string reason, string refundMethod,
-        IReadOnlyList<ReturnLineInput> lines, CancellationToken cancellationToken)
+        IReadOnlyList<ReturnLineInput> lines, CancellationToken cancellationToken, DateOnly? returnDate = null)
     {
         if (repositoryFactory is null || session.BranchId is not { } branchId || session.UserId is not { } userId)
         {
@@ -39,7 +39,7 @@ public sealed class SalesReturnGateway(
             var result = await repository.CreateAsync(new SalesReturnWriteRequest(branchId, userId, saleId, reason,
                 refundMethod,
                 lines.Select(line => new SalesReturnWriteLine(line.SaleLineId, line.Quantity, line.Restockable))
-                    .ToList()), cancellationToken);
+                    .ToList(), returnDate), cancellationToken);
 
             if (!result.Success)
             {

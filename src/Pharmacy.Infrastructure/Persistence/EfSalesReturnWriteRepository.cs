@@ -145,6 +145,9 @@ public sealed class EfSalesReturnWriteRepository(PmsDbContext db) : ISalesReturn
         var returnId = Guid.NewGuid();
         var returnNumber = $"RET-{DateTime.UtcNow:yyyyMMdd}-{Guid.NewGuid().ToString("N")[..6].ToUpperInvariant()}";
 
+        // The day the goods came back, at the clock time the return is typed at: a return entered the morning
+        // after belongs to the day it happened, not to the day somebody got round to it. No date means now.
+
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
 
         await db.Database.ExecuteSqlInterpolatedAsync($"""
@@ -153,6 +156,15 @@ public sealed class EfSalesReturnWriteRepository(PmsDbContext db) : ISalesReturn
             VALUES ({returnId}, {returnNumber}, {request.SaleId}, {branchId}, {openShift.Id}, {request.Reason},
                     {totalRefund}, 'POSTED', {request.UserId}, NOW())
             """, cancellationToken);
+
+        // The day the goods came back. A return entered the morning after belongs to the day it happened, not to
+        // the day somebody got round to typing it.
+        if (request.ReturnDate is { } returnDay)
+        {
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                UPDATE sales_returns SET posted_at = ({returnDay}::date + LOCALTIME)::timestamptz WHERE id = {returnId}
+                """, cancellationToken);
+        }
 
         await db.Database.ExecuteSqlInterpolatedAsync($"""
             INSERT INTO sales_return_payments (sales_return_id, payment_method, amount)

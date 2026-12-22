@@ -16,7 +16,7 @@ public interface ISalesReturnWriteRepository
 }
 
 public sealed record SalesReturnWriteRequest(Guid BranchId, Guid UserId, Guid SaleId, string Reason,
-    string RefundMethod, IReadOnlyList<SalesReturnWriteLine> Lines);
+    string RefundMethod, IReadOnlyList<SalesReturnWriteLine> Lines, DateOnly? ReturnDate = null);
 
 public sealed record SalesReturnWriteLine(Guid SaleLineId, decimal Quantity, bool Restockable);
 

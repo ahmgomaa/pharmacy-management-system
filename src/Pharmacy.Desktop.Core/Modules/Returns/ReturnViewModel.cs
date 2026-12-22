@@ -116,6 +116,18 @@ public sealed class ReturnViewModel : ObservableObject
         ? _loc["return.noSale"]
         : _sale.InvoiceNumber + " — " + _loc.FormatMoney(_sale.TotalAmount) + " — " + _sale.SaleDate.ToLocalTime().ToString("yyyy-MM-dd HH:mm");
 
+    private DateTime? _returnDate = DateTime.Today;
+
+    /// <summary>
+    /// The day the goods came back. It is today unless the return is being typed the morning after, and the
+    /// return is recorded on the day the refund belongs to rather than the day somebody got round to it.
+    /// </summary>
+    public DateTime? ReturnDate
+    {
+        get => _returnDate;
+        set => SetProperty(ref _returnDate, value);
+    }
+
     public decimal RefundTotal => Math.Round(Lines.Sum(line => line.Refund), 2, MidpointRounding.AwayFromZero);
 
     public string RefundTotalLabel => _loc.FormatMoney(RefundTotal);
@@ -237,7 +249,8 @@ public sealed class ReturnViewModel : ObservableObject
                 return false;
             }
 
-            var result = await _gateway.CreateAsync(saleId, reason, refundMethod, lines, CancellationToken.None);
+            var result = await _gateway.CreateAsync(saleId, reason, refundMethod, lines, CancellationToken.None,
+                ReturnDate is { } day ? DateOnly.FromDateTime(day) : null);
 
             if (!result.IsSuccess || result.Value is null)
             {

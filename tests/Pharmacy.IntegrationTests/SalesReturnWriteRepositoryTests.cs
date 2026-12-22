@@ -25,6 +25,27 @@ public sealed class SalesReturnWriteRepositoryTests(ApiFactory factory) : IClass
     }
 
     [Fact]
+    public async Task A_return_typed_the_next_day_is_recorded_on_the_day_the_goods_came_back()
+    {
+        await using var db = NewContext();
+        var repository = new EfSalesReturnWriteRepository(db);
+        var sale = await SeedSaleAsync(db);
+
+        // A return entered on the 12th for goods that came back on the 9th belongs to the 9th, so the day's
+        // takings and the refund sit in the same period.
+        var backOn = new DateOnly(2026, 12, 9);
+        var result = await repository.CreateAsync(new SalesReturnWriteRequest(sale.BranchId, sale.UserId, sale.SaleId,
+            "typed three days late", "CASH",
+            [new SalesReturnWriteLine(sale.SaleItemId, 1m, true)], backOn));
+
+        Assert.True(result.Success, result.ErrorMessage);
+
+        var posted = await db.Database.SqlQuery<DateTimeOffset>($"""
+            SELECT posted_at AS "Value" FROM sales_returns WHERE id = {result.ReturnId}
+            """).SingleAsync();
+        Assert.Equal(backOn, DateOnly.FromDateTime(posted.LocalDateTime));
+    }
+
     public async Task A_restocked_return_puts_the_money_back_and_the_stock_back()
     {
         await using var db = NewContext();
