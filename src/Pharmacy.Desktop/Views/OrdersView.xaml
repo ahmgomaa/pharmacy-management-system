@@ -348,11 +348,11 @@
                                           SelectedItem="{Binding SelectedReturn, Mode=TwoWay}">
                                     <DataGrid.Columns>
                                         <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.number]}"
-                                                            Binding="{Binding Number}" Width="106" MinWidth="106" />
+                                                            Binding="{Binding Number}" Width="118" MinWidth="118" />
                                         <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.status]}"
-                                                            Binding="{Binding StatusLabel}" Width="56" MinWidth="56" />
+                                                            Binding="{Binding StatusLabel}" Width="62" MinWidth="62" />
                                         <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.type]}"
-                                                            Binding="{Binding TypeLabel}" Width="54" MinWidth="54" />
+                                                            Binding="{Binding TypeLabel}" Width="60" MinWidth="60" />
                                         <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.date]}"
                                                             Binding="{Binding ReturnDate, StringFormat={}{0:yyyy-MM-dd}}" Width="76" MinWidth="76" />
                                         <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.credit]}"

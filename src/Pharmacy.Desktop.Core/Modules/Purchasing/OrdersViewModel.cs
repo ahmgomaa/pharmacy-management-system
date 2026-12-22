@@ -1021,7 +1021,7 @@ public sealed class OrdersViewModel : ObservableObject
 
         ReturnReason = header.Reason;
         ReturnType = string.Equals(header.ReturnType, "EXPIRY", StringComparison.OrdinalIgnoreCase) ? "EXPIRY" : "STANDARD";
-        _selectedReturnSupplier = Suppliers.FirstOrDefault(candidate => candidate.Id == header.SupplierId);
+        _selectedReturnSupplier = null;
         OnPropertyChanged(nameof(SelectedReturnSupplier));
         _editingReturnId = header.Id;
         OnPropertyChanged(nameof(IsEditingDraft));
