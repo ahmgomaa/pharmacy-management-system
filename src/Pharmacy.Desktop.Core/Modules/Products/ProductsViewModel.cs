@@ -433,6 +433,10 @@ public sealed class ProductsViewModel : ObservableObject
             Batches.Add(batch);
         }
 
+        // The hint was decided while the list was still empty; the rows have arrived since, so it is
+        // asked again here or it stays drawn across them.
+        NotifyBatchHint();
+
         // Nothing is preselected: quarantine acts on a row the operator picked, so an empty selection
         // offers neither the reason box nor the button.
         var keep = SelectedBatch?.Id;
@@ -520,7 +524,11 @@ public sealed class ProductsViewModel : ObservableObject
         OnPropertyChanged(nameof(IsEmpty));
     }
 
-    private void NotifyBatchHint() => OnPropertyChanged(nameof(ShowBatchHint));
+    private void NotifyBatchHint()
+    {
+        OnPropertyChanged(nameof(ShowBatchHint));
+        OnPropertyChanged(nameof(BatchHint));
+    }
 
     private static string Quantity(decimal value) => value.ToString("#,##0.###", CultureInfo.InvariantCulture);
 }
