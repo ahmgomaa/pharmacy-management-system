@@ -59,6 +59,17 @@ public sealed class EfReceivingWriteRepository(PmsDbContext db) : IReceivingWrit
                 return GoodsReceiptWriteResult.Fail("INVALID_REQUEST", "The bonus quantity cannot be negative.", 400);
             }
 
+            if (line.DiscountAmount < 0)
+            {
+                return GoodsReceiptWriteResult.Fail("INVALID_REQUEST", "A line discount cannot be negative.", 400);
+            }
+
+            if (line.DiscountAmount > line.Quantity * line.UnitCost)
+            {
+                return GoodsReceiptWriteResult.Fail("DISCOUNT_TOO_LARGE",
+                    "A line discount cannot be more than the line is worth.", 400);
+            }
+
             var unit = await db.Database.SqlQuery<UnitRow>($"""
                 SELECT u.id AS "Id", m.name_en AS "NameEn"
                 FROM medicine_units u
@@ -134,6 +145,18 @@ public sealed class EfReceivingWriteRepository(PmsDbContext db) : IReceivingWrit
             }
         }
 
+        // What the pharmacy owes for this delivery: the paid units at their cost, less each line's discount. The
+        // bonus units are stock but never money. A payable of zero means the document says the goods were free,
+        // and a purchase that costs nothing is a typing mistake, so it is refused before anything is written.
+        var payable = Math.Round(prepared.Sum(item =>
+            item.Line.Quantity * item.Line.UnitCost - item.Line.DiscountAmount), 2, MidpointRounding.AwayFromZero);
+
+        if (payable <= 0m)
+        {
+            return GoodsReceiptWriteResult.Fail("ZERO_PAYABLE",
+                "The discount leaves nothing to pay for this delivery. Check the discount before posting it.", 400);
+        }
+
         var receiptId = Guid.NewGuid();
         var receiptNumber = $"GRN-{DateTime.UtcNow:yyyyMMdd}-{Guid.NewGuid().ToString("N")[..6].ToUpperInvariant()}";
 
@@ -171,9 +194,12 @@ public sealed class EfReceivingWriteRepository(PmsDbContext db) : IReceivingWrit
 
             await db.Database.ExecuteSqlInterpolatedAsync($"""
                 INSERT INTO goods_receipt_items (goods_receipt_id, purchase_order_item_id, medicine_id, batch_id, batch_number,
-                                                 expiration_date, expiry_precision, unit_id, quantity_received, bonus_quantity, unit_cost)
+                                                 expiration_date, expiry_precision, unit_id, quantity_received, bonus_quantity, unit_cost,
+                                                 discount_percent, discount_amount)
                 VALUES ({receiptId}, {orderLineId}, {line.ProductId}, {batchId}, {batchNumber}, {line.ExpiryDate},
-                        {line.ExpiryPrecision ?? "MONTH"}, {unitId}, {line.Quantity}, {line.BonusQuantity}, {line.UnitCost})
+                        {line.ExpiryPrecision ?? "MONTH"}, {unitId}, {line.Quantity}, {line.BonusQuantity}, {line.UnitCost},
+                        {(line.UnitCost <= 0 || line.Quantity <= 0 ? 0m : Math.Round(line.DiscountAmount / (line.Quantity * line.UnitCost) * 100m, 4, MidpointRounding.AwayFromZero))},
+                        {line.DiscountAmount})
                 """, cancellationToken);
 
             await db.Database.ExecuteSqlInterpolatedAsync($"""
@@ -209,23 +235,39 @@ public sealed class EfReceivingWriteRepository(PmsDbContext db) : IReceivingWrit
 
             var subtotal = Math.Round(prepared.Sum(item => item.Line.Quantity * item.Line.UnitCost), 2,
                 MidpointRounding.AwayFromZero);
+            var discountTotal = Math.Round(prepared.Sum(item => item.Line.DiscountAmount), 2,
+                MidpointRounding.AwayFromZero);
+
+            // The prices on the supplier's invoice include the tax, so the tax is the part of the payable that
+            // belongs to the tax authority, worked back out of it: net = gross / (1 + rate).
+            var taxIncluded = Math.Round(prepared.Sum(item =>
+            {
+                var net = item.Line.Quantity * item.Line.UnitCost - item.Line.DiscountAmount;
+                var rate = item.Line.TaxPercent / 100m;
+                return rate <= 0m ? 0m : net - net / (1m + rate);
+            }), 2, MidpointRounding.AwayFromZero);
+
             var invoiceId = Guid.NewGuid();
             await db.Database.ExecuteSqlInterpolatedAsync($"""
                 INSERT INTO supplier_invoices (id, supplier_id, goods_receipt_id, branch_id, invoice_number, invoice_date,
                                                subtotal, discount_amount, tax_amount, total_amount, status)
                 VALUES ({invoiceId}, {supplierId.Value}, {receiptId}, {branchId}, {invoiceNumber},
                         {request.SupplierInvoiceDate ?? DateOnly.FromDateTime(DateTime.UtcNow)},
-                        {subtotal}, 0, 0, {subtotal}, 'UNPAID')
+                        {subtotal}, {discountTotal}, 0, {subtotal - discountTotal}, 'UNPAID')
                 """, cancellationToken);
 
             foreach (var (line, _, _, name) in prepared)
             {
-                var lineTotal = Math.Round((line.Quantity + line.BonusQuantity) * line.UnitCost, 2,
+                var lineTotal = Math.Round((line.Quantity + line.BonusQuantity) * line.UnitCost - line.DiscountAmount, 2,
                     MidpointRounding.AwayFromZero);
+                var lineTax = line.TaxPercent <= 0m
+                    ? 0m
+                    : Math.Round(lineTotal - lineTotal / (1m + line.TaxPercent / 100m), 2, MidpointRounding.AwayFromZero);
                 await db.Database.ExecuteSqlInterpolatedAsync($"""
                     INSERT INTO supplier_invoice_items (supplier_invoice_id, description, quantity, unit_cost,
                                                        discount_amount, tax_amount, line_total)
-                    VALUES ({invoiceId}, {name}, {line.Quantity + line.BonusQuantity}, {line.UnitCost}, 0, 0, {lineTotal})
+                    VALUES ({invoiceId}, {name}, {line.Quantity + line.BonusQuantity}, {line.UnitCost},
+                            {line.DiscountAmount}, {lineTax}, {lineTotal})
                     """, cancellationToken);
             }
         }
@@ -234,8 +276,7 @@ public sealed class EfReceivingWriteRepository(PmsDbContext db) : IReceivingWrit
         // pharmacy that owed its distributor for everything on the shelf showed a balance of zero and the supplier
         // screen was decoration. It is recorded for the delivery, not for the invoice: a number the supplier has
         // not given yet does not make the goods free.
-        var delivered = Math.Round(prepared.Sum(item => (item.Line.Quantity + item.Line.BonusQuantity) * item.Line.UnitCost),
-            2, MidpointRounding.AwayFromZero);
+        var delivered = payable;
 
         if (delivered > 0m)
         {

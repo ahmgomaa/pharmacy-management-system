@@ -13,6 +13,8 @@ public sealed class ReceivingLineItem(MedicineDto product) : ObservableObject
     private DateTime _expiryDate = DateTime.Today.AddYears(2);
     private decimal _quantity = 1;
     private decimal _unitCost;
+    private decimal _discountAmount;
+    private decimal _taxPercent;
     private SaleUnit? _selectedUnit;
 
     public Guid ProductId => product.Id;
@@ -60,6 +62,41 @@ public sealed class ReceivingLineItem(MedicineDto product) : ObservableObject
     }
 
     public decimal LineCost => Math.Round(Quantity * UnitCost, 2, MidpointRounding.AwayFromZero);
+
+    /// <summary>What the supplier takes off this line. It is the discount that decides the payable.</summary>
+    public decimal DiscountAmount
+    {
+        get => _discountAmount;
+        set
+        {
+            var clamped = value < 0 ? 0 : value;
+            if (SetProperty(ref _discountAmount, clamped))
+            {
+                OnPropertyChanged(nameof(NetIncl));
+                OnPropertyChanged(nameof(LineCost));
+            }
+        }
+    }
+
+    /// <summary>The tax rate already inside the price on the line, as the supplier prints it.</summary>
+    public decimal TaxPercent
+    {
+        get => _taxPercent;
+        set
+        {
+            var clamped = value < 0 ? 0 : value;
+            if (SetProperty(ref _taxPercent, clamped))
+            {
+                OnPropertyChanged(nameof(NetIncl));
+            }
+        }
+    }
+
+    /// <summary>The line after its discount: what this line adds to what the pharmacy pays.</summary>
+    public decimal NetIncl => Math.Round(Math.Max(0m, Quantity * UnitCost - DiscountAmount), 2, MidpointRounding.AwayFromZero);
+
+    /// <summary>What the line is worth on the shelf at the public price, tax included.</summary>
+    public decimal PublicIncl => Math.Round(Quantity * SellingPrice, 2, MidpointRounding.AwayFromZero);
 
     /// <summary>
     /// The units this item can be received in, the pack first: a delivery arrives in boxes, and typing 3 for
