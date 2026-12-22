@@ -7,7 +7,7 @@ name: Portable program
 on:
   workflow_dispatch:
   push:
-    branches: ['main']
+    branches: ['main', 'work']
     paths:
       - 'src/Pharmacy.Desktop/**'
       - 'src/Pharmacy.Desktop.Core/**'

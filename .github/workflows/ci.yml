@@ -2,7 +2,8 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    # work is where changes land first; the doctor merges it to main only when CI here is green.
+    branches: [main, work]
   pull_request:
 
 jobs:

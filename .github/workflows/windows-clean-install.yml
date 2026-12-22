@@ -18,7 +18,7 @@ on:
   push:
     # On main as well as on a branch: the install path is what he will follow on his own machine, so a
     # change to main that breaks the installer has to fail on main.
-    branches: ['main']
+    branches: ['main', 'work']
     paths:
       - 'scripts/windows/**'
       - 'docs/windows-install.md'
