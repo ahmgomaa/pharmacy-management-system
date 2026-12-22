@@ -23,10 +23,14 @@ public sealed class ExpiryViewModel : ObservableObject
     private string? _statusMessage;
     private string _reason;
 
+    private readonly Pharmacy.Desktop.Core.Data.ExpiryGateway _expiry;
+
     public ExpiryViewModel(IApiClient apiClient, Loc loc, Action<string>? navigate = null,
-        IReadOnlyList<string>? permissions = null)
+        IReadOnlyList<string>? permissions = null, Pharmacy.Desktop.Core.Data.ExpiryGateway? expiry = null)
     {
         _apiClient = apiClient;
+        _expiry = expiry ?? new Pharmacy.Desktop.Core.Data.ExpiryGateway(apiClient, null,
+            new Pharmacy.Desktop.Core.Data.SessionContext());
         _loc = loc;
         _navigate = navigate;
         _permissions = new HashSet<string>(permissions ?? Array.Empty<string>(), StringComparer.OrdinalIgnoreCase);
@@ -149,7 +153,7 @@ public sealed class ExpiryViewModel : ObservableObject
 
         IsBusy = true;
 
-        var result = await _apiClient.GetExpiryAlertsAsync(Window, CancellationToken.None);
+        var result = await _expiry.GetAlertsAsync(Window, CancellationToken.None);
         IsBusy = false;
         _isLoaded = true;
 
@@ -185,7 +189,7 @@ public sealed class ExpiryViewModel : ObservableObject
         }
 
         IsBusy = true;
-        var result = await _apiClient.QuarantineBatchAsync(row.BatchId, Reason, CancellationToken.None);
+        var result = await _expiry.QuarantineAsync(row.BatchId, Reason, CancellationToken.None);
         IsBusy = false;
 
         if (!result.IsSuccess)
@@ -206,7 +210,7 @@ public sealed class ExpiryViewModel : ObservableObject
         }
 
         IsBusy = true;
-        var result = await _apiClient.ReleaseBatchAsync(row.BatchId, Reason, CancellationToken.None);
+        var result = await _expiry.ReleaseAsync(row.BatchId, Reason, CancellationToken.None);
         IsBusy = false;
 
         if (!result.IsSuccess)

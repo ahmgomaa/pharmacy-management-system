@@ -1,0 +1,30 @@
+namespace Pharmacy.Application.Abstractions;
+
+/// <summary>
+/// The expiry screen, in process: the batches inside a window, and the two things a pharmacist can do about
+/// one - take it off the shelf as quarantined, or put it back when the quarantine was a mistake. Same rules
+/// the API applied while it existed: a quarantined batch leaves the sellable balance and records why in the
+/// stock ledger, and a release puts back exactly the units the quarantine took.
+/// </summary>
+public interface IExpiryRepository
+{
+    Task<bool> CanReadAsync(CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<ExpiryBatch>> GetAlertsAsync(Guid branchId, int days, CancellationToken cancellationToken = default);
+
+    Task<ExpiryActionResult> QuarantineAsync(Guid batchId, Guid userId, Guid branchId, string? reason,
+        CancellationToken cancellationToken = default);
+
+    Task<ExpiryActionResult> ReleaseAsync(Guid batchId, Guid userId, Guid branchId, string? reason,
+        CancellationToken cancellationToken = default);
+}
+
+public sealed record ExpiryBatch(string Sku, string NameAr, string NameEn, Guid ProductId, Guid BatchId,
+    string BatchNumber, DateOnly ExpiryDate, decimal UnitCost, string Status, int DaysLeft, decimal OnHand);
+
+public sealed record ExpiryActionResult(bool Success, string BatchNumber, decimal Quantity, string? ErrorCode = null,
+    string? ErrorMessage = null, int StatusCode = 200)
+{
+    public static ExpiryActionResult Fail(string code, string message, int statusCode) =>
+        new(false, string.Empty, 0m, code, message, statusCode);
+}

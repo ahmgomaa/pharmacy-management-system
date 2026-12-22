@@ -130,7 +130,10 @@ public static class ModuleRegistry
             () => new ExpiryView
             {
                 DataContext = new ExpiryViewModel(apiClient, loc, screenId => navigation.Select(screenId),
-                    AppHost.Sessions.Current?.Permissions)
+                    AppHost.Sessions.Current?.Permissions,
+                    new Pharmacy.Desktop.Core.Data.ExpiryGateway(apiClient,
+                        () => new Pharmacy.Infrastructure.Persistence.EfExpiryRepository(AppHost.Database.CreateContext()),
+                        AppHost.Session))
             }));
         navigation.Register(new ScreenDefinition("help.about", "menu.about", () => new PlaceholderView()));
 
