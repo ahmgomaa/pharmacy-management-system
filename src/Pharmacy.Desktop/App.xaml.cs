@@ -57,21 +57,6 @@ public partial class App : System.Windows.Application
                 // The engine chose its port at this first run, and the terminal has to remember it: anything that
                 // reads the settings file instead of the running configuration would otherwise look for a
                 // database on the built-in default port, where there is nothing to answer.
-                if (args.Contains("--screenshots", StringComparer.OrdinalIgnoreCase))
-                {
-                    // What the first screen is about to connect to, written where the capture can read it: a
-                    // refusal then names the address and whether the engine was answering, instead of leaving
-                    // the next reader to guess which of the two went wrong.
-                    var target = connectionString.Replace(
-                        "Password=" + engine.Settings.SuperuserPassword, "Password=[redacted]",
-                        StringComparison.Ordinal);
-                    File.WriteAllText(
-                        Path.Combine(ScreenshotHarness.ResolveOutputDirectory(args), "engine-state.txt"),
-                        $"port {engine.Settings.Port}{Environment.NewLine}"
-                        + $"answering {await engine.IsAnsweringAsync(CancellationToken.None)}{Environment.NewLine}"
-                        + target + Environment.NewLine);
-                }
-
                 var settings = new Core.Modules.Admin.ClientSettingsStore();
                 var terminal = settings.Load();
                 if (!string.Equals(terminal.DatabaseConnectionString, connectionString, StringComparison.Ordinal))
@@ -93,8 +78,16 @@ public partial class App : System.Windows.Application
             {
                 // A connection that was refused says nothing about why: whether the engine was up, and on which
                 // port, is the difference between a wrong address and an engine that stopped.
+                var target = AppHost.Config.DatabaseConnectionString;
+                if (!string.IsNullOrWhiteSpace(engine.Settings.SuperuserPassword))
+                {
+                    target = target.Replace("Password=" + engine.Settings.SuperuserPassword, "Password=[redacted]",
+                        StringComparison.Ordinal);
+                }
+
                 reason = $"engine port {engine.Settings.Port}, provisioned {engine.Settings.Provisioned}, "
-                    + $"answering {await engine.IsAnsweringAsync(CancellationToken.None)}"
+                    + $"answering {await engine.IsAnsweringAsync(CancellationToken.None)}, "
+                    + $"the screens use {target}"
                     + Environment.NewLine + reason;
             }
             var logDirectory = AppHost.Engine?.LogDir ?? AppContext.BaseDirectory;
