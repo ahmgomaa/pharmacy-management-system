@@ -222,7 +222,7 @@
                                           ItemsSource="{Binding Results}" MouseDoubleClick="OnResultDoubleClick">
                                     <DataGrid.Columns>
                                         <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.itemCode]}" Binding="{Binding Sku}" Width="90" />
-                                        <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.itemName]}" Binding="{Binding NameAr}" Width="*" />
+                                        <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.itemName]}" Binding="{Binding NameAr}" Width="300" MinWidth="180" />
                                     </DataGrid.Columns>
                                 </DataGrid>
                                 <StackPanel Margin="6,0,0,0">
