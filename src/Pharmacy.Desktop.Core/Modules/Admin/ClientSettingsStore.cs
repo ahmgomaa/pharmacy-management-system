@@ -4,7 +4,8 @@ namespace Pharmacy.Desktop.Core.Modules.Admin;
 
 /// <summary>
 /// The terminal's own settings, which live on this machine rather than on the server: the API
-/// address and the receipt printer. They are kept in a JSON file so they survive a restart.
+/// address, the three printers, and the two switches that may reach outside the shop. They are
+/// kept in a JSON file so they survive a restart.
 /// </summary>
 public sealed record ClientSettings
 {
@@ -12,11 +13,30 @@ public sealed record ClientSettings
 
     public int TimeoutSeconds { get; init; } = 30;
 
-    public string PrinterName { get; init; } = string.Empty;
+    /// <summary>Where the receipt roll prints: the till's own printer.</summary>
+    public string ReceiptPrinterName { get; init; } = string.Empty;
+
+    /// <summary>Where shelf and price labels print.</summary>
+    public string LabelPrinterName { get; init; } = string.Empty;
+
+    /// <summary>Where reports print, on plain A4.</summary>
+    public string ReportPrinterName { get; init; } = string.Empty;
 
     public int Copies { get; init; } = 1;
 
     public int PaperWidthMm { get; init; } = 80;
+
+    /// <summary>Off unless the owner turns it on. The only outbound call besides the update check.</summary>
+    public bool TelemetryEnabled { get; init; }
+
+    /// <summary>The version endpoint the update check asks. Empty turns the check off.</summary>
+    public string UpdateFeedUrl { get; init; } = DefaultUpdateFeedUrl;
+
+    /// <summary>Where a telemetry payload goes when the switch is on. Empty keeps it on this machine.</summary>
+    public string TelemetryEndpoint { get; init; } = string.Empty;
+
+    public const string DefaultUpdateFeedUrl =
+        "https://api.github.com/repos/ahmgomaa/pharmacy-management-system/releases/latest";
 }
 
 /// <summary>Reads and writes the terminal's client settings file.</summary>

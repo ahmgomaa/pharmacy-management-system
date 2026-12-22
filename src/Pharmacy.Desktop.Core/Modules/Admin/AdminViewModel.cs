@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Net.Http;
 using System.Text.Json;
 using Pharmacy.Desktop.Core.Infrastructure;
 using Pharmacy.Desktop.Core.Localization;
@@ -32,6 +33,7 @@ public sealed class AdminViewModel : ObservableObject
     private readonly Loc _loc;
     private readonly ClientSettingsStore _clientSettingsStore;
     private readonly ClientSettings _clientSettings;
+    private readonly IUpdateChecker? _updateChecker;
 
     private string _userQuery = string.Empty;
     private int _page = 1;
@@ -43,32 +45,48 @@ public sealed class AdminViewModel : ObservableObject
     private string _settingValue = string.Empty;
     private string _apiBaseUrl;
     private string _timeoutSeconds;
-    private string _printerName;
+    private string _receiptPrinterName;
+    private string _labelPrinterName;
+    private string _reportPrinterName;
     private string _copies;
     private string _paperWidthMm;
+    private string _updateFeedUrl;
+    private bool _telemetryEnabled;
+    private string? _latestVersion;
+    private bool _updateAvailable;
+    private string? _updateMessage;
+    private string? _updateLink;
     private string? _connectionResult;
     private string? _errorMessage;
     private string? _noticeMessage;
     private bool _isBusy;
 
-    public AdminViewModel(IApiClient apiClient, Loc loc, string apiBaseUrl, ClientSettingsStore? clientSettingsStore = null)
+    public AdminViewModel(IApiClient apiClient, Loc loc, string apiBaseUrl, string version = "0.0.0",
+        IUpdateChecker? updateChecker = null, ClientSettingsStore? clientSettingsStore = null)
     {
         _apiClient = apiClient;
         _loc = loc;
         _clientSettingsStore = clientSettingsStore ?? new ClientSettingsStore();
         _clientSettings = _clientSettingsStore.Load();
+        _updateChecker = updateChecker ?? CreateChecker(_clientSettings.UpdateFeedUrl);
+        CurrentVersion = version;
 
         Users = new ObservableCollection<AdminUserRow>();
         Roles = new ObservableCollection<AdminRoleDto>();
         Permissions = new ObservableCollection<AdminPermissionDto>();
         RolePermissions = new ObservableCollection<AdminPermissionDto>();
         Settings = new ObservableCollection<SystemSettingDto>();
+        Printers = new ObservableCollection<string>();
 
         _apiBaseUrl = string.IsNullOrWhiteSpace(_clientSettings.ApiBaseUrl) ? apiBaseUrl : _clientSettings.ApiBaseUrl;
         _timeoutSeconds = _clientSettings.TimeoutSeconds.ToString();
-        _printerName = _clientSettings.PrinterName;
+        _receiptPrinterName = _clientSettings.ReceiptPrinterName;
+        _labelPrinterName = _clientSettings.LabelPrinterName;
+        _reportPrinterName = _clientSettings.ReportPrinterName;
         _copies = _clientSettings.Copies.ToString();
         _paperWidthMm = _clientSettings.PaperWidthMm.ToString();
+        _updateFeedUrl = _clientSettings.UpdateFeedUrl;
+        _telemetryEnabled = _clientSettings.TelemetryEnabled;
 
         LoadCommand = new AsyncRelayCommand(LoadAsync, () => !IsBusy);
         RefreshCommand = new AsyncRelayCommand(RefreshAsync, () => !IsBusy);
@@ -78,13 +96,23 @@ public sealed class AdminViewModel : ObservableObject
         SaveSettingCommand = new AsyncRelayCommand(SaveSettingAsync, () => !IsBusy && _selectedSetting is not null);
         SaveClientSettingsCommand = new RelayCommand(SaveClientSettings);
         TestConnectionCommand = new AsyncRelayCommand(TestConnectionAsync, () => !IsBusy);
+        CheckUpdateCommand = new AsyncRelayCommand(CheckUpdateAsync, () => !IsBusy);
+        TelemetryToggleCommand = new RelayCommand(() => TelemetryEnabled = !TelemetryEnabled);
     }
+
+    private static IUpdateChecker? CreateChecker(string feedUrl) =>
+        string.IsNullOrWhiteSpace(feedUrl)
+            ? null
+            : new UpdateService(new HttpClient { Timeout = TimeSpan.FromSeconds(15) }, feedUrl);
 
     public ObservableCollection<AdminUserRow> Users { get; }
     public ObservableCollection<AdminRoleDto> Roles { get; }
     public ObservableCollection<AdminPermissionDto> Permissions { get; }
     public ObservableCollection<AdminPermissionDto> RolePermissions { get; }
     public ObservableCollection<SystemSettingDto> Settings { get; }
+
+    /// <summary>The printers Windows reports, handed in by the view because only it can ask.</summary>
+    public ObservableCollection<string> Printers { get; }
 
     public AsyncRelayCommand LoadCommand { get; }
     public AsyncRelayCommand RefreshCommand { get; }
@@ -94,6 +122,8 @@ public sealed class AdminViewModel : ObservableObject
     public AsyncRelayCommand SaveSettingCommand { get; }
     public RelayCommand SaveClientSettingsCommand { get; }
     public AsyncRelayCommand TestConnectionCommand { get; }
+    public AsyncRelayCommand CheckUpdateCommand { get; }
+    public RelayCommand TelemetryToggleCommand { get; }
 
     public string ClientSettingsPath => _clientSettingsStore.Path;
 
@@ -186,11 +216,88 @@ public sealed class AdminViewModel : ObservableObject
         set => SetProperty(ref _timeoutSeconds, value);
     }
 
-    public string PrinterName
+    public string ReceiptPrinterName
     {
-        get => _printerName;
-        set => SetProperty(ref _printerName, value);
+        get => _receiptPrinterName;
+        set => SetProperty(ref _receiptPrinterName, value);
     }
+
+    public string LabelPrinterName
+    {
+        get => _labelPrinterName;
+        set => SetProperty(ref _labelPrinterName, value);
+    }
+
+    public string ReportPrinterName
+    {
+        get => _reportPrinterName;
+        set => SetProperty(ref _reportPrinterName, value);
+    }
+
+    public string UpdateFeedUrl
+    {
+        get => _updateFeedUrl;
+        set => SetProperty(ref _updateFeedUrl, value);
+    }
+
+    public string CurrentVersion { get; }
+
+    public string? LatestVersion
+    {
+        get => _latestVersion;
+        private set => SetProperty(ref _latestVersion, value);
+    }
+
+    public bool UpdateAvailable
+    {
+        get => _updateAvailable;
+        private set => SetProperty(ref _updateAvailable, value);
+    }
+
+    public string? UpdateMessage
+    {
+        get => _updateMessage;
+        private set
+        {
+            if (SetProperty(ref _updateMessage, value))
+            {
+                OnPropertyChanged(nameof(HasUpdateMessage));
+            }
+        }
+    }
+
+    public bool HasUpdateMessage => !string.IsNullOrWhiteSpace(UpdateMessage);
+
+    public string? UpdateLink
+    {
+        get => _updateLink;
+        private set
+        {
+            if (SetProperty(ref _updateLink, value))
+            {
+                OnPropertyChanged(nameof(HasUpdateLink));
+            }
+        }
+    }
+
+    public bool HasUpdateLink => !string.IsNullOrWhiteSpace(UpdateLink);
+
+    public bool TelemetryEnabled
+    {
+        get => _telemetryEnabled;
+        set
+        {
+            if (!SetProperty(ref _telemetryEnabled, value))
+            {
+                return;
+            }
+
+            OnPropertyChanged(nameof(TelemetryStateLabel));
+            SaveTelemetryChoice();
+        }
+    }
+
+    public string TelemetryStateLabel => _telemetryEnabled ? _loc["admin.telemetry.on"] : _loc["admin.telemetry.off"];
 
     public string Copies
     {
@@ -444,9 +551,14 @@ public sealed class AdminViewModel : ObservableObject
         {
             ApiBaseUrl = ApiBaseUrl.Trim(),
             TimeoutSeconds = timeout,
-            PrinterName = PrinterName.Trim(),
+            ReceiptPrinterName = ReceiptPrinterName.Trim(),
+            LabelPrinterName = LabelPrinterName.Trim(),
+            ReportPrinterName = ReportPrinterName.Trim(),
             Copies = copies,
-            PaperWidthMm = width
+            PaperWidthMm = width,
+            UpdateFeedUrl = UpdateFeedUrl.Trim(),
+            TelemetryEndpoint = _clientSettings.TelemetryEndpoint,
+            TelemetryEnabled = TelemetryEnabled
         };
 
         if (!_clientSettingsStore.TrySave(settings, out var failure))
@@ -473,23 +585,87 @@ public sealed class AdminViewModel : ObservableObject
         }
     }
 
-    public void ReportPrinterMissing()
+    /// <summary>Called by the view with what Windows reports, because only the view can ask.</summary>
+    public void SetPrinters(IEnumerable<string> printers)
     {
-        NoticeMessage = null;
-        ErrorMessage = _loc["admin.printer.notFound"];
+        Printers.Clear();
+        foreach (var printer in printers.Where(name => !string.IsNullOrWhiteSpace(name)).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(name => name))
+        {
+            Printers.Add(printer);
+        }
+
+        OnPropertyChanged(nameof(PrinterCountLabel));
     }
 
-    public void ReportPrintResult(bool sent)
+    public string PrinterCountLabel => Printers.Count + " " + _loc["admin.printer.installed"];
+
+    public async Task CheckUpdateAsync()
+    {
+        if (_updateChecker is null)
+        {
+            UpdateMessage = _loc["admin.update.unavailable"];
+            UpdateAvailable = false;
+            return;
+        }
+
+        IsBusy = true;
+        try
+        {
+            var result = await _updateChecker.CheckAsync(CurrentVersion, CancellationToken.None);
+            if (!result.IsSuccess || result.Value is null)
+            {
+                UpdateAvailable = false;
+                LatestVersion = null;
+                UpdateLink = null;
+                UpdateMessage = _loc["admin.update.unavailable"];
+                return;
+            }
+
+            LatestVersion = result.Value.Version;
+            UpdateAvailable = UpdateService.IsNewer(CurrentVersion, result.Value.Version);
+            UpdateLink = UpdateAvailable ? result.Value.DownloadUrl : null;
+            UpdateMessage = UpdateAvailable
+                ? _loc["admin.update.available"]
+                : _loc["admin.update.current"];
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    public void ReportPrinterMissing(string role)
+    {
+        NoticeMessage = null;
+        ErrorMessage = _loc["admin.printer.notFound"] + " (" + role + ")";
+    }
+
+    public void ReportPrintResult(string role, bool sent)
     {
         if (sent)
         {
             ErrorMessage = null;
-            NoticeMessage = _loc["admin.printer.printed"];
+            NoticeMessage = _loc["admin.printer.printed"] + " (" + role + ")";
         }
         else
         {
             NoticeMessage = null;
-            ErrorMessage = _loc["admin.printer.failed"];
+            ErrorMessage = _loc["admin.printer.failed"] + " (" + role + ")";
+        }
+    }
+
+    private void SaveTelemetryChoice()
+    {
+        var settings = _clientSettingsStore.Load() with { TelemetryEnabled = _telemetryEnabled };
+        if (_clientSettingsStore.TrySave(settings, out _))
+        {
+            ErrorMessage = null;
+            NoticeMessage = _loc["admin.telemetry.saved"];
+        }
+        else
+        {
+            NoticeMessage = null;
+            ErrorMessage = _loc["admin.clientSettingsFailed"];
         }
     }
 

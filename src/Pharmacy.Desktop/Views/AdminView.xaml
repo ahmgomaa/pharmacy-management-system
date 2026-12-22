@@ -282,14 +282,28 @@
                     </ScrollViewer>
                 </TabItem>
 
-                <!-- Receipt printer -->
+                <!-- The three printers, chosen from what Windows reports -->
                 <TabItem Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[admin.tab.printers]}">
                     <ScrollViewer VerticalScrollBarVisibility="Auto">
                         <StackPanel Margin="12">
+                            <DockPanel Margin="0,0,0,8">
+                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                    <TextBlock VerticalAlignment="Center" Margin="0,0,8,0"
+                                               Foreground="{StaticResource OnSurfaceVariantBrush}"
+                                               Text="{Binding PrinterCountLabel}" />
+                                    <Button MinWidth="120" Click="OnRefreshPrintersClick"
+                                            Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[admin.printer.refresh]}" />
+                                </StackPanel>
+                                <TextBlock VerticalAlignment="Center" Foreground="{StaticResource OnSurfaceVariantBrush}"
+                                           Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[admin.printer.hint]}" />
+                            </DockPanel>
+
                             <Grid>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="170" />
-                                    <ColumnDefinition Width="360" />
+                                    <ColumnDefinition Width="330" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
                                     <ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>
                                 <Grid.RowDefinitions>
@@ -297,36 +311,138 @@
                                     <RowDefinition Height="Auto" />
                                     <RowDefinition Height="Auto" />
                                     <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
                                 </Grid.RowDefinitions>
 
                                 <TextBlock Grid.Row="0" Grid.Column="0" Style="{StaticResource Caption}" Margin="0,0,8,8"
-                                           Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[admin.printer.name]}" />
-                                <TextBox Grid.Row="0" Grid.Column="1" Margin="0,0,0,8" VerticalContentAlignment="Center"
-                                         Text="{Binding PrinterName, UpdateSourceTrigger=PropertyChanged}" />
-                                <TextBlock Grid.Row="0" Grid.Column="2" Margin="10,0,0,8" VerticalAlignment="Center"
-                                           Foreground="{StaticResource OnSurfaceVariantBrush}"
-                                           Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[admin.printer.hint]}" />
+                                           Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[admin.printer.receipt]}" />
+                                <TextBox x:Name="ReceiptPrinterBox" Grid.Row="0" Grid.Column="1" Margin="0,0,0,8"
+                                         VerticalContentAlignment="Center"
+                                         Text="{Binding ReceiptPrinterName, UpdateSourceTrigger=PropertyChanged}" />
+                                <Button Grid.Row="0" Grid.Column="2" Margin="6,0,0,8" MinWidth="90" Tag="receipt"
+                                        Click="OnChoosePrinterClick"
+                                        Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[admin.printer.choose]}" />
+                                <Button Grid.Row="0" Grid.Column="3" Margin="6,0,0,8" MinWidth="130" Tag="receipt"
+                                        Click="OnTestPrintClick"
+                                        Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[admin.printer.test]}" />
 
                                 <TextBlock Grid.Row="1" Grid.Column="0" Style="{StaticResource Caption}" Margin="0,0,8,8"
+                                           Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[admin.printer.label]}" />
+                                <TextBox x:Name="LabelPrinterBox" Grid.Row="1" Grid.Column="1" Margin="0,0,0,8"
+                                         VerticalContentAlignment="Center"
+                                         Text="{Binding LabelPrinterName, UpdateSourceTrigger=PropertyChanged}" />
+                                <Button Grid.Row="1" Grid.Column="2" Margin="6,0,0,8" MinWidth="90" Tag="label"
+                                        Click="OnChoosePrinterClick"
+                                        Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[admin.printer.choose]}" />
+                                <Button Grid.Row="1" Grid.Column="3" Margin="6,0,0,8" MinWidth="130" Tag="label"
+                                        Click="OnTestPrintClick"
+                                        Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[admin.printer.test]}" />
+
+                                <TextBlock Grid.Row="2" Grid.Column="0" Style="{StaticResource Caption}" Margin="0,0,8,8"
+                                           Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[admin.printer.report]}" />
+                                <TextBox x:Name="ReportPrinterBox" Grid.Row="2" Grid.Column="1" Margin="0,0,0,8"
+                                         VerticalContentAlignment="Center"
+                                         Text="{Binding ReportPrinterName, UpdateSourceTrigger=PropertyChanged}" />
+                                <Button Grid.Row="2" Grid.Column="2" Margin="6,0,0,8" MinWidth="90" Tag="report"
+                                        Click="OnChoosePrinterClick"
+                                        Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[admin.printer.choose]}" />
+                                <Button Grid.Row="2" Grid.Column="3" Margin="6,0,0,8" MinWidth="130" Tag="report"
+                                        Click="OnTestPrintClick"
+                                        Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[admin.printer.test]}" />
+
+                                <TextBlock Grid.Row="3" Grid.Column="0" Style="{StaticResource Caption}" Margin="0,0,8,8"
                                            Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[admin.printer.copies]}" />
-                                <TextBox Grid.Row="1" Grid.Column="1" Margin="0,0,0,8" Width="90" HorizontalAlignment="Left"
+                                <TextBox Grid.Row="3" Grid.Column="1" Margin="0,0,0,8" Width="90" HorizontalAlignment="Left"
                                          VerticalContentAlignment="Center"
                                          Text="{Binding Copies, UpdateSourceTrigger=PropertyChanged}" />
 
-                                <TextBlock Grid.Row="2" Grid.Column="0" Style="{StaticResource Caption}" Margin="0,0,8,8"
+                                <TextBlock Grid.Row="4" Grid.Column="0" Style="{StaticResource Caption}" Margin="0,0,8,8"
                                            Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[admin.printer.width]}" />
-                                <TextBox Grid.Row="2" Grid.Column="1" Margin="0,0,0,8" Width="90" HorizontalAlignment="Left"
+                                <TextBox Grid.Row="4" Grid.Column="1" Margin="0,0,0,8" Width="90" HorizontalAlignment="Left"
                                          VerticalContentAlignment="Center"
                                          Text="{Binding PaperWidthMm, UpdateSourceTrigger=PropertyChanged}" />
 
-                                <StackPanel Grid.Row="3" Grid.Column="0" Grid.ColumnSpan="3" Orientation="Horizontal" Margin="0,4,0,0">
-                                    <Button x:Name="TestPrintButton" MinWidth="140" Click="OnTestPrintClick"
-                                            Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[admin.printer.test]}" />
-                                    <Button Command="{Binding SaveClientSettingsCommand}" MinWidth="110" Margin="8,0,0,0"
-                                            Style="{StaticResource PrimaryButton}"
-                                            Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[admin.save]}" />
-                                </StackPanel>
+                                <Button Grid.Row="5" Grid.Column="0" Grid.ColumnSpan="2" MinWidth="110"
+                                        HorizontalAlignment="Left" Style="{StaticResource PrimaryButton}"
+                                        Command="{Binding SaveClientSettingsCommand}"
+                                        Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[admin.save]}" />
                             </Grid>
+                        </StackPanel>
+                    </ScrollViewer>
+                </TabItem>
+
+                <!-- The two things allowed to reach outside the shop -->
+                <TabItem Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[admin.tab.updates]}">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                        <StackPanel Margin="12">
+                            <TextBlock FontWeight="SemiBold"
+                                       Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[admin.update.title]}" />
+
+                            <Grid Margin="0,8,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="170" />
+                                    <ColumnDefinition Width="330" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+
+                                <TextBlock Grid.Row="0" Grid.Column="0" Style="{StaticResource Caption}" Margin="0,0,8,8"
+                                           Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[admin.update.currentVersion]}" />
+                                <TextBlock Grid.Row="0" Grid.Column="1" Margin="0,0,0,8" VerticalAlignment="Center"
+                                           Text="{Binding CurrentVersion}" FlowDirection="LeftToRight" />
+
+                                <TextBlock Grid.Row="1" Grid.Column="0" Style="{StaticResource Caption}" Margin="0,0,8,8"
+                                           Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[admin.update.feed]}" />
+                                <TextBox Grid.Row="1" Grid.Column="1" Margin="0,0,0,8" VerticalContentAlignment="Center"
+                                         Text="{Binding UpdateFeedUrl, UpdateSourceTrigger=PropertyChanged}" />
+
+                                <StackPanel Grid.Row="2" Grid.Column="0" Grid.ColumnSpan="4" Orientation="Horizontal" Margin="0,2,0,0">
+                                    <Button MinWidth="160" Command="{Binding CheckUpdateCommand}"
+                                            Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[admin.update.check]}" />
+                                    <TextBlock Margin="12,0,0,0" VerticalAlignment="Center"
+                                               Foreground="{StaticResource OnSurfaceVariantBrush}"
+                                               Text="{Binding UpdateMessage}"
+                                               Visibility="{Binding HasUpdateMessage, Converter={StaticResource BoolToVisibility}}" />
+                                    <TextBlock Margin="8,0,0,0" VerticalAlignment="Center" FontWeight="Medium"
+                                               Foreground="{StaticResource PrimaryBrush}"
+                                               Text="{Binding LatestVersion}" />
+                                </StackPanel>
+
+                                <StackPanel Grid.Row="3" Grid.Column="0" Grid.ColumnSpan="4" Orientation="Horizontal" Margin="0,6,0,0"
+                                            Visibility="{Binding HasUpdateLink, Converter={StaticResource BoolToVisibility}}">
+                                    <Button Style="{StaticResource TextButton}" MinWidth="130" Click="OnOpenDownloadClick"
+                                            Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[admin.update.download]}" />
+                                    <TextBlock Margin="10,0,0,0" VerticalAlignment="Center" Foreground="{StaticResource OnSurfaceVariantBrush}"
+                                               Text="{Binding UpdateLink}" FlowDirection="LeftToRight" />
+                                </StackPanel>
+
+                                <TextBlock Grid.Row="4" Grid.Column="0" Grid.ColumnSpan="4" Margin="0,10,0,0"
+                                           Foreground="{StaticResource OnSurfaceVariantBrush}"
+                                           Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[admin.update.neverInstalls]}" />
+                            </Grid>
+
+                            <Separator Margin="0,14,0,10" />
+
+                            <TextBlock FontWeight="SemiBold"
+                                       Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[admin.telemetry.title]}" />
+                            <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                <ToggleButton Style="{StaticResource SegmentedFirst}" MinWidth="90"
+                                              IsChecked="{Binding TelemetryEnabled, Mode=TwoWay}"
+                                              Content="{Binding TelemetryStateLabel}" />
+                                <TextBlock Margin="12,0,0,0" VerticalAlignment="Center"
+                                           Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[admin.telemetry.toggle]}" />
+                            </StackPanel>
+                            <TextBlock Margin="0,8,0,0" MaxWidth="820" HorizontalAlignment="Left" TextWrapping="Wrap"
+                                       Foreground="{StaticResource OnSurfaceVariantBrush}"
+                                       Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[admin.telemetry.note]}" />
                         </StackPanel>
                     </ScrollViewer>
                 </TabItem>

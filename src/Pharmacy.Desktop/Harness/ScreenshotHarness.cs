@@ -425,6 +425,25 @@ public static class ScreenshotHarness
             }
         });
         adminShell.Dispose();
+
+        foreach (var (index, name) in new[] { (4, "18-admin-printers-en.png"), (5, "19-admin-updates-en.png") })
+        {
+            var tabNavigation = new NavigationService();
+            ModuleRegistry.Register(tabNavigation, apiClient, loc);
+            var tabShell = new ShellViewModel(AppConfig.FromEnvironment(), session, tabNavigation, loc, new DemoApiClient());
+            var tabWindow = new ShellWindow { DataContext = tabShell };
+
+            await RenderAsync(tabWindow, 1280, 760, Path.Combine(directory, name), async () =>
+            {
+                tabNavigation.Select("settings.general");
+                if (tabNavigation.CurrentContent is AdminView tabView && tabView.DataContext is AdminViewModel adminView)
+                {
+                    await adminView.LoadAsync();
+                    tabView.ShowTab(index);
+                }
+            });
+            tabShell.Dispose();
+        }
     }
 
     private static void CaptureMenuBar(Loc loc, UserSession session, IApiClient apiClient, string directory)

@@ -11,7 +11,7 @@ public sealed class AdminViewModelTests
         var loc = new Loc();
         loc.SetLanguage(false);
         apiClient = new DemoApiClient();
-        return new AdminViewModel(apiClient, loc, "http://localhost:5443", new ClientSettingsStore(settingsPath));
+        return new AdminViewModel(apiClient, loc, "http://localhost:5443", "0.2.0", null, new ClientSettingsStore(settingsPath));
     }
 
     private static string TemporarySettingsPath() =>
@@ -128,7 +128,9 @@ public sealed class AdminViewModelTests
         var viewModel = Create(path, out _);
         viewModel.ApiBaseUrl = "http://pharmacy.local:5443";
         viewModel.TimeoutSeconds = "45";
-        viewModel.PrinterName = "EPSON TM-T20III";
+        viewModel.ReceiptPrinterName = "EPSON TM-T20III";
+        viewModel.LabelPrinterName = "Zebra ZD220";
+        viewModel.ReportPrinterName = "HP LaserJet M404";
         viewModel.Copies = "2";
         viewModel.PaperWidthMm = "80";
 
@@ -138,7 +140,9 @@ public sealed class AdminViewModelTests
         var saved = new ClientSettingsStore(path).Load();
         Assert.Equal("http://pharmacy.local:5443", saved.ApiBaseUrl);
         Assert.Equal(45, saved.TimeoutSeconds);
-        Assert.Equal("EPSON TM-T20III", saved.PrinterName);
+        Assert.Equal("EPSON TM-T20III", saved.ReceiptPrinterName);
+        Assert.Equal("Zebra ZD220", saved.LabelPrinterName);
+        Assert.Equal("HP LaserJet M404", saved.ReportPrinterName);
         Assert.Equal(2, saved.Copies);
         Assert.Equal(80, saved.PaperWidthMm);
         File.Delete(path);
@@ -166,5 +170,92 @@ public sealed class AdminViewModelTests
 
         Assert.Equal("http://stored.local:5443", viewModel.ApiBaseUrl);
         File.Delete(path);
+    }
+
+    [Fact]
+    public void The_printers_windows_reports_fill_the_list_once_each()
+    {
+        var viewModel = Create(TemporarySettingsPath(), out _);
+
+        viewModel.SetPrinters(["EPSON TM-T20III", "Zebra ZD220", "EPSON TM-T20III", "  "]);
+
+        Assert.Equal(2, viewModel.Printers.Count);
+        Assert.Equal("EPSON TM-T20III", viewModel.Printers[0]);
+        Assert.Equal("2 printers", viewModel.PrinterCountLabel);
+    }
+
+    [Fact]
+    public void Telemetry_is_off_until_the_owner_turns_it_on_and_the_choice_survives()
+    {
+        var path = TemporarySettingsPath();
+        var viewModel = Create(path, out _);
+
+        Assert.False(viewModel.TelemetryEnabled);
+        Assert.Equal("Off", viewModel.TelemetryStateLabel);
+
+        viewModel.TelemetryEnabled = true;
+
+        Assert.True(new ClientSettingsStore(path).Load().TelemetryEnabled);
+        Assert.Equal("On", viewModel.TelemetryStateLabel);
+        File.Delete(path);
+    }
+
+    [Fact]
+    public async Task A_newer_build_is_reported_with_its_download_page()
+    {
+        var viewModel = new AdminViewModel(new DemoApiClient(), EnglishLoc(), "http://localhost:5443", "0.2.0",
+            new StubUpdateChecker(new UpdateInfo("0.3.0", "https://example.invalid/download", "Notes")),
+            new ClientSettingsStore(TemporarySettingsPath()));
+
+        await viewModel.CheckUpdateAsync();
+
+        Assert.True(viewModel.UpdateAvailable);
+        Assert.Equal("0.3.0", viewModel.LatestVersion);
+        Assert.True(viewModel.HasUpdateLink);
+        Assert.Equal("https://example.invalid/download", viewModel.UpdateLink);
+        Assert.Equal("A newer build is available.", viewModel.UpdateMessage);
+    }
+
+    [Fact]
+    public async Task The_same_build_reports_no_update_and_offers_no_link()
+    {
+        var viewModel = new AdminViewModel(new DemoApiClient(), EnglishLoc(), "http://localhost:5443", "0.2.0",
+            new StubUpdateChecker(new UpdateInfo("0.2.0", "https://example.invalid/download", null)),
+            new ClientSettingsStore(TemporarySettingsPath()));
+
+        await viewModel.CheckUpdateAsync();
+
+        Assert.False(viewModel.UpdateAvailable);
+        Assert.False(viewModel.HasUpdateLink);
+        Assert.Equal("This is the newest build.", viewModel.UpdateMessage);
+    }
+
+    [Fact]
+    public async Task A_check_that_cannot_run_says_so_and_never_offers_a_link()
+    {
+        var viewModel = new AdminViewModel(new DemoApiClient(), EnglishLoc(), "http://localhost:5443", "0.2.0",
+            new StubUpdateChecker(null),
+            new ClientSettingsStore(TemporarySettingsPath()));
+
+        await viewModel.CheckUpdateAsync();
+
+        Assert.False(viewModel.UpdateAvailable);
+        Assert.False(viewModel.HasUpdateLink);
+        Assert.Equal("The update check could not run.", viewModel.UpdateMessage);
+    }
+
+    private static Loc EnglishLoc()
+    {
+        var loc = new Loc();
+        loc.SetLanguage(false);
+        return loc;
+    }
+
+    private sealed class StubUpdateChecker(UpdateInfo? info) : IUpdateChecker
+    {
+        public Task<ApiResult<UpdateInfo>> CheckAsync(string currentVersion, CancellationToken cancellationToken) =>
+            Task.FromResult(info is null
+                ? ApiResult<UpdateInfo>.Fail(new ApiErrorBody("UPDATE_UNAVAILABLE", "down", null), 0)
+                : ApiResult<UpdateInfo>.Ok(info, 200));
     }
 }

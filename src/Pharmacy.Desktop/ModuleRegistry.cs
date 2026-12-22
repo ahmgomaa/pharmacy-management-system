@@ -58,7 +58,7 @@ public static class ModuleRegistry
         navigation.Register(new ScreenDefinition("reports.center", "menu.reports",
             () => new ReportsView { DataContext = new ReportsViewModel(apiClient, loc) }));
         navigation.Register(new ScreenDefinition("settings.general", "menu.settings",
-            () => new AdminView { DataContext = new AdminViewModel(apiClient, loc, AppHost.Config.ApiBaseUrl) }));
+            () => new AdminView { DataContext = new AdminViewModel(apiClient, loc, AppHost.Config.ApiBaseUrl, AppHost.Config.Version) }));
         navigation.Register(new ScreenDefinition("inventory.count", "menu.stockcount",
             () => new StockCountView { DataContext = new StockCountViewModel(apiClient, loc) }));
         navigation.Register(new ScreenDefinition("help.about", "menu.about", () => new PlaceholderView()));
