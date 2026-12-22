@@ -600,11 +600,12 @@ public sealed class ApiClient(HttpClient httpClient, SessionStore sessionStore) 
     }
 
     public async Task<ApiResult<StockCountDetailDto>> CreateStockCountAsync(IReadOnlyList<StockCountLineInput> lines,
-        string? scope, CancellationToken cancellationToken)
+        string? scope, Guid? parentCountId, CancellationToken cancellationToken)
     {
         var body = new
         {
             scope,
+            parentCountId,
             lines = lines.Select(line => new { batchId = line.BatchId, countedQuantity = line.CountedQuantity })
         };
 
@@ -622,6 +623,18 @@ public sealed class ApiClient(HttpClient httpClient, SessionStore sessionStore) 
         CancellationToken cancellationToken)
     {
         var response = await SendAsync(HttpMethod.Post, $"/stock-counts/{stockCountId}/post", new { approverId }, cancellationToken);
+        if (!response.IsSuccessStatusCode)
+        {
+            return ApiResult<StockCountDetailDto>.Fail(await ReadProblemAsync(response, cancellationToken), (int)response.StatusCode);
+        }
+
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
+        return ApiResult<StockCountDetailDto>.Ok(ReadStockCount(document.RootElement), (int)response.StatusCode);
+    }
+
+    public async Task<ApiResult<StockCountDetailDto>> ApproveStockCountAsync(Guid stockCountId, CancellationToken cancellationToken)
+    {
+        var response = await SendAsync(HttpMethod.Post, $"/stock-counts/{stockCountId}/approve", null, cancellationToken);
         if (!response.IsSuccessStatusCode)
         {
             return ApiResult<StockCountDetailDto>.Fail(await ReadProblemAsync(response, cancellationToken), (int)response.StatusCode);
@@ -696,6 +709,9 @@ public sealed class ApiClient(HttpClient httpClient, SessionStore sessionStore) 
             ReadString(element, "status") ?? "COUNTING",
             ReadString(element, "scope"),
             ReadDateTime(element, "createdAt") ?? DateTimeOffset.Now,
+            ReadGuid(element, "parentCountId"),
+            ReadString(element, "parentCountNumber"),
+            ReadGuid(element, "countedByUserId"),
             lines);
     }
 

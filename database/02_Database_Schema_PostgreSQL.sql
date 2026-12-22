@@ -591,6 +591,7 @@ CREATE TABLE stock_counts (
     counted_by UUID REFERENCES users(id),
     approved_by UUID REFERENCES users(id),
     approved_at TIMESTAMPTZ,
+    parent_count_id UUID REFERENCES stock_counts(id), -- a recount of the variances of this count
     row_version INTEGER NOT NULL DEFAULT 1,
     created_by UUID NOT NULL REFERENCES users(id),
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -598,6 +599,9 @@ CREATE TABLE stock_counts (
     CHECK (status IN ('OPEN','COUNTING','PENDING_APPROVAL','APPROVED','CANCELLED')),
     CHECK (approved_by IS NULL OR counted_by IS NULL OR approved_by <> counted_by)
 );
+
+-- A count has at most one recount, so two recounts can never both apply against the same sheet.
+CREATE UNIQUE INDEX stock_counts_one_recount ON stock_counts (parent_count_id) WHERE parent_count_id IS NOT NULL;
 
 -- BUG FIX: difference evaluates to NULL when uncounted (never silently 0!)
 CREATE TABLE stock_count_items (

@@ -243,7 +243,7 @@ public class DemoApiClient : IApiClient
     private StockCountDetailDto? _stockCount;
 
     public Task<ApiResult<StockCountDetailDto>> CreateStockCountAsync(IReadOnlyList<StockCountLineInput> lines,
-        string? scope, CancellationToken cancellationToken)
+        string? scope, Guid? parentCountId, CancellationToken cancellationToken)
     {
         if (lines.Count == 0)
         {
@@ -264,6 +264,9 @@ public class DemoApiClient : IApiClient
             "COUNTING",
             scope,
             DateTimeOffset.Now,
+            parentCountId,
+            parentCountId is null ? null : "CNT-DEMO-PARENT",
+            Guid.Parse("77777777-7777-7777-7777-777777777701"),
             rows);
 
         return Task.FromResult(ApiResult<StockCountDetailDto>.Ok(_stockCount, 201));
@@ -297,6 +300,31 @@ public class DemoApiClient : IApiClient
         {
             return Task.FromResult(ApiResult<StockCountDetailDto>.Fail(
                 new ApiErrorBody("COUNT_ALREADY_POSTED", "This count has already been posted.", null), 409));
+        }
+
+        // A count that found a difference is parked for its approver, exactly as the server does.
+        if (_stockCount.Lines.Any(line => line.Difference != 0))
+        {
+            _stockCount = _stockCount with { Status = "PENDING_APPROVAL" };
+            return Task.FromResult(ApiResult<StockCountDetailDto>.Ok(_stockCount, 200));
+        }
+
+        _stockCount = _stockCount with { Status = "APPROVED" };
+        return Task.FromResult(ApiResult<StockCountDetailDto>.Ok(_stockCount, 200));
+    }
+
+    public Task<ApiResult<StockCountDetailDto>> ApproveStockCountAsync(Guid stockCountId, CancellationToken cancellationToken)
+    {
+        if (_stockCount is null || _stockCount.Id != stockCountId)
+        {
+            return Task.FromResult(ApiResult<StockCountDetailDto>.Fail(
+                new ApiErrorBody("NOT_FOUND", "No stock count exists with this identifier.", null), 404));
+        }
+
+        if (!string.Equals(_stockCount.Status, "PENDING_APPROVAL", StringComparison.OrdinalIgnoreCase))
+        {
+            return Task.FromResult(ApiResult<StockCountDetailDto>.Fail(
+                new ApiErrorBody("NOT_PENDING_APPROVAL", "Only a count waiting for approval can be approved.", null), 409));
         }
 
         _stockCount = _stockCount with { Status = "APPROVED" };
