@@ -10,6 +10,13 @@ public partial class ReceivablesView : UserControl
     public ReceivablesView()
     {
         InitializeComponent();
+        DataContextChanged += (_, _) =>
+        {
+            if (DataContext is ReceivablesViewModel viewModel)
+            {
+                viewModel.PaymentRequested += OnPaymentRequested;
+            }
+        };
         Loaded += async (_, _) =>
         {
             if (DataContext is ReceivablesViewModel viewModel)
@@ -17,6 +24,12 @@ public partial class ReceivablesView : UserControl
                 await viewModel.LoadAsync();
             }
         };
+    }
+
+    private void OnPaymentRequested(CustomerPaymentViewModel editor)
+    {
+        var dialog = new CustomerPaymentDialog { DataContext = editor, Owner = Window.GetWindow(this) };
+        dialog.ShowDialog();
     }
 
     private ReceivablesViewModel? ViewModel => DataContext as ReceivablesViewModel;
