@@ -52,7 +52,7 @@
                         <StackPanel Grid.Column="0" Orientation="Horizontal">
                             <TextBlock Style="{StaticResource Caption}" Margin="0,0,4,0"
                                        Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[purchase.supplier]}" />
-                            <ComboBox Width="210" ItemsSource="{Binding SupplierFilterOptions}"
+                            <ComboBox Width="196" ItemsSource="{Binding SupplierFilterOptions}"
                                       SelectedItem="{Binding SelectedSupplierFilter}" DisplayMemberPath="Name" />
                             <TextBlock Style="{StaticResource Caption}" Margin="12,0,4,0"
                                        Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.status]}" />
@@ -64,9 +64,7 @@
                                           Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.status.partial]}" />
                             <ToggleButton Style="{StaticResource SegmentedLast}" IsChecked="{Binding IsStatusReceived, Mode=TwoWay}"
                                           Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.status.received]}" />
-                            <TextBlock Style="{StaticResource Caption}" Margin="12,0,4,0"
-                                       Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[medicines.searchAction]}" />
-                            <TextBox x:Name="OrderSearchBox" Width="180"
+                            <TextBox x:Name="OrderSearchBox" Width="170" Margin="12,0,0,0"
                                      ToolTip="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.search]}"
                                      Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" />
                         </StackPanel>
