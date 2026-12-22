@@ -43,6 +43,23 @@ public sealed class SaleEntryRow : ObservableObject
 
     public IReadOnlyList<SaleUnitOption> UnitOptions => _line?.UnitOptions ?? [];
 
+    public IReadOnlyList<string> UnitNames => _line?.UnitNames ?? [];
+
+    public string SelectedUnitName
+    {
+        get => _line?.SelectedUnitName ?? string.Empty;
+        set
+        {
+            if (_line is null)
+            {
+                return;
+            }
+
+            _line.SelectedUnitName = value;
+            RaiseLineChanged();
+        }
+    }
+
     public SaleUnitOption? SelectedUnit
     {
         get => _line?.SelectedUnit;
@@ -57,6 +74,30 @@ public sealed class SaleEntryRow : ObservableObject
             RaiseLineChanged();
         }
     }
+    /// <summary>Empty on an empty row, so the grid shows nothing rather than a zero.</summary>
+    public string QuantityText
+    {
+        get => _line is null ? string.Empty : Quantity.ToString("0.###");
+        set
+        {
+            if (_line is null)
+            {
+                return;
+            }
+
+            if (string.IsNullOrWhiteSpace(value))
+            {
+                Quantity = 0;
+                return;
+            }
+
+            if (decimal.TryParse(value, out var parsed))
+            {
+                Quantity = parsed;
+            }
+        }
+    }
+
     public string TotalLabel => _line is null ? string.Empty : _line.LineTotal.ToString("0.00");
 
     public decimal Quantity
@@ -71,6 +112,7 @@ public sealed class SaleEntryRow : ObservableObject
 
             _line.Units = value;
             OnPropertyChanged(nameof(Quantity));
+        OnPropertyChanged(nameof(QuantityText));
             OnPropertyChanged(nameof(TotalLabel));
             RowChanged?.Invoke();
         }
@@ -118,6 +160,8 @@ public sealed class SaleEntryRow : ObservableObject
         OnPropertyChanged(nameof(BalanceLabel));
         OnPropertyChanged(nameof(UnitOptions));
         OnPropertyChanged(nameof(SelectedUnit));
+        OnPropertyChanged(nameof(UnitNames));
+        OnPropertyChanged(nameof(SelectedUnitName));
         OnPropertyChanged(nameof(TotalLabel));
         OnPropertyChanged(nameof(Quantity));
     }

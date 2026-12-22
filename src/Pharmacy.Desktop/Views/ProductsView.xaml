@@ -33,12 +33,15 @@
                             Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[medicines.searchAction]}" />
                     <Button MinWidth="170" Margin="10,0,0,0" Command="{Binding SortCommand}"
                             Content="{Binding SortLabel}" />
+                    <Button MinWidth="140" Margin="10,0,0,0" Click="OnPrintSelectionClick"
+                            Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[label.printAction]}" />
                 </StackPanel>
             </StackPanel>
         </Border>
 
         <Border Grid.Row="1" Style="{StaticResource SunkenFrame}" Margin="0,0,0,4">
             <DataGrid x:Name="ProductsGrid" AutoGenerateColumns="False" IsReadOnly="True"
+                      SelectionMode="Extended"
                       ItemsSource="{Binding Products}" SelectedItem="{Binding Selected}" SelectionChanged="OnSelectionChanged">
                 <DataGrid.Columns>
                     <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.sku]}" Binding="{Binding Sku}" Width="100" />
@@ -86,8 +89,16 @@
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
-                <TextBlock Grid.Row="0" FontWeight="SemiBold" Margin="0,0,0,4"
-                           Text="{Binding SelectedTitle}" />
+                <Grid Grid.Row="0" Margin="0,0,0,4">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Grid.Column="0" FontWeight="SemiBold" VerticalAlignment="Center"
+                               Text="{Binding SelectedTitle}" />
+                    <Button Grid.Column="1" MinWidth="110" Click="OnPrintLabelClick" IsEnabled="{Binding HasSelection}"
+                            Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[label.printAction]}" />
+                </Grid>
                 <TextBlock Grid.Row="0" Foreground="{StaticResource MutedTextBrush}"
                            Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[products.noBatch]}"
                            Visibility="{Binding Selected, Converter={StaticResource BoolToVisibility}, ConverterParameter=invert}" />
