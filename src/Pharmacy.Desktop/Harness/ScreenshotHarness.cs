@@ -454,6 +454,16 @@ public static class ScreenshotHarness
                 if (tabNavigation.CurrentContent is AdminView tabView && tabView.DataContext is AdminViewModel adminView)
                 {
                     await adminView.LoadAsync();
+                    if (index == 4)
+                    {
+                        // A capture machine has no printers, so the tab is shown with the demo queue names
+                        // the rest of the harness uses, exactly as the demo API stands in for the server.
+                        adminView.SetPrinters(["EPSON TM-T20III", "Zebra ZD220", "HP LaserJet M404"]);
+                        adminView.ReceiptPrinterName = "EPSON TM-T20III";
+                        adminView.LabelPrinterName = "Zebra ZD220";
+                        adminView.ReportPrinterName = "HP LaserJet M404";
+                    }
+
                     tabView.ShowTab(index);
                 }
             });
