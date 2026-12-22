@@ -30,7 +30,36 @@ public sealed class ReceivingViewModel : ObservableObject
         RemoveLineCommand = new RelayCommand<ReceivingLineItem>(RemoveLine);
         ClearCommand = new RelayCommand(Clear, () => Lines.Count > 0);
 
-        Lines.CollectionChanged += (_, _) => RaiseTotals();
+        Lines.CollectionChanged += (_, args) =>
+        {
+            foreach (var line in args.OldItems?.OfType<ReceivingLineItem>() ?? [])
+            {
+                line.PropertyChanged -= OnLineChanged;
+            }
+
+            foreach (var line in args.NewItems?.OfType<ReceivingLineItem>() ?? [])
+            {
+                line.PropertyChanged += OnLineChanged;
+            }
+
+            RaiseTotals();
+        };
+    }
+
+    /// <summary>
+    /// The header follows the lines: a receiver who types a quantity or a cost on a line has changed what the
+    /// invoice says, and a total that only moved when a line was added left a posted invoice reading zero.
+    /// </summary>
+    private void OnLineChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
+    {
+        if (args.PropertyName is nameof(ReceivingLineItem.Quantity)
+            or nameof(ReceivingLineItem.UnitCost)
+            or nameof(ReceivingLineItem.Bonus)
+            or nameof(ReceivingLineItem.SelectedUnit)
+            or nameof(ReceivingLineItem.LineCost))
+        {
+            RaiseTotals();
+        }
     }
 
     public ObservableCollection<MedicineDto> Results { get; }

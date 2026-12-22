@@ -85,6 +85,25 @@ public sealed class ReceivingViewModelTests
         Assert.Contains("25", viewModel.TotalCostLabel);
     }
 
+    /// <summary>
+    /// The property was always right when read; the screen never read it again, because the totals were only
+    /// raised when a line was added. A receiver typing a delivery then posted an invoice reading zero.
+    /// </summary>
+    [Fact]
+    public async Task Changing_a_line_tells_the_header_its_total_moved()
+    {
+        var viewModel = await WithOneLineAsync();
+        var raised = new List<string?>();
+        viewModel.PropertyChanged += (_, args) => raised.Add(args.PropertyName);
+
+        viewModel.Lines[0].Quantity = 10;
+        viewModel.Lines[0].UnitCost = 2.5m;
+
+        Assert.Contains(nameof(ReceivingViewModel.TotalCost), raised);
+        Assert.Contains(nameof(ReceivingViewModel.TotalCostLabel), raised);
+        Assert.Equal(25m, viewModel.TotalCost);
+    }
+
     [Fact]
     public async Task A_line_without_a_batch_number_blocks_posting()
     {
