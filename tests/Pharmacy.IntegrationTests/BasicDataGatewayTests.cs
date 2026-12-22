@@ -71,6 +71,12 @@ public sealed class BasicDataGatewayTests(ApiFactory factory) : IClassFixture<Ap
         Assert.Equal(name, created.Value!.NameEn);
         Assert.Equal(arabic, created.Value.NameAr);
 
+        // An empty search box is a null term, and it has to be a read like any other: the parameter needs its
+        // type spelled out or the database refuses the statement and the screen shows a database error.
+        var unfiltered = await gateway.GetCategoriesAsync(null, CancellationToken.None);
+        Assert.True(unfiltered.IsSuccess, unfiltered.Error?.Message);
+        Assert.Contains(unfiltered.Value!, row => row.Id == created.Value.Id);
+
         // Found by its Arabic name, which is how the pharmacist searches it.
         var found = await gateway.GetCategoriesAsync("أدوية", CancellationToken.None);
         Assert.True(found.IsSuccess, found.Error?.Message);
