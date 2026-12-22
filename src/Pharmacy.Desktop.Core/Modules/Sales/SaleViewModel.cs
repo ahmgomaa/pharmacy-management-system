@@ -553,7 +553,7 @@ public sealed class SaleViewModel : ObservableObject
         try
         {
             var snapshot = Cart.ToList();
-            var lines = snapshot.Select(line => new SaleLineInput(line.BatchId, line.Units)).ToList();
+            var lines = snapshot.Select(line => new SaleLineInput(line.BatchId, line.Units, line.UnitId)).ToList();
             var payments = new List<SalePaymentInput> { new(PaymentMethod, Math.Max(Tendered, Total)) };
 
             // The pre-check runs before the money is taken, so a cart that does not fit the prescription is
@@ -632,7 +632,10 @@ public sealed class SaleViewModel : ObservableObject
             foreach (var line in value.Lines)
             {
                 Cart.Add(new SaleLineItem(line.ProductId, line.NameAr, line.NameEn, line.BatchId, line.BatchNumber,
-                    line.ExpiryDate ?? DateOnly.FromDateTime(DateTime.Today), line.UnitPrice, line.Units, line.UnitsPerPack));
+                    line.ExpiryDate ?? DateOnly.FromDateTime(DateTime.Today), line.UnitPrice, line.Units, line.UnitsPerPack)
+                {
+                    UnitId = line.UnitId
+                });
             }
 
             _editingSaleId = saleId;
@@ -660,7 +663,7 @@ public sealed class SaleViewModel : ObservableObject
         IsBusy = true;
         try
         {
-            var lines = Cart.Select(line => new SaleLineInput(line.BatchId, line.Units)).ToList();
+            var lines = Cart.Select(line => new SaleLineInput(line.BatchId, line.Units, line.UnitId)).ToList();
             var payments = new List<SalePaymentInput> { new(PaymentMethod, Math.Max(Tendered, Total)) };
             var result = await _apiClient.UpdateSaleAsync(saleId, lines, payments, PrescriptionId, CancellationToken.None);
             if (!result.IsSuccess || result.Value is null)

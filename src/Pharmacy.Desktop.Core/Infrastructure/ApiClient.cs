@@ -146,7 +146,7 @@ public sealed class ApiClient(HttpClient httpClient, SessionStore sessionStore) 
         {
             shiftId,
             prescriptionId,
-            lines = lines.Select(line => new { batchId = line.BatchId, units = line.Units }),
+            lines = lines.Select(line => new { batchId = line.BatchId, units = line.Units, unitId = line.UnitId }),
             payments = payments.Select(payment => new { method = payment.Method, amount = payment.Amount })
         };
 
@@ -238,7 +238,8 @@ public sealed class ApiClient(HttpClient httpClient, SessionStore sessionStore) 
                     ReadGuid(element, "batchId") ?? Guid.Empty,
                     ReadString(element, "batchNumber") ?? string.Empty,
                     ReadDate(element, "expiryDate"),
-                    (int)(ReadDecimal(element, "unitsPerPack") ?? 1m)));
+                    (int)(ReadDecimal(element, "unitsPerPack") ?? 1m),
+                    ReadGuid(element, "unitId")));
             }
         }
 
@@ -261,7 +262,7 @@ public sealed class ApiClient(HttpClient httpClient, SessionStore sessionStore) 
         var body = new
         {
             prescriptionId,
-            lines = lines.Select(line => new { batchId = line.BatchId, units = line.Units }),
+            lines = lines.Select(line => new { batchId = line.BatchId, units = line.Units, unitId = line.UnitId }),
             payments = payments.Select(payment => new { method = payment.Method, amount = payment.Amount })
         };
 

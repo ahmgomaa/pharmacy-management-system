@@ -378,10 +378,6 @@
                         <StackPanel><TextBlock Text="💾" HorizontalAlignment="Center" /><TextBlock HorizontalAlignment="Center"
                             Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[sale.rail.pay]}" /></StackPanel>
                     </Button>
-                    <Button Style="{StaticResource RailButton}" Click="OnPrintClick">
-                        <StackPanel><TextBlock Text="🖨" HorizontalAlignment="Center" /><TextBlock HorizontalAlignment="Center"
-                            Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[sale.rail.print]}" /></StackPanel>
-                    </Button>
                     <Button Style="{StaticResource RailButton}" Click="OnGridviewClick">
                         <StackPanel><TextBlock Text="🔍" HorizontalAlignment="Center" /><TextBlock HorizontalAlignment="Center"
                             Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[sale.rail.addItem]}" /></StackPanel>

@@ -11,6 +11,9 @@ public sealed class SaleLineItem(Guid productId, string nameAr, string nameEn, G
     public string NameAr { get; } = nameAr;
     public string NameEn { get; } = nameEn;
     public Guid BatchId { get; } = batchId;
+
+    /// <summary>The unit this line is sold in (a box, a strip, a piece); null means the base unit.</summary>
+    public Guid? UnitId { get; init; }
     public string BatchNumber { get; } = batchNumber;
     public DateOnly ExpiryDate { get; } = expiryDate;
     public decimal UnitPrice { get; } = unitPrice;
