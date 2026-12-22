@@ -193,16 +193,16 @@
                               CanUserAddRows="False" CanUserDeleteRows="False"
                               ItemsSource="{Binding Lines}" SelectionUnit="FullRow" PreviewKeyDown="OnGridKeyDown">
                         <DataGrid.Columns>
-                            <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.code]}" Binding="{Binding Sku}" Width="96" IsReadOnly="True" />
+                            <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.code]}" Binding="{Binding Sku}" Width="96" MinWidth="96" IsReadOnly="True" />
                             <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.itemName]}" Binding="{Binding NameEn}" Width="*" MinWidth="180" IsReadOnly="True" />
-                            <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.batchNumber]}" Binding="{Binding BatchNumber}" Width="96" IsReadOnly="True" />
-                            <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.expiry]}" Binding="{Binding ExpiryLabel}" Width="88" IsReadOnly="True" />
-                            <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.systemQty]}" Binding="{Binding SystemLabel}" Width="92" IsReadOnly="True">
+                            <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.batchNumber]}" Binding="{Binding BatchNumber}" Width="96" MinWidth="96" IsReadOnly="True" />
+                            <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.expiry]}" Binding="{Binding ExpiryLabel}" Width="88" MinWidth="88" IsReadOnly="True" />
+                            <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.systemQty]}" Binding="{Binding SystemLabel}" Width="92" MinWidth="92" IsReadOnly="True">
                                 <DataGridTextColumn.ElementStyle>
                                     <Style TargetType="TextBlock" BasedOn="{StaticResource Num}" />
                                 </DataGridTextColumn.ElementStyle>
                             </DataGridTextColumn>
-                            <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.countedQty]}" Binding="{Binding CountedQuantity, UpdateSourceTrigger=PropertyChanged, StringFormat={}{0:0.###}}" Width="92">
+                            <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.countedQty]}" Binding="{Binding CountedQuantity, UpdateSourceTrigger=PropertyChanged, StringFormat={}{0:0.###}}" Width="92" MinWidth="92">
                                 <DataGridTextColumn.ElementStyle>
                                     <Style TargetType="TextBlock" BasedOn="{StaticResource Num}" />
                                 </DataGridTextColumn.ElementStyle>
@@ -236,7 +236,7 @@
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellEditingTemplate>
                             </DataGridTemplateColumn>
-                            <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.difference]}" Binding="{Binding DifferenceLabel}" Width="92" IsReadOnly="True">
+                            <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.difference]}" Binding="{Binding DifferenceLabel}" Width="92" MinWidth="92" IsReadOnly="True">
                                 <DataGridTextColumn.ElementStyle>
                                     <Style TargetType="TextBlock" BasedOn="{StaticResource DiffCell}" />
                                 </DataGridTextColumn.ElementStyle>

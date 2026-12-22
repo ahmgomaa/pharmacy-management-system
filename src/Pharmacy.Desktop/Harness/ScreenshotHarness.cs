@@ -910,6 +910,7 @@ public static class ScreenshotHarness
                 if (stock.Lines.Count > 0)
                 {
                     stock.Lines[0].CountedQuantity = stock.Lines[0].SystemQuantity - 3;
+                    stock.Lines[0].Reason = "Damaged box";
                 }
 
                 await stock.StartAsync();
