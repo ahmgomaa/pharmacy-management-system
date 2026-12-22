@@ -176,8 +176,17 @@
                         <DataGridTemplateColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.unit]}" Width="84" MinWidth="84">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
+                                    <!-- An explicit template, not DisplayMemberPath: the theme's ComboBox draws its
+                                         selection box from SelectionBoxItemTemplate, so a member path shows the record's
+                                         ToString in the closed box. -->
                                     <ComboBox ItemsSource="{Binding UnitOptions}" SelectedItem="{Binding SelectedUnit, Mode=TwoWay}"
-                                              DisplayMemberPath="NameEn" Margin="0" Padding="4,0" Height="20" />
+                                              Margin="0" Padding="4,0" Height="20">
+                                        <ComboBox.ItemTemplate>
+                                            <DataTemplate>
+                                                <TextBlock Text="{Binding NameEn}" />
+                                            </DataTemplate>
+                                        </ComboBox.ItemTemplate>
+                                    </ComboBox>
                                 </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>
