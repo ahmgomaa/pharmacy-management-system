@@ -75,9 +75,19 @@ jobs:
           $exe = 'C:\portable\Pharmacy.Desktop.exe'
           Write-Host "the exe is $([math]::Round((Get-Item $exe).Length / 1MB, 1)) MB at $exe"
           $console = Join-Path $PWD 'program-output.txt'
-          & $exe --screenshots $out *> $console
-          Write-Host "the program exited with $LASTEXITCODE"
+          $errors = Join-Path $PWD 'program-errors.txt'
+          $started = Get-Date
+          $p = Start-Process -FilePath $exe -ArgumentList '--screenshots', $out -Wait -PassThru -NoNewWindow `
+            -RedirectStandardOutput $console -RedirectStandardError $errors
+          Write-Host "the program exited with code $($p.ExitCode)"
           if (Test-Path $console) { Write-Host '--- what the program printed:'; Get-Content $console | Write-Host }
+          if (Test-Path $errors) { Write-Host '--- what the program wrote to stderr:'; Get-Content $errors | Write-Host }
+          Write-Host '--- what Windows recorded about it:'
+          Get-WinEvent -LogName Application -MaxEvents 40 -ErrorAction SilentlyContinue |
+            Where-Object { $_.TimeCreated -ge $started.AddSeconds(-5) } |
+            ForEach-Object { Write-Host "[$($_.ProviderName) $($_.Id)] $($_.Message -replace "`r?`n", ' ')" }
+          $defender = Get-MpThreatDetection -ErrorAction SilentlyContinue | Select-Object -First 5
+          if ($defender) { $defender | ForEach-Object { Write-Host "defender: $($_.Resources -join ', ') action=$($_.ActionSuccess)" } }
           $reason = Join-Path $out 'startup-error.txt'
           if (Test-Path $reason) { Write-Host '::error::the first run stopped:'; Get-Content $reason | Write-Host }
           $logs = Join-Path $env:LOCALAPPDATA 'PharmacyManagementSystem\logs'
