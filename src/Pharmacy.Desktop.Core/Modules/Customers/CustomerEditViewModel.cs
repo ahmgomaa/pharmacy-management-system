@@ -3,9 +3,10 @@ using Pharmacy.Desktop.Core.Localization;
 
 namespace Pharmacy.Desktop.Core.Modules.Customers;
 
-/// <summary>The edit dialog: a tabbed form over one customer, with a row-version guard on save.</summary>
 public sealed class CustomerEditViewModel : ObservableObject
 {
+    private static readonly string[] TabNames = ["general", "discounts", "contracts", "extra"];
+
     private readonly IApiClient _apiClient;
     private readonly Loc _loc;
     private string _code = string.Empty;
@@ -15,7 +16,9 @@ public sealed class CustomerEditViewModel : ObservableObject
     private decimal _creditLimit;
     private bool _isActive = true;
     private string? _statusMessage;
+    private string? _nameError;
     private string _selectedTab = "general";
+    private int _tabIndex;
     private Guid? _id;
     private int? _rowVersion;
     private bool _isBusy;
@@ -39,6 +42,7 @@ public sealed class CustomerEditViewModel : ObservableObject
     public event Action? Cancelled;
 
     public AsyncRelayCommand SaveCommand { get; }
+
     public RelayCommand CancelCommand { get; }
 
     public string Title => _id is null ? _loc["customer.new"] : _loc["customer.edit"];
@@ -56,7 +60,13 @@ public sealed class CustomerEditViewModel : ObservableObject
     public string Name
     {
         get => _name;
-        set => SetProperty(ref _name, value);
+        set
+        {
+            if (SetProperty(ref _name, value) && !string.IsNullOrWhiteSpace(value))
+            {
+                NameError = null;
+            }
+        }
     }
 
     public string Phone
@@ -86,8 +96,45 @@ public sealed class CustomerEditViewModel : ObservableObject
     public string SelectedTab
     {
         get => _selectedTab;
-        set => SetProperty(ref _selectedTab, value);
+        set
+        {
+            if (SetProperty(ref _selectedTab, value))
+            {
+                var index = Array.IndexOf(TabNames, value);
+                if (index >= 0 && index != _tabIndex)
+                {
+                    _tabIndex = index;
+                    OnPropertyChanged(nameof(TabIndex));
+                }
+            }
+        }
     }
+
+    public int TabIndex
+    {
+        get => _tabIndex;
+        set
+        {
+            if (SetProperty(ref _tabIndex, value) && value >= 0 && value < TabNames.Length)
+            {
+                SelectedTab = TabNames[value];
+            }
+        }
+    }
+
+    public string? NameError
+    {
+        get => _nameError;
+        private set
+        {
+            if (SetProperty(ref _nameError, value))
+            {
+                OnPropertyChanged(nameof(HasNameError));
+            }
+        }
+    }
+
+    public bool HasNameError => !string.IsNullOrWhiteSpace(NameError);
 
     public string? StatusMessage
     {
@@ -132,7 +179,8 @@ public sealed class CustomerEditViewModel : ObservableObject
     {
         if (string.IsNullOrWhiteSpace(Name))
         {
-            StatusMessage = _loc["customer.nameRequired"];
+            NameError = _loc["customer.nameRequired"];
+            StatusMessage = NameError;
             SelectedTab = "general";
             return false;
         }
@@ -152,6 +200,7 @@ public sealed class CustomerEditViewModel : ObservableObject
                 return false;
             }
 
+            NameError = null;
             Load(result.Value);
             StatusMessage = _loc["customer.saved"];
             Saved?.Invoke(result.Value);
