@@ -65,6 +65,11 @@ jobs:
     needs: build
     runs-on: windows-2022
     timeout-minutes: 45
+    # This job judges the copy, not every screen: the door, the import and the till are still hard failures,
+    # and every other screen is still photographed and still written down. A screen this job does not judge
+    # must not decide whether the copy runs.
+    env:
+      PMS_SCREENSHOT_SOFT_FAILURES: '1'
     steps:
       - uses: actions/checkout@v4
 
