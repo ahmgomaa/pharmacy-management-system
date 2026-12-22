@@ -110,11 +110,12 @@ public sealed class SaleGateway(IApiClient apiClient, Func<ISaleRepository>? rep
     /// without one keeps working while the conversion is finished.
     /// </summary>
     public async Task<ApiResult<SaleResultDto>> CreateSaleAsync(Guid shiftId, IReadOnlyList<SaleLineInput> lines,
-        IReadOnlyList<SalePaymentInput> payments, Guid? prescriptionId, CancellationToken cancellationToken)
+        IReadOnlyList<SalePaymentInput> payments, Guid? prescriptionId, Guid? customerId,
+        CancellationToken cancellationToken)
     {
         if (writeRepositoryFactory is null || session.BranchId is not { } branchId || session.UserId is not { } userId)
         {
-            return await apiClient.CreateSaleAsync(shiftId, lines, payments, prescriptionId, cancellationToken);
+            return await apiClient.CreateSaleAsync(shiftId, lines, payments, prescriptionId, customerId, cancellationToken);
         }
 
         try
@@ -123,7 +124,7 @@ public sealed class SaleGateway(IApiClient apiClient, Func<ISaleRepository>? rep
             var result = await repository.CreateAsync(new SaleWriteRequest(shiftId, branchId, userId,
                 lines.Select(line => new SaleWriteLine(line.BatchId, line.Units, line.UnitId)).ToList(),
                 payments.Select(payment => new SaleWritePayment(payment.Method, payment.Amount)).ToList(),
-                PrescriptionId: prescriptionId), cancellationToken);
+                PrescriptionId: prescriptionId, CustomerId: customerId), cancellationToken);
 
             if (!result.Success)
             {
@@ -141,7 +142,7 @@ public sealed class SaleGateway(IApiClient apiClient, Func<ISaleRepository>? rep
         catch (Exception exception)
         {
             UnavailableReason = exception.Message;
-            return await apiClient.CreateSaleAsync(shiftId, lines, payments, prescriptionId, cancellationToken);
+            return await apiClient.CreateSaleAsync(shiftId, lines, payments, prescriptionId, customerId, cancellationToken);
         }
     }
 
