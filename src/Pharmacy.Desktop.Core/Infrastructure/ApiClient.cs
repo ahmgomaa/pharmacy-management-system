@@ -850,7 +850,8 @@ public sealed class ApiClient(HttpClient httpClient, SessionStore sessionStore) 
                     ReadGuid(element, "batchId") ?? Guid.Empty,
                     ReadDecimal(element, "unitCost") ?? 0m,
                     ReadString(element, "status") ?? "ACTIVE",
-                    ReadInt(element, "daysLeft") ?? 0));
+                    ReadInt(element, "daysLeft") ?? 0,
+                    ReadGuid(element, "productId") ?? Guid.Empty));
             }
         }
 

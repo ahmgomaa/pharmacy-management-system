@@ -162,7 +162,7 @@ public sealed class PurchasingController(PmsDbContext db, ICurrentRequestContext
 
         if (!request.Draft)
         {
-            await ApplyReturnMovementsAsync(returnId, branchId, returnType, request.Reason, prepared, cancellationToken);
+            await ApplyReturnMovementsAsync(returnId, branchId, returnType, request.Reason, requestContext.UserId.Value, prepared, cancellationToken);
         }
 
         await transaction.CommitAsync(cancellationToken);
@@ -219,7 +219,7 @@ public sealed class PurchasingController(PmsDbContext db, ICurrentRequestContext
 
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
 
-        await ApplyReturnMovementsAsync(id, branchId, header.ReturnType, header.Reason, lines, cancellationToken);
+        await ApplyReturnMovementsAsync(id, branchId, header.ReturnType, header.Reason, requestContext.UserId.Value, lines, cancellationToken);
 
         await db.Database.ExecuteSqlInterpolatedAsync($"""
             UPDATE purchase_returns SET status = 'POSTED', posted_at = NOW(), row_version = row_version + 1
@@ -374,7 +374,7 @@ public sealed class PurchasingController(PmsDbContext db, ICurrentRequestContext
         }
     }
 
-    private async Task ApplyReturnMovementsAsync(Guid returnId, Guid branchId, string returnType, string reason,
+    private async Task ApplyReturnMovementsAsync(Guid returnId, Guid branchId, string returnType, string reason, Guid userId,
         IReadOnlyList<(Guid BatchId, decimal Quantity, decimal Credit)> lines, CancellationToken cancellationToken)
     {
         foreach (var line in lines)
@@ -388,7 +388,7 @@ public sealed class PurchasingController(PmsDbContext db, ICurrentRequestContext
                 INSERT INTO stock_movements (branch_id, batch_id, movement_type, quantity_change, reference_type,
                                              reference_id, reason, created_by)
                 VALUES ({branchId}, {line.BatchId}, {(returnType == "EXPIRY" ? "EXPIRY_RETURN" : "PURCHASE_RETURN")},
-                        {-line.Quantity}, 'SUPPLIER_RETURN', {returnId}, {reason}, {requestContext.UserId.Value})
+                        {-line.Quantity}, 'SUPPLIER_RETURN', {returnId}, {reason}, {userId})
                 """, cancellationToken);
         }
     }

@@ -17,6 +17,7 @@ using Pharmacy.Desktop.Core.Modules.Reports;
 using Pharmacy.Desktop.Core.Modules.Returns;
 using Pharmacy.Desktop.Core.Modules.Sales;
 using Pharmacy.Desktop.Core.Modules.Shifts;
+using Pharmacy.Desktop.Core.Modules.Expiry;
 using Pharmacy.Desktop.Core.Modules.StockCount;
 using Pharmacy.Desktop.Core.Modules.Shell;
 using Pharmacy.Desktop.Core.Navigation;
@@ -336,6 +337,24 @@ public static class ScreenshotHarness
             }
         });
         approvalShellViewModel.Dispose();
+
+        // The expiry screen: three horizons, what each batch cost, and the actions a row offers.
+        var expiryNavigation = new NavigationService();
+        ModuleRegistry.Register(expiryNavigation, apiClient, loc);
+        var expiryShellViewModel = new ShellViewModel(AppConfig.FromEnvironment(), session, expiryNavigation, loc, new DemoApiClient());
+        var expiryWindow = new ShellWindow { DataContext = expiryShellViewModel };
+
+        await RenderAsync(expiryWindow, 1280, 760, Path.Combine(directory, "15-expiry-en.png"), async () =>
+        {
+            expiryNavigation.Select("inventory.expiry");
+            if (expiryNavigation.CurrentContent is ExpiryView { DataContext: ExpiryViewModel expiry })
+            {
+                expiry.Reason = "Short expiry";
+                await expiry.LoadAsync();
+                expiry.Horizons[0].SelectedRow = expiry.Horizons[0].Rows.FirstOrDefault();
+            }
+        });
+        expiryShellViewModel.Dispose();
         var dashboardNavigation = new NavigationService();
         ModuleRegistry.Register(dashboardNavigation, apiClient, loc);
         var dashboardShellViewModel = new ShellViewModel(AppConfig.FromEnvironment(), session, dashboardNavigation, loc, new DemoApiClient());

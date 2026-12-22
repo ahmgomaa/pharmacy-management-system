@@ -16,6 +16,11 @@ public partial class StockCountView : UserControl
             {
                 await viewModel.LoadApproversAsync();
             }
+
+            if (DataContext is StockCountViewModel counter && StockCountHandoff.Take() is { } pending)
+            {
+                counter.AddCountedBatch(pending);
+            }
         };
     }
 

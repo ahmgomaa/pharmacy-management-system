@@ -18,7 +18,7 @@ public sealed record ProfitRowDto(DateOnly Day, int Receipts, decimal Revenue, d
 
 /// <summary>One batch that runs out inside the expiry window, with the stock left in it and what that stock cost.</summary>
 public sealed record ExpiryAlertDto(string Sku, string NameAr, string NameEn, string BatchNumber, DateOnly ExpiryDate, decimal OnHand,
-    Guid BatchId = default, decimal UnitCost = 0m, string Status = "ACTIVE", int DaysLeft = 0)
+    Guid BatchId = default, decimal UnitCost = 0m, string Status = "ACTIVE", int DaysLeft = 0, Guid ProductId = default)
 {
     /// <summary>The name the shelf label uses, falling back to the Arabic name when there is no English one.</summary>
     public string ItemName => string.IsNullOrWhiteSpace(NameEn) ? NameAr : NameEn;
