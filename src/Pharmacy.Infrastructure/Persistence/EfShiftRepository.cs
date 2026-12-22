@@ -147,6 +147,15 @@ public sealed class EfShiftRepository(PmsDbContext db) : IShiftRepository
     public async Task<CashMovementWriteResult> AddMovementAsync(Guid branchId, Guid userId, Guid? shiftId,
         string kind, decimal amount, string reason, CancellationToken cancellationToken = default)
     {
+        // Cash out of the drawer, or in: [RequirePermission("finance.manage_payments")] on the server, and
+        // the till is the one place a permission gap turns straight into missing money.
+        if (!await InProcessPermissions.HasAsync(db, userId, InProcessPermissions.FinanceManagePayments,
+                cancellationToken))
+        {
+            return CashMovementWriteResult.Fail("FORBIDDEN",
+                "Moving cash in or out of the drawer needs the finance.manage_payments permission.", 403);
+        }
+
         if (amount <= 0)
         {
             return CashMovementWriteResult.Fail("INVALID_REQUEST", "The amount must be greater than zero.", 400);

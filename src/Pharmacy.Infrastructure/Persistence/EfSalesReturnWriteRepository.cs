@@ -28,6 +28,15 @@ public sealed class EfSalesReturnWriteRepository(PmsDbContext db) : ISalesReturn
     public async Task<SalesReturnWriteResult> CreateAsync(SalesReturnWriteRequest request,
         CancellationToken cancellationToken = default)
     {
+        // A return pays money out of the drawer and puts stock back on the shelf: sales.refund on the server,
+        // and now at the write, because the screen's button is not a refusal.
+        if (!await InProcessPermissions.HasAsync(db, request.UserId, InProcessPermissions.SalesRefund,
+                cancellationToken))
+        {
+            return SalesReturnWriteResult.Fail("FORBIDDEN",
+                "Taking a return needs the sales.refund permission.", 403);
+        }
+
         if (request.Lines.Count == 0)
         {
             return SalesReturnWriteResult.Fail("INVALID_REQUEST", "A return needs at least one line.", 400);

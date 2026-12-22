@@ -36,6 +36,9 @@ public sealed class ReceivingWriteRepositoryTests(ApiFactory factory) : IClassFi
             SELECT id AS "Value" FROM users ORDER BY id LIMIT 1
             """).FirstAsync();
 
+        // Receiving needs purchases.receive at the write, so the test grants it the way the program does.
+        await PermissionGrants.GrantAsync(db, userId, "purchases.receive", "inventory.view");
+
         var batchNumber = "TEST-GRN-" + Guid.NewGuid().ToString("N")[..8].ToUpperInvariant();
         Assert.Equal(0m, await OnHandAsync(db, branchId, productId, batchNumber));
 
@@ -86,6 +89,9 @@ public sealed class ReceivingWriteRepositoryTests(ApiFactory factory) : IClassFi
             SELECT id AS "Value" FROM users ORDER BY id LIMIT 1
             """).FirstAsync();
 
+        // The permission comes first, so the test grants it and then tests the validation behind it.
+        await PermissionGrants.GrantAsync(db, userId, "purchases.receive");
+
         var receiptsBefore = await db.Database.SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM goods_receipts").SingleAsync();
 
         var result = await repository.PostAsync(new GoodsReceiptWriteRequest(branchId, userId, null,
@@ -101,6 +107,42 @@ public sealed class ReceivingWriteRepositoryTests(ApiFactory factory) : IClassFi
     /// happened to leave behind. A seeded catalogue may carry no units at all, and a missing unit is a
     /// different failure from the one this test is about.
     /// </summary>
+    [Fact]
+    public async Task A_user_without_purchases_receive_cannot_book_a_delivery()
+    {
+        await using var db = NewContext();
+        var repository = new EfReceivingWriteRepository(db);
+
+        var productId = await CreateProductAsync(db);
+        var branchId = await db.Database.SqlQuery<Guid>($"""
+            SELECT id AS "Value" FROM branches WHERE is_active ORDER BY name_en LIMIT 1
+            """).FirstAsync();
+
+        // A pharmacist: they can look at the catalogue and they cannot receive goods.
+        var userId = Guid.NewGuid();
+        var username = "pharmacist-" + Guid.NewGuid().ToString("N")[..6];
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO users (id, username, password_hash, full_name, is_active)
+            VALUES ({userId}, {username}, 'x', 'Pharmacist', TRUE)
+            """);
+        await PermissionGrants.GrantAsync(db, userId, "medicines.view", "inventory.view");
+
+        var batchNumber = "TEST-DENY-" + Guid.NewGuid().ToString("N")[..8].ToUpperInvariant();
+        var result = await repository.PostAsync(new GoodsReceiptWriteRequest(branchId, userId, null,
+            [new GoodsReceiptWriteLine(productId, batchNumber, new DateOnly(2030, 1, 1), 10m, 5m, "DAY")]));
+
+        Assert.False(result.Success);
+        Assert.Equal("FORBIDDEN", result.ErrorCode);
+        Assert.Equal(403, result.StatusCode);
+
+        // Nothing arrived: no shelf, no receipt, no movement.
+        Assert.Equal(0m, await OnHandAsync(db, branchId, productId, batchNumber));
+        var receipts = await db.Database.SqlQuery<int>($"""
+            SELECT count(*)::int AS "Value" FROM goods_receipts WHERE received_by = {userId}
+            """).SingleAsync();
+        Assert.Equal(0, receipts);
+    }
+
     private static async Task<Guid> CreateProductAsync(PmsDbContext db)
     {
         var sku = "TEST-GRN-" + Guid.NewGuid().ToString("N")[..8].ToUpperInvariant();

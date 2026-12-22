@@ -102,6 +102,47 @@ public sealed class SalesReturnWriteRepositoryTests(ApiFactory factory) : IClass
         Assert.Equal(before, await db.Database.SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM sales_returns").SingleAsync());
     }
 
+    [Fact]
+    public async Task A_user_without_sales_refund_cannot_take_a_return()
+    {
+        await using var db = NewContext();
+        var repository = new EfSalesReturnWriteRepository(db);
+        var sale = await SeedSaleAsync(db);
+
+        // A cashier: they made the sale, they cannot take it back.
+        var cashierId = Guid.NewGuid();
+        var username = "cashier-" + Guid.NewGuid().ToString("N")[..6];
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO users (id, username, password_hash, full_name, is_active)
+            VALUES ({cashierId}, {username}, 'x', 'Cashier', TRUE)
+            """);
+        await PermissionGrants.GrantAsync(db, cashierId, "sales.create", "sales.view");
+
+        var balanceBefore = await db.Database.SqlQuery<decimal>($"""
+            SELECT on_hand AS "Value" FROM stock_balances WHERE batch_id = {sale.BatchId} AND branch_id = {sale.BranchId}
+            """).SingleAsync();
+
+        var result = await repository.CreateAsync(new SalesReturnWriteRequest(sale.BranchId, cashierId, sale.SaleId,
+            "customer brought it back", "CASH",
+            [new SalesReturnWriteLine(sale.SaleItemId, 1m, true)]));
+
+        Assert.False(result.Success);
+        Assert.Equal("FORBIDDEN", result.ErrorCode);
+        Assert.Equal(403, result.StatusCode);
+
+        // No refund, no stock back, and the sale line still says none came back.
+        Assert.Equal(balanceBefore, await db.Database.SqlQuery<decimal>($"""
+            SELECT on_hand AS "Value" FROM stock_balances WHERE batch_id = {sale.BatchId} AND branch_id = {sale.BranchId}
+            """).SingleAsync());
+        var returned = await db.Database.SqlQuery<decimal>($"""
+            SELECT returned_quantity AS "Value" FROM sale_items WHERE id = {sale.SaleItemId}
+            """).SingleAsync();
+        Assert.Equal(0m, returned);
+        Assert.Equal(0, await db.Database.SqlQuery<int>($"""
+            SELECT count(*)::int AS "Value" FROM sales_returns WHERE created_by = {cashierId}
+            """).SingleAsync());
+    }
+
     /// <summary>
     /// A completed sale of one line: two pieces at 50, taken from a batch the test creates, so the arithmetic
     /// and the stock are the test's own rather than whatever other tests left behind.
@@ -110,6 +151,9 @@ public sealed class SalesReturnWriteRepositoryTests(ApiFactory factory) : IClass
     {
         var branchId = await db.Database.SqlQuery<Guid>($"SELECT id AS \"Value\" FROM branches WHERE is_active ORDER BY name_en LIMIT 1").SingleAsync();
         var userId = await db.Database.SqlQuery<Guid>($"SELECT id AS \"Value\" FROM users ORDER BY id LIMIT 1").SingleAsync();
+        // A return needs sales.refund at the write; the test grants it the way the program does.
+        await PermissionGrants.GrantAsync(db, userId, "sales.refund", "sales.view", "sales.create");
+
         var registerId = await db.Database.SqlQuery<Guid>($"SELECT id AS \"Value\" FROM registers WHERE branch_id = {branchId} ORDER BY register_code LIMIT 1").FirstOrDefaultAsync();
         if (registerId == Guid.Empty)
         {

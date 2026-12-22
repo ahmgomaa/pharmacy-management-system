@@ -13,6 +13,15 @@ public sealed class EfReceivingWriteRepository(PmsDbContext db) : IReceivingWrit
     public async Task<GoodsReceiptWriteResult> PostAsync(GoodsReceiptWriteRequest request,
         CancellationToken cancellationToken = default)
     {
+        // A receipt puts stock on the shelf and a payable in the books. On the server this method carried
+        // [RequirePermission("purchases.receive")]; the copy has to ask the roles table itself.
+        if (!await InProcessPermissions.HasAsync(db, request.UserId, InProcessPermissions.PurchasesReceive,
+                cancellationToken))
+        {
+            return GoodsReceiptWriteResult.Fail("FORBIDDEN",
+                "Receiving goods needs the purchases.receive permission.", 403);
+        }
+
         if (request.Lines.Count == 0)
         {
             return GoodsReceiptWriteResult.Fail("INVALID_REQUEST", "A receipt needs at least one line.", 400);

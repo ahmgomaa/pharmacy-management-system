@@ -39,6 +39,9 @@ public sealed class ShiftRepositoryTests(ApiFactory factory) : IClassFixture<Api
             await repository.CloseAsync(already.Id, userId, already.OpeningAmount);
         }
 
+        // Cash movements need finance.manage_payments at the write, so the test grants it first.
+        await PermissionGrants.GrantAsync(db, userId, "finance.manage_payments", "finance.view");
+
         var opened = await repository.OpenAsync(branchId, userId, registerId, 500m);
         Assert.True(opened.Success, opened.ErrorMessage);
         var shiftId = opened.Shift!.Id;
@@ -93,6 +96,8 @@ public sealed class ShiftRepositoryTests(ApiFactory factory) : IClassFixture<Api
         var branchId = await BranchAsync(db);
         var userId = await UserAsync(db);
 
+        await PermissionGrants.GrantAsync(db, userId, "finance.manage_payments");
+
         var result = await repository.AddMovementAsync(branchId, userId, null, "out", 25m, "  ");
         Assert.False(result.Success);
         Assert.Equal("INVALID_REQUEST", result.ErrorCode);
@@ -104,6 +109,48 @@ public sealed class ShiftRepositoryTests(ApiFactory factory) : IClassFixture<Api
 
     private static Task<Guid> UserAsync(PmsDbContext db) =>
         db.Database.SqlQuery<Guid>($"SELECT id AS \"Value\" FROM users ORDER BY id LIMIT 1").SingleAsync();
+
+    [Fact]
+    public async Task A_user_without_finance_manage_payments_cannot_take_cash_out_of_the_drawer()
+    {
+        await using var db = NewContext();
+        var repository = new EfShiftRepository(db);
+
+        var branchId = await BranchAsync(db);
+        var registerId = await EnsureRegisterAsync(db, branchId);
+
+        // A cashier who can sell all day and cannot open the drawer by hand.
+        var cashierId = Guid.NewGuid();
+        var username = "cashier-" + Guid.NewGuid().ToString("N")[..6];
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO users (id, username, password_hash, full_name, is_active)
+            VALUES ({cashierId}, {username}, 'x', 'Cashier', TRUE)
+            """);
+        await PermissionGrants.GrantAsync(db, cashierId, "sales.create", "sales.view");
+
+        // A register already open from another test would refuse this one, so close what is there first.
+        if (await repository.GetCurrentAsync(branchId, registerId) is { } already)
+        {
+            await repository.CloseAsync(already.Id, cashierId, already.OpeningAmount);
+        }
+
+        var opened = await repository.OpenAsync(branchId, cashierId, registerId, 200m);
+        Assert.True(opened.Success, opened.ErrorMessage);
+
+        var before = await db.Database.SqlQuery<int>($"""
+            SELECT count(*)::int AS "Value" FROM cash_movements WHERE created_by = {cashierId}
+            """).SingleAsync();
+
+        var out_ = await repository.AddMovementAsync(branchId, cashierId, opened.Shift!.Id, "out", 50m, "no sale");
+        Assert.False(out_.Success);
+        Assert.Equal("FORBIDDEN", out_.ErrorCode);
+        Assert.Equal(403, out_.StatusCode);
+
+        var after = await db.Database.SqlQuery<int>($"""
+            SELECT count(*)::int AS "Value" FROM cash_movements WHERE created_by = {cashierId}
+            """).SingleAsync();
+        Assert.Equal(before, after);
+    }
 
     /// <summary>A register of the test's own when the seeder left none, because a shift needs one.</summary>
     private static async Task<Guid> EnsureRegisterAsync(PmsDbContext db, Guid branchId)

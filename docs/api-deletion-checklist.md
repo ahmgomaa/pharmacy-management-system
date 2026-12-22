@@ -23,7 +23,7 @@ the permission is refused. A row with no home blocks the deletion until it has o
 | `customers.view` | 4 | CustomerCreditController (2), CustomersController (2) | **none** | **none** |
 | `finance.view` | 4 | CashMovementsController (2), ExpensesController (2) | **none** | **none** |
 | `prescriptions.view` | 4 | PatientsController (2), PrescriptionsController (2) | **none** | **none** |
-| `finance.manage_payments` | 3 | CashMovementsController, CustomerCreditController, SupplierPaymentsController | **none** | **none** |
+| `finance.manage_payments` | 3 | CashMovementsController, CustomerCreditController, SupplierPaymentsController | EfShiftRepository.AddMovementAsync (drawer in/out/expense) asks the roles table (InProcessPermissions); customer credit and supplier payments are still API-only | ShiftRepositoryTests: a cashier cannot take cash out of the drawer |
 | `medicines.create` | 3 | ProductImportController (2), ProductsController | **none** | **none** |
 | `medicines.edit` | 3 | ActiveIngredientsController, LabelsController, ProductsController | **none** | **none** |
 | `customers.manage` | 2 | CustomersController (2) | **none** | **none** |
@@ -35,8 +35,8 @@ the permission is refused. A row with no home blocks the deletion until it has o
 | `audit.view` | 1 | AuditLogsController | **none** | **none** |
 | `clinical.view_controlled` | 1 | PrescriptionsController | **none** | **none** |
 | `inventory.approve_adjustment` | 1 | StockCountsController | EfStockCountWriteRepository.ApproveAsync asks the roles table (InProcessPermissions), on top of StockCountRules.MayApprove's four-eyes rule in the screen | StockCountApprovalPermissionTests, StockCountWriteRepositoryTests: a cashier cannot approve |
-| `purchases.receive` | 1 | GoodsReceiptsController | **none** | **none** |
-| `sales.refund` | 1 | SalesReturnsController | **none** | **none** |
+| `purchases.receive` | 1 | GoodsReceiptsController | EfReceivingWriteRepository.PostAsync asks the roles table (InProcessPermissions) | ReceivingWriteRepositoryTests: a pharmacist cannot book a delivery |
+| `sales.refund` | 1 | SalesReturnsController | EfSalesReturnWriteRepository.CreateAsync asks the roles table (InProcessPermissions) | SalesReturnWriteRepositoryTests: a cashier cannot take a return |
 
 ## How to keep it current
 
