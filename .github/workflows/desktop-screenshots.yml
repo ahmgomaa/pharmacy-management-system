@@ -65,8 +65,19 @@ jobs:
             exit 1
           }
           Get-ChildItem $output | Select-Object Name, Length
+          if ($proc.ExitCode -ne 0) { Write-Host "::error::capture exited with $($proc.ExitCode)"; exit 1 }
           if (Test-Path "$output\timeout.txt") { Get-Content "$output\timeout.txt"; exit 1 }
           if (Test-Path "$output\error.txt") { Get-Content "$output\error.txt"; exit 1 }
+          # A screen that throws writes a sidecar next to its picture and draws a blank frame.
+          # That is a failed capture, not a picture: a green job with an empty till went unnoticed once.
+          $sidecars = @(Get-ChildItem $output -Filter *.txt -File -ErrorAction SilentlyContinue)
+          if ($sidecars.Count -gt 0) {
+            foreach ($sidecar in $sidecars) {
+              Write-Host "::error::screen failed to render: $($sidecar.Name)"
+              Get-Content $sidecar.FullName
+            }
+            exit 1
+          }
 
       - uses: actions/upload-artifact@v4
         if: always()

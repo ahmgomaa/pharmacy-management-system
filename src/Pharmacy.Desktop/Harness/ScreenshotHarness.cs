@@ -36,6 +36,18 @@ public static class ScreenshotHarness
 {
     public const string DefaultDirectory = "screenshots";
 
+    /// <summary>
+    /// Screens that failed to render. A sidecar is written beside the picture when a screen throws, and
+    /// the run must not pass on it: a blank frame with a green job is how the till went unnoticed.
+    /// </summary>
+    public static int Failures { get; private set; }
+
+    private static void RecordFailure(string path, Exception exception)
+    {
+        Failures++;
+        File.WriteAllText(path, exception.ToString());
+    }
+
     public static string ResolveOutputDirectory(string[] args)
     {
         var index = Array.FindIndex(args, a => string.Equals(a, "--screenshots", StringComparison.OrdinalIgnoreCase));
@@ -56,7 +68,7 @@ public static class ScreenshotHarness
         }
         catch (Exception exception)
         {
-            File.WriteAllText(Path.Combine(directory, "error.txt"), exception.ToString());
+            RecordFailure(Path.Combine(directory, "error.txt"), exception);
         }
     }
 
@@ -744,7 +756,7 @@ public static class ScreenshotHarness
         }
         catch (Exception exception)
         {
-            File.WriteAllText(Path.Combine(directory, "menu-error.txt"), exception.ToString());
+            RecordFailure(Path.Combine(directory, "menu-error.txt"), exception);
             try
             {
                 window.Close();
@@ -818,7 +830,7 @@ public static class ScreenshotHarness
         }
         catch (Exception exception)
         {
-            File.WriteAllText(Path.ChangeExtension(path, ".txt"), exception.ToString());
+            RecordFailure(Path.ChangeExtension(path, ".txt"), exception);
             var content = (FrameworkElement)window.Content;
             window.Content = null;
             RenderElement(content, width, height, path, window.Background);
