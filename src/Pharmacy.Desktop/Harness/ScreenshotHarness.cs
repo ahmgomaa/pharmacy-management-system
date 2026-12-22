@@ -856,6 +856,14 @@ public static class ScreenshotHarness
                 stock.SearchText = "amox";
                 await stock.SearchAsync();
 
+                // A search that finds one item puts it on the sheet by itself; more than one waits for the
+                // operator to pick, so the frame has to pick for it or the sheet stays empty and the frame
+                // shows a screen with nothing on it.
+                if (stock.Lines.Count == 0 && stock.Results.Count > 0)
+                {
+                    await stock.AddProductAsync(stock.Results[0]);
+                }
+
                 if (stock.Lines.Count > 0)
                 {
                     stock.Lines[0].CountedQuantity = stock.Lines[0].SystemQuantity - 3;
@@ -894,6 +902,11 @@ public static class ScreenshotHarness
                     // the scope, show the scope rather than an empty sheet that cannot be started.
                     stock.SearchText = string.Empty;
                     await stock.SearchAsync();
+                }
+
+                if (stock.Lines.Count == 0 && stock.Results.Count > 0)
+                {
+                    await stock.AddProductAsync(stock.Results[0]);
                 }
 
                 if (stock.Lines.Count > 0)
