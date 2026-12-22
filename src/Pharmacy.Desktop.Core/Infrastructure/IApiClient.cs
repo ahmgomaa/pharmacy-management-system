@@ -1,6 +1,3 @@
-using Pharmacy.Desktop.Core.Modules.Customers;
-using Pharmacy.Desktop.Core.Modules.Receivables;
-
 namespace Pharmacy.Desktop.Core.Infrastructure;
 
 public interface IApiClient : IMedicinesGateway
@@ -49,14 +46,6 @@ public interface IApiClient : IMedicinesGateway
 
     Task<ApiResult<CustomerDto>> SaveCustomerAsync(CustomerWrite customer, CancellationToken cancellationToken);
 
-    Task<ApiResult<CustomerStatementDto>> GetCustomerStatementAsync(Guid customerId, DateOnly from, DateOnly to,
-        CancellationToken cancellationToken);
-
-    Task<ApiResult<ReceivablesPageDto>> GetReceivablesAsync(CancellationToken cancellationToken);
-
-    Task<ApiResult<CustomerPaymentResultDto>> TakeCustomerPaymentAsync(Guid customerId, decimal amount, string method,
-        CancellationToken cancellationToken);
-
     Task<ApiResult<IReadOnlyList<ConsumptionDto>>> GetConsumptionAsync(string? query, bool sortByConsumption,
         CancellationToken cancellationToken);
 
@@ -93,21 +82,4 @@ public interface IApiClient : IMedicinesGateway
 
     Task<ApiResult<IReadOnlyList<ControlledRegisterEntryDto>>> GetControlledRegisterAsync(string? query,
         DateOnly? from, DateOnly? to, CancellationToken cancellationToken);
-
-    Task<ApiResult<IReadOnlyList<TaxDocumentDto>>> GetTaxDocumentsAsync(string? query, string? status,
-        CancellationToken cancellationToken);
-
-    Task<ApiResult<bool>> RetryTaxDocumentAsync(Guid id, CancellationToken cancellationToken);
-
-    Task<ApiResult<TaxSettingsDto>> GetTaxSettingsAsync(CancellationToken cancellationToken);
-
-    Task<ApiResult<TaxSettingsDto>> SaveTaxSettingsAsync(string taxpayerRegistration, string environment,
-        CancellationToken cancellationToken);
-
-    Task<ApiResult<IReadOnlyList<TraceabilityEventDto>>> GetTraceabilityEventsAsync(string? query, string? status,
-        CancellationToken cancellationToken);
-
-    Task<ApiResult<bool>> RetryTraceabilityEventAsync(Guid id, CancellationToken cancellationToken);
-
-    Task<ApiResult<bool>> QuarantineBatchAsync(Guid batchId, string reason, CancellationToken cancellationToken);
 }

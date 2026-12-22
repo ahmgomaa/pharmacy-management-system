@@ -9,7 +9,6 @@ using Pharmacy.Desktop.Core.Modules.Catalog;
 using Pharmacy.Desktop.Core.Modules.Login;
 using Pharmacy.Desktop.Core.Modules.Customers;
 using Pharmacy.Desktop.Core.Modules.Dashboard;
-using Pharmacy.Desktop.Core.Modules.Compliance;
 using Pharmacy.Desktop.Core.Modules.Prescriptions;
 using Pharmacy.Desktop.Core.Modules.Products;
 using Pharmacy.Desktop.Core.Modules.Purchasing;
@@ -219,16 +218,6 @@ public static class ScreenshotHarness
         var dialog = new CustomerDialog { DataContext = dialogEditor };
         Render(dialog, 640, 430, Path.Combine(directory, "10-customer-dialog-en.png"));
 
-        var statementCustomer = (await apiClient.GetCustomersAsync(null, CancellationToken.None)).Value?.FirstOrDefault();
-        if (statementCustomer is not null)
-        {
-            var statementEditor = new CustomerEditViewModel(apiClient, loc, statementCustomer);
-            statementEditor.TabIndex = 4;
-            statementEditor.LoadStatementAsync().GetAwaiter().GetResult();
-            var statementDialog = new CustomerDialog { DataContext = statementEditor };
-            Render(statementDialog, 640, 430, Path.Combine(directory, "10b-customer-statement-en.png"));
-        }
-
         var productNavigation = new NavigationService();
         ModuleRegistry.Register(productNavigation, apiClient, loc);
         var productShellViewModel = new ShellViewModel(AppConfig.FromEnvironment(), session, productNavigation, loc, new DemoApiClient());
@@ -370,41 +359,6 @@ public static class ScreenshotHarness
             }
         });
         registerShell.Dispose();
-
-        var taxNavigation = new NavigationService();
-        ModuleRegistry.Register(taxNavigation, apiClient, loc);
-        var taxShell = new ShellViewModel(AppConfig.FromEnvironment(), session, taxNavigation, loc, new DemoApiClient());
-        var taxWindow = new ShellWindow { DataContext = taxShell };
-
-        await RenderAsync(taxWindow, 1280, 760, Path.Combine(directory, "14-tax-documents-en.png"), async () =>
-        {
-            taxNavigation.Select("compliance.eta");
-            if (taxNavigation.CurrentContent is TaxDocumentsView { DataContext: TaxDocumentsViewModel tax })
-            {
-                await tax.LoadAsync();
-                await tax.LoadSettingsAsync();
-                tax.Selected = tax.Documents.FirstOrDefault(document => document.Status == "REJECTED")
-                               ?? tax.Documents.FirstOrDefault();
-            }
-        });
-        taxShell.Dispose();
-
-        var traceNavigation = new NavigationService();
-        ModuleRegistry.Register(traceNavigation, apiClient, loc);
-        var traceShell = new ShellViewModel(AppConfig.FromEnvironment(), session, traceNavigation, loc, new DemoApiClient());
-        var traceWindow = new ShellWindow { DataContext = traceShell };
-
-        await RenderAsync(traceWindow, 1280, 760, Path.Combine(directory, "15-track-and-trace-en.png"), async () =>
-        {
-            traceNavigation.Select("compliance.trace");
-            if (traceNavigation.CurrentContent is TrackAndTraceView { DataContext: TrackAndTraceViewModel trace })
-            {
-                await trace.LoadAsync();
-                trace.Selected = trace.Events.FirstOrDefault(traceEvent => traceEvent.SubmittedStatus == "REJECTED")
-                                 ?? trace.Events.FirstOrDefault();
-            }
-        });
-        traceShell.Dispose();
 
         var englishNavigation = new NavigationService();
         ModuleRegistry.Register(englishNavigation, apiClient, loc);
