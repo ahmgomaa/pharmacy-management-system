@@ -25,3 +25,6 @@ from the harness shows it fixed; until then it is `fixed, unverified` even if th
 | 18 | Seed data did not reconcile across screens | counter review | open | seeder |
 | 19 | Receipt print still lists the old tenders | main | open | receipt |
 | 20 | Balance reads in pieces but the line total stays in the sold unit | user decision | fixed, unverified: balance in pieces always, header says so | `SaleLineItem.cs` |
+| 21 | Button labels glued the shortcut to the word ("Save S", "Cancel C") | main | fixed, unverified: labels now read "Save (S)", "Cancel (C)" | `Loc.cs` |
+| 22 | The sale screen still printed a receipt | user, via main | fixed: the print path and its rail button are gone; only barcode labels print | `SaleView` |
+| 23 | Conflict markers reached committed files on three branches | build doctor | guard added to CI as its first job; stays open until a marker-carrying branch fails it | `.github/workflows/ci.yml` |

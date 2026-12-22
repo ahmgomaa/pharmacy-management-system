@@ -6,6 +6,23 @@ on:
   pull_request:
 
 jobs:
+  conflict-markers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fail on a committed conflict marker
+        run: |
+          # A workflow file or a source file carrying <<<<<<< produces runs with no jobs, or code that
+          # cannot build, while looking like it has signal. This job refuses the merge instead.
+          status=0
+          while IFS= read -r hit; do
+            echo "::error file=${hit%%:*},line=$(echo "$hit" | cut -d: -f2)::conflict marker committed"
+            echo "$hit"
+            status=1
+          done < <(grep -rInE '^(<{7}|={7}|>{7}) ' .github docs src tests 2>/dev/null; grep -InE '^(<{7}|={7}|>{7}) ' *.md *.sln 2>/dev/null)
+          exit $status
   build-and-test:
     runs-on: ubuntu-latest
 

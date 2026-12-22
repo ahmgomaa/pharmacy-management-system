@@ -23,9 +23,6 @@ public partial class SaleView : UserControl
         };
     }
 
-    /// <summary>Turned off by the screenshot harness so a headless run never opens a print dialog.</summary>
-    public static bool PrintingEnabled { get; set; } = true;
-
     private SaleViewModel? ViewModel => DataContext as SaleViewModel;
 
     private async void OnPreviewKeyDown(object sender, KeyEventArgs e)
@@ -306,53 +303,8 @@ public partial class SaleView : UserControl
             return;
         }
 
-        if (await viewModel.PayAsync() && viewModel.LastReceipt is { Length: > 0 } receipt)
-        {
-            Print(receipt);
-        }
+        // The only thing this program prints is a barcode label, so paying never opens a print dialog.
+        await viewModel.PayAsync();
     }
 
-    private void OnPrintClick(object sender, RoutedEventArgs e)
-    {
-        if (ViewModel?.LastReceipt is { Length: > 0 } receipt)
-        {
-            Print(receipt);
-        }
-    }
-
-    private void Print(string receipt)
-    {
-        if (!PrintingEnabled)
-        {
-            return;
-        }
-
-        try
-        {
-            var dialog = new PrintDialog();
-            if (dialog.ShowDialog() != true)
-            {
-                return;
-            }
-
-            var document = new FlowDocument
-            {
-                FontFamily = new FontFamily("Consolas"),
-                FontSize = 12,
-                PagePadding = new Thickness(24),
-                ColumnWidth = double.PositiveInfinity
-            };
-            document.Blocks.Add(new Paragraph(new Run(receipt)));
-
-            var width = dialog.PrintableAreaWidth;
-            document.PageWidth = width;
-            document.PageHeight = dialog.PrintableAreaHeight;
-
-            dialog.PrintDocument(((IDocumentPaginatorSource)document).DocumentPaginator, Loc.Instance["receipt.header"]);
-        }
-        catch (Exception)
-        {
-            // No printer installed on this machine: the sale is still saved and the receipt stays on screen.
-        }
-    }
 }
