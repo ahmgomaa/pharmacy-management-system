@@ -128,7 +128,7 @@ public sealed class SaleGateway(IApiClient apiClient, Func<ISaleRepository>? rep
     /// </summary>
     public async Task<ApiResult<SaleResultDto>> CreateSaleAsync(Guid shiftId, IReadOnlyList<SaleLineInput> lines,
         IReadOnlyList<SalePaymentInput> payments, Guid? prescriptionId, Guid? customerId,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, Guid? attemptId = null)
     {
         if (writeRepositoryFactory is null || session.BranchId is not { } branchId || session.UserId is not { } userId)
         {
@@ -141,7 +141,7 @@ public sealed class SaleGateway(IApiClient apiClient, Func<ISaleRepository>? rep
             var result = await repository.CreateAsync(new SaleWriteRequest(shiftId, branchId, userId,
                 lines.Select(line => new SaleWriteLine(line.BatchId, line.Units, line.UnitId)).ToList(),
                 payments.Select(payment => new SaleWritePayment(payment.Method, payment.Amount)).ToList(),
-                PrescriptionId: prescriptionId, CustomerId: customerId), cancellationToken);
+                SaleId: attemptId, PrescriptionId: prescriptionId, CustomerId: customerId), cancellationToken);
 
             if (!result.Success)
             {
@@ -158,8 +158,14 @@ public sealed class SaleGateway(IApiClient apiClient, Func<ISaleRepository>? rep
         }
         catch (Exception exception)
         {
+            // No second attempt over HTTP. On a terminal with a database and no server that turns a write
+            // which may already have committed into "connection refused", and on a machine with a server it
+            // posts a second sale for a write that landed. The database's failure is the answer.
             UnavailableReason = exception.Message;
-            return await apiClient.CreateSaleAsync(shiftId, lines, payments, prescriptionId, customerId, cancellationToken);
+            return ApiResult<SaleResultDto>.Fail(
+                new ApiErrorBody("SALE_WRITE_FAILED",
+                    "The sale could not be written to this terminal's database: " + exception.GetBaseException().Message,
+                    null), 500);
         }
     }
 

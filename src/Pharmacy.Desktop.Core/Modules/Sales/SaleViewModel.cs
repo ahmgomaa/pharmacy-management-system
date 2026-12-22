@@ -19,6 +19,15 @@ public sealed class SaleViewModel : ObservableObject
     private decimal _discount;
     private decimal? _discountPercent;
     private bool _syncingDiscount;
+
+    /// <summary>
+    /// The sale being paid for, held from the first press of Pay until it is answered. A second press sends
+    /// the same id, so the write answers with the sale already posted instead of posting another one.
+    /// </summary>
+    private Guid? _attemptId;
+
+    /// <summary>True while a payment is being posted: the code-behind calls PayAsync directly, past the command's guard.</summary>
+    private bool _paying;
     private decimal _tendered;
     private string _paymentMethod = "CASH";
     private ShiftDto? _shift;
@@ -716,6 +725,27 @@ public sealed class SaleViewModel : ObservableObject
             return false;
         }
 
+        // Two presses of F9 are two calls to this method, and the command's CanExecute guard does not stand
+        // between them when the window calls it straight. The second one returns without posting.
+        if (_paying)
+        {
+            return false;
+        }
+
+        _paying = true;
+        try
+        {
+            return await PayOnceAsync();
+        }
+        finally
+        {
+            _paying = false;
+        }
+    }
+
+    private async Task<bool> PayOnceAsync()
+    {
+
         if (_shift is null)
         {
             await EnsureShiftAsync();
@@ -787,8 +817,11 @@ public sealed class SaleViewModel : ObservableObject
                 }
             }
 
+            // The same attempt id goes with every retry of this payment, and a new one only once the sale is
+            // through, so a dropped connection or a second press cannot post the invoice twice.
+            _attemptId ??= Guid.NewGuid();
             var result = await _gateway.CreateSaleAsync(_shift.Id, lines, payments, PrescriptionId, CustomerId,
-                CancellationToken.None);
+                CancellationToken.None, _attemptId);
             if (!result.IsSuccess || result.Value is null)
             {
                 StatusMessage = result.Error?.Code == "PRESCRIPTION_REQUIRED"
@@ -797,6 +830,8 @@ public sealed class SaleViewModel : ObservableObject
                 return false;
             }
 
+            // The sale is posted: the next one is a different sale and needs its own id.
+            _attemptId = null;
             _lastInvoiceNumber = result.Value.InvoiceNumber;
             OnPropertyChanged(nameof(InvoiceNo));
             LastReceipt = BuildReceipt(result.Value, snapshot);

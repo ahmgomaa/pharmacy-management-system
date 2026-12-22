@@ -202,7 +202,16 @@ public sealed class EfSaleWriteRepository(PmsDbContext db) : ISaleWriteRepositor
                 $"The payments cover {paid:0.00} of the {total:0.00} total.");
         }
 
+        // Safe to repeat. A client that presses Pay twice - or retries after a dropped connection - sends the
+        // same sale id, and the second call answers with the sale that is already there instead of posting a
+        // second invoice and taking the stock twice. This is the half that matters: a guard in the window
+        // cannot help the second request when the first one already committed.
         var saleId = request.SaleId ?? Guid.NewGuid();
+        if (request.SaleId is not null && await ExistingSaleAsync(saleId, cancellationToken) is { } already)
+        {
+            return already;
+        }
+
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
 
         var periodKey = DateTime.UtcNow.Year.ToString();
@@ -296,6 +305,36 @@ public sealed class EfSaleWriteRepository(PmsDbContext db) : ISaleWriteRepositor
 
         return new SaleWriteResult(true, saleId, invoiceNumber, subtotal, discountAmount, taxTotal, total, lineResults);
     }
+
+    /// <summary>
+    /// The sale a repeated request is asking about, read back as the answer it would have got the first time.
+    /// </summary>
+    private async Task<SaleWriteResult?> ExistingSaleAsync(Guid saleId, CancellationToken cancellationToken)
+    {
+        var sale = await db.Database.SqlQuery<SaleReplay>($"""
+            SELECT id AS "Id", invoice_number AS "InvoiceNumber", subtotal AS "Subtotal",
+                   discount_amount AS "DiscountAmount", tax_amount AS "TaxAmount", total_amount AS "TotalAmount"
+            FROM sales WHERE id = {saleId}
+            """).FirstOrDefaultAsync(cancellationToken);
+        if (sale is null)
+        {
+            return null;
+        }
+
+        var lines = await db.Database.SqlQuery<SaleWriteLineResult>($"""
+            SELECT i.id AS "Id", i.medicine_id AS "ProductId", m.name_ar AS "NameAr", m.name_en AS "NameEn",
+                   i.quantity AS "Units", i.unit_price AS "UnitPrice", i.line_total AS "LineTotal"
+            FROM sale_items i JOIN medicines m ON m.id = i.medicine_id
+            WHERE i.sale_id = {saleId}
+            ORDER BY i.id
+            """).ToListAsync(cancellationToken);
+
+        return new SaleWriteResult(true, sale.Id, sale.InvoiceNumber, sale.Subtotal, sale.DiscountAmount,
+            sale.TaxAmount, sale.TotalAmount, lines);
+    }
+
+    private sealed record SaleReplay(Guid Id, string InvoiceNumber, decimal Subtotal, decimal DiscountAmount,
+        decimal TaxAmount, decimal TotalAmount);
 
     private Task<decimal> LedgerBalanceAsync(Guid customerId, CancellationToken cancellationToken) =>
         db.Database.SqlQuery<decimal>($"""
