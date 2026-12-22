@@ -325,10 +325,15 @@ public sealed class ApiClient(HttpClient httpClient, SessionStore sessionStore) 
 
     public async Task<ApiResult<ReturnResultDto>> CreateSalesReturnAsync(Guid saleId, string? reason,
         IReadOnlyList<ReturnLineInput> lines, CancellationToken cancellationToken)
+        => await CreateSalesReturnAsync(saleId, reason, "CASH", lines, cancellationToken);
+
+    public async Task<ApiResult<ReturnResultDto>> CreateSalesReturnAsync(Guid saleId, string? reason, string refundMethod,
+        IReadOnlyList<ReturnLineInput> lines, CancellationToken cancellationToken)
     {
         var body = new
         {
             reason,
+            refundMethod,
             lines = lines.Select(line => new { saleLineId = line.SaleLineId, quantity = line.Quantity, restockable = line.Restockable })
         };
 
@@ -358,7 +363,8 @@ public sealed class ApiClient(HttpClient httpClient, SessionStore sessionStore) 
             ReadGuid(root, "id") ?? Guid.Empty,
             ReadString(root, "status") ?? "POSTED",
             total,
-            results), 201);
+            results,
+            ReadString(root, "refundMethod") ?? refundMethod), 201);
     }
 
     public async Task<ApiResult<ShiftDetailDto>> GetCurrentShiftDetailAsync(CancellationToken cancellationToken)
@@ -418,9 +424,11 @@ public sealed class ApiClient(HttpClient httpClient, SessionStore sessionStore) 
             ReadDateTime(root, "createdAt") ?? DateTimeOffset.Now), 200);
     }
 
-    public async Task<ApiResult<IReadOnlyList<CashMovementDto>>> GetCashMovementsAsync(CancellationToken cancellationToken)
+    public async Task<ApiResult<IReadOnlyList<CashMovementDto>>> GetCashMovementsAsync(Guid? shiftId,
+        CancellationToken cancellationToken)
     {
-        var response = await SendAsync(HttpMethod.Get, "/cash-movements", null, cancellationToken);
+        var path = shiftId is { } id ? $"/cash-movements?shiftId={id}" : "/cash-movements";
+        var response = await SendAsync(HttpMethod.Get, path, null, cancellationToken);
         if (!response.IsSuccessStatusCode)
         {
             return ApiResult<IReadOnlyList<CashMovementDto>>.Fail(await ReadErrorAsync(response, cancellationToken), (int)response.StatusCode);
@@ -438,7 +446,10 @@ public sealed class ApiClient(HttpClient httpClient, SessionStore sessionStore) 
                     ReadString(element, "movementType") ?? string.Empty,
                     ReadDecimal(element, "amount") ?? 0m,
                     ReadString(element, "description"),
-                    ReadDateTime(element, "createdAt") ?? DateTimeOffset.MinValue));
+                    ReadDateTime(element, "createdAt") ?? DateTimeOffset.MinValue,
+                    ReadString(element, "createdByName"),
+                    ReadString(element, "kind"),
+                    ReadString(element, "containerName")));
             }
         }
 
@@ -455,7 +466,210 @@ public sealed class ApiClient(HttpClient httpClient, SessionStore sessionStore) 
         ReadDecimal(element, "variance"),
         ReadDateTime(element, "openedAt") ?? DateTimeOffset.UtcNow,
         ReadDateTime(element, "closedAt"),
-        ReadString(element, "status") ?? "OPEN");
+        ReadString(element, "status") ?? "OPEN",
+        ReadDecimal(element, "cashTotal") ?? 0m,
+        ReadDecimal(element, "instapayTotal") ?? 0m,
+        ReadDecimal(element, "walletTotal") ?? 0m,
+        ReadDecimal(element, "creditTotal") ?? 0m,
+        ReadDecimal(element, "expensesTotal") ?? 0m,
+        ReadDecimal(element, "cashInTotal") ?? 0m,
+        ReadDecimal(element, "cashOutTotal") ?? 0m,
+        ReadDecimal(element, "refundTotal") ?? 0m,
+        ReadDecimal(element, "expectedCash") ?? 0m,
+        ReadString(element, "openedByName"),
+        ReadString(element, "closedByName"));
+
+    public async Task<ApiResult<IReadOnlyList<SalesReturnRowDto>>> GetSalesReturnsAsync(DateOnly from, DateOnly to,
+        string? invoiceNumber, CancellationToken cancellationToken)
+    {
+        var path = $"/sales-returns?from={FormatDate(from)}&to={FormatDate(to)}&pageSize=200";
+        if (!string.IsNullOrWhiteSpace(invoiceNumber))
+        {
+            path += "&invoiceNumber=" + Uri.EscapeDataString(invoiceNumber.Trim());
+        }
+
+        var response = await SendAsync(HttpMethod.Get, path, null, cancellationToken);
+        if (!response.IsSuccessStatusCode)
+        {
+            return ApiResult<IReadOnlyList<SalesReturnRowDto>>.Fail(await ReadErrorAsync(response, cancellationToken), (int)response.StatusCode);
+        }
+
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
+        var items = new List<SalesReturnRowDto>();
+        if (TryGetProperty(document.RootElement, "items") is { ValueKind: JsonValueKind.Array } array)
+        {
+            foreach (var element in array.EnumerateArray())
+            {
+                items.Add(ReadSalesReturnRow(element));
+            }
+        }
+
+        return ApiResult<IReadOnlyList<SalesReturnRowDto>>.Ok(items, 200);
+    }
+
+    public async Task<ApiResult<SalesReturnDetailDto>> GetSalesReturnAsync(Guid returnId, CancellationToken cancellationToken)
+    {
+        var response = await SendAsync(HttpMethod.Get, $"/sales-returns/{returnId}", null, cancellationToken);
+        if (!response.IsSuccessStatusCode)
+        {
+            return ApiResult<SalesReturnDetailDto>.Fail(await ReadErrorAsync(response, cancellationToken), (int)response.StatusCode);
+        }
+
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
+        var root = document.RootElement;
+        var lines = new List<SalesReturnItemDto>();
+        if (TryGetProperty(root, "lines") is { ValueKind: JsonValueKind.Array } array)
+        {
+            foreach (var element in array.EnumerateArray())
+            {
+                lines.Add(new SalesReturnItemDto(
+                    ReadGuid(element, "id") ?? Guid.Empty,
+                    ReadString(element, "nameEn") ?? string.Empty,
+                    ReadString(element, "nameAr") ?? string.Empty,
+                    ReadString(element, "sku") ?? string.Empty,
+                    ReadDecimal(element, "quantity") ?? 0m,
+                    ReadDecimal(element, "refundAmount") ?? 0m,
+                    ReadBool(element, "restockable") ?? false));
+            }
+        }
+
+        var header = ReadSalesReturnRow(root);
+        return ApiResult<SalesReturnDetailDto>.Ok(new SalesReturnDetailDto(header.Id, header.ReturnNumber,
+            header.InvoiceNumber, header.ReturnedAt, header.Reason, header.TotalRefund, header.RefundMethod,
+            header.Status, header.CreatedByName, lines), 200);
+    }
+
+    public async Task<ApiResult<IReadOnlyList<ExpenseCategoryDto>>> GetExpenseCategoriesAsync(CancellationToken cancellationToken)
+    {
+        var response = await SendAsync(HttpMethod.Get, "/expense-categories", null, cancellationToken);
+        if (!response.IsSuccessStatusCode)
+        {
+            return ApiResult<IReadOnlyList<ExpenseCategoryDto>>.Fail(await ReadErrorAsync(response, cancellationToken), (int)response.StatusCode);
+        }
+
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
+        var items = new List<ExpenseCategoryDto>();
+        if (TryGetProperty(document.RootElement, "items") is { ValueKind: JsonValueKind.Array } array)
+        {
+            foreach (var element in array.EnumerateArray())
+            {
+                items.Add(new ExpenseCategoryDto(
+                    ReadGuid(element, "id") ?? Guid.Empty,
+                    ReadString(element, "nameEn") ?? string.Empty,
+                    ReadString(element, "nameAr") ?? string.Empty));
+            }
+        }
+
+        return ApiResult<IReadOnlyList<ExpenseCategoryDto>>.Ok(items, 200);
+    }
+
+    public async Task<ApiResult<IReadOnlyList<ExpenseRowDto>>> GetExpensesAsync(DateOnly from, DateOnly to,
+        Guid? categoryId, CancellationToken cancellationToken)
+    {
+        var path = $"/expenses?from={FormatDate(from)}&to={FormatDate(to)}&pageSize=200";
+        if (categoryId is { } id)
+        {
+            path += $"&categoryId={id}";
+        }
+
+        var response = await SendAsync(HttpMethod.Get, path, null, cancellationToken);
+        if (!response.IsSuccessStatusCode)
+        {
+            return ApiResult<IReadOnlyList<ExpenseRowDto>>.Fail(await ReadErrorAsync(response, cancellationToken), (int)response.StatusCode);
+        }
+
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
+        var items = new List<ExpenseRowDto>();
+        if (TryGetProperty(document.RootElement, "items") is { ValueKind: JsonValueKind.Array } array)
+        {
+            foreach (var element in array.EnumerateArray())
+            {
+                items.Add(ReadExpense(element));
+            }
+        }
+
+        return ApiResult<IReadOnlyList<ExpenseRowDto>>.Ok(items, 200);
+    }
+
+    public async Task<ApiResult<ExpenseRowDto>> SaveExpenseAsync(Guid? expenseId, ExpenseWriteInput write,
+        CancellationToken cancellationToken)
+    {
+        var body = new
+        {
+            categoryId = write.CategoryId,
+            description = write.Description,
+            amount = write.Amount,
+            expenseDate = FormatDate(write.ExpenseDate),
+            paymentMethod = write.PaymentMethod,
+            cashContainerId = write.CashContainerId,
+            rowVersion = write.RowVersion
+        };
+
+        var response = expenseId is { } id
+            ? await SendAsync(HttpMethod.Put, $"/expenses/{id}", body, cancellationToken)
+            : await SendAsync(HttpMethod.Post, "/expenses", body, cancellationToken);
+
+        if (!response.IsSuccessStatusCode)
+        {
+            return ApiResult<ExpenseRowDto>.Fail(await ReadErrorAsync(response, cancellationToken), (int)response.StatusCode);
+        }
+
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
+        return ApiResult<ExpenseRowDto>.Ok(ReadExpense(document.RootElement), 200);
+    }
+
+    public async Task<ApiResult<IReadOnlyList<CashContainerDto>>> GetCashContainersAsync(CancellationToken cancellationToken)
+    {
+        var response = await SendAsync(HttpMethod.Get, "/cash-containers", null, cancellationToken);
+        if (!response.IsSuccessStatusCode)
+        {
+            return ApiResult<IReadOnlyList<CashContainerDto>>.Fail(await ReadErrorAsync(response, cancellationToken), (int)response.StatusCode);
+        }
+
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
+        var items = new List<CashContainerDto>();
+        if (TryGetProperty(document.RootElement, "items") is { ValueKind: JsonValueKind.Array } array)
+        {
+            foreach (var element in array.EnumerateArray())
+            {
+                items.Add(new CashContainerDto(
+                    ReadGuid(element, "id") ?? Guid.Empty,
+                    ReadString(element, "nameEn") ?? string.Empty,
+                    ReadString(element, "nameAr") ?? string.Empty,
+                    ReadString(element, "containerType") ?? string.Empty));
+            }
+        }
+
+        return ApiResult<IReadOnlyList<CashContainerDto>>.Ok(items, 200);
+    }
+
+    private static SalesReturnRowDto ReadSalesReturnRow(JsonElement element) => new(
+        ReadGuid(element, "id") ?? Guid.Empty,
+        ReadString(element, "returnNumber") ?? string.Empty,
+        ReadString(element, "invoiceNumber") ?? string.Empty,
+        ReadDateTime(element, "returnedAt") ?? DateTimeOffset.MinValue,
+        ReadString(element, "reason") ?? string.Empty,
+        ReadDecimal(element, "totalRefund") ?? 0m,
+        ReadString(element, "refundMethod") ?? "CASH",
+        ReadInt(element, "itemCount") ?? 0,
+        ReadString(element, "createdByName"),
+        ReadString(element, "status") ?? "POSTED");
+
+    private static ExpenseRowDto ReadExpense(JsonElement element) => new(
+        ReadGuid(element, "id") ?? Guid.Empty,
+        ReadString(element, "number") ?? string.Empty,
+        ReadDate(element, "expenseDate") ?? DateOnly.FromDateTime(DateTime.Now),
+        ReadGuid(element, "categoryId") ?? Guid.Empty,
+        ReadString(element, "categoryNameEn") ?? string.Empty,
+        ReadString(element, "categoryNameAr") ?? string.Empty,
+        ReadString(element, "description") ?? string.Empty,
+        ReadDecimal(element, "amount") ?? 0m,
+        ReadString(element, "paymentMethod") ?? "CASH",
+        ReadString(element, "containerName"),
+        ReadString(element, "createdByName"),
+        ReadString(element, "status") ?? "POSTED",
+        ReadInt(element, "rowVersion") ?? 0,
+        ReadGuid(element, "cashContainerId"));
 
     public async Task<ApiResult<GoodsReceiptResultDto>> CreateGoodsReceiptAsync(Guid? supplierId,
         IReadOnlyList<GoodsReceiptLineInput> lines, string? purchaseOrderNumber, string? supplierInvoiceNumber,

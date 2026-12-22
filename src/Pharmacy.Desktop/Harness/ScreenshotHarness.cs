@@ -6,11 +6,12 @@ using System.Windows.Media.Imaging;
 using Pharmacy.Desktop.Core.Infrastructure;
 using Pharmacy.Desktop.Core.Localization;
 using Pharmacy.Desktop.Core.Modules.Admin;
-using Pharmacy.Desktop.Core.Modules.Catalog;
+using Pharmacy.Desktop.Core.Modules.Cash;using Pharmacy.Desktop.Core.Modules.Catalog;
 using Pharmacy.Desktop.Core.Modules.Labels;
 using Pharmacy.Desktop.Core.Modules.Login;
 using Pharmacy.Desktop.Core.Modules.Customers;
 using Pharmacy.Desktop.Core.Modules.Dashboard;
+using Pharmacy.Desktop.Core.Modules.Expenses;
 using Pharmacy.Desktop.Core.Modules.Prescriptions;
 using Pharmacy.Desktop.Core.Modules.Products;
 using Pharmacy.Desktop.Core.Modules.Purchasing;
@@ -179,10 +180,82 @@ public static class ScreenshotHarness
             if (shiftNavigation.CurrentContent is ShiftView { DataContext: ShiftViewModel shift })
             {
                 await shift.LoadAsync();
-                shift.ClosingAmount = 265;
+                shift.ClosingAmount = 2050;
             }
         });
         shiftShellViewModel.Dispose();
+
+        // The returns list over a date range, and one return opened from it.
+        var moneyReturnsNavigation = new NavigationService();
+        ModuleRegistry.Register(moneyReturnsNavigation, apiClient, loc);
+        var moneyReturnsShell = new ShellViewModel(AppConfig.FromEnvironment(), session, moneyReturnsNavigation, loc, new DemoApiClient());
+        var moneyReturnsWindow = new ShellWindow { DataContext = moneyReturnsShell };
+
+        await RenderAsync(moneyReturnsWindow, 1280, 760, Path.Combine(directory, "15-returns-list-en.png"), async () =>
+        {
+            moneyReturnsNavigation.Select("sales.returnsList");
+            if (moneyReturnsNavigation.CurrentContent is ReturnsListView { DataContext: ReturnsListViewModel returns })
+            {
+                await returns.LoadAsync();
+            }
+
+            await Task.Delay(100);
+        });
+        moneyReturnsShell.Dispose();
+
+        var demoReturns = new DemoApiClient();
+        var returnDetail = await demoReturns.GetSalesReturnAsync(Guid.Empty, CancellationToken.None);
+        var returnDialog = new ReturnDetailDialog
+        {
+            DataContext = new ReturnDetailViewModel(returnDetail.Value!, "F2 invoice search · F4 open return · F5 refresh")
+        };
+        Render(returnDialog, 760, 480, Path.Combine(directory, "16-return-detail-en.png"));
+
+        // The expenses list and the card that adds one.
+        var expenseNavigation = new NavigationService();
+        ModuleRegistry.Register(expenseNavigation, apiClient, loc);
+        var expenseShell = new ShellViewModel(AppConfig.FromEnvironment(), session, expenseNavigation, loc, new DemoApiClient());
+        var expenseWindow = new ShellWindow { DataContext = expenseShell };
+
+        await RenderAsync(expenseWindow, 1280, 760, Path.Combine(directory, "17-expenses-en.png"), async () =>
+        {
+            expenseNavigation.Select("finance.expenses");
+            if (expenseNavigation.CurrentContent is ExpensesView { DataContext: ExpensesViewModel expenses })
+            {
+                await expenses.LoadAsync();
+            }
+
+            await Task.Delay(100);
+        });
+        expenseShell.Dispose();
+
+        var expenseCategories = await demoReturns.GetExpenseCategoriesAsync(CancellationToken.None);
+        var expenseContainers = await demoReturns.GetCashContainersAsync(CancellationToken.None);
+        var expenseEditor = new ExpenseEditViewModel(demoReturns, loc, expenseCategories.Value!, expenseContainers.Value!)
+        {
+            Description = "Packaging bags and receipt rolls",
+            Amount = 35m
+        };
+        var expenseDialog = new ExpenseDialog { DataContext = expenseEditor };
+        Render(expenseDialog, 520, 440, Path.Combine(directory, "18-expense-dialog-en.png"));
+
+        // The cash a shift moves: pay in, pay out, the reason and who moved it.
+        var cashNavigation = new NavigationService();
+        ModuleRegistry.Register(cashNavigation, apiClient, loc);
+        var cashShell = new ShellViewModel(AppConfig.FromEnvironment(), session, cashNavigation, loc, new DemoApiClient());
+        var cashWindow = new ShellWindow { DataContext = cashShell };
+
+        await RenderAsync(cashWindow, 1280, 760, Path.Combine(directory, "19-cash-movements-en.png"), async () =>
+        {
+            cashNavigation.Select("finance.cash");
+            if (cashNavigation.CurrentContent is CashMovementsView { DataContext: CashMovementsViewModel cash })
+            {
+                await cash.LoadAsync();
+            }
+
+            await Task.Delay(100);
+        });
+        cashShell.Dispose();
 
         var receivingNavigation = new NavigationService();
         ModuleRegistry.Register(receivingNavigation, apiClient, loc);

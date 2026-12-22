@@ -25,13 +25,18 @@ public sealed record SaleDetailDto(Guid Id, string InvoiceNumber, DateTimeOffset
 
 public sealed record ReturnLineInput(Guid SaleLineId, decimal Quantity, bool Restockable);
 
-public sealed record ReturnResultDto(Guid Id, string Status, decimal TotalRefund, IReadOnlyList<ReturnLineResultDto> Lines);
+public sealed record ReturnResultDto(Guid Id, string Status, decimal TotalRefund, IReadOnlyList<ReturnLineResultDto> Lines,
+    string? RefundMethod = null);
 
 public sealed record ReturnLineResultDto(Guid SaleLineId, decimal Quantity, decimal Refund, bool Restockable);
 
 public sealed record ShiftDetailDto(Guid Id, Guid RegisterId, Guid BranchId, decimal OpeningAmount,
     decimal? ExpectedClosingAmount, decimal? ActualClosingAmount, decimal? Variance,
-    DateTimeOffset OpenedAt, DateTimeOffset? ClosedAt, string Status);
+    DateTimeOffset OpenedAt, DateTimeOffset? ClosedAt, string Status,
+    decimal CashTotal = 0m, decimal InstapayTotal = 0m, decimal WalletTotal = 0m, decimal CreditTotal = 0m,
+    decimal ExpensesTotal = 0m, decimal CashInTotal = 0m, decimal CashOutTotal = 0m, decimal RefundTotal = 0m,
+    decimal ExpectedCash = 0m, string? OpenedByName = null, string? ClosedByName = null);
 
 public sealed record CashMovementDto(Guid Id, Guid? ShiftId, string MovementType, decimal Amount,
-    string? Description, DateTimeOffset CreatedAt);
+    string? Description, DateTimeOffset CreatedAt, string? CreatedByName = null, string? Kind = null,
+    string? ContainerName = null);

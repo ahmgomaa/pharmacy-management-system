@@ -141,25 +141,82 @@ public class DemoApiClient : IApiClient
 
     public Task<ApiResult<ReturnResultDto>> CreateSalesReturnAsync(Guid saleId, string? reason,
         IReadOnlyList<ReturnLineInput> lines, CancellationToken cancellationToken)
+        => CreateSalesReturnAsync(saleId, reason, "CASH", lines, cancellationToken);
+
+    public Task<ApiResult<ReturnResultDto>> CreateSalesReturnAsync(Guid saleId, string? reason, string refundMethod,
+        IReadOnlyList<ReturnLineInput> lines, CancellationToken cancellationToken)
     {
         var results = lines
             .Select(line => new ReturnLineResultDto(line.SaleLineId, line.Quantity, Math.Round(line.Quantity * 1.77m, 2), line.Restockable))
             .ToList();
 
-        return Task.FromResult(ApiResult<ReturnResultDto>.Ok(
-            new ReturnResultDto(Guid.NewGuid(), "POSTED", results.Sum(x => x.Refund), results), 201));
+        var posted = new ReturnResultDto(Guid.NewGuid(), "POSTED", results.Sum(x => x.Refund), results, refundMethod);
+        _returns.Insert(0, new SalesReturnRowDto(posted.Id, "RET-2026-" + (_returns.Count + 1).ToString("000000"),
+            "INV-2026-000001", DateTimeOffset.Now, string.IsNullOrWhiteSpace(reason) ? "Customer return" : reason,
+            posted.TotalRefund, refundMethod, results.Count, "System Administrator", "POSTED"));
+
+        return Task.FromResult(ApiResult<ReturnResultDto>.Ok(posted, 201));
+    }
+
+    private readonly List<SalesReturnRowDto> _returns =
+    [
+        new(Guid.Parse("88888888-8888-8888-8888-888888888881"), "RET-2026-000041", "INV-2026-000128",
+            DateTimeOffset.Now.AddDays(-1).AddHours(-2), "Customer returned an unopened pack", 42.50m, "CASH", 2,
+            "Mona Adel", "POSTED"),
+        new(Guid.Parse("88888888-8888-8888-8888-888888888882"), "RET-2026-000040", "INV-2026-000121",
+            DateTimeOffset.Now.AddDays(-2).AddHours(-4), "Wrong item dispensed", 18.00m, "INSTAPAY", 1,
+            "Mona Adel", "POSTED"),
+        new(Guid.Parse("88888888-8888-8888-8888-888888888883"), "RET-2026-000039", "INV-2026-000117",
+            DateTimeOffset.Now.AddDays(-3).AddHours(-1), "Damaged box", 9.75m, "WALLET", 1,
+            "Hossam Fathy", "POSTED")
+    ];
+
+    public Task<ApiResult<IReadOnlyList<SalesReturnRowDto>>> GetSalesReturnsAsync(DateOnly from, DateOnly to,
+        string? invoiceNumber, CancellationToken cancellationToken)
+    {
+        var matches = _returns
+            .Where(row => DateOnly.FromDateTime(row.ReturnedAt.LocalDateTime) >= from
+                          && DateOnly.FromDateTime(row.ReturnedAt.LocalDateTime) <= to)
+            .Where(row => string.IsNullOrWhiteSpace(invoiceNumber)
+                          || row.InvoiceNumber.Contains(invoiceNumber.Trim(), StringComparison.OrdinalIgnoreCase))
+            .ToList();
+
+        return Task.FromResult(ApiResult<IReadOnlyList<SalesReturnRowDto>>.Ok(matches, 200));
+    }
+
+    public Task<ApiResult<SalesReturnDetailDto>> GetSalesReturnAsync(Guid returnId, CancellationToken cancellationToken)
+    {
+        var header = _returns.FirstOrDefault(row => row.Id == returnId) ?? _returns[0];
+        var lines = new List<SalesReturnItemDto>
+        {
+            new(Guid.Parse("99999999-9999-9999-9999-999999999991"), "Panadol Extra 24 tabs", "بنادول إكسترا 24 قرص",
+                "MED-0004", 2m, 3.54m, true),
+            new(Guid.Parse("99999999-9999-9999-9999-999999999992"), "Congestal 20 tabs", "كونجستال 20 قرص",
+                "MED-0011", 1m, 1.80m, false)
+        };
+
+        return Task.FromResult(ApiResult<SalesReturnDetailDto>.Ok(new SalesReturnDetailDto(header.Id,
+            header.ReturnNumber, header.InvoiceNumber, header.ReturnedAt, header.Reason, header.TotalRefund,
+            header.RefundMethod, header.Status, header.CreatedByName, lines), 200));
     }
 
     private ShiftDetailDto _shiftDetail = new(Guid.Parse("44444444-4444-4444-4444-444444444444"),
         Guid.Parse("55555555-5555-5555-5555-555555555555"), Guid.Parse("66666666-6666-6666-6666-666666666666"),
-        200m, null, null, null, DateTimeOffset.Now.AddHours(-3), null, "OPEN");
+        200m, null, null, null, DateTimeOffset.Now.AddHours(-3), null, "OPEN",
+        1840.50m, 620.00m, 315.75m, 480.00m, 35.00m, 100.00m, 50.00m, 42.50m, 2055.50m, "System Administrator", null);
 
+    // Newest first, the order GET /cash-movements returns them in.
     private readonly List<CashMovementDto> _movements =
     [
-        new(Guid.Parse("77777777-7777-7777-7777-777777777771"), Guid.Parse("44444444-4444-4444-4444-444444444444"),
-            "ADJUSTMENT", 100m, "عهدة إضافية", DateTimeOffset.Now.AddHours(-2)),
+        new(Guid.Parse("77777777-7777-7777-7777-777777777773"), Guid.Parse("44444444-4444-4444-4444-444444444444"),
+            "ADJUSTMENT", -50m, "Bank drop", DateTimeOffset.Now.AddMinutes(-40), "System Administrator", "out",
+            "Main Till Drawer"),
         new(Guid.Parse("77777777-7777-7777-7777-777777777772"), Guid.Parse("44444444-4444-4444-4444-444444444444"),
-            "EXPENSE", -35m, "أكياس تغليف", DateTimeOffset.Now.AddHours(-1))
+            "EXPENSE", -35m, "أكياس تغليف", DateTimeOffset.Now.AddHours(-1), "Mona Adel", "expense",
+            "Main Till Drawer"),
+        new(Guid.Parse("77777777-7777-7777-7777-777777777771"), Guid.Parse("44444444-4444-4444-4444-444444444444"),
+            "ADJUSTMENT", 100m, "عهدة إضافية", DateTimeOffset.Now.AddHours(-2), "System Administrator", "in",
+            "Main Till Drawer")
     ];
 
     public Task<ApiResult<ShiftDetailDto>> GetCurrentShiftDetailAsync(CancellationToken cancellationToken) =>
@@ -173,7 +230,7 @@ public class DemoApiClient : IApiClient
 
     public Task<ApiResult<ShiftDetailDto>> CloseShiftAsync(Guid shiftId, decimal actualClosingAmount, CancellationToken cancellationToken)
     {
-        var expected = _shiftDetail.OpeningAmount;
+        var expected = _shiftDetail.ExpectedCash;
         _shiftDetail = _shiftDetail with
         {
             ExpectedClosingAmount = expected,
@@ -197,8 +254,83 @@ public class DemoApiClient : IApiClient
         return Task.FromResult(ApiResult<CashMovementDto>.Ok(movement, 200));
     }
 
-    public Task<ApiResult<IReadOnlyList<CashMovementDto>>> GetCashMovementsAsync(CancellationToken cancellationToken) =>
-        Task.FromResult(ApiResult<IReadOnlyList<CashMovementDto>>.Ok(_movements.ToList(), 200));
+    public Task<ApiResult<IReadOnlyList<CashMovementDto>>> GetCashMovementsAsync(Guid? shiftId,
+        CancellationToken cancellationToken) =>
+        Task.FromResult(ApiResult<IReadOnlyList<CashMovementDto>>.Ok(
+            shiftId is null ? _movements.ToList() : _movements.Where(m => m.ShiftId == shiftId).ToList(), 200));
+
+    private static readonly List<ExpenseCategoryDto> _expenseCategories =
+    [
+        new(Guid.Parse("aaaaaaa1-0000-0000-0000-000000000001"), "Cleaning and supplies", "نظافة ومستلزمات"),
+        new(Guid.Parse("aaaaaaa1-0000-0000-0000-000000000002"), "Utilities", "مرافق"),
+        new(Guid.Parse("aaaaaaa1-0000-0000-0000-000000000003"), "Staff", "العاملون"),
+        new(Guid.Parse("aaaaaaa1-0000-0000-0000-000000000004"), "Delivery", "التوصيل")
+    ];
+
+    private readonly List<ExpenseRowDto> _expenses =
+    [
+        new(Guid.Parse("bbbbbbb1-0000-0000-0000-000000000001"), "EXP-20261222-000041", DateOnly.FromDateTime(DateTime.Now),
+            Guid.Parse("aaaaaaa1-0000-0000-0000-000000000001"), "Cleaning and supplies", "نظافة ومستلزمات",
+            "Packaging bags and receipt rolls", 35.00m, "CASH", "Main Till Drawer", "Mona Adel", "POSTED", 1),
+        new(Guid.Parse("bbbbbbb1-0000-0000-0000-000000000002"), "EXP-20261222-000040", DateOnly.FromDateTime(DateTime.Now.AddDays(-1)),
+            Guid.Parse("aaaaaaa1-0000-0000-0000-000000000002"), "Utilities", "مرافق",
+            "Electricity meter top-up", 260.00m, "INSTAPAY", null, "System Administrator", "POSTED", 1),
+        new(Guid.Parse("bbbbbbb1-0000-0000-0000-000000000003"), "EXP-20261221-000039", DateOnly.FromDateTime(DateTime.Now.AddDays(-2)),
+            Guid.Parse("aaaaaaa1-0000-0000-0000-000000000004"), "Delivery", "التوصيل",
+            "Motorbike delivery for three orders", 45.00m, "WALLET", null, "Hossam Fathy", "POSTED", 1)
+    ];
+
+    private static readonly List<CashContainerDto> _containers =
+    [
+        new(Guid.Parse("ccccccc1-0000-0000-0000-000000000001"), "Main Till Drawer", "درج الكاشير الرئيسي", "DRAWER"),
+        new(Guid.Parse("ccccccc1-0000-0000-0000-000000000002"), "Pharmacy Safe", "خزينة الصيدلية", "PHARMACY_SAFE"),
+        new(Guid.Parse("ccccccc1-0000-0000-0000-000000000003"), "Owner Safe", "خزينة المنزل", "OWNER_SAFE")
+    ];
+
+    public Task<ApiResult<IReadOnlyList<ExpenseCategoryDto>>> GetExpenseCategoriesAsync(CancellationToken cancellationToken) =>
+        Task.FromResult(ApiResult<IReadOnlyList<ExpenseCategoryDto>>.Ok(_expenseCategories.ToList(), 200));
+
+    public Task<ApiResult<IReadOnlyList<CashContainerDto>>> GetCashContainersAsync(CancellationToken cancellationToken) =>
+        Task.FromResult(ApiResult<IReadOnlyList<CashContainerDto>>.Ok(_containers.ToList(), 200));
+
+    public Task<ApiResult<IReadOnlyList<ExpenseRowDto>>> GetExpensesAsync(DateOnly from, DateOnly to, Guid? categoryId,
+        CancellationToken cancellationToken)
+    {
+        var matches = _expenses
+            .Where(row => row.ExpenseDate >= from && row.ExpenseDate <= to)
+            .Where(row => categoryId is null || row.CategoryId == categoryId)
+            .OrderByDescending(row => row.ExpenseDate)
+            .ToList();
+
+        return Task.FromResult(ApiResult<IReadOnlyList<ExpenseRowDto>>.Ok(matches, 200));
+    }
+
+    public Task<ApiResult<ExpenseRowDto>> SaveExpenseAsync(Guid? expenseId, ExpenseWriteInput write,
+        CancellationToken cancellationToken)
+    {
+        var category = _expenseCategories.First(category => category.Id == write.CategoryId);
+        var container = write.CashContainerId is { } containerId
+            ? _containers.FirstOrDefault(c => c.Id == containerId)?.NameEn
+            : null;
+
+        var existing = expenseId is { } id ? _expenses.FirstOrDefault(row => row.Id == id) : null;
+        var saved = new ExpenseRowDto(existing?.Id ?? Guid.NewGuid(),
+            existing?.Number ?? $"EXP-{DateTime.Now:yyyyMMdd}-{(_expenses.Count + 42).ToString("000000")}",
+            write.ExpenseDate, category.Id, category.NameEn, category.NameAr, write.Description, write.Amount,
+            write.PaymentMethod, container, existing?.CreatedByName ?? "System Administrator", "POSTED",
+            (existing?.RowVersion ?? 0) + 1);
+
+        if (existing is null)
+        {
+            _expenses.Insert(0, saved);
+        }
+        else
+        {
+            _expenses[_expenses.IndexOf(existing)] = saved;
+        }
+
+        return Task.FromResult(ApiResult<ExpenseRowDto>.Ok(saved, 200));
+    }
 
     private static readonly List<SupplierDto> _suppliers =
     [
