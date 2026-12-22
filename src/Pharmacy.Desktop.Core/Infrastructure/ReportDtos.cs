@@ -16,8 +16,24 @@ public sealed record StockOnHandRowDto(string Sku, string NameAr, string NameEn,
 /// <summary>One day of the profit report: revenue, cost of the units sold, refunds and the difference.</summary>
 public sealed record ProfitRowDto(DateOnly Day, int Receipts, decimal Revenue, decimal Cost, decimal Refunds, decimal Profit);
 
-/// <summary>One batch that runs out inside the expiry window, with the stock left in it.</summary>
-public sealed record ExpiryAlertDto(string Sku, string NameAr, string NameEn, string BatchNumber, DateOnly ExpiryDate, decimal OnHand);
+/// <summary>One batch that runs out inside the expiry window, with the stock left in it and what that stock cost.</summary>
+public sealed record ExpiryAlertDto(string Sku, string NameAr, string NameEn, string BatchNumber, DateOnly ExpiryDate, decimal OnHand,
+    Guid BatchId = default, decimal UnitCost = 0m, string Status = "ACTIVE", int DaysLeft = 0)
+{
+    /// <summary>The name the shelf label uses, falling back to the Arabic name when there is no English one.</summary>
+    public string ItemName => string.IsNullOrWhiteSpace(NameEn) ? NameAr : NameEn;
+
+    /// <summary>What the stock left in this batch cost, which is what is lost if it expires on the shelf.</summary>
+    public decimal ValueAtRisk => Math.Round(UnitCost * OnHand, 2, MidpointRounding.AwayFromZero);
+
+    public bool IsQuarantined => string.Equals(Status, "QUARANTINED", StringComparison.OrdinalIgnoreCase);
+}
+
+/// <summary>A supplier return as the server has it: a draft has moved nothing yet, a posted one has.</summary>
+public sealed record SupplierReturnDraftDto(Guid Id, string ReturnNumber, string Status, decimal TotalCredit)
+{
+    public bool IsDraft => string.Equals(Status, "DRAFT", StringComparison.OrdinalIgnoreCase);
+}
 
 /// <summary>One row of the integration queue: what was sent where, how it went and why it failed.</summary>
 public sealed record IntegrationMessageDto(Guid Id, string TargetSystem, string EventType, string Status, int RetryCount,

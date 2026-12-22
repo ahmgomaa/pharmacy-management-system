@@ -127,15 +127,14 @@ public sealed class PurchasingController(PmsDbContext db, ICurrentRequestContext
                 return this.ProblemWithCode(StatusCodes.Status400BadRequest, "INVALID_REQUEST", "Every line needs a positive quantity.");
             }
 
-            var onHand = await db.Database.SqlQuery<decimal>($"""
-                SELECT coalesce(sum(on_hand), 0)::numeric AS "Value"
-                FROM stock_balances WHERE batch_id = {line.BatchId} AND branch_id = {branchId}
-                """).SingleAsync(cancellationToken);
-
-            if (onHand < line.Quantity)
+            if (!request.Draft)
             {
-                return this.ProblemWithCode(StatusCodes.Status409Conflict, "OUT_OF_STOCK",
-                    $"The batch holds {onHand:0.###} units and {line.Quantity:0.###} were requested.");
+                var available = await OnHandAsync(line.BatchId, branchId, cancellationToken);
+                if (available < line.Quantity)
+                {
+                    return this.ProblemWithCode(StatusCodes.Status409Conflict, "OUT_OF_STOCK",
+                        $"The batch holds {available:0.###} units and {line.Quantity:0.###} were requested.");
+                }
             }
 
             var unitCost = await db.Database.SqlQuery<decimal>($"""
@@ -148,34 +147,22 @@ public sealed class PurchasingController(PmsDbContext db, ICurrentRequestContext
         var returnId = Guid.NewGuid();
         var returnNumber = $"PRET-{DateTime.UtcNow:yyyyMMdd}-{Guid.NewGuid().ToString("N")[..6].ToUpperInvariant()}";
         var totalCredit = prepared.Sum(x => x.Credit);
+        var status = request.Draft ? "DRAFT" : "POSTED";
 
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
 
         await db.Database.ExecuteSqlInterpolatedAsync($"""
             INSERT INTO purchase_returns (id, return_number, return_type, supplier_id, branch_id, reason,
-                                          total_credit_amount, status, created_by)
+                                          total_credit_amount, status, created_by, posted_at)
             VALUES ({returnId}, {returnNumber}, {returnType}, {supplierId.Value}, {branchId}, {request.Reason},
-                    {totalCredit}, 'POSTED', {requestContext.UserId.Value})
+                    {totalCredit}, {status}, {requestContext.UserId.Value}, {PostedAtOrNull(request.Draft)})
             """, cancellationToken);
 
-        foreach (var line in prepared)
+        await InsertReturnLinesAsync(returnId, prepared, cancellationToken);
+
+        if (!request.Draft)
         {
-            await db.Database.ExecuteSqlInterpolatedAsync($"""
-                INSERT INTO purchase_return_items (purchase_return_id, batch_id, quantity, credit_amount)
-                VALUES ({returnId}, {line.BatchId}, {line.Quantity}, {line.Credit})
-                """, cancellationToken);
-
-            await db.Database.ExecuteSqlInterpolatedAsync($"""
-                UPDATE stock_balances SET on_hand = on_hand - {line.Quantity}, row_version = row_version + 1
-                WHERE batch_id = {line.BatchId} AND branch_id = {branchId} AND on_hand >= {line.Quantity}
-                """, cancellationToken);
-
-            await db.Database.ExecuteSqlInterpolatedAsync($"""
-                INSERT INTO stock_movements (branch_id, batch_id, movement_type, quantity_change, reference_type,
-                                             reference_id, reason, created_by)
-                VALUES ({branchId}, {line.BatchId}, {(returnType == "EXPIRY" ? "EXPIRY_RETURN" : "PURCHASE_RETURN")},
-                        {-line.Quantity}, 'SUPPLIER_RETURN', {returnId}, {request.Reason}, {requestContext.UserId.Value})
-                """, cancellationToken);
+            await ApplyReturnMovementsAsync(returnId, branchId, returnType, request.Reason, prepared, cancellationToken);
         }
 
         await transaction.CommitAsync(cancellationToken);
@@ -187,9 +174,244 @@ public sealed class PurchasingController(PmsDbContext db, ICurrentRequestContext
             returnType,
             supplierId = supplierId.Value,
             totalCredit,
-            status = "POSTED",
+            status,
             lines = prepared.Select(x => new { batchId = x.BatchId, quantity = x.Quantity, credit = x.Credit })
         });
+    }
+
+    [HttpPost("/supplier-returns/{id:guid}/post")]
+    [RequirePermission("purchases.create")]
+    public async Task<IActionResult> PostSupplierReturn(Guid id, CancellationToken cancellationToken)
+    {
+        if (requestContext.UserId is null || requestContext.BranchId is null)
+        {
+            return this.ProblemWithCode(StatusCodes.Status401Unauthorized, "NOT_ALLOWED", "A signed-in user and a branch are required.");
+        }
+
+        var branchId = requestContext.BranchId.Value;
+        var header = await LoadDraftAsync(id, branchId, cancellationToken);
+        if (header is null)
+        {
+            return this.ProblemWithCode(StatusCodes.Status404NotFound, "NOT_FOUND", "No supplier return with that id on this branch.");
+        }
+
+        if (header.Status != "DRAFT")
+        {
+            return this.ProblemWithCode(StatusCodes.Status409Conflict, "NOT_A_DRAFT",
+                $"That supplier return is {header.Status} and only a draft can be posted.");
+        }
+
+        var lines = await LoadReturnLinesAsync(id, cancellationToken);
+        if (lines.Count == 0)
+        {
+            return this.ProblemWithCode(StatusCodes.Status409Conflict, "INVALID_REQUEST", "That draft has no lines left to post.");
+        }
+
+        foreach (var line in lines)
+        {
+            var available = await OnHandAsync(line.BatchId, branchId, cancellationToken);
+            if (available < line.Quantity)
+            {
+                return this.ProblemWithCode(StatusCodes.Status409Conflict, "OUT_OF_STOCK",
+                    $"The batch holds {available:0.###} units and the draft asks for {line.Quantity:0.###}.");
+            }
+        }
+
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+
+        await ApplyReturnMovementsAsync(id, branchId, header.ReturnType, header.Reason, lines, cancellationToken);
+
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            UPDATE purchase_returns SET status = 'POSTED', posted_at = NOW(), row_version = row_version + 1
+            WHERE id = {id} AND branch_id = {branchId} AND status = 'DRAFT'
+            """, cancellationToken);
+
+        await transaction.CommitAsync(cancellationToken);
+
+        return Ok(new
+        {
+            id,
+            returnNumber = header.Number,
+            returnType = header.ReturnType,
+            supplierId = header.SupplierId,
+            totalCredit = lines.Sum(x => x.Credit),
+            status = "POSTED",
+            lines = lines.Select(x => new { batchId = x.BatchId, quantity = x.Quantity, credit = x.Credit })
+        });
+    }
+
+    [HttpPut("/supplier-returns/{id:guid}")]
+    [RequirePermission("purchases.create")]
+    public async Task<IActionResult> UpdateSupplierReturn(Guid id, [FromBody] SupplierReturnDraftUpdate request, CancellationToken cancellationToken)
+    {
+        if (requestContext.UserId is null || requestContext.BranchId is null)
+        {
+            return this.ProblemWithCode(StatusCodes.Status401Unauthorized, "NOT_ALLOWED", "A signed-in user and a branch are required.");
+        }
+
+        if (request.Lines.Count == 0)
+        {
+            return this.ProblemWithCode(StatusCodes.Status400BadRequest, "INVALID_REQUEST", "A supplier return needs at least one line.");
+        }
+
+        if (string.IsNullOrWhiteSpace(request.Reason))
+        {
+            return this.ProblemWithCode(StatusCodes.Status400BadRequest, "INVALID_REQUEST", "A supplier return needs a reason.");
+        }
+
+        var branchId = requestContext.BranchId.Value;
+        var header = await LoadDraftAsync(id, branchId, cancellationToken);
+        if (header is null)
+        {
+            return this.ProblemWithCode(StatusCodes.Status404NotFound, "NOT_FOUND", "No supplier return with that id on this branch.");
+        }
+
+        if (header.Status != "DRAFT")
+        {
+            return this.ProblemWithCode(StatusCodes.Status409Conflict, "NOT_A_DRAFT",
+                $"That supplier return is {header.Status} and only a draft can be edited.");
+        }
+
+        var prepared = new List<(Guid BatchId, decimal Quantity, decimal Credit)>();
+        foreach (var line in request.Lines)
+        {
+            if (line.Quantity <= 0)
+            {
+                return this.ProblemWithCode(StatusCodes.Status400BadRequest, "INVALID_REQUEST", "Every line needs a positive quantity.");
+            }
+
+            var unitCost = await db.Database.SqlQuery<decimal>($"""
+                SELECT effective_unit_cost AS "Value" FROM batches WHERE id = {line.BatchId}
+                """).SingleAsync(cancellationToken);
+
+            prepared.Add((line.BatchId, line.Quantity, Math.Round(unitCost * line.Quantity, 2, MidpointRounding.AwayFromZero)));
+        }
+
+        var totalCredit = prepared.Sum(x => x.Credit);
+
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            DELETE FROM purchase_return_items WHERE purchase_return_id = {id}
+            """, cancellationToken);
+
+        await InsertReturnLinesAsync(id, prepared, cancellationToken);
+
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            UPDATE purchase_returns SET reason = {request.Reason}, total_credit_amount = {totalCredit},
+                                        row_version = row_version + 1
+            WHERE id = {id} AND branch_id = {branchId} AND status = 'DRAFT'
+            """, cancellationToken);
+
+        await transaction.CommitAsync(cancellationToken);
+
+        return Ok(new
+        {
+            id,
+            returnNumber = header.Number,
+            returnType = header.ReturnType,
+            supplierId = header.SupplierId,
+            totalCredit,
+            status = "DRAFT",
+            lines = prepared.Select(x => new { batchId = x.BatchId, quantity = x.Quantity, credit = x.Credit })
+        });
+    }
+
+    [HttpDelete("/supplier-returns/{id:guid}")]
+    [RequirePermission("purchases.create")]
+    public async Task<IActionResult> DeleteSupplierReturn(Guid id, CancellationToken cancellationToken)
+    {
+        if (requestContext.UserId is null || requestContext.BranchId is null)
+        {
+            return this.ProblemWithCode(StatusCodes.Status401Unauthorized, "NOT_ALLOWED", "A signed-in user and a branch are required.");
+        }
+
+        var branchId = requestContext.BranchId.Value;
+        var header = await LoadDraftAsync(id, branchId, cancellationToken);
+        if (header is null)
+        {
+            return this.ProblemWithCode(StatusCodes.Status404NotFound, "NOT_FOUND", "No supplier return with that id on this branch.");
+        }
+
+        if (header.Status != "DRAFT")
+        {
+            return this.ProblemWithCode(StatusCodes.Status409Conflict, "NOT_A_DRAFT",
+                $"That supplier return is {header.Status} and only a draft can be deleted.");
+        }
+
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            DELETE FROM purchase_return_items WHERE purchase_return_id = {id}
+            """, cancellationToken);
+
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            DELETE FROM purchase_returns WHERE id = {id} AND branch_id = {branchId} AND status = 'DRAFT'
+            """, cancellationToken);
+
+        await transaction.CommitAsync(cancellationToken);
+
+        return Ok(new { id, deleted = true });
+    }
+
+    private static DateTime? PostedAtOrNull(bool draft) => draft ? null : DateTime.UtcNow;
+
+    private async Task<decimal> OnHandAsync(Guid batchId, Guid branchId, CancellationToken cancellationToken) =>
+        await db.Database.SqlQuery<decimal>($"""
+            SELECT coalesce(sum(on_hand), 0)::numeric AS "Value"
+            FROM stock_balances WHERE batch_id = {batchId} AND branch_id = {branchId}
+            """).SingleAsync(cancellationToken);
+
+    private async Task InsertReturnLinesAsync(Guid returnId, IReadOnlyList<(Guid BatchId, decimal Quantity, decimal Credit)> lines,
+        CancellationToken cancellationToken)
+    {
+        foreach (var line in lines)
+        {
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO purchase_return_items (purchase_return_id, batch_id, quantity, credit_amount)
+                VALUES ({returnId}, {line.BatchId}, {line.Quantity}, {line.Credit})
+                """, cancellationToken);
+        }
+    }
+
+    private async Task ApplyReturnMovementsAsync(Guid returnId, Guid branchId, string returnType, string reason,
+        IReadOnlyList<(Guid BatchId, decimal Quantity, decimal Credit)> lines, CancellationToken cancellationToken)
+    {
+        foreach (var line in lines)
+        {
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                UPDATE stock_balances SET on_hand = on_hand - {line.Quantity}, row_version = row_version + 1
+                WHERE batch_id = {line.BatchId} AND branch_id = {branchId} AND on_hand >= {line.Quantity}
+                """, cancellationToken);
+
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO stock_movements (branch_id, batch_id, movement_type, quantity_change, reference_type,
+                                             reference_id, reason, created_by)
+                VALUES ({branchId}, {line.BatchId}, {(returnType == "EXPIRY" ? "EXPIRY_RETURN" : "PURCHASE_RETURN")},
+                        {-line.Quantity}, 'SUPPLIER_RETURN', {returnId}, {reason}, {requestContext.UserId.Value})
+                """, cancellationToken);
+        }
+    }
+
+    private async Task<SupplierReturnHeader?> LoadDraftAsync(Guid id, Guid branchId, CancellationToken cancellationToken) =>
+        await db.Database.SqlQuery<SupplierReturnHeader>($"""
+            SELECT pr.return_number AS "Number", pr.return_type AS "ReturnType", pr.supplier_id AS "SupplierId",
+                   pr.reason AS "Reason", pr.status AS "Status"
+            FROM purchase_returns pr
+            WHERE pr.id = {id} AND pr.branch_id = {branchId}
+            """).FirstOrDefaultAsync(cancellationToken);
+
+    private async Task<List<(Guid BatchId, decimal Quantity, decimal Credit)>> LoadReturnLinesAsync(Guid returnId,
+        CancellationToken cancellationToken)
+    {
+        var rows = await db.Database.SqlQuery<SupplierReturnLineRow>($"""
+            SELECT pri.batch_id AS "BatchId", pri.quantity AS "Quantity", pri.credit_amount AS "Credit"
+            FROM purchase_return_items pri
+            WHERE pri.purchase_return_id = {returnId}
+            ORDER BY pri.batch_id
+            """).ToListAsync(cancellationToken);
+
+        return rows.Select(x => (x.BatchId, x.Quantity, x.Credit)).ToList();
     }
 
     [HttpGet("/purchase-orders")]
@@ -443,6 +665,12 @@ public sealed record PurchaseOrderRequest(Guid? SupplierId, IReadOnlyList<Purcha
 public sealed record PurchaseOrderLine(Guid ProductId, decimal Quantity, decimal UnitCost);
 
 public sealed record SupplierReturnRequest(Guid? SupplierId, string? Reason, IReadOnlyList<SupplierReturnLine> Lines,
-    string? ReturnType = null);
+    string? ReturnType = null, bool Draft = false);
+
+public sealed record SupplierReturnDraftUpdate(string? Reason, IReadOnlyList<SupplierReturnLine> Lines);
 
 public sealed record SupplierReturnLine(Guid BatchId, decimal Quantity);
+
+public sealed record SupplierReturnHeader(string Number, string ReturnType, Guid SupplierId, string Reason, string Status);
+
+public sealed record SupplierReturnLineRow(Guid BatchId, decimal Quantity, decimal Credit);
