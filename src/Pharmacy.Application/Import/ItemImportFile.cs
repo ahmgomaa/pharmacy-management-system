@@ -246,6 +246,27 @@ public sealed class ImportRow
         /// the catalogue and no stock, which is a catalogue that cannot be sold - so the column is read when it
         /// is there and the import says what it did with it.
         /// </summary>
+        /// <summary>
+        /// Whether the row says the item needs a prescription. The owner's file has no such column, and without
+        /// one every item imports as over-the-counter - an antibiotic sells at the till because nobody could say
+        /// otherwise. A column the file does have is read here, and the product screen can set it by hand.
+        /// </summary>
+        public bool PrescriptionRequired => FirstFlag("prescription_required", "rx", "rx_only", "prescription", "rx_required");
+
+        private bool FirstFlag(params string[] columns)
+        {
+            foreach (var column in columns)
+            {
+                var text = Value(column).Trim().ToLowerInvariant();
+                if (text is "1" or "true" or "yes" or "y" or "rx" or "required")
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
         public decimal Quantity => FirstDecimal("quantity", "qty", "stock", "opening_stock", "opening_stock_qty");
 
         /// <summary>The expiry the row states for that opening stock, when it states one.</summary>

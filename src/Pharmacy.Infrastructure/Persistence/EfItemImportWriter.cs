@@ -152,10 +152,12 @@ public sealed class EfItemImportWriter(PmsDbContext db) : IItemImportWriter
         await db.Database.ExecuteSqlInterpolatedAsync($"""
             INSERT INTO medicines (sku, name_en, name_ar, generic_name, dosage, pharmaceutical_form, route,
                                    units_per_pack, description_en, description_ar, dosage_instructions_ar,
-                                   tax_rate_id, selling_price, previous_price, category_id, manufacturer_id, data_source)
+                                   tax_rate_id, selling_price, previous_price, category_id, manufacturer_id, data_source,
+                                   prescription_required)
             VALUES ({sku}, {row.Name}, {row.NameAr ?? string.Empty}, {row.Ingredients}, {row.Strength},
                     {row.Form}, {route}, {unitsPerPack}, {row.DescriptionEn}, {row.DescriptionAr},
-                    {row.DosingAr}, {taxRateId}, {row.Price}, NULL, {categoryId}, {manufacturerId}, 'owner_file')
+                    {row.DosingAr}, {taxRateId}, {row.Price}, NULL, {categoryId}, {manufacturerId}, 'owner_file',
+                    {row.PrescriptionRequired})
             """, cancellationToken);
 
         var medicineId = await db.Database.SqlQuery<Guid>($"""
