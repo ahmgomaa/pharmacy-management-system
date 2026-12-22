@@ -139,7 +139,8 @@ public static class ModuleRegistry
                     new Pharmacy.Desktop.Core.Data.StockCountGateway(apiClient,
                         () => new Pharmacy.Infrastructure.Persistence.EfStockCountWriteRepository(AppHost.Database.CreateContext()),
                         () => new Pharmacy.Infrastructure.Persistence.EfSaleRepository(AppHost.Database.CreateContext()),
-                        AppHost.Session))
+                        AppHost.Session),
+                    AppHost.Sessions.Current?.Permissions)
             }));
         navigation.Register(new ScreenDefinition("inventory.expiry", "menu.expiry",
             () => new ExpiryView

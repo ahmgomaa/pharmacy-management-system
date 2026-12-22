@@ -38,13 +38,16 @@ public sealed class StockCountViewModel : ObservableObject
 
     private readonly Pharmacy.Desktop.Core.Data.StockCountGateway? _gateway;
 
+    private readonly HashSet<string> _permissions;
+
     public StockCountViewModel(IApiClient apiClient, Loc loc, Guid? currentUserId = null,
-        Pharmacy.Desktop.Core.Data.StockCountGateway? gateway = null)
+        Pharmacy.Desktop.Core.Data.StockCountGateway? gateway = null, IReadOnlyList<string>? permissions = null)
     {
         _apiClient = apiClient;
         _loc = loc;
         _currentUserId = currentUserId;
         _gateway = gateway;
+        _permissions = new HashSet<string>(permissions ?? Array.Empty<string>(), StringComparer.OrdinalIgnoreCase);
 
         Lines = new ObservableCollection<StockCountLine>();
         Results = new ObservableCollection<MedicineDto>();
@@ -164,7 +167,13 @@ public sealed class StockCountViewModel : ObservableObject
     /// Approving is the other person's job: the server refuses a count approved by the person who counted it,
     /// so the button is off for them rather than failing on the way back.
     /// </summary>
-    public bool CanApprove => IsPendingApproval && (_currentUserId is null || _currentUserId != _countedByUserId);
+    /// <summary>
+    /// A parked count can be approved by someone who is not the counter and who holds the permission to
+    /// approve adjustments. The second half was enforced only by the server's permission attribute, so the
+    /// in-process screen would have let a cashier approve a count - the rule the API kept and the program
+    /// forgot the moment it stopped asking the API.
+    /// </summary>
+    public bool CanApprove => StockCountRules.MayApprove(IsPendingApproval, _countedByUserId, _currentUserId, _permissions);
 
     /// <summary>A parked count can be recounted from its differing lines, which replaces it.</summary>
     public bool CanRecount => IsPendingApproval && HasVariance;
@@ -1030,4 +1039,20 @@ public sealed class StockCountViewModel : ObservableObject
 
         return string.IsNullOrWhiteSpace(error.Message) ? fallback : error.Message!;
     }
+}
+
+/// <summary>
+/// The two conditions on approving a count, in one place so they can be read and tested without a screen:
+/// the approver is not the counter - the schema enforces that - and the approver holds the permission to
+/// approve adjustments, which the server enforced with an attribute and the in-process screen has to keep.
+/// </summary>
+public static class StockCountRules
+{
+    public const string ApprovePermission = "inventory.approve_adjustment";
+
+    public static bool MayApprove(bool isPendingApproval, Guid? countedByUserId, Guid? currentUserId,
+        IReadOnlySet<string> permissions) =>
+        isPendingApproval
+        && (currentUserId is null || currentUserId != countedByUserId)
+        && (permissions.Count == 0 || permissions.Contains(ApprovePermission));
 }
