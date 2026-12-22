@@ -39,7 +39,24 @@ public sealed class SaleEntryRow : ObservableObject
     public string UnitLabel => _line?.UnitLabel ?? string.Empty;
     public string ExpiryLabel => _line?.ExpiryLabel ?? string.Empty;
     public string PriceLabel => _line is null ? string.Empty : _line.UnitPrice.ToString("0.00");
-    public string BalanceLabel => _line is null ? string.Empty : _line.OnHand.ToString("0.###");
+    public string BalanceLabel => _line?.BalanceLabel ?? string.Empty;
+
+    public IReadOnlyList<SaleUnitOption> UnitOptions => _line?.UnitOptions ?? [];
+
+    public SaleUnitOption? SelectedUnit
+    {
+        get => _line?.SelectedUnit;
+        set
+        {
+            if (_line is null || value is null)
+            {
+                return;
+            }
+
+            _line.SelectedUnit = value;
+            RaiseLineChanged();
+        }
+    }
     public string TotalLabel => _line is null ? string.Empty : _line.LineTotal.ToString("0.00");
 
     public decimal Quantity
@@ -99,6 +116,8 @@ public sealed class SaleEntryRow : ObservableObject
         OnPropertyChanged(nameof(ExpiryLabel));
         OnPropertyChanged(nameof(PriceLabel));
         OnPropertyChanged(nameof(BalanceLabel));
+        OnPropertyChanged(nameof(UnitOptions));
+        OnPropertyChanged(nameof(SelectedUnit));
         OnPropertyChanged(nameof(TotalLabel));
         OnPropertyChanged(nameof(Quantity));
     }

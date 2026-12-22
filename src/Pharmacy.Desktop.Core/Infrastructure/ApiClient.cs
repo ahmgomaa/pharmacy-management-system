@@ -94,6 +94,32 @@ public sealed class ApiClient(HttpClient httpClient, SessionStore sessionStore) 
         return ApiResult<IReadOnlyList<BatchDto>>.Ok(items, 200);
     }
 
+    public async Task<ApiResult<IReadOnlyList<MedicineUnitDto>>> GetUnitsAsync(Guid productId, CancellationToken cancellationToken)
+    {
+        var response = await SendAsync(HttpMethod.Get, $"/products/{productId}/units", null, cancellationToken);
+        if (!response.IsSuccessStatusCode)
+        {
+            return ApiResult<IReadOnlyList<MedicineUnitDto>>.Fail(await ReadErrorAsync(response, cancellationToken), (int)response.StatusCode);
+        }
+
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
+        var items = new List<MedicineUnitDto>();
+        if (TryGetProperty(document.RootElement, "items") is { ValueKind: JsonValueKind.Array } array)
+        {
+            foreach (var element in array.EnumerateArray())
+            {
+                items.Add(new MedicineUnitDto(
+                    element.GetProperty("id").GetGuid(),
+                    element.GetProperty("nameEn").GetString() ?? "Unit",
+                    element.TryGetProperty("nameAr", out var nameAr) && nameAr.ValueKind == JsonValueKind.String ? nameAr.GetString() : null,
+                    element.GetProperty("conversion").GetDecimal(),
+                    element.GetProperty("isBaseUnit").GetBoolean()));
+            }
+        }
+
+        return ApiResult<IReadOnlyList<MedicineUnitDto>>.Ok(items, 200);
+    }
+
     public async Task<ApiResult<IReadOnlyList<MedicineDto>>> GetAlternativesAsync(Guid productId, CancellationToken cancellationToken)
     {
         var response = await SendAsync(HttpMethod.Get, $"/products/{productId}/alternatives", null, cancellationToken);
@@ -146,7 +172,7 @@ public sealed class ApiClient(HttpClient httpClient, SessionStore sessionStore) 
         {
             shiftId,
             prescriptionId,
-            lines = lines.Select(line => new { batchId = line.BatchId, units = line.Units }),
+            lines = lines.Select(line => new { batchId = line.BatchId, units = line.Units, unitId = line.UnitId }),
             payments = payments.Select(payment => new { method = payment.Method, amount = payment.Amount })
         };
 

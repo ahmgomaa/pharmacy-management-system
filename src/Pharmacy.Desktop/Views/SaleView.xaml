@@ -246,7 +246,15 @@
                                     </DataGridTemplateColumn.CellTemplate>
                                 </DataGridTemplateColumn>
                                 <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.itemName]}" Binding="{Binding NameEn}" Width="*" MinWidth="200" IsReadOnly="True" />
-                                <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.unit]}" Binding="{Binding UnitLabel}" Width="70" IsReadOnly="True" />
+                                <DataGridTemplateColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.unit]}" Width="84" IsReadOnly="True">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <ComboBox ItemsSource="{Binding UnitOptions}"
+                                                      SelectedItem="{Binding SelectedUnit, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                      DisplayMemberPath="Name" Margin="0" Padding="4,0" Height="20" />
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
                                 <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.expiry]}" Binding="{Binding ExpiryLabel}" Width="92" IsReadOnly="True" />
                                 <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.quantity]}" Binding="{Binding Quantity, UpdateSourceTrigger=PropertyChanged, StringFormat={}{0:0.###}}" Width="70">
                                     <DataGridTextColumn.ElementStyle>

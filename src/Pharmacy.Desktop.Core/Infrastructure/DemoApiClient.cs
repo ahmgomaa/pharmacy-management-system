@@ -435,6 +435,14 @@ public class DemoApiClient : IApiClient
         return new Guid(bytes);
     }
 
+    public Task<ApiResult<IReadOnlyList<MedicineUnitDto>>> GetUnitsAsync(Guid productId, CancellationToken cancellationToken) =>
+        Task.FromResult(ApiResult<IReadOnlyList<MedicineUnitDto>>.Ok(
+        [
+            new MedicineUnitDto(Guid.Parse("11111111-1111-1111-1111-111111111101"), "Piece", "قطعة", 1m, true),
+            new MedicineUnitDto(Guid.Parse("11111111-1111-1111-1111-111111111102"), "Strip", "شريط", 10m, false),
+            new MedicineUnitDto(Guid.Parse("11111111-1111-1111-1111-111111111103"), "Box", "علبة", 240m, false)
+        ], 200));
+
     public Task<ApiResult<IReadOnlyList<MedicineDto>>> GetAlternativesAsync(Guid productId, CancellationToken cancellationToken) =>
         Task.FromResult(ApiResult<IReadOnlyList<MedicineDto>>.Ok(Array.Empty<MedicineDto>(), 200));
 
