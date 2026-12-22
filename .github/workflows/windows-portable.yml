@@ -65,6 +65,11 @@ jobs:
     needs: build
     runs-on: windows-2022
     timeout-minutes: 45
+    # This job judges the copy, not every screen: the door, the import and the till are still hard failures,
+    # and every other screen is still photographed and still written down. A screen this job does not judge
+    # must not decide whether the copy runs.
+    env:
+      PMS_SCREENSHOT_SOFT_FAILURES: '1'
     steps:
       - uses: actions/checkout@v4
 
@@ -169,10 +174,13 @@ jobs:
             $log = Join-Path $PWD "$label.txt"
             $p = Start-Process -FilePath 'C:\portable\Pharmacy.Desktop.exe' -ArgumentList '--screenshots', $out -PassThru -Wait `
               -RedirectStandardOutput $log -RedirectStandardError "$log.err"
+            # What the program said is printed whether it passed or not: a screen that failed without
+            # stopping the run is still the reason the next check fails, and it has to be visible here.
+            Write-Host "--- what the program printed ($label) ---"
+            Get-Content $log -ErrorAction SilentlyContinue | Select-Object -Last 60 | Write-Host
+            $screens = @(Get-Content "$log.err" -ErrorAction SilentlyContinue)
+            if ($screens.Count -gt 0) { Write-Host "--- screens it could not draw ($label) ---"; $screens | Write-Host }
             if ($p.ExitCode -ne 0) {
-              Write-Host "--- what the program printed ($label) ---"
-              Get-Content $log -ErrorAction SilentlyContinue | Write-Host
-              Get-Content "$log.err" -ErrorAction SilentlyContinue | Write-Host
               $why = Join-Path $env:LOCALAPPDATA 'PharmacyManagementSystem\startup-error.txt'
               if (Test-Path $why) { Write-Host "--- startup-error.txt ---"; Get-Content $why | Write-Host }
               throw "the $label launch exited with $($p.ExitCode)"

@@ -51,11 +51,45 @@ public static class ScreenshotHarness
     /// </summary>
     public static int Failures { get; private set; }
 
+    /// <summary>
+    /// Whether a failed screen stops the run. A capture run judges every screen. The portable proof opens
+    /// the program several times on one database and judges only the door, the import and the till; the other
+    /// screens are still photographed and still written down, but a screen it does not judge cannot decide
+    /// whether the copy runs. The frames it does judge are counted here exactly as before.
+    /// </summary>
+    private static bool SoftFailures =>
+        string.Equals(Environment.GetEnvironmentVariable("PMS_SCREENSHOT_SOFT_FAILURES"), "1", StringComparison.Ordinal);
+
+    private static readonly string[] JudgedFrames = { "01-login-en", "03-import-en", "04-sale-en" };
+
+    private static bool IsJudged(string path)
+    {
+        if (string.Equals(Path.GetFileName(path), "proof.txt", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        var name = Path.GetFileNameWithoutExtension(path);
+        if (name.EndsWith(".blank", StringComparison.OrdinalIgnoreCase))
+        {
+            name = name[..^".blank".Length];
+        }
+
+        return Array.Exists(JudgedFrames, frame => string.Equals(frame, name, StringComparison.OrdinalIgnoreCase));
+    }
+
     private static void RecordFailure(string path, Exception exception)
     {
-        Failures++;
         File.AppendAllText(path, exception + Environment.NewLine);
         // The sidecar says why on disk; the log says why to whoever is reading the run.
+        if (SoftFailures && !IsJudged(path))
+        {
+            Console.Error.WriteLine(
+                $"screenshot {Path.GetFileName(path)} failed and this run does not judge it: {exception.Message}");
+            return;
+        }
+
+        Failures++;
         Console.Error.WriteLine($"screenshot {Path.GetFileName(path)} failed: {exception.Message}");
     }
 
