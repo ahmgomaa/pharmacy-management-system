@@ -44,6 +44,8 @@ public sealed class ProductEditViewModel : ObservableObject
         _rowVersion = product.RowVersion;
         _originalPrice = product.SellingPrice;
 
+        ControlScheduleOptions = BuildControlScheduleOptions(loc);
+
         _sku = product.Sku;
         _nameEn = product.NameEn;
         _nameAr = product.NameAr;
@@ -71,6 +73,7 @@ public sealed class ProductEditViewModel : ObservableObject
         _id = Guid.Empty;
         _rowVersion = 0;
         _originalPrice = 0m;
+        ControlScheduleOptions = BuildControlScheduleOptions(loc);
         _sku = suggestedSku;
         _controlSchedule = "NONE";
 
@@ -192,10 +195,36 @@ public sealed class ProductEditViewModel : ObservableObject
         set => SetProperty(ref _requiresRx, value);
     }
 
+    /// <summary>
+    /// The control schedule as a value and the words a person reads. The raw constant ('SCHEDULE_2')
+    /// is what the API stores; it is never what the form shows.
+    /// </summary>
+    public IReadOnlyList<ControlScheduleOption> ControlScheduleOptions { get; }
+
     public string ControlSchedule
     {
         get => _controlSchedule;
-        set => SetProperty(ref _controlSchedule, value);
+        set
+        {
+            if (SetProperty(ref _controlSchedule, value))
+            {
+                OnPropertyChanged(nameof(SelectedControlSchedule));
+            }
+        }
+    }
+
+    /// <summary>The option the dropdown shows; setting it writes the constant the API expects.</summary>
+    public ControlScheduleOption? SelectedControlSchedule
+    {
+        get => ControlScheduleOptions.FirstOrDefault(option => option.Value == _controlSchedule)
+               ?? ControlScheduleOptions[0];
+        set
+        {
+            if (value is not null)
+            {
+                ControlSchedule = value.Value;
+            }
+        }
     }
 
     public bool IsActive
@@ -359,6 +388,16 @@ public sealed class ProductEditViewModel : ObservableObject
         }
     }
 
+    /// <summary>The four schedules the database accepts, each with the words the form shows.</summary>
+    private static IReadOnlyList<ControlScheduleOption> BuildControlScheduleOptions(Loc loc) => new[]
+    {
+        new ControlScheduleOption("NONE", loc["product.control.none"]),
+        new ControlScheduleOption("SCHEDULE_1", loc["product.control.schedule1"]),
+        new ControlScheduleOption("SCHEDULE_2", loc["product.control.schedule2"]),
+        new ControlScheduleOption("SCHEDULE_3", loc["product.control.schedule3"]),
+        new ControlScheduleOption("PSYCHOTROPIC", loc["product.control.psychotropic"])
+    };
+
     private bool Validate(out int? units, out decimal price)
     {
         units = null;
@@ -418,3 +457,6 @@ public sealed class ProductEditViewModel : ObservableObject
 
     private static string? Blank(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 }
+
+/// <summary>One row of the control-schedule dropdown: the stored constant and the words beside it.</summary>
+public sealed record ControlScheduleOption(string Value, string Label);

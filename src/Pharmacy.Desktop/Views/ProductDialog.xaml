@@ -134,7 +134,8 @@
             <StackPanel Grid.Row="3" Grid.Column="2" Margin="0,0,0,8">
                 <TextBlock Style="{StaticResource FieldLabel}"
                            Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[product.controlled]}" />
-                <TextBox Text="{Binding ControlSchedule, UpdateSourceTrigger=PropertyChanged}" />
+                <ComboBox ItemsSource="{Binding ControlScheduleOptions}" DisplayMemberPath="Label"
+                          SelectedItem="{Binding SelectedControlSchedule, Mode=TwoWay}" />
             </StackPanel>
 
             <StackPanel Grid.Row="4" Grid.Column="2" Margin="0,0,0,8">

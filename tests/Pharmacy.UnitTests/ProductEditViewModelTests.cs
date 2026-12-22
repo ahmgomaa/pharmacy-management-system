@@ -216,4 +216,34 @@ public sealed class ProductEditViewModelTests
 
         Assert.True(await editor.SaveAsync(), editor.StatusMessage);
     }
+
+    [Fact]
+    public void The_control_schedule_reads_as_words_and_writes_the_constant()
+    {
+        var loc = new Loc();
+        loc.SetLanguage(false);
+        var editor = ProductEditViewModel.ForNew(new DemoApiClient(), loc, "MED-9002");
+
+        Assert.Equal("None", editor.SelectedControlSchedule!.Label);
+        Assert.Equal("NONE", editor.ControlSchedule);
+        Assert.Equal(5, editor.ControlScheduleOptions.Count);
+
+        editor.SelectedControlSchedule = editor.ControlScheduleOptions.Single(option => option.Value == "SCHEDULE_2");
+
+        Assert.Equal("Schedule 2", editor.SelectedControlSchedule.Label);
+        Assert.Equal("SCHEDULE_2", editor.ControlSchedule);
+    }
+
+    [Fact]
+    public void An_existing_control_schedule_shows_its_words_too()
+    {
+        var loc = new Loc();
+        loc.SetLanguage(false);
+        var product = Product() with { ControlSchedule = "PSYCHOTROPIC" };
+
+        var editor = new ProductEditViewModel(new DemoApiClient(), loc, product);
+
+        Assert.Equal("Psychotropic", editor.SelectedControlSchedule!.Label);
+        Assert.Equal("PSYCHOTROPIC", editor.ControlSchedule);
+    }
 }
