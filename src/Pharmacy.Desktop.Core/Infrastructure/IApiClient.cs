@@ -4,4 +4,15 @@ public interface IApiClient : IMedicinesGateway
 {
     Task<ApiResult<LoginResponseDto>> LoginAsync(string username, string password, CancellationToken cancellationToken);
     Task<bool> IsHealthyAsync(CancellationToken cancellationToken);
+
+    Task<ApiResult<IReadOnlyList<BatchDto>>> GetBatchesAsync(Guid productId, CancellationToken cancellationToken);
+
+    Task<ApiResult<IReadOnlyList<MedicineDto>>> GetAlternativesAsync(Guid productId, CancellationToken cancellationToken);
+
+    Task<ApiResult<ShiftDto>> GetCurrentShiftAsync(CancellationToken cancellationToken);
+
+    Task<ApiResult<ShiftDto>> OpenShiftAsync(decimal openingAmount, CancellationToken cancellationToken);
+
+    Task<ApiResult<SaleResultDto>> CreateSaleAsync(Guid shiftId, IReadOnlyList<SaleLineInput> lines,
+        IReadOnlyList<SalePaymentInput> payments, CancellationToken cancellationToken);
 }

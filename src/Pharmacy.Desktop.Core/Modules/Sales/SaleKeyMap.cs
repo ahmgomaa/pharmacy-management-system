@@ -1,0 +1,29 @@
+namespace Pharmacy.Desktop.Core.Modules.Sales;
+
+public enum SaleKeyAction
+{
+    None,
+    Search,
+    Customer,
+    Discount,
+    Alternatives,
+    Hold,
+    Pay,
+    RemoveLine
+}
+
+/// <summary>The spec's point-of-sale key map, resolved off Windows so it stays testable.</summary>
+public static class SaleKeyMap
+{
+    public static SaleKeyAction Resolve(string? key) => key switch
+    {
+        "F2" => SaleKeyAction.Search,
+        "F3" => SaleKeyAction.Customer,
+        "F4" => SaleKeyAction.Discount,
+        "F6" => SaleKeyAction.Alternatives,
+        "F8" => SaleKeyAction.Hold,
+        "F9" => SaleKeyAction.Pay,
+        "Escape" => SaleKeyAction.RemoveLine,
+        _ => SaleKeyAction.None
+    };
+}

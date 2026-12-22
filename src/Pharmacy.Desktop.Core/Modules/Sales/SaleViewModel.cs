@@ -1,0 +1,443 @@
+using System.Collections.ObjectModel;
+using System.Text;
+using Pharmacy.Desktop.Core.Infrastructure;
+using Pharmacy.Desktop.Core.Localization;
+
+namespace Pharmacy.Desktop.Core.Modules.Sales;
+
+public sealed class SaleViewModel : ObservableObject
+{
+    private readonly IApiClient _apiClient;
+    private readonly Loc _loc;
+    private string _searchText = string.Empty;
+    private string _customerName = string.Empty;
+    private string? _statusMessage;
+    private bool _isBusy;
+    private decimal _discount;
+    private decimal _tendered;
+    private string _paymentMethod = "CASH";
+    private ShiftDto? _shift;
+    private string? _lastReceipt;
+    private List<SaleLineItem>? _held;
+
+    public SaleViewModel(IApiClient apiClient, Loc loc)
+    {
+        _apiClient = apiClient;
+        _loc = loc;
+
+        Results = new ObservableCollection<MedicineDto>();
+        Alternatives = new ObservableCollection<MedicineDto>();
+        Cart = new ObservableCollection<SaleLineItem>();
+
+        SearchCommand = new AsyncRelayCommand(SearchAsync, () => !IsBusy);
+        PayCommand = new AsyncRelayCommand(() => PayAsync(), () => !IsBusy && Cart.Count > 0);
+        RemoveLineCommand = new RelayCommand<SaleLineItem>(RemoveLine);
+        HoldCommand = new RelayCommand(Hold, () => Cart.Count > 0);
+        ResumeCommand = new RelayCommand(Resume, () => _held is not null);
+        ClearCommand = new RelayCommand(ClearCart, () => Cart.Count > 0);
+
+        Cart.CollectionChanged += (_, _) => RaiseTotals();
+    }
+
+    public ObservableCollection<MedicineDto> Results { get; }
+    public ObservableCollection<MedicineDto> Alternatives { get; }
+    public ObservableCollection<SaleLineItem> Cart { get; }
+
+    public AsyncRelayCommand SearchCommand { get; }
+    public AsyncRelayCommand PayCommand { get; }
+    public RelayCommand<SaleLineItem> RemoveLineCommand { get; }
+    public RelayCommand HoldCommand { get; }
+    public RelayCommand ResumeCommand { get; }
+    public RelayCommand ClearCommand { get; }
+
+    public string SearchText
+    {
+        get => _searchText;
+        set => SetProperty(ref _searchText, value);
+    }
+
+    public string CustomerName
+    {
+        get => _customerName;
+        set
+        {
+            if (SetProperty(ref _customerName, value))
+            {
+                OnPropertyChanged(nameof(CustomerLabel));
+            }
+        }
+    }
+
+    public string CustomerLabel => string.IsNullOrWhiteSpace(CustomerName) ? _loc["sale.walkIn"] : CustomerName;
+
+    public decimal Discount
+    {
+        get => _discount;
+        set
+        {
+            if (SetProperty(ref _discount, value < 0 ? 0 : value))
+            {
+                RaiseTotals();
+            }
+        }
+    }
+
+    public string PaymentMethod
+    {
+        get => _paymentMethod;
+        set => SetProperty(ref _paymentMethod, value);
+    }
+
+    public decimal Tendered
+    {
+        get => _tendered;
+        set
+        {
+            if (SetProperty(ref _tendered, value))
+            {
+                OnPropertyChanged(nameof(Change));
+                OnPropertyChanged(nameof(ChangeLabel));
+            }
+        }
+    }
+
+    public decimal Subtotal => Math.Round(Cart.Sum(line => line.LineTotal), 2, MidpointRounding.AwayFromZero);
+
+    public decimal Total => Math.Max(0, Math.Round(Subtotal - Discount, 2, MidpointRounding.AwayFromZero));
+
+    public decimal Change => Math.Max(0, Math.Round(Math.Max(Tendered, Total) - Total, 2, MidpointRounding.AwayFromZero));
+
+    public string SubtotalLabel => _loc.FormatMoney(Subtotal);
+    public string TotalLabel => _loc.FormatMoney(Total);
+    public string ChangeLabel => _loc.FormatMoney(Change);
+
+    public string? StatusMessage
+    {
+        get => _statusMessage;
+        private set
+        {
+            if (SetProperty(ref _statusMessage, value))
+            {
+                OnPropertyChanged(nameof(HasStatus));
+            }
+        }
+    }
+
+    public bool HasStatus => !string.IsNullOrWhiteSpace(StatusMessage);
+
+    public bool IsBusy
+    {
+        get => _isBusy;
+        private set
+        {
+            if (SetProperty(ref _isBusy, value))
+            {
+                SearchCommand.RaiseCanExecuteChanged();
+                PayCommand.RaiseCanExecuteChanged();
+            }
+        }
+    }
+
+    public bool CanResume => _held is not null;
+
+    public string? LastReceipt
+    {
+        get => _lastReceipt;
+        private set
+        {
+            if (SetProperty(ref _lastReceipt, value))
+            {
+                OnPropertyChanged(nameof(HasReceipt));
+            }
+        }
+    }
+
+    public bool HasReceipt => !string.IsNullOrWhiteSpace(LastReceipt);
+
+    public ShiftDto? Shift => _shift;
+
+    public string ShiftLabel => _shift is null ? _loc["sale.noShift"] : _loc["sale.shiftOpen"];
+
+    public async Task EnsureShiftAsync()
+    {
+        var current = await _apiClient.GetCurrentShiftAsync(CancellationToken.None);
+        if (current.IsSuccess)
+        {
+            _shift = current.Value;
+            OnPropertyChanged(nameof(ShiftLabel));
+            return;
+        }
+
+        var opened = await _apiClient.OpenShiftAsync(0m, CancellationToken.None);
+        if (opened.IsSuccess)
+        {
+            _shift = opened.Value;
+            OnPropertyChanged(nameof(ShiftLabel));
+            return;
+        }
+
+        StatusMessage = DescribeError(opened.Error);
+    }
+
+    public async Task SearchAsync()
+    {
+        if (string.IsNullOrWhiteSpace(SearchText))
+        {
+            Results.Clear();
+            return;
+        }
+
+        IsBusy = true;
+        try
+        {
+            var result = await _apiClient.GetPageAsync(SearchText, 1, 20, CancellationToken.None);
+            Results.Clear();
+
+            if (!result.IsSuccess || result.Value is null)
+            {
+                StatusMessage = DescribeError(result.Error);
+                return;
+            }
+
+            foreach (var product in result.Value.Items)
+            {
+                Results.Add(product);
+            }
+
+            if (Results.Count == 0)
+            {
+                StatusMessage = _loc["sale.noResults"];
+            }
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    public async Task<bool> AddProductAsync(MedicineDto product)
+    {
+        var batches = await _apiClient.GetBatchesAsync(product.Id, CancellationToken.None);
+        if (!batches.IsSuccess || batches.Value is null)
+        {
+            StatusMessage = DescribeError(batches.Error);
+            return false;
+        }
+
+        var batch = batches.Value
+            .Where(x => string.Equals(x.Status, "ACTIVE", StringComparison.OrdinalIgnoreCase) && x.OnHand > 0)
+            .OrderBy(x => x.ExpiryDate)
+            .FirstOrDefault();
+
+        if (batch is null)
+        {
+            StatusMessage = _loc["sale.noStock"];
+            return false;
+        }
+
+        var packSize = product.UnitsPerPack is > 0 ? product.UnitsPerPack.Value : 1;
+        var unitPrice = Math.Round(product.SellingPrice / packSize, 2, MidpointRounding.AwayFromZero);
+
+        var existing = Cart.FirstOrDefault(line => line.BatchId == batch.Id);
+        if (existing is not null)
+        {
+            existing.Units += 1;
+        }
+        else
+        {
+            Cart.Add(new SaleLineItem(product.Id, product.NameAr, product.NameEn, batch.Id, batch.BatchNumber,
+                batch.ExpiryDate, unitPrice, 1, packSize));
+        }
+
+        StatusMessage = null;
+        Results.Clear();
+        SearchText = string.Empty;
+        RaiseTotals();
+        return true;
+    }
+
+    public async Task LoadAlternativesAsync(SaleLineItem line)
+    {
+        Alternatives.Clear();
+        var result = await _apiClient.GetAlternativesAsync(line.ProductId, CancellationToken.None);
+        if (!result.IsSuccess || result.Value is null)
+        {
+            StatusMessage = DescribeError(result.Error);
+            return;
+        }
+
+        foreach (var product in result.Value)
+        {
+            Alternatives.Add(product);
+        }
+
+        if (Alternatives.Count == 0)
+        {
+            StatusMessage = _loc["sale.noAlternatives"];
+        }
+    }
+
+    public void RemoveLine(SaleLineItem? line)
+    {
+        if (line is null)
+        {
+            return;
+        }
+
+        Cart.Remove(line);
+        RaiseTotals();
+    }
+
+    public void RemoveLastLine()
+    {
+        if (Cart.Count > 0)
+        {
+            Cart.RemoveAt(Cart.Count - 1);
+        }
+    }
+
+    public void ClearCart()
+    {
+        Cart.Clear();
+        Discount = 0;
+        Tendered = 0;
+        RaiseTotals();
+    }
+
+    public void Hold()
+    {
+        if (Cart.Count == 0)
+        {
+            return;
+        }
+
+        _held = Cart.ToList();
+        Cart.Clear();
+        StatusMessage = _loc["sale.held"];
+        OnPropertyChanged(nameof(CanResume));
+        ResumeCommand.RaiseCanExecuteChanged();
+    }
+
+    public void Resume()
+    {
+        if (_held is null)
+        {
+            return;
+        }
+
+        var lines = _held;
+        _held = null;
+        Cart.Clear();
+        foreach (var line in lines)
+        {
+            Cart.Add(line);
+        }
+
+        StatusMessage = _loc["sale.resumed"];
+        OnPropertyChanged(nameof(CanResume));
+        ResumeCommand.RaiseCanExecuteChanged();
+        RaiseTotals();
+    }
+
+    public async Task<bool> PayAsync()
+    {
+        if (Cart.Count == 0)
+        {
+            return false;
+        }
+
+        if (_shift is null)
+        {
+            await EnsureShiftAsync();
+        }
+
+        if (_shift is null)
+        {
+            StatusMessage = _loc["sale.noShift"];
+            return false;
+        }
+
+        IsBusy = true;
+        try
+        {
+            var snapshot = Cart.ToList();
+            var lines = snapshot.Select(line => new SaleLineInput(line.BatchId, line.Units)).ToList();
+            var payments = new List<SalePaymentInput> { new(PaymentMethod, Math.Max(Tendered, Total)) };
+
+            var result = await _apiClient.CreateSaleAsync(_shift.Id, lines, payments, CancellationToken.None);
+            if (!result.IsSuccess || result.Value is null)
+            {
+                StatusMessage = DescribeError(result.Error);
+                return false;
+            }
+
+            LastReceipt = BuildReceipt(result.Value, snapshot);
+            StatusMessage = _loc["sale.saved"] + " " + result.Value.InvoiceNumber;
+            ClearCart();
+            return true;
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    public string BuildReceipt(SaleResultDto sale, IReadOnlyList<SaleLineItem> lines)
+    {
+        var builder = new StringBuilder();
+        var header = _loc["receipt.header"];
+        var invoice = _loc["receipt.invoice"];
+        var date = _loc["receipt.date"];
+        var customer = _loc["receipt.customer"];
+        var total = _loc["receipt.total"];
+        var paid = _loc["receipt.paid"];
+        var change = _loc["receipt.change"];
+        var rule = new string('-', 34);
+
+        builder.AppendLine(header);
+        builder.AppendLine(invoice + ": " + sale.InvoiceNumber);
+        builder.AppendLine(date + ": " + sale.SaleDate.ToLocalTime().ToString("yyyy-MM-dd HH:mm"));
+        builder.AppendLine(customer + ": " + CustomerLabel);
+        builder.AppendLine(rule);
+
+        foreach (var line in lines)
+        {
+            builder.AppendLine(line.NameAr);
+            builder.AppendLine("  " + line.Units.ToString("0.###") + " x " + line.UnitPrice.ToString("0.00") + " = " + line.LineTotal.ToString("0.00"));
+        }
+
+        builder.AppendLine(rule);
+        builder.AppendLine(total + ": " + sale.TotalAmount.ToString("0.00") + " EGP");
+        builder.AppendLine(paid + ": " + Math.Max(Tendered, sale.TotalAmount).ToString("0.00") + " EGP");
+        builder.AppendLine(change + ": " + Change.ToString("0.00") + " EGP");
+        return builder.ToString();
+    }
+
+    private void RaiseTotals()
+    {
+        OnPropertyChanged(nameof(Subtotal));
+        OnPropertyChanged(nameof(SubtotalLabel));
+        OnPropertyChanged(nameof(Total));
+        OnPropertyChanged(nameof(TotalLabel));
+        OnPropertyChanged(nameof(Change));
+        OnPropertyChanged(nameof(ChangeLabel));
+        PayCommand.RaiseCanExecuteChanged();
+        HoldCommand.RaiseCanExecuteChanged();
+        ClearCommand.RaiseCanExecuteChanged();
+    }
+
+    private string DescribeError(ApiErrorBody? error)
+    {
+        if (error is null)
+        {
+            return _loc["sale.failed"];
+        }
+
+        if (_loc.IsArabic && !string.IsNullOrWhiteSpace(error.MessageAr))
+        {
+            return error.MessageAr!;
+        }
+
+        return string.IsNullOrWhiteSpace(error.Message) ? _loc["sale.failed"] : error.Message!;
+    }
+}

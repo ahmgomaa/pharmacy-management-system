@@ -1,0 +1,185 @@
+using Pharmacy.Desktop.Core.Infrastructure;
+using Pharmacy.Desktop.Core.Localization;
+using Pharmacy.Desktop.Core.Modules.Sales;
+
+namespace Pharmacy.UnitTests;
+
+public sealed class SaleViewModelTests
+{
+    private static (SaleViewModel ViewModel, DemoApiClient Client) Create(bool arabic = false)
+    {
+        var loc = new Loc();
+        loc.SetLanguage(arabic);
+        var client = new DemoApiClient();
+        return (new SaleViewModel(client, loc), client);
+    }
+
+    private static async Task<SaleViewModel> WithOneLineAsync(bool arabic = false)
+    {
+        var (viewModel, _) = Create(arabic);
+        viewModel.SearchText = "Cataflam";
+        await viewModel.SearchAsync();
+        await viewModel.AddProductAsync(viewModel.Results[0]);
+        return viewModel;
+    }
+
+    [Theory]
+    [InlineData("F2", SaleKeyAction.Search)]
+    [InlineData("F3", SaleKeyAction.Customer)]
+    [InlineData("F4", SaleKeyAction.Discount)]
+    [InlineData("F6", SaleKeyAction.Alternatives)]
+    [InlineData("F8", SaleKeyAction.Hold)]
+    [InlineData("F9", SaleKeyAction.Pay)]
+    [InlineData("Escape", SaleKeyAction.RemoveLine)]
+    [InlineData("F5", SaleKeyAction.None)]
+    [InlineData("", SaleKeyAction.None)]
+    public void The_spec_key_map_resolves_each_pos_key(string key, SaleKeyAction expected) =>
+        Assert.Equal(expected, SaleKeyMap.Resolve(key));
+
+    [Fact]
+    public async Task Search_filters_the_catalogue_and_adding_a_product_prices_the_unit()
+    {
+        var viewModel = await WithOneLineAsync();
+
+        var line = Assert.Single(viewModel.Cart);
+        Assert.Equal("Cataflam 50mg 20 tabs", line.NameEn);
+        Assert.Equal(4.30m, line.UnitPrice);
+        Assert.Equal(1m, line.Units);
+        Assert.Equal(4.30m, viewModel.Subtotal);
+        Assert.Equal(4.30m, viewModel.Total);
+    }
+
+    [Fact]
+    public async Task Adding_the_same_batch_twice_increases_the_unit_count()
+    {
+        var viewModel = await WithOneLineAsync();
+        viewModel.SearchText = "Cataflam";
+        await viewModel.SearchAsync();
+        await viewModel.AddProductAsync(viewModel.Results[0]);
+
+        var line = Assert.Single(viewModel.Cart);
+        Assert.Equal(2m, line.Units);
+        Assert.Equal(8.60m, line.LineTotal);
+    }
+
+    [Fact]
+    public async Task A_discount_reduces_the_total_and_cannot_go_below_zero()
+    {
+        var viewModel = await WithOneLineAsync();
+
+        viewModel.Discount = 1.30m;
+        Assert.Equal(3.00m, viewModel.Total);
+
+        viewModel.Discount = 50m;
+        Assert.Equal(0m, viewModel.Total);
+    }
+
+    [Fact]
+    public async Task Change_is_the_tendered_amount_minus_the_total()
+    {
+        var viewModel = await WithOneLineAsync();
+
+        viewModel.Tendered = 20m;
+        Assert.Equal(15.70m, viewModel.Change);
+
+        viewModel.Tendered = 1m;
+        Assert.Equal(0m, viewModel.Change);
+    }
+
+    [Fact]
+    public async Task Hold_empties_the_cart_and_resume_brings_the_lines_back()
+    {
+        var viewModel = await WithOneLineAsync();
+
+        viewModel.Hold();
+        Assert.Empty(viewModel.Cart);
+        Assert.True(viewModel.CanResume);
+
+        viewModel.Resume();
+        Assert.Single(viewModel.Cart);
+        Assert.False(viewModel.CanResume);
+    }
+
+    [Fact]
+    public async Task Escape_removes_the_selected_line_or_the_last_one()
+    {
+        var viewModel = await WithOneLineAsync();
+        viewModel.SearchText = "Panadol";
+        await viewModel.SearchAsync();
+        await viewModel.AddProductAsync(viewModel.Results[0]);
+        Assert.Equal(2, viewModel.Cart.Count);
+
+        viewModel.RemoveLine(viewModel.Cart[0]);
+        Assert.Single(viewModel.Cart);
+
+        viewModel.RemoveLastLine();
+        Assert.Empty(viewModel.Cart);
+    }
+
+    [Fact]
+    public async Task Paying_saves_the_sale_and_keeps_a_receipt()
+    {
+        var viewModel = await WithOneLineAsync();
+        viewModel.Tendered = 20m;
+
+        var saved = await viewModel.PayAsync();
+
+        Assert.True(saved);
+        Assert.Empty(viewModel.Cart);
+        Assert.True(viewModel.HasReceipt);
+        Assert.Contains("INV-2026-000001", viewModel.LastReceipt);
+        Assert.Contains("كاتافلام 50 مجم 20 قرص", viewModel.LastReceipt);
+    }
+
+    [Fact]
+    public async Task Paying_without_a_cart_does_nothing()
+    {
+        var (viewModel, _) = Create();
+
+        Assert.False(await viewModel.PayAsync());
+        Assert.False(viewModel.HasReceipt);
+    }
+
+    [Fact]
+    public async Task A_product_without_sellable_stock_is_refused()
+    {
+        var loc = new Loc();
+        loc.SetLanguage(false);
+        var viewModel = new SaleViewModel(new NoStockApiClient(), loc);
+        viewModel.SearchText = "Cataflam";
+        await viewModel.SearchAsync();
+
+        Assert.False(await viewModel.AddProductAsync(viewModel.Results[0]));
+        Assert.Empty(viewModel.Cart);
+        Assert.Equal("This product has no sellable stock.", viewModel.StatusMessage);
+    }
+
+    private sealed class NoStockApiClient : IApiClient
+    {
+        private readonly DemoApiClient _inner = new();
+
+        public Task<ApiResult<LoginResponseDto>> LoginAsync(string username, string password, CancellationToken cancellationToken) =>
+            _inner.LoginAsync(username, password, cancellationToken);
+
+        public Task<bool> IsHealthyAsync(CancellationToken cancellationToken) => _inner.IsHealthyAsync(cancellationToken);
+
+        public Task<ApiResult<MedicinePage>> GetPageAsync(string? query, int page, int pageSize, CancellationToken cancellationToken) =>
+            _inner.GetPageAsync(query, page, pageSize, cancellationToken);
+
+        public Task<ApiResult<IReadOnlyList<BatchDto>>> GetBatchesAsync(Guid productId, CancellationToken cancellationToken) =>
+            Task.FromResult(ApiResult<IReadOnlyList<BatchDto>>.Ok(Array.Empty<BatchDto>(), 200));
+
+        public Task<ApiResult<IReadOnlyList<MedicineDto>>> GetAlternativesAsync(Guid productId, CancellationToken cancellationToken) =>
+            _inner.GetAlternativesAsync(productId, cancellationToken);
+
+        public Task<ApiResult<ShiftDto>> GetCurrentShiftAsync(CancellationToken cancellationToken) =>
+            _inner.GetCurrentShiftAsync(cancellationToken);
+
+        public Task<ApiResult<ShiftDto>> OpenShiftAsync(decimal openingAmount, CancellationToken cancellationToken) =>
+            _inner.OpenShiftAsync(openingAmount, cancellationToken);
+
+        public Task<ApiResult<SaleResultDto>> CreateSaleAsync(Guid shiftId, IReadOnlyList<SaleLineInput> lines,
+            IReadOnlyList<SalePaymentInput> payments, CancellationToken cancellationToken) =>
+            _inner.CreateSaleAsync(shiftId, lines, payments, cancellationToken);
+    }
+}

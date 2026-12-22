@@ -1,0 +1,178 @@
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Documents;
+using System.Windows.Input;
+using System.Windows.Media;
+using Pharmacy.Desktop.Core.Infrastructure;
+using Pharmacy.Desktop.Core.Localization;
+using Pharmacy.Desktop.Core.Modules.Sales;
+
+namespace Pharmacy.Desktop.Views;
+
+public partial class SaleView : UserControl
+{
+    public SaleView()
+    {
+        InitializeComponent();
+        Loaded += async (_, _) =>
+        {
+            if (DataContext is SaleViewModel viewModel)
+            {
+                await viewModel.EnsureShiftAsync();
+            }
+        };
+    }
+
+    /// <summary>Turned off by the screenshot harness so a headless run never opens a print dialog.</summary>
+    public static bool PrintingEnabled { get; set; } = true;
+
+    private SaleViewModel? ViewModel => DataContext as SaleViewModel;
+
+    private async void OnPreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (ViewModel is not { } viewModel)
+        {
+            return;
+        }
+
+        var action = SaleKeyMap.Resolve(e.Key.ToString());
+        if (action == SaleKeyAction.None)
+        {
+            return;
+        }
+
+        e.Handled = true;
+
+        switch (action)
+        {
+            case SaleKeyAction.Search:
+                SearchBox.Focus();
+                SearchBox.SelectAll();
+                break;
+            case SaleKeyAction.Customer:
+                CustomerBox.Focus();
+                CustomerBox.SelectAll();
+                break;
+            case SaleKeyAction.Discount:
+                DiscountBox.Focus();
+                DiscountBox.SelectAll();
+                break;
+            case SaleKeyAction.Alternatives:
+                if (CartGrid.SelectedItem is SaleLineItem line)
+                {
+                    await viewModel.LoadAlternativesAsync(line);
+                }
+
+                break;
+            case SaleKeyAction.Hold:
+                viewModel.Hold();
+                break;
+            case SaleKeyAction.Pay:
+                await PayAsync();
+                break;
+            case SaleKeyAction.RemoveLine:
+                if (CartGrid.SelectedItem is SaleLineItem selected)
+                {
+                    viewModel.RemoveLine(selected);
+                }
+                else
+                {
+                    viewModel.RemoveLastLine();
+                }
+
+                break;
+        }
+    }
+
+    private async void OnSearchKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter && ViewModel is { } viewModel)
+        {
+            e.Handled = true;
+            await viewModel.SearchAsync();
+
+            if (viewModel.Results.Count > 0)
+            {
+                ResultsGrid.SelectedIndex = 0;
+                ResultsGrid.Focus();
+            }
+        }
+    }
+
+    private async void OnResultDoubleClick(object sender, MouseButtonEventArgs e) => await AddSelectedResultAsync();
+
+    private async void OnAlternativeDoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        if (ViewModel is { } viewModel && AlternativesList.SelectedItem is MedicineDto product)
+        {
+            await viewModel.AddProductAsync(product);
+            viewModel.Alternatives.Clear();
+        }
+    }
+
+    private async Task AddSelectedResultAsync()
+    {
+        if (ViewModel is { } viewModel && ResultsGrid.SelectedItem is MedicineDto product)
+        {
+            await viewModel.AddProductAsync(product);
+            SearchBox.Focus();
+        }
+    }
+
+    private async Task PayAsync()
+    {
+        if (ViewModel is not { } viewModel)
+        {
+            return;
+        }
+
+        if (await viewModel.PayAsync() && viewModel.LastReceipt is { Length: > 0 } receipt)
+        {
+            Print(receipt);
+        }
+    }
+
+    private void OnPrintClick(object sender, RoutedEventArgs e)
+    {
+        if (ViewModel?.LastReceipt is { Length: > 0 } receipt)
+        {
+            Print(receipt);
+        }
+    }
+
+    private void Print(string receipt)
+    {
+        if (!PrintingEnabled)
+        {
+            return;
+        }
+
+        try
+        {
+            var dialog = new PrintDialog();
+            if (dialog.ShowDialog() != true)
+            {
+                return;
+            }
+
+            var document = new FlowDocument
+            {
+                FontFamily = new FontFamily("Consolas"),
+                FontSize = 12,
+                PagePadding = new Thickness(24),
+                ColumnWidth = double.PositiveInfinity
+            };
+            document.Blocks.Add(new Paragraph(new Run(receipt)));
+
+            var width = dialog.PrintableAreaWidth;
+            document.PageWidth = width;
+            document.PageHeight = dialog.PrintableAreaHeight;
+
+            dialog.PrintDocument(((IDocumentPaginatorSource)document).DocumentPaginator, Loc.Instance["receipt.header"]);
+        }
+        catch (Exception)
+        {
+            // No printer installed on this machine: the sale is still saved and the receipt stays on screen.
+        }
+    }
+}

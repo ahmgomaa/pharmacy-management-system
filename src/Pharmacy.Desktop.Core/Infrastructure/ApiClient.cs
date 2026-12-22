@@ -65,6 +65,162 @@ public sealed class ApiClient(HttpClient httpClient, SessionStore sessionStore) 
         return ApiResult<MedicinePage>.Ok(ParsePage(body, page, pageSize), 200);
     }
 
+    public async Task<ApiResult<IReadOnlyList<BatchDto>>> GetBatchesAsync(Guid productId, CancellationToken cancellationToken)
+    {
+        var response = await SendAsync(HttpMethod.Get, $"/batches?productId={productId}&includeEmpty=false", null, cancellationToken);
+        if (!response.IsSuccessStatusCode)
+        {
+            return ApiResult<IReadOnlyList<BatchDto>>.Fail(await ReadErrorAsync(response, cancellationToken), (int)response.StatusCode);
+        }
+
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
+        var items = new List<BatchDto>();
+        if (TryGetProperty(document.RootElement, "items") is { ValueKind: JsonValueKind.Array } array)
+        {
+            foreach (var element in array.EnumerateArray())
+            {
+                items.Add(new BatchDto(
+                    ReadGuid(element, "id") ?? Guid.Empty,
+                    ReadGuid(element, "productId") ?? Guid.Empty,
+                    ReadString(element, "batchNumber") ?? string.Empty,
+                    ReadDate(element, "expiryDate") ?? DateOnly.MinValue,
+                    ReadString(element, "status") ?? "ACTIVE",
+                    ReadDecimal(element, "onHand") ?? 0m,
+                    ReadDecimal(element, "unitCost") ?? 0m));
+            }
+        }
+
+        return ApiResult<IReadOnlyList<BatchDto>>.Ok(items, 200);
+    }
+
+    public async Task<ApiResult<IReadOnlyList<MedicineDto>>> GetAlternativesAsync(Guid productId, CancellationToken cancellationToken)
+    {
+        var response = await SendAsync(HttpMethod.Get, $"/products/{productId}/alternatives", null, cancellationToken);
+        if (!response.IsSuccessStatusCode)
+        {
+            return ApiResult<IReadOnlyList<MedicineDto>>.Fail(await ReadErrorAsync(response, cancellationToken), (int)response.StatusCode);
+        }
+
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
+        var items = new List<MedicineDto>();
+        if (TryGetProperty(document.RootElement, "items") is { ValueKind: JsonValueKind.Array } array)
+        {
+            foreach (var element in array.EnumerateArray())
+            {
+                items.Add(ReadMedicine(element));
+            }
+        }
+
+        return ApiResult<IReadOnlyList<MedicineDto>>.Ok(items, 200);
+    }
+
+    public async Task<ApiResult<ShiftDto>> GetCurrentShiftAsync(CancellationToken cancellationToken)
+    {
+        var response = await SendAsync(HttpMethod.Get, "/shifts/current", null, cancellationToken);
+        if (!response.IsSuccessStatusCode)
+        {
+            return ApiResult<ShiftDto>.Fail(await ReadErrorAsync(response, cancellationToken), (int)response.StatusCode);
+        }
+
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
+        return ApiResult<ShiftDto>.Ok(ReadShift(document.RootElement), 200);
+    }
+
+    public async Task<ApiResult<ShiftDto>> OpenShiftAsync(decimal openingAmount, CancellationToken cancellationToken)
+    {
+        var response = await SendAsync(HttpMethod.Post, "/shifts/open", new { openingAmount }, cancellationToken);
+        if (!response.IsSuccessStatusCode)
+        {
+            return ApiResult<ShiftDto>.Fail(await ReadErrorAsync(response, cancellationToken), (int)response.StatusCode);
+        }
+
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
+        return ApiResult<ShiftDto>.Ok(ReadShift(document.RootElement), 200);
+    }
+
+    public async Task<ApiResult<SaleResultDto>> CreateSaleAsync(Guid shiftId, IReadOnlyList<SaleLineInput> lines,
+        IReadOnlyList<SalePaymentInput> payments, CancellationToken cancellationToken)
+    {
+        var body = new
+        {
+            shiftId,
+            lines = lines.Select(line => new { batchId = line.BatchId, units = line.Units }),
+            payments = payments.Select(payment => new { method = payment.Method, amount = payment.Amount })
+        };
+
+        var response = await SendAsync(HttpMethod.Post, "/sales", body, cancellationToken);
+        if (!response.IsSuccessStatusCode)
+        {
+            return ApiResult<SaleResultDto>.Fail(await ReadErrorAsync(response, cancellationToken), (int)response.StatusCode);
+        }
+
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
+        var root = document.RootElement;
+        var saleLines = new List<SaleLineResultDto>();
+        if (TryGetProperty(root, "lines") is { ValueKind: JsonValueKind.Array } array)
+        {
+            foreach (var element in array.EnumerateArray())
+            {
+                saleLines.Add(new SaleLineResultDto(
+                    ReadGuid(element, "id") ?? Guid.Empty,
+                    ReadGuid(element, "productId") ?? Guid.Empty,
+                    ReadString(element, "nameAr") ?? string.Empty,
+                    ReadString(element, "nameEn") ?? string.Empty,
+                    ReadDecimal(element, "units") ?? 0m,
+                    ReadDecimal(element, "unitPrice") ?? 0m,
+                    ReadDecimal(element, "lineTotal") ?? 0m));
+            }
+        }
+
+        return ApiResult<SaleResultDto>.Ok(new SaleResultDto(
+            ReadGuid(root, "id") ?? Guid.Empty,
+            ReadString(root, "invoiceNumber") ?? string.Empty,
+            ReadDateTime(root, "saleDate") ?? DateTimeOffset.UtcNow,
+            ReadDecimal(root, "totalAmount") ?? 0m,
+            ReadString(root, "status") ?? "COMPLETED",
+            saleLines), 201);
+    }
+
+    private async Task<HttpResponseMessage> SendAsync(HttpMethod method, string path, object? body, CancellationToken cancellationToken)
+    {
+        var request = new HttpRequestMessage(method, path);
+        var session = sessionStore.Current;
+        if (session is not null)
+        {
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", session.Token);
+            if (session.DefaultBranchId is { } branchId)
+            {
+                request.Headers.Add("X-Branch-Id", branchId.ToString());
+            }
+        }
+
+        if (body is not null)
+        {
+            request.Content = JsonContent.Create(body, options: JsonOptions);
+        }
+
+        return await httpClient.SendAsync(request, cancellationToken);
+    }
+
+    private static ShiftDto ReadShift(JsonElement element) => new(
+        ReadGuid(element, "id") ?? Guid.Empty,
+        ReadGuid(element, "registerId") ?? Guid.Empty,
+        ReadDecimal(element, "openingAmount") ?? 0m,
+        ReadString(element, "status") ?? "OPEN",
+        ReadDateTime(element, "openedAt") ?? DateTimeOffset.UtcNow);
+
+    private static DateOnly? ReadDate(JsonElement element, params string[] names)
+    {
+        var text = ReadString(element, names);
+        return DateOnly.TryParse(text, out var value) ? value : null;
+    }
+
+    private static DateTimeOffset? ReadDateTime(JsonElement element, params string[] names)
+    {
+        var text = ReadString(element, names);
+        return DateTimeOffset.TryParse(text, out var value) ? value : null;
+    }
+
     internal static MedicinePage ParsePage(string body, int requestedPage, int requestedPageSize)
     {
         using var document = JsonDocument.Parse(body);

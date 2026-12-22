@@ -1,0 +1,34 @@
+using Pharmacy.Desktop.Core.Infrastructure;
+
+namespace Pharmacy.Desktop.Core.Modules.Sales;
+
+public sealed class SaleLineItem(Guid productId, string nameAr, string nameEn, Guid batchId, string batchNumber,
+    DateOnly expiryDate, decimal unitPrice, decimal units, int unitsPerPack) : ObservableObject
+{
+    private decimal _units = units;
+
+    public Guid ProductId { get; } = productId;
+    public string NameAr { get; } = nameAr;
+    public string NameEn { get; } = nameEn;
+    public Guid BatchId { get; } = batchId;
+    public string BatchNumber { get; } = batchNumber;
+    public DateOnly ExpiryDate { get; } = expiryDate;
+    public decimal UnitPrice { get; } = unitPrice;
+    public int UnitsPerPack { get; } = unitsPerPack;
+
+    public decimal Units
+    {
+        get => _units;
+        set
+        {
+            if (SetProperty(ref _units, value < 0 ? 0 : value))
+            {
+                OnPropertyChanged(nameof(LineTotal));
+            }
+        }
+    }
+
+    public decimal LineTotal => Math.Round(UnitPrice * Units, 2, MidpointRounding.AwayFromZero);
+
+    public string ExpiryLabel => ExpiryDate.ToString("yyyy-MM-dd");
+}
