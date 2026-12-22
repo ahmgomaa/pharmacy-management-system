@@ -247,11 +247,22 @@
                                 <DataGridTemplateColumn Width="44" MinWidth="44" CanUserSort="False" IsReadOnly="True">
                                     <DataGridTemplateColumn.CellTemplate>
                                         <DataTemplate>
-                                            <Button Style="{StaticResource CellButton}"
-                                                    ToolTip="{Binding Source={x:Static loc:Loc.Instance}, Path=[reports.editInvoiceHint]}"
+                                            <Button ToolTip="{Binding Source={x:Static loc:Loc.Instance}, Path=[reports.editInvoiceHint]}"
                                                     Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[reports.editInvoice]}"
                                                     Command="{Binding DataContext.EditSalesInvoiceCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}"
-                                                    CommandParameter="{Binding}" />
+                                                    CommandParameter="{Binding}">
+                                                <Button.Style>
+                                                    <!-- Only a completed invoice can be corrected, so the rest are not offered. -->
+                                                    <Style TargetType="Button" BasedOn="{StaticResource CellButton}">
+                                                        <Setter Property="IsEnabled" Value="False" />
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding Status}" Value="COMPLETED">
+                                                                <Setter Property="IsEnabled" Value="True" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Button.Style>
+                                            </Button>
                                         </DataTemplate>
                                     </DataGridTemplateColumn.CellTemplate>
                                 </DataGridTemplateColumn>
