@@ -51,6 +51,26 @@ public sealed class ExpiryGateway(IApiClient apiClient, Func<IExpiryRepository>?
         }
 
         var rows = await repository.GetAlertsAsync(branchId, days, cancellationToken);
+        if (rows.Count == 0)
+        {
+            // The session's branch may match nothing in this database - a terminal pointed at the wrong
+            // one, or a session built by hand. Reporting an empty pharmacy from that is worse than asking
+            // the server, so it is asked; only when it also finds nothing is the answer an empty one, and
+            // then the reason is on the status line rather than implied by three empty tables.
+            var server = await apiClient.GetExpiryAlertsAsync(days, cancellationToken);
+            if (server.IsSuccess && server.Value is { Count: > 0 })
+            {
+                return server;
+            }
+
+            if (!server.IsSuccess)
+            {
+                UnavailableReason = server.Error?.Message ?? "the server did not answer";
+            }
+
+            return ApiResult<IReadOnlyList<ExpiryAlertDto>>.Ok([], 200);
+        }
+
         IReadOnlyList<ExpiryAlertDto> alerts = rows
             .Select(row => new ExpiryAlertDto(row.Sku, row.NameAr, row.NameEn, row.BatchNumber, row.ExpiryDate,
                 row.OnHand, row.BatchId, row.UnitCost, row.Status, row.DaysLeft, row.ProductId, row.ExpiryStated))

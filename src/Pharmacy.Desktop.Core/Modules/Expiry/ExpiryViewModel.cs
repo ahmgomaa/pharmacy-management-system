@@ -165,6 +165,13 @@ public sealed class ExpiryViewModel : ObservableObject
             return;
         }
 
+        // An empty window that is empty because the database could not be asked says so, rather than
+        // reading as a pharmacy with nothing expiring.
+        if (result.Value.Count == 0 && _expiry.UnavailableReason is { } reason)
+        {
+            StatusMessage = _loc["expiry.loadFailed"] + " " + reason;
+        }
+
         foreach (var horizon in Horizons)
         {
             horizon.Fill(result.Value.Where(row => HorizonOf(row) == horizon));

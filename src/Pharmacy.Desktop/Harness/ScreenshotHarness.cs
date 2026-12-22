@@ -601,7 +601,9 @@ public static class ScreenshotHarness
             if (shiftNavigation.CurrentContent is ShiftView { DataContext: ShiftViewModel shift })
             {
                 await shift.LoadAsync();
-                shift.ClosingAmount = 2050;
+                // Short by seven pounds, so the frame proves a real variance and its sign rather than
+                // two dashes: a shift close is exactly where a wrong number has to be visible.
+                shift.ClosingAmount = 1993;
             }
         });
         shiftShellViewModel.Dispose();
@@ -1123,6 +1125,14 @@ public static class ScreenshotHarness
                 stock.Scope = "Front shelf, antibiotics";
                 stock.SearchText = "Panadol";
                 await stock.SearchAsync();
+
+                // The search fills the picker; the count itself is the lines, and nothing added any, so the
+                // picture was an empty grid. Two items go on the count, the way a person starts one.
+                foreach (var product in stock.Results.Take(2).ToList())
+                {
+                    await stock.AddProductAsync(product);
+                }
+
                 if (stock.Lines.Count > 0)
                 {
                     stock.Lines[0].CountedQuantity = stock.Lines[0].SystemQuantity - 3;
@@ -1154,6 +1164,14 @@ public static class ScreenshotHarness
                 stock.Scope = "Front shelf, antibiotics";
                 stock.SearchText = "Panadol";
                 await stock.SearchAsync();
+
+                // The search fills the picker; the count itself is the lines, and nothing added any, so the
+                // picture was an empty grid. Two items go on the count, the way a person starts one.
+                foreach (var product in stock.Results.Take(2).ToList())
+                {
+                    await stock.AddProductAsync(product);
+                }
+
                 if (stock.Lines.Count > 0)
                 {
                     stock.Lines[0].CountedQuantity = stock.Lines[0].SystemQuantity - 3;
