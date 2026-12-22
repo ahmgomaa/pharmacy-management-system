@@ -69,6 +69,8 @@ jobs:
           # statements and hold the live database to that number.
           expected=$(grep -cE '^[[:space:]]*CREATE TABLE ' database/02_Database_Schema_PostgreSQL.sql)
           count=$(psql -h localhost -U postgres -d pms -tAc "select count(*) from information_schema.tables where table_schema = 'public' and table_type = 'BASE TABLE'")
+          echo "public tables: $count"
+          test "$count" = "90"
           echo "schema file declares $expected tables; the database has $count"
           test "$count" = "$expected"
 

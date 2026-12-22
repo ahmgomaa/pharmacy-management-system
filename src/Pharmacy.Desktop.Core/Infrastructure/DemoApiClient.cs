@@ -912,17 +912,17 @@ public class DemoApiClient : IApiClient
     private readonly List<PrescriptionItemDto> _prescriptionItems =
     [
         new(Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaa01"), PanadolId, "PND-024", "بنادول إكسترا 24 قرص",
-            "Panadol Extra 24 tabs", "NONE", false, 2m, 2m, "قرص كل 8 ساعات", 118m),
+            "Panadol Extra 24 tabs", "NONE", false, 2m, 2m, "قرص كل 8 ساعات", "قرص", "كل 8 ساعات", "5 أيام", 118m),
         new(Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaa02"), AugmentinId, "AUG-1G14", "أوجمنتين 1 جم 14 قرص",
-            "Augmentin 1g 14 tabs", "NONE", true, 1m, 0m, "قرص كل 12 ساعة لمدة أسبوع", 24m),
+            "Augmentin 1g 14 tabs", "NONE", true, 1m, 0m, "قرص كل 12 ساعة لمدة أسبوع", "قرص", "كل 12 ساعة", "7 أيام", 24m),
         new(Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaa03"), TramalId, "TRM-50", "ترامال 50 مجم 20 كبسولة",
-            "Tramal 50mg 20 caps", "SCHEDULE_2", true, 1m, 0m, "كبسولة عند اللزوم", 18m),
+            "Tramal 50mg 20 caps", "SCHEDULE_2", true, 1m, 0m, "كبسولة عند اللزوم", "كبسولة", "عند اللزوم", "5 أيام", 18m),
         new(Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaa04"), LyricaId, "LYR-75", "ليريكا 75 مجم 14 كبسولة",
-            "Lyrica 75mg 14 caps", "PSYCHOTROPIC", true, 2m, 0m, "كبسولة مساءً", 9m),
+            "Lyrica 75mg 14 caps", "PSYCHOTROPIC", true, 2m, 0m, "كبسولة مساءً", "كبسولة", "مرة يومياً", "30 يوم", 9m),
         new(Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaa05"), CataflamId, "CTF-50", "كاتافلام 50 مجم 20 قرص",
-            "Cataflam 50mg 20 tabs", "NONE", false, 1m, 0m, "قرص بعد الأكل", 31m),
+            "Cataflam 50mg 20 tabs", "NONE", false, 1m, 0m, "قرص بعد الأكل", "قرص", "مرتين يومياً", "5 أيام", 31m),
         new(Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaa06"), CongestalId, "CNG-20", "كونجستال 20 قرص",
-            "Congestal 20 tabs", "NONE", false, 1m, 1m, "قرص كل 8 ساعات", 56m)
+            "Congestal 20 tabs", "NONE", false, 1m, 1m, "قرص كل 8 ساعات", "قرص", "كل 8 ساعات", "3 أيام", 56m)
     ];
 
     private readonly List<ControlledRegisterEntryDto> _register =
@@ -977,7 +977,7 @@ public class DemoApiClient : IApiClient
                 return new PrescriptionItemDto(Guid.NewGuid(), item.MedicineId, known?.Sku ?? "NEW",
                     known?.NameAr ?? "صنف جديد", known?.NameEn ?? "New item", known?.ControlledClass ?? "NONE",
                     known?.RequiresPrescription ?? false, item.PrescribedQuantity, 0m, item.Instructions,
-                    known?.OnHand ?? 0m);
+                    item.Dose, item.Frequency, item.Duration, known?.OnHand ?? 0m);
             })
             .ToList();
 
@@ -1183,6 +1183,113 @@ public class DemoApiClient : IApiClient
 
         return Task.FromResult(ApiResult<PrescriptionCheckDto>.Ok(
             new PrescriptionCheckDto(true, header.Id, header.PatientName, header.Status), 200));
+    }
+
+    private const string AhmedKey = "customer:88888888-8888-8888-8888-888888888881";
+    private const string HudaKey = "name:هدى سامي";
+
+    private readonly List<PatientSummaryDto> _patients =
+    [
+        new(AhmedKey, "Ahmed Gamal", Guid.Parse("88888888-8888-8888-8888-888888888881"), "01001234567", "CUS-00001",
+            2, new DateOnly(2026, 12, 18), "حساسية من البنسلين"),
+        new(HudaKey, "هدى سامي", null, null, null, 1, new DateOnly(2026, 11, 2), null),
+        new("customer:88888888-8888-8888-8888-888888888882", "Mona Salah",
+            Guid.Parse("88888888-8888-8888-8888-888888888882"), "01112223334", "CUS-00002", 0, null, null)
+    ];
+
+    public Task<ApiResult<IReadOnlyList<PatientSummaryDto>>> SearchPatientsAsync(string? query,
+        CancellationToken cancellationToken)
+    {
+        IEnumerable<PatientSummaryDto> matches = _patients;
+
+        if (!string.IsNullOrWhiteSpace(query))
+        {
+            var term = query.Trim();
+            matches = matches.Where(patient =>
+                patient.Name.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                (patient.Phone?.Contains(term, StringComparison.Ordinal) ?? false) ||
+                (patient.CustomerCode?.Contains(term, StringComparison.OrdinalIgnoreCase) ?? false));
+        }
+
+        return Task.FromResult(ApiResult<IReadOnlyList<PatientSummaryDto>>.Ok(matches.ToList(), 200));
+    }
+
+    public Task<ApiResult<PatientCardDto>> GetPatientCardAsync(string key, CancellationToken cancellationToken)
+    {
+        var summary = _patients.FirstOrDefault(patient => patient.Key == key);
+        if (summary is null)
+        {
+            return Task.FromResult(ApiResult<PatientCardDto>.Fail(
+                new ApiErrorBody("NOT_FOUND", "No patient matches this card.", null), 404));
+        }
+
+        var detail = new PatientDetailDto(summary.Key, summary.Name, summary.CustomerId, summary.Phone,
+            summary.CustomerCode, summary.CustomerId is null ? null : "Giza, Dokki", summary.PrescriptionCount,
+            summary.LastPrescription, summary.Note);
+
+        List<PatientPrescriptionDto> prescriptions;
+        if (key == AhmedKey)
+        {
+            prescriptions =
+            [
+                new PatientPrescriptionDto(Guid.Parse("99999999-9999-9999-9999-999999999901"), "RX-2026-000014",
+                    new DateOnly(2026, 12, 18), new DateOnly(2027, 1, 17), "VALIDATED", "Dr. Hany Farouk",
+                    "EG-PH-4471", 0, 0, 2),
+                new PatientPrescriptionDto(Guid.Parse("99999999-9999-9999-9999-999999999904"), "RX-2026-000011",
+                    new DateOnly(2026, 12, 9), new DateOnly(2027, 1, 8), "EXHAUSTED", "Dr. Hany Farouk",
+                    "EG-PH-4471", 0, 0, 1)
+            ];
+        }
+        else if (key == HudaKey)
+        {
+            prescriptions =
+            [
+                new PatientPrescriptionDto(Guid.Parse("99999999-9999-9999-9999-999999999903"), "RX-2026-000012",
+                    new DateOnly(2026, 11, 2), new DateOnly(2026, 12, 2), "EXPIRED", "Dr. Rania Adel",
+                    "EG-PH-8830", 0, 0, 1)
+            ];
+        }
+        else
+        {
+            prescriptions = new List<PatientPrescriptionDto>();
+        }
+
+        var dispensed = key == AhmedKey
+            ? new List<PatientDispensedDto>
+            {
+                new(Guid.Parse("22222222-2222-2222-2222-222222222222"), "INV-2026-000042", DateTimeOffset.Now.AddDays(-4),
+                    "RX-2026-000014", "PND-024", "بنادول إكسترا 24 قرص", "Panadol Extra 24 tabs", 2m, 85.00m,
+                    "Dr. Hany Farouk"),
+                new(Guid.Parse("22222222-2222-2222-2222-222222222223"), "INV-2026-000031", DateTimeOffset.Now.AddDays(-13),
+                    "RX-2026-000011", "TRM-50", "ترامال 50 مجم 20 كبسولة", "Tramal 50mg 20 caps", 1m, 60.00m,
+                    "Dr. Hany Farouk")
+            }
+            : new List<PatientDispensedDto>();
+
+        var controlled = key == AhmedKey
+            ? new List<PatientControlledDto>
+            {
+                new(Guid.Parse("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbb01"), 128, DateTimeOffset.Now.AddDays(-13),
+                    "SCHEDULE_2", 1m, "ترامال 50 مجم 20 كبسولة", "Tramal 50mg 20 caps", "B-TRM-2411",
+                    "RX-2026-000011", "Dr. Sherif Kamal")
+            }
+            : new List<PatientControlledDto>();
+
+        return Task.FromResult(ApiResult<PatientCardDto>.Ok(
+            new PatientCardDto(detail, prescriptions, dispensed, controlled), 200));
+    }
+
+    public Task<ApiResult<bool>> SavePatientNoteAsync(string key, string? note, CancellationToken cancellationToken)
+    {
+        var index = _patients.FindIndex(patient => patient.Key == key);
+        if (index < 0)
+        {
+            return Task.FromResult(ApiResult<bool>.Fail(
+                new ApiErrorBody("NOT_FOUND", "No patient matches this card.", null), 404));
+        }
+
+        _patients[index] = _patients[index] with { Note = note };
+        return Task.FromResult(ApiResult<bool>.Ok(true, 200));
     }
 
     /// <summary>

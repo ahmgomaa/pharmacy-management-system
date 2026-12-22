@@ -143,6 +143,12 @@ public interface IApiClient : IMedicinesGateway
     Task<ApiResult<IReadOnlyList<ControlledRegisterEntryDto>>> GetControlledRegisterAsync(string? query,
         DateOnly? from, DateOnly? to, CancellationToken cancellationToken);
 
+    Task<ApiResult<IReadOnlyList<PatientSummaryDto>>> SearchPatientsAsync(string? query, CancellationToken cancellationToken);
+
+    Task<ApiResult<PatientCardDto>> GetPatientCardAsync(string key, CancellationToken cancellationToken);
+
+    Task<ApiResult<bool>> SavePatientNoteAsync(string key, string? note, CancellationToken cancellationToken);
+
     Task<ApiResult<AdminUserPage>> GetUsersAsync(string? query, int page, int pageSize, CancellationToken cancellationToken);
 
     Task<ApiResult<RoleCatalogDto>> GetRolesAsync(CancellationToken cancellationToken);

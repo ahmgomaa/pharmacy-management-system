@@ -11,6 +11,7 @@ using Pharmacy.Desktop.Core.Modules.Labels;
 using Pharmacy.Desktop.Core.Modules.Login;
 using Pharmacy.Desktop.Core.Modules.Customers;
 using Pharmacy.Desktop.Core.Modules.Dashboard;
+using Pharmacy.Desktop.Core.Modules.Patients;
 using Pharmacy.Desktop.Core.Modules.Prescriptions;
 using Pharmacy.Desktop.Core.Modules.Products;
 using Pharmacy.Desktop.Core.Modules.Purchasing;
@@ -588,6 +589,74 @@ public static class ScreenshotHarness
             }
         });
         registerShell.Dispose();
+
+        var patientNavigation = new NavigationService();
+        ModuleRegistry.Register(patientNavigation, apiClient, loc);
+        var patientShell = new ShellViewModel(AppConfig.FromEnvironment(), session, patientNavigation, loc, new DemoApiClient());
+        var patientWindow = new ShellWindow { DataContext = patientShell };
+
+        await RenderAsync(patientWindow, 1280, 760, Path.Combine(directory, "16-patient-card-en.png"), async () =>
+        {
+            patientNavigation.Select("patients.card");
+            if (patientNavigation.CurrentContent is PatientCardView { DataContext: PatientCardViewModel patient })
+            {
+                await patient.SearchAsync();
+                if (patient.Patients.Count > 1)
+                {
+                    patient.SelectedPatient = patient.Patients[0];
+                }
+
+                await patient.OpenAsync();
+            }
+        });
+        patientShell.Dispose();
+
+        var reportNavigation = new NavigationService();
+        ModuleRegistry.Register(reportNavigation, apiClient, loc);
+        var reportShell = new ShellViewModel(AppConfig.FromEnvironment(), session, reportNavigation, loc, new DemoApiClient());
+        var reportWindow = new ShellWindow { DataContext = reportShell };
+
+        await RenderAsync(reportWindow, 1280, 760, Path.Combine(directory, "17-controlled-register-report-en.png"), async () =>
+        {
+            reportNavigation.Select("reports.controlled");
+            if (reportNavigation.CurrentContent is ControlledReportView { DataContext: ControlledReportViewModel report })
+            {
+                report.FromText = "2026-12-01";
+                report.ToText = "2026-12-31";
+                await report.LoadAsync();
+            }
+        });
+        reportShell.Dispose();
+
+        var editor = new PrescriptionEditViewModel(new DemoApiClient(), loc);
+        editor.FixPatient("Ahmed Gamal", Guid.Parse("88888888-8888-8888-8888-888888888881"));
+        editor.PrescriberName = "Dr. Hany Farouk";
+        editor.PrescriberLicense = "EG-PH-4471";
+        editor.RefillsAllowed = 2;
+        var editorDialog = new PrescriptionDialog { DataContext = editor };
+
+        // The dialog is a window, and the capture desktop is smaller than the app window, so the window would
+        // be clamped. Its content is rendered on its own at the full size instead.
+        editorDialog.Show();
+        editorDialog.UpdateLayout();
+        editor.MedicineQuery = "Panadol";
+        await editor.AddMedicineAsync();
+        editor.MedicineQuery = "Tramal";
+        await editor.AddMedicineAsync();
+        foreach (var line in editor.Items)
+        {
+            line.Dose = line.IsControlled ? "كبسولة" : "قرص";
+            line.Frequency = "كل 8 ساعات";
+            line.Duration = "5 أيام";
+            line.Instructions = line.IsControlled ? "عند اللزوم" : "بعد الأكل";
+        }
+
+        editorDialog.UpdateLayout();
+        var editorContent = (FrameworkElement)editorDialog.Content;
+        editorDialog.Content = null;
+        editorDialog.Close();
+        RenderElement(editorContent, 1280, 760, Path.Combine(directory, "18-prescription-entry-en.png"),
+            editorDialog.Background);
 
         var englishNavigation = new NavigationService();
         ModuleRegistry.Register(englishNavigation, apiClient, loc);
