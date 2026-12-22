@@ -32,8 +32,12 @@ public static class BackupFilePolicy
 
     public const int DefaultKeepCount = 10;
 
+    /// <summary>
+    /// The name carries the time in the offset it is given, never the machine's own zone: the caller
+    /// hands in the pharmacy's local time, so the same moment names the same file on any machine.
+    /// </summary>
     public static string BuildBaseName(DateTimeOffset createdAt) =>
-        NamePrefix + createdAt.ToLocalTime().ToString(TimestampFormat, CultureInfo.InvariantCulture);
+        NamePrefix + createdAt.ToString(TimestampFormat, CultureInfo.InvariantCulture);
 
     public static string DumpFileName(DateTimeOffset createdAt) => BuildBaseName(createdAt) + DumpExtension;
 

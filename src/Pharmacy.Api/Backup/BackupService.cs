@@ -129,7 +129,9 @@ public sealed class BackupService(
         await Gate.WaitAsync(cancellationToken);
         try
         {
-            var createdAt = clock.UtcNow;
+            // The pharmacy reads the name, so it is written in the machine's own time; the offset travels
+            // with the value into the manifest, and the name itself no longer depends on where it runs.
+            var createdAt = clock.UtcNow.ToLocalTime();
             var fileName = BackupFilePolicy.DumpFileName(createdAt);
             var dumpPath = Path.Combine(target, fileName);
 

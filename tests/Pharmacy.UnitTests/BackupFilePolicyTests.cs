@@ -8,10 +8,16 @@ namespace Pharmacy.UnitTests;
 /// </summary>
 public sealed class BackupFilePolicyTests
 {
-    [Fact]
-    public void A_backup_name_carries_the_date_and_the_time()
+    /// <summary>
+    /// Two offsets, neither of them the machine's own on most machines, so a name that quietly fell back
+    /// to the runner's zone fails here rather than on the Windows job.
+    /// </summary>
+    [Theory]
+    [InlineData(2)]
+    [InlineData(-5)]
+    public void A_backup_name_carries_the_date_and_the_time(int offsetHours)
     {
-        var createdAt = new DateTimeOffset(2026, 12, 22, 7, 45, 12, TimeSpan.FromHours(2));
+        var createdAt = new DateTimeOffset(2026, 12, 22, 7, 45, 12, TimeSpan.FromHours(offsetHours));
 
         var name = BackupFilePolicy.DumpFileName(createdAt);
 
@@ -19,15 +25,18 @@ public sealed class BackupFilePolicyTests
         Assert.True(BackupFilePolicy.IsBackupFileName(name));
     }
 
+    /// <summary>
+    /// A name holds the wall time it was written with and no offset, so it reads back as this machine's
+    /// own time. The caller hands in local time, which is what makes the round trip hold.
+    /// </summary>
     [Fact]
     public void The_timestamp_reads_back_from_the_name()
     {
-        var createdAt = new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.Zero);
+        var createdAt = new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.Zero).ToLocalTime();
         var name = BackupFilePolicy.DumpFileName(createdAt);
 
         Assert.True(BackupFilePolicy.TryParseCreatedAt(name, out var parsed));
-        Assert.Equal(createdAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss"),
-            parsed.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss"));
+        Assert.Equal(createdAt.ToString("yyyy-MM-dd HH:mm:ss"), parsed.ToString("yyyy-MM-dd HH:mm:ss"));
     }
 
     [Theory]
