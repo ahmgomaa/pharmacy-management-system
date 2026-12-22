@@ -18,6 +18,8 @@ public static class InProcessPermissions
     public const string SalesRefund = "sales.refund";
     public const string FinanceManagePayments = "finance.manage_payments";
     public const string MedicinesEdit = "medicines.edit";
+    public const string BasicDataView = "basicdata.view";
+    public const string BasicDataManage = "basicdata.manage";
 
     /// <summary>
     /// Whether this user holds the permission through any of their roles. A user with no roles holds nothing,
