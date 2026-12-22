@@ -197,6 +197,9 @@
                                Text="{Binding StatusMessage}"
                                Visibility="{Binding HasStatus, Converter={StaticResource BoolToVisibility}}" />
                     <StackPanel Grid.Column="1" Orientation="Horizontal">
+                        <TextBlock VerticalAlignment="Center" Margin="0,0,8,0" FontSize="{StaticResource LabelSmall}"
+                                   Foreground="{StaticResource OnSurfaceVariantBrush}"
+                                   Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[customer.hint]}" />
                         <Button Command="{Binding NewCommand}"
                                 Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[customer.new], StringFormat={}{0} (F3)}" />
                         <Button Margin="4,0,0,0" Command="{Binding EditCommand}"
