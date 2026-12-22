@@ -216,7 +216,7 @@
 
                         <Border Grid.Row="0" Margin="0,0,0,2" Padding="3" Background="{StaticResource PanelBrush}"
                                 BorderBrush="{StaticResource BevelDarkBrush}" BorderThickness="1"
-                                Visibility="{Binding Results.Count, Converter={StaticResource BoolToVisibility}, FallbackValue=Collapsed}">
+                                Visibility="{Binding HasResults, Converter={StaticResource BoolToVisibility}, FallbackValue=Collapsed}">
                             <StackPanel Orientation="Horizontal">
                                 <DataGrid x:Name="ResultsGrid" Width="420" Height="120" AutoGenerateColumns="False" IsReadOnly="True"
                                           ItemsSource="{Binding Results}" MouseDoubleClick="OnResultDoubleClick">

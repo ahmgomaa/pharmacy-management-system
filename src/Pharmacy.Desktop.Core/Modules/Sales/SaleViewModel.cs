@@ -34,6 +34,9 @@ public sealed class SaleViewModel : ObservableObject
         UserLabel = ReceiverLabel;
 
         Results = new ObservableCollection<MedicineDto>();
+        // The results panel is shown from a bool, because a count bound straight to Visibility never
+        // shows it: the converter reads a number, fails, and collapses the panel that carries the list.
+        Results.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasResults));
         Alternatives = new ObservableCollection<MedicineDto>();
         Cart = new ObservableCollection<SaleLineItem>();
 
@@ -61,6 +64,9 @@ public sealed class SaleViewModel : ObservableObject
     public const int VisibleRows = 14;
 
     public ObservableCollection<MedicineDto> Results { get; }
+
+    /// <summary>Whether there are results to list, which is what shows the results panel.</summary>
+    public bool HasResults => Results.Count > 0;
     public ObservableCollection<MedicineDto> Alternatives { get; }
     public ObservableCollection<SaleLineItem> Cart { get; }
 
