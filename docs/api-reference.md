@@ -100,8 +100,9 @@ applies to a line's `locationCode`. The desktop receiving screen prefills each l
 still override the shelf per line, so one delivery can be put away on several shelves.
 A stock count records the person who counted it (`counted_by`) when it is created, and posting names the
 approver in `{ "approverId": "..." }`. The approver has to be an active user other than the counter; the
-schema's `CHECK (approved_by <> counted_by)` is what that enforces. A count posted without an approver by the
-person who counted it answers 409 `APPROVER_REQUIRED`, and naming the counter answers 409 `SELF_APPROVAL`.
+schema's `CHECK (approved_by <> counted_by)` is what that enforces. A count with any difference posted without an
+approver answers 409 `APPROVER_REQUIRED` whoever posts it, and naming the counter answers 409 `SELF_APPROVAL`. A
+count with no difference needs no approver: it moves no stock and applies at once.
 
 `GET /reorder-suggestions` suggests an item when its available stock is under its minimum stock. Available counts
 active, unexpired batches less what is reserved; the sales rate is units sold minus units returned over the window
