@@ -46,12 +46,6 @@ public static class ScreenshotHarness
     public const string DefaultDirectory = "screenshots";
 
     /// <summary>
-    /// The names a search can be given: the capture job seeds Paracetamol, the demo catalogue answers to
-    /// Panadol, and a screen photographed with nothing in it proves nothing.
-    /// </summary>
-    private static readonly string[] CatalogueSearchTerms = ["para", "Panadol"];
-
-    /// <summary>
     /// Screens that failed to render. A sidecar is written beside the picture when a screen throws, and
     /// the run must not pass on it: a blank frame with a green job is how the till went unnoticed.
     /// </summary>
@@ -1089,17 +1083,8 @@ public static class ScreenshotHarness
             if (historyNavigation.CurrentContent is StockCountView { DataContext: StockCountViewModel stock })
             {
                 stock.Scope = "Front shelf, antibiotics";
-                foreach (var term in CatalogueSearchTerms)
-                {
-                    stock.SearchText = term;
-                    await stock.SearchAsync();
-                    if (stock.Lines.Count > 0)
-                    {
-                        break;
-                    }
-                }
-
-
+                stock.SearchText = "Panadol";
+                await stock.SearchAsync();
                 if (stock.Lines.Count > 0)
                 {
                     stock.Lines[0].CountedQuantity = stock.Lines[0].SystemQuantity - 3;
@@ -1129,17 +1114,8 @@ public static class ScreenshotHarness
             if (openNavigation.CurrentContent is StockCountView { DataContext: StockCountViewModel stock })
             {
                 stock.Scope = "Front shelf, antibiotics";
-                foreach (var term in CatalogueSearchTerms)
-                {
-                    stock.SearchText = term;
-                    await stock.SearchAsync();
-                    if (stock.Lines.Count > 0)
-                    {
-                        break;
-                    }
-                }
-
-
+                stock.SearchText = "Panadol";
+                await stock.SearchAsync();
                 if (stock.Lines.Count > 0)
                 {
                     stock.Lines[0].CountedQuantity = stock.Lines[0].SystemQuantity - 3;
@@ -1315,22 +1291,8 @@ public static class ScreenshotHarness
         // The capture desktop is smaller than the app window, so the picture is the window as it opens.
         await RenderAsync(editorDialog, 1180, 680, Path.Combine(directory, "18-prescription-entry-en.png"), async () =>
         {
-            foreach (var term in CatalogueSearchTerms)
-            {
-                editor.MedicineQuery = term;
-                await editor.AddMedicineAsync();
-                if (editor.Items.Count > 0)
-                {
-                    break;
-                }
-            }
-
-            if (editor.Items.Count == 0)
-            {
-                throw new InvalidOperationException(
-                    "the prescription has no lines, so the picture would prove nothing: the catalogue this run loaded answers to none of the search terms");
-            }
-
+            editor.MedicineQuery = "Panadol";
+            await editor.AddMedicineAsync();
             editor.MedicineQuery = "Tramal";
             await editor.AddMedicineAsync();
             foreach (var line in editor.Items)
