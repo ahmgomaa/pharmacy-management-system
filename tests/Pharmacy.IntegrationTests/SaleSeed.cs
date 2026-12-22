@@ -9,7 +9,7 @@ namespace Pharmacy.IntegrationTests;
 /// </summary>
 internal static class SaleSeed
 {
-    public static async Task<Seed> CreateAsync(PmsDbContext db)
+    public static async Task<Seed> CreateAsync(PmsDbContext db, decimal sellingPrice = 57m)
     {
         var branchId = await db.Database.SqlQuery<Guid>(
             $"SELECT id AS \"Value\" FROM branches WHERE is_active ORDER BY name_en LIMIT 1").SingleAsync();
@@ -63,7 +63,7 @@ internal static class SaleSeed
         var sku = "JE-" + Guid.NewGuid().ToString("N")[..8].ToUpperInvariant();
         await db.Database.ExecuteSqlInterpolatedAsync($"""
             INSERT INTO medicines (sku, name_en, name_ar, units_per_pack, selling_price, tax_rate_id)
-            VALUES ({sku}, 'Journal item', 'صنف', 1, 57.10, {taxRateId})
+            VALUES ({sku}, 'Journal item', 'صنف', 1, {sellingPrice}, {taxRateId})
             """);
         var productId = await db.Database.SqlQuery<Guid>(
             $"SELECT id AS \"Value\" FROM medicines WHERE sku = {sku}").SingleAsync();

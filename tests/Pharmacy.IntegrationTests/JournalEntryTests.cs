@@ -55,7 +55,8 @@ public sealed class JournalEntryTests(ApiFactory factory) : IClassFixture<ApiFac
     public async Task A_rounded_cash_sale_posts_the_rounding_and_still_balances()
     {
         await using var db = NewContext();
-        var seed = await SaleSeed.CreateAsync(db);
+        // A price that does not sit on the increment: 57.10 rounds to 57.00 at a quarter pound.
+        var seed = await SaleSeed.CreateAsync(db, sellingPrice: 57.10m);
 
         // The pharmacy rounds cash to the nearest twenty-five piastres, and this sale comes to 57.10.
         await db.Database.ExecuteSqlInterpolatedAsync($"""
