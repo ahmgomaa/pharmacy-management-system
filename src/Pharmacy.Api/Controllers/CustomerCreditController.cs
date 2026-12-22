@@ -1,0 +1,262 @@
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using Pharmacy.Api.Authorization;
+using Pharmacy.Api.Problems;
+using Pharmacy.Application.Abstractions;
+using Pharmacy.Infrastructure.Persistence;
+
+namespace Pharmacy.Api.Controllers;
+
+[ApiController]
+[Authorize]
+public sealed class CustomerCreditController(PmsDbContext db, ICurrentRequestContext requestContext) : ControllerBase
+{
+    [HttpGet("/customers/{id:guid}/statement")]
+    [RequirePermission("customers.view")]
+    public async Task<IActionResult> Statement(Guid id, [FromQuery] DateOnly? from = null,
+        [FromQuery] DateOnly? to = null, CancellationToken cancellationToken = default)
+    {
+        var customer = await LoadCustomerAsync(id, cancellationToken);
+        if (customer is null)
+        {
+            return this.ProblemWithCode(StatusCodes.Status404NotFound, "NOT_FOUND", "No customer exists with this identifier.");
+        }
+
+        var start = from ?? DateOnly.FromDateTime(DateTime.UtcNow.AddDays(-30));
+        var end = to ?? DateOnly.FromDateTime(DateTime.UtcNow);
+        if (end < start)
+        {
+            return this.ProblemWithCode(StatusCodes.Status400BadRequest, "INVALID_REQUEST", "The end of the range is before its start.");
+        }
+
+        var startAt = new DateTimeOffset(start.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
+        var endAt = new DateTimeOffset(end.AddDays(1).ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
+
+        var opening = await db.Database.SqlQuery<decimal>($"""
+            SELECT COALESCE(SUM(l.debit - l.credit), 0)::numeric AS "Value"
+            FROM customer_ledger l
+            WHERE l.customer_id = {id} AND l.entry_date < {startAt}
+            """).SingleAsync(cancellationToken);
+
+        var items = await db.Database.SqlQuery<StatementLine>($"""
+            SELECT l.id AS "Id", l.entry_date AS "EntryDate", l.document_type AS "DocumentType",
+                   l.document_id AS "DocumentId", COALESCE(s.invoice_number, '') AS "DocumentNumber",
+                   l.debit AS "Debit", l.credit AS "Credit", l.balance_after AS "BalanceAfter"
+            FROM customer_ledger l
+            LEFT JOIN sales s ON s.id = l.document_id AND l.document_type = 'SALE'
+            WHERE l.customer_id = {id} AND l.entry_date >= {startAt} AND l.entry_date < {endAt}
+            ORDER BY l.entry_date, l.id
+            """).ToListAsync(cancellationToken);
+
+        var closing = items.Count > 0 ? items[^1].BalanceAfter : opening;
+
+        return Ok(new CustomerStatement(customer, DateOnly.FromDateTime(startAt.Date), DateOnly.FromDateTime(endAt.AddDays(-1).Date),
+            opening, closing, items.Sum(x => x.Debit), items.Sum(x => x.Credit), items));
+    }
+
+    [HttpGet("/customers/receivables")]
+    [RequirePermission("customers.view")]
+    public async Task<IActionResult> Receivables(CancellationToken cancellationToken)
+    {
+        var lines = await db.Database.SqlQuery<LedgerLine>($"""
+            SELECT l.customer_id AS "CustomerId", c.customer_code AS "CustomerCode", c.full_name AS "FullName",
+                   c.phone AS "Phone", c.credit_limit AS "CreditLimit", c.is_blacklisted AS "IsBlacklisted",
+                   l.entry_date AS "EntryDate", l.debit AS "Debit", l.credit AS "Credit"
+            FROM customer_ledger l
+            JOIN customers c ON c.id = l.customer_id
+            WHERE c.deleted_at IS NULL
+            ORDER BY l.customer_id, l.entry_date, l.id
+            """).ToListAsync(cancellationToken);
+
+        var today = DateTimeOffset.UtcNow;
+        var customers = new List<ReceivableRow>();
+
+        foreach (var group in lines.GroupBy(x => x.CustomerId))
+        {
+            var open = new List<(DateTimeOffset Date, decimal Remaining)>();
+            foreach (var line in group)
+            {
+                if (line.Debit > 0)
+                {
+                    open.Add((line.EntryDate, line.Debit));
+                    continue;
+                }
+
+                var toApply = line.Credit;
+                for (var index = 0; index < open.Count && toApply > 0; index++)
+                {
+                    var applied = Math.Min(open[index].Remaining, toApply);
+                    open[index] = (open[index].Date, open[index].Remaining - applied);
+                    toApply -= applied;
+                }
+            }
+
+            var outstanding = open.Where(x => x.Remaining > 0).ToList();
+            var balance = outstanding.Sum(x => x.Remaining);
+            if (balance <= 0)
+            {
+                continue;
+            }
+
+            var first = group.First();
+            decimal Bucket(int minDays, int maxDays) => outstanding
+                .Where(x => (today - x.Date).TotalDays >= minDays && (today - x.Date).TotalDays <= maxDays)
+                .Sum(x => x.Remaining);
+
+            customers.Add(new ReceivableRow(first.CustomerId, first.CustomerCode, first.FullName, first.Phone,
+                balance, first.CreditLimit, first.CreditLimit - balance, first.IsBlacklisted,
+                outstanding.Min(x => x.Date), (int)(today - outstanding.Min(x => x.Date)).TotalDays,
+                Bucket(0, 30), Bucket(31, 60), Bucket(61, 90), Bucket(91, 36500)));
+        }
+
+        var ordered = customers.OrderByDescending(x => x.Balance).ToList();
+        return Ok(new { asOf = today, totalOwed = ordered.Sum(x => x.Balance), count = ordered.Count, customers = ordered });
+    }
+
+    [HttpPost("/customers/{id:guid}/payments")]
+    [RequirePermission("finance.manage_payments")]
+    public async Task<IActionResult> TakePayment(Guid id, [FromBody] CustomerPaymentRequest request,
+        CancellationToken cancellationToken)
+    {
+        if (requestContext.UserId is null || requestContext.BranchId is null)
+        {
+            return this.ProblemWithCode(StatusCodes.Status401Unauthorized, "NOT_ALLOWED", "A signed-in user and a branch are required.");
+        }
+
+        if (request.Amount <= 0)
+        {
+            return this.ProblemWithCode(StatusCodes.Status400BadRequest, "INVALID_REQUEST", "The amount must be greater than zero.");
+        }
+
+        var method = (request.Method ?? "CASH").Trim().ToUpperInvariant();
+        if (method is not ("CASH" or "CARD" or "WALLET" or "BANK_TRANSFER" or "CHEQUE"))
+        {
+            return this.ProblemWithCode(StatusCodes.Status400BadRequest, "INVALID_REQUEST",
+                "The method must be CASH, CARD, WALLET, BANK_TRANSFER or CHEQUE.");
+        }
+
+        var customer = await LoadCustomerAsync(id, cancellationToken);
+        if (customer is null)
+        {
+            return this.ProblemWithCode(StatusCodes.Status404NotFound, "NOT_FOUND", "No customer exists with this identifier.");
+        }
+
+        var branchId = requestContext.BranchId.Value;
+        var balance = await db.Database.SqlQuery<decimal>($"""
+            SELECT COALESCE(SUM(l.debit - l.credit), 0)::numeric AS "Value"
+            FROM customer_ledger l
+            WHERE l.customer_id = {id}
+            """).SingleAsync(cancellationToken);
+
+        if (balance <= 0)
+        {
+            return this.ProblemWithCode(StatusCodes.Status409Conflict, "NOTHING_OUTSTANDING", "This customer owes nothing.");
+        }
+
+        if (request.Amount > balance)
+        {
+            return this.ProblemWithCode(StatusCodes.Status409Conflict, "AMOUNT_EXCEEDS_BALANCE",
+                $"The customer owes {balance:0.00}; the payment is larger than that.");
+        }
+
+        ShiftCashState? shift = null;
+        if (method == "CASH")
+        {
+            shift = await db.Database.SqlQuery<ShiftCashState>($"""
+                SELECT s.id AS "Id", s.cash_container_id AS "ContainerId"
+                FROM cash_sessions s
+                WHERE s.branch_id = {branchId} AND s.status = 'OPEN'
+                ORDER BY s.opened_at DESC
+                LIMIT 1
+                """).FirstOrDefaultAsync(cancellationToken);
+
+            if (shift is null)
+            {
+                return this.ProblemWithCode(StatusCodes.Status409Conflict, "NO_OPEN_SHIFT", "No shift is open for this branch.");
+            }
+        }
+
+        var paymentId = Guid.NewGuid();
+        var balanceAfter = balance - request.Amount;
+
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+
+        var periodKey = DateTime.UtcNow.Year.ToString();
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO number_sequences (document_type, branch_id, period_key, prefix, last_value)
+            VALUES ('CUSTOMER_RECEIPT', {branchId}, {periodKey}, 'RCP-', 1)
+            ON CONFLICT (document_type, branch_id, period_key)
+            DO UPDATE SET last_value = number_sequences.last_value + 1
+            """, cancellationToken);
+
+        var sequence = await db.Database.SqlQuery<long>($"""
+            SELECT last_value AS "Value"
+            FROM number_sequences
+            WHERE document_type = 'CUSTOMER_RECEIPT' AND branch_id = {branchId} AND period_key = {periodKey}
+            """).SingleAsync(cancellationToken);
+
+        var paymentNumber = $"RCP-{DateTime.UtcNow.Year}-{sequence:D6}";
+
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO payments (id, branch_id, payment_number, payment_direction, customer_id, amount,
+                                  payment_method, cash_container_id, cash_session_id, reference_number, notes, created_by)
+            VALUES ({paymentId}, {branchId}, {paymentNumber}, 'CUSTOMER_IN', {id}, {request.Amount}, {method},
+                    {(Guid?)shift?.ContainerId}, {(Guid?)shift?.Id}, {request.Reference}, {request.Notes},
+                    {requestContext.UserId.Value})
+            """, cancellationToken);
+
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO customer_ledger (customer_id, branch_id, document_type, document_id, debit, credit, balance_after)
+            VALUES ({id}, {branchId}, 'RECEIPT', {paymentId}, 0, {request.Amount}, {balanceAfter})
+            """, cancellationToken);
+
+        if (shift is not null)
+        {
+            var movementId = Guid.NewGuid();
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO cash_movements (id, branch_id, cash_container_id, cash_session_id, movement_type, amount,
+                                            reference_type, reference_id, description, created_by)
+                VALUES ({movementId}, {branchId}, {shift.ContainerId}, {shift.Id}, 'CUSTOMER_RECEIPT', {request.Amount},
+                        'CUSTOMER_RECEIPT', {paymentId}, {paymentNumber}, {requestContext.UserId.Value})
+                """, cancellationToken);
+        }
+
+        await transaction.CommitAsync(cancellationToken);
+
+        return Ok(new CustomerPaymentResult(paymentId, paymentNumber, id, customer.FullName, request.Amount, method,
+            balance, balanceAfter, shift?.Id));
+    }
+
+    private async Task<CustomerHead?> LoadCustomerAsync(Guid id, CancellationToken cancellationToken) =>
+        await db.Database.SqlQuery<CustomerHead>($"""
+            SELECT c.id AS "Id", c.customer_code AS "CustomerCode", c.full_name AS "FullName", c.phone AS "Phone",
+                   c.credit_limit AS "CreditLimit", c.is_blacklisted AS "IsBlacklisted"
+            FROM customers c
+            WHERE c.id = {id} AND c.deleted_at IS NULL
+            """).FirstOrDefaultAsync(cancellationToken);
+
+    private sealed record ShiftCashState(Guid Id, Guid ContainerId);
+}
+
+public sealed record CustomerHead(Guid Id, string CustomerCode, string FullName, string? Phone, decimal CreditLimit,
+    bool IsBlacklisted);
+
+public sealed record StatementLine(Guid Id, DateTimeOffset EntryDate, string DocumentType, Guid DocumentId,
+    string DocumentNumber, decimal Debit, decimal Credit, decimal BalanceAfter);
+
+public sealed record CustomerStatement(CustomerHead Customer, DateOnly From, DateOnly To, decimal OpeningBalance,
+    decimal ClosingBalance, decimal TotalDebit, decimal TotalCredit, IReadOnlyList<StatementLine> Items);
+
+public sealed record ReceivableRow(Guid CustomerId, string CustomerCode, string FullName, string? Phone,
+    decimal Balance, decimal CreditLimit, decimal CreditAvailable, bool IsBlacklisted, DateTimeOffset OldestOpenDate,
+    int DaysOutstanding, decimal Current, decimal Days31To60, decimal Days61To90, decimal Over90);
+
+public sealed record CustomerPaymentRequest(decimal Amount, string? Method = "CASH", string? Reference = null,
+    string? Notes = null);
+
+public sealed record CustomerPaymentResult(Guid PaymentId, string PaymentNumber, Guid CustomerId, string CustomerName,
+    decimal Amount, string Method, decimal BalanceBefore, decimal BalanceAfter, Guid? ShiftId);
+
+internal sealed record LedgerLine(Guid CustomerId, string CustomerCode, string FullName, string? Phone,
+    decimal CreditLimit, bool IsBlacklisted, DateTimeOffset EntryDate, decimal Debit, decimal Credit);
