@@ -8,6 +8,9 @@ public sealed record PatientSummaryDto(string Key, string Name, Guid? CustomerId
     public string Detail => string.IsNullOrWhiteSpace(Phone)
         ? CustomerCode ?? string.Empty
         : CustomerCode is null ? Phone! : CustomerCode + " · " + Phone;
+
+    /// <summary>The shell's combo box shows the item itself, so the name is what it reads.</summary>
+    public override string ToString() => Name;
 }
 
 public sealed record PatientDetailDto(string Key, string? Name, Guid? CustomerId, string? Phone, string? CustomerCode,
