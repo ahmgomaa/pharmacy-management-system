@@ -69,7 +69,11 @@ public sealed class BasicDataApiClient(HttpClient httpClient, SessionStore sessi
     public Task<ApiResult<DoctorDto>> SaveDoctorAsync(DoctorWrite write, CancellationToken cancellationToken) =>
         SaveAsync(write.Id is null ? HttpMethod.Post : HttpMethod.Put,
             write.Id is null ? "/doctors" : $"/doctors/{write.Id}",
-            new { fullName = write.FullName, clinic = write.Clinic, phone = write.Phone, isActive = write.IsActive, rowVersion = write.RowVersion },
+            new
+            {
+                fullName = write.FullName, clinic = write.Clinic, phone = write.Phone, license = write.License,
+                isActive = write.IsActive, rowVersion = write.RowVersion
+            },
             ReadDoctor, cancellationToken);
 
     public Task<ApiResult<IReadOnlyList<CourierDto>>> GetCouriersAsync(string? query,
@@ -79,7 +83,7 @@ public sealed class BasicDataApiClient(HttpClient httpClient, SessionStore sessi
     public Task<ApiResult<CourierDto>> SaveCourierAsync(CourierWrite write, CancellationToken cancellationToken) =>
         SaveAsync(write.Id is null ? HttpMethod.Post : HttpMethod.Put,
             write.Id is null ? "/couriers" : $"/couriers/{write.Id}",
-            new { fullName = write.FullName, phone = write.Phone, isActive = write.IsActive },
+            new { fullName = write.FullName, phone = write.Phone, isActive = write.IsActive, rowVersion = write.RowVersion },
             ReadCourier, cancellationToken);
 
     public Task<ApiResult<IReadOnlyList<PaymentAccountDto>>> GetPaymentAccountsAsync(string? query,
@@ -230,7 +234,7 @@ public sealed class BasicDataApiClient(HttpClient httpClient, SessionStore sessi
 
     private static DoctorDto ReadDoctor(JsonElement item) =>
         new(Id(item), Text(item, "fullName") ?? string.Empty, Text(item, "clinic"), Text(item, "phone"),
-            Flag(item, "isActive"), Int(item, "rowVersion"), Int(item, "prescriptionCount"));
+            Text(item, "license"), Flag(item, "isActive"), Int(item, "rowVersion"), Int(item, "prescriptionCount"));
 
     private static DoctorPrescriptionDto ReadDoctorPrescription(JsonElement item) =>
         new(Id(item), Text(item, "prescriptionNumber") ?? string.Empty, Text(item, "patientName") ?? string.Empty,
@@ -241,7 +245,7 @@ public sealed class BasicDataApiClient(HttpClient httpClient, SessionStore sessi
 
     private static CourierDto ReadCourier(JsonElement item) =>
         new(Id(item), Text(item, "fullName") ?? string.Empty, Text(item, "phone") ?? string.Empty,
-            Flag(item, "isActive"), Int(item, "deliveryCount"));
+            Flag(item, "isActive"), Int(item, "rowVersion"), Int(item, "deliveryCount"));
 
     private static PaymentAccountDto ReadPaymentAccount(JsonElement item) =>
         new(Id(item), Text(item, "name") ?? string.Empty, Text(item, "kind") ?? "BANK",

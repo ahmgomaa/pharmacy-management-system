@@ -969,6 +969,7 @@ CREATE TABLE doctors (
     full_name VARCHAR(150) NOT NULL,
     clinic VARCHAR(150),
     phone VARCHAR(30),
+    license VARCHAR(80),
     is_active BOOLEAN NOT NULL DEFAULT TRUE,
     row_version INTEGER NOT NULL DEFAULT 1,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -1478,7 +1479,8 @@ CREATE TABLE couriers (
     branch_id UUID NOT NULL REFERENCES branches(id),
     full_name VARCHAR(120) NOT NULL,
     phone VARCHAR(30) NOT NULL,
-    is_active BOOLEAN NOT NULL DEFAULT TRUE
+    is_active BOOLEAN NOT NULL DEFAULT TRUE,
+    row_version INTEGER NOT NULL DEFAULT 1
 );
 
 CREATE TABLE delivery_orders (

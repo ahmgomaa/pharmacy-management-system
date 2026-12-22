@@ -143,11 +143,11 @@ the record moved; a name or code that is already used answers `409 DUPLICATE_NAM
 | `POST /categories`, `PUT /categories/{id}` | `nameEn` (required, unique under its parent), `nameAr`, `parentId` (must exist and cannot be the category itself). |
 | `GET /storage-locations?q=` | Branch scoped: `locationCode`, `zone`, `cabinet`, `shelf`, `bin`, `description`, `isActive`, `rowVersion`, `productCount`. |
 | `POST /storage-locations`, `PUT /storage-locations/{id}` | `locationCode` (required, unique in the branch) plus the shelf fields. |
-| `GET /doctors?q=` | Branch scoped: `fullName`, `clinic`, `phone`, `isActive`, `rowVersion`, `prescriptionCount`. |
+| `GET /doctors?q=` | Branch scoped: `fullName`, `clinic`, `phone`, `license`, `isActive`, `rowVersion`, `prescriptionCount`. This is the list a prescription's doctor picker reads, so it carries the licence and the active flag. |
 | `GET /doctors/{id}/prescriptions` | The prescriptions written by the doctor: number, patient, issue date, status. Matched on `doctor_id`, or on the prescriber name for prescriptions recorded before the link existed. |
-| `POST /doctors`, `PUT /doctors/{id}` | `fullName` (required), `clinic`, `phone`, `isActive`. |
-| `GET /couriers?q=` | Branch scoped: `fullName`, `phone`, `isActive`, `deliveryCount`. |
-| `POST /couriers`, `PUT /couriers/{id}` | `fullName` and `phone` required, `isActive`. |
+| `POST /doctors`, `PUT /doctors/{id}` | `fullName` (required), `clinic`, `phone`, `license`, `isActive`, `rowVersion`. |
+| `GET /couriers?q=` | Branch scoped: `fullName`, `phone`, `isActive`, `rowVersion`, `deliveryCount`. |
+| `POST /couriers`, `PUT /couriers/{id}` | `fullName` and `phone` required, `isActive`, `rowVersion`. |
 | `GET /payment-accounts?q=&kind=` | Branch scoped: `name`, `kind` (`BANK` or `WALLET`), `accountNumber`, `holderName`, `isActive`, `rowVersion`. |
 | `POST /payment-accounts`, `PUT /payment-accounts/{id}` | `name` (required, unique in the branch), `kind` (must be `BANK` or `WALLET`), `accountNumber`, `holderName`, `isActive`. |
 

@@ -26,6 +26,7 @@ public sealed class CouriersController(PmsDbContext db, ICurrentRequestContext r
 
         var items = await db.Database.SqlQuery<CourierRow>($"""
             SELECT c.id AS "Id", c.full_name AS "FullName", c.phone AS "Phone", c.is_active AS "IsActive",
+                   c.row_version AS "RowVersion",
                    (SELECT count(*)::int FROM delivery_orders d WHERE d.courier_id = c.id) AS "DeliveryCount"
             FROM couriers c
             WHERE c.branch_id = {branchId}
@@ -108,11 +109,18 @@ public sealed class CouriersController(PmsDbContext db, ICurrentRequestContext r
             return this.ProblemWithCode(StatusCodes.Status400BadRequest, "INVALID_REQUEST", "A courier needs a phone number.");
         }
 
+        if (request.RowVersion is not null && request.RowVersion != existing.RowVersion)
+        {
+            return this.ProblemWithCode(StatusCodes.Status409Conflict, "ROW_VERSION_CONFLICT",
+                "The courier changed since it was loaded.");
+        }
+
         await db.Database.ExecuteSqlInterpolatedAsync($"""
             UPDATE couriers
             SET full_name = {request.FullName.Trim()},
                 phone = {request.Phone.Trim()},
-                is_active = {request.IsActive ?? existing.IsActive}
+                is_active = {request.IsActive ?? existing.IsActive},
+                row_version = row_version + 1
             WHERE id = {id}
             """, cancellationToken);
 
@@ -122,12 +130,15 @@ public sealed class CouriersController(PmsDbContext db, ICurrentRequestContext r
     private async Task<CourierRow?> LoadAsync(Guid id, Guid branchId, CancellationToken cancellationToken) =>
         await db.Database.SqlQuery<CourierRow>($"""
             SELECT c.id AS "Id", c.full_name AS "FullName", c.phone AS "Phone", c.is_active AS "IsActive",
+                   c.row_version AS "RowVersion",
                    (SELECT count(*)::int FROM delivery_orders d WHERE d.courier_id = c.id) AS "DeliveryCount"
             FROM couriers c
             WHERE c.id = {id} AND c.branch_id = {branchId}
             """).FirstOrDefaultAsync(cancellationToken);
 }
 
-public sealed record CourierWriteRequest(string FullName, string? Phone = null, bool? IsActive = null);
+public sealed record CourierWriteRequest(string FullName, string? Phone = null, bool? IsActive = null,
+    int? RowVersion = null);
 
-public sealed record CourierRow(Guid Id, string FullName, string Phone, bool IsActive, int DeliveryCount);
+public sealed record CourierRow(Guid Id, string FullName, string Phone, bool IsActive, int RowVersion,
+    int DeliveryCount);

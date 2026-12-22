@@ -48,10 +48,10 @@ public sealed class DemoBasicDataGateway : IBasicDataGateway
 
     private readonly List<DoctorDto> _doctors =
     [
-        new(Guid.Parse("44444444-4444-4444-4444-444444444441"), "Dr. Hany Farouk", "Al Shifa Clinic, Shubra", "01001234567", true, 1, 14),
-        new(Guid.Parse("44444444-4444-4444-4444-444444444442"), "Dr. Mona Adel", "Nile Pediatric Center", "01112223334", true, 1, 9),
-        new(Guid.Parse("44444444-4444-4444-4444-444444444443"), "Dr. Sherif Kamal", "Cardio Care, Mohandessin", "01223334445", true, 1, 21),
-        new(Guid.Parse("44444444-4444-4444-4444-444444444444"), "Dr. Yasmine Hosny", "Derma Plus, Dokki", "01098765432", false, 2, 3)
+        new(Guid.Parse("44444444-4444-4444-4444-444444444441"), "Dr. Hany Farouk", "Al Shifa Clinic, Shubra", "01001234567", "EG-PH-4471", true, 1, 14),
+        new(Guid.Parse("44444444-4444-4444-4444-444444444442"), "Dr. Mona Adel", "Nile Pediatric Center", "01112223334", "EG-PH-5120", true, 1, 9),
+        new(Guid.Parse("44444444-4444-4444-4444-444444444443"), "Dr. Sherif Kamal", "Cardio Care, Mohandessin", "01223334445", "EG-PH-3388", true, 1, 21),
+        new(Guid.Parse("44444444-4444-4444-4444-444444444444"), "Dr. Yasmine Hosny", "Derma Plus, Dokki", "01098765432", "EG-PH-7742", false, 2, 3)
     ];
 
     private readonly List<DoctorPrescriptionDto> _prescriptions =
@@ -64,9 +64,9 @@ public sealed class DemoBasicDataGateway : IBasicDataGateway
 
     private readonly List<CourierDto> _couriers =
     [
-        new(Guid.Parse("55555555-5555-5555-5555-555555555551"), "Mahmoud Sayed", "01011223344", true, 42),
-        new(Guid.Parse("55555555-5555-5555-5555-555555555552"), "Karim Fathy", "01122334455", true, 27),
-        new(Guid.Parse("55555555-5555-5555-5555-555555555553"), "Tarek Adel", "01233445566", false, 8)
+        new(Guid.Parse("55555555-5555-5555-5555-555555555551"), "Mahmoud Sayed", "01011223344", true, 1, 42),
+        new(Guid.Parse("55555555-5555-5555-5555-555555555552"), "Karim Fathy", "01122334455", true, 1, 27),
+        new(Guid.Parse("55555555-5555-5555-5555-555555555553"), "Tarek Adel", "01233445566", false, 2, 8)
     ];
 
     private readonly List<PaymentAccountDto> _accounts =
@@ -176,7 +176,7 @@ public sealed class DemoBasicDataGateway : IBasicDataGateway
     {
         var existing = write.Id is { } id ? _doctors.FirstOrDefault(doctor => doctor.Id == id) : null;
         var saved = new DoctorDto(existing?.Id ?? Guid.NewGuid(), write.FullName, write.Clinic, write.Phone,
-            write.IsActive, (existing?.RowVersion ?? 0) + 1, existing?.PrescriptionCount ?? 0);
+            write.License, write.IsActive, (existing?.RowVersion ?? 0) + 1, existing?.PrescriptionCount ?? 0);
 
         if (existing is null)
         {
@@ -198,7 +198,7 @@ public sealed class DemoBasicDataGateway : IBasicDataGateway
     {
         var existing = write.Id is { } id ? _couriers.FirstOrDefault(courier => courier.Id == id) : null;
         var saved = new CourierDto(existing?.Id ?? Guid.NewGuid(), write.FullName, write.Phone ?? string.Empty,
-            write.IsActive, existing?.DeliveryCount ?? 0);
+            write.IsActive, (existing?.RowVersion ?? 0) + 1, existing?.DeliveryCount ?? 0);
 
         if (existing is null)
         {

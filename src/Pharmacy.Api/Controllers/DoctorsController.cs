@@ -29,7 +29,7 @@ public sealed class DoctorsController(PmsDbContext db, ICurrentRequestContext re
 
         var items = await db.Database.SqlQuery<DoctorRow>($"""
             SELECT d.id AS "Id", d.full_name AS "FullName", d.clinic AS "Clinic", d.phone AS "Phone",
-                   d.is_active AS "IsActive", d.row_version AS "RowVersion",
+                   d.license AS "License", d.is_active AS "IsActive", d.row_version AS "RowVersion",
                    (SELECT count(*)::int FROM prescriptions p
                     WHERE p.doctor_id = d.id
                        OR (p.doctor_id IS NULL AND p.prescriber_name = d.full_name)) AS "PrescriptionCount"
@@ -104,8 +104,9 @@ public sealed class DoctorsController(PmsDbContext db, ICurrentRequestContext re
         var branchId = requestContext.BranchId.Value;
         var id = Guid.NewGuid();
         await db.Database.ExecuteSqlInterpolatedAsync($"""
-            INSERT INTO doctors (id, branch_id, full_name, clinic, phone, is_active)
-            VALUES ({id}, {branchId}, {request.FullName.Trim()}, {Clean(request.Clinic)}, {Clean(request.Phone)}, TRUE)
+            INSERT INTO doctors (id, branch_id, full_name, clinic, phone, license, is_active)
+            VALUES ({id}, {branchId}, {request.FullName.Trim()}, {Clean(request.Clinic)}, {Clean(request.Phone)},
+                    {Clean(request.License)}, TRUE)
             """, cancellationToken);
 
         return CreatedAtAction(nameof(Get), new { id }, await LoadAsync(id, branchId, cancellationToken));
@@ -144,6 +145,7 @@ public sealed class DoctorsController(PmsDbContext db, ICurrentRequestContext re
             SET full_name = {request.FullName.Trim()},
                 clinic = {Clean(request.Clinic)},
                 phone = {Clean(request.Phone)},
+                license = {Clean(request.License)},
                 is_active = {request.IsActive ?? existing.IsActive},
                 row_version = row_version + 1,
                 updated_at = NOW()
@@ -158,7 +160,7 @@ public sealed class DoctorsController(PmsDbContext db, ICurrentRequestContext re
     private async Task<DoctorRow?> LoadAsync(Guid id, Guid branchId, CancellationToken cancellationToken) =>
         await db.Database.SqlQuery<DoctorRow>($"""
             SELECT d.id AS "Id", d.full_name AS "FullName", d.clinic AS "Clinic", d.phone AS "Phone",
-                   d.is_active AS "IsActive", d.row_version AS "RowVersion",
+                   d.license AS "License", d.is_active AS "IsActive", d.row_version AS "RowVersion",
                    (SELECT count(*)::int FROM prescriptions p
                     WHERE p.doctor_id = d.id
                        OR (p.doctor_id IS NULL AND p.prescriber_name = d.full_name)) AS "PrescriptionCount"
@@ -168,10 +170,10 @@ public sealed class DoctorsController(PmsDbContext db, ICurrentRequestContext re
 }
 
 public sealed record DoctorWriteRequest(string FullName, string? Clinic = null, string? Phone = null,
-    bool? IsActive = null, int? RowVersion = null);
+    string? License = null, bool? IsActive = null, int? RowVersion = null);
 
-public sealed record DoctorRow(Guid Id, string FullName, string? Clinic, string? Phone, bool IsActive,
-    int RowVersion, int PrescriptionCount);
+public sealed record DoctorRow(Guid Id, string FullName, string? Clinic, string? Phone, string? License,
+    bool IsActive, int RowVersion, int PrescriptionCount);
 
 public sealed record DoctorPrescriptionRow(Guid Id, string PrescriptionNumber, string PatientName,
     DateOnly IssueDate, string Status);

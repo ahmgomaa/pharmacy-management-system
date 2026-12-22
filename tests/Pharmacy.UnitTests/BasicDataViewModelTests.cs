@@ -144,9 +144,13 @@ public sealed class BasicDataViewModelTests
         var viewModel = new CategoriesViewModel(gateway, Loc);
         await viewModel.LoadAsync();
 
-        var editor = (CategoryEditViewModel)typeof(CategoriesViewModel)
-            .GetMethod("CreateEditor", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!
-            .Invoke(viewModel, [viewModel.Rows[0]])!;
+        viewModel.SearchText = "Anti";
+        await viewModel.LoadAsync();
+
+        var factory = typeof(CategoriesViewModel)
+            .GetMethod("CreateEditorAsync", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+        var task = (Task<MasterEditViewModel>)factory.Invoke(viewModel, [viewModel.Rows[0]])!;
+        var editor = (CategoryEditViewModel)await task;
 
         var parent = editor.Field("parent");
         Assert.Contains(parent.Options, option => option.LabelKey == "basicdata.parent.none");
@@ -195,11 +199,14 @@ public sealed class BasicDataViewModelTests
         public Task<ApiResult<IReadOnlyList<CategoryDto>>> GetCategoriesAsync(string? query,
             CancellationToken cancellationToken)
         {
-            IReadOnlyList<CategoryDto> items =
+            IReadOnlyList<CategoryDto> all =
             [
                 new(Guid.NewGuid(), "Antibiotics", "مضادات", null, null, true, 1, 4),
                 new(Guid.NewGuid(), "Analgesics", "مسكنات", null, null, true, 1, 6)
             ];
+            var items = string.IsNullOrWhiteSpace(query)
+                ? all
+                : all.Where(category => category.NameEn.Contains(query, StringComparison.OrdinalIgnoreCase)).ToList();
             return Task.FromResult(ApiResult<IReadOnlyList<CategoryDto>>.Ok(items, 200));
         }
 
@@ -223,7 +230,7 @@ public sealed class BasicDataViewModelTests
         {
             IReadOnlyList<DoctorDto> items =
             [
-                new(Guid.NewGuid(), "Dr. Hany Farouk", "Al Shifa", "01001234567", true, 1, 1)
+                new(Guid.NewGuid(), "Dr. Hany Farouk", "Al Shifa", "01001234567", "EG-PH-4471", true, 1, 1)
             ];
             return Task.FromResult(ApiResult<IReadOnlyList<DoctorDto>>.Ok(items, 200));
         }
@@ -240,8 +247,8 @@ public sealed class BasicDataViewModelTests
 
         public Task<ApiResult<DoctorDto>> SaveDoctorAsync(DoctorWrite write, CancellationToken cancellationToken) =>
             Task.FromResult(ApiResult<DoctorDto>.Ok(
-                new DoctorDto(write.Id ?? Guid.NewGuid(), write.FullName, write.Clinic, write.Phone, write.IsActive, 1,
-                    0), 200));
+                new DoctorDto(write.Id ?? Guid.NewGuid(), write.FullName, write.Clinic, write.Phone, write.License,
+                    write.IsActive, 1, 0), 200));
 
         public Task<ApiResult<IReadOnlyList<CourierDto>>> GetCouriersAsync(string? query,
             CancellationToken cancellationToken) =>
@@ -253,7 +260,7 @@ public sealed class BasicDataViewModelTests
             LastCourierWrite = write;
             return Task.FromResult(ApiResult<CourierDto>.Ok(
                 new CourierDto(write.Id ?? Guid.NewGuid(), write.FullName, write.Phone ?? string.Empty, write.IsActive,
-                    0), 200));
+                    (write.RowVersion ?? 0) + 1, 0), 200));
         }
 
         public Task<ApiResult<IReadOnlyList<PaymentAccountDto>>> GetPaymentAccountsAsync(string? query,

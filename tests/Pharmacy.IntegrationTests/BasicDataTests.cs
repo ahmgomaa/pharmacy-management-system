@@ -229,6 +229,55 @@ public sealed class BasicDataTests(ApiFactory factory) : IClassFixture<ApiFactor
     }
 
     [Fact]
+    public async Task A_courier_edit_is_refused_when_the_record_moved()
+    {
+        using var client = await SignedInClientAsync();
+        var name = "Courier " + Guid.NewGuid().ToString("N")[..6];
+
+        var created = await client.PostAsJsonAsync("/couriers", new { fullName = name, phone = "01099990000" });
+        created.EnsureSuccessStatusCode();
+        using var createdPayload = JsonDocument.Parse(await created.Content.ReadAsStringAsync());
+        var id = createdPayload.RootElement.GetProperty("id").GetGuid();
+        var rowVersion = createdPayload.RootElement.GetProperty("rowVersion").GetInt32();
+
+        var first = await client.PutAsJsonAsync($"/couriers/{id}",
+            new { fullName = name, phone = "01099990001", rowVersion });
+        first.EnsureSuccessStatusCode();
+
+        var stale = await client.PutAsJsonAsync($"/couriers/{id}",
+            new { fullName = name, phone = "01099990002", rowVersion });
+        Assert.Equal(HttpStatusCode.Conflict, stale.StatusCode);
+
+        var reloaded = await client.GetAsync($"/couriers/{id}");
+        reloaded.EnsureSuccessStatusCode();
+        using var reloadedPayload = JsonDocument.Parse(await reloaded.Content.ReadAsStringAsync());
+        Assert.Equal("01099990001", reloadedPayload.RootElement.GetProperty("phone").GetString());
+        Assert.Equal(rowVersion + 1, reloadedPayload.RootElement.GetProperty("rowVersion").GetInt32());
+    }
+
+    [Fact]
+    public async Task A_doctor_carries_the_licence_a_prescription_picker_needs()
+    {
+        using var client = await SignedInClientAsync();
+        var name = "Dr " + Guid.NewGuid().ToString("N")[..6];
+
+        var created = await client.PostAsJsonAsync("/doctors",
+            new { fullName = name, clinic = "Shubra clinic", phone = "0223456700", license = "EG-PH-9001" });
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+
+        using var createdPayload = JsonDocument.Parse(await created.Content.ReadAsStringAsync());
+        Assert.Equal("EG-PH-9001", createdPayload.RootElement.GetProperty("license").GetString());
+        Assert.True(createdPayload.RootElement.GetProperty("isActive").GetBoolean());
+
+        var search = await client.GetAsync("/doctors?q=" + Uri.EscapeDataString(name[..9]));
+        search.EnsureSuccessStatusCode();
+        using var searchPayload = JsonDocument.Parse(await search.Content.ReadAsStringAsync());
+        var listed = searchPayload.RootElement.GetProperty("items").EnumerateArray()
+            .First(item => item.GetProperty("fullName").GetString() == name);
+        Assert.Equal("EG-PH-9001", listed.GetProperty("license").GetString());
+    }
+
+    [Fact]
     public async Task Banks_and_wallets_are_listed_by_kind()
     {
         using var client = await SignedInClientAsync();

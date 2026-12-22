@@ -759,6 +759,7 @@ public sealed class Loc : ObservableObject
         ["basicdata.field.bin"] = ("الدرج", "Bin"),
         ["basicdata.field.description"] = ("الوصف", "Description"),
         ["basicdata.field.clinic"] = ("العيادة", "Clinic"),
+        ["basicdata.field.license"] = ("رقم الترخيص", "Licence"),
         ["basicdata.field.phone"] = ("الهاتف", "Phone"),
         ["basicdata.field.kind"] = ("النوع", "Kind"),
         ["basicdata.field.accountNumber"] = ("رقم الحساب", "Account number"),

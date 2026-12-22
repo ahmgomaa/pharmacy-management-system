@@ -404,7 +404,7 @@ public abstract class MasterListViewModel<TRow> : ObservableObject where TRow : 
     protected abstract Task<ApiResult<IReadOnlyList<TRow>>> FetchAsync(string? query,
         CancellationToken cancellationToken);
 
-    protected abstract MasterEditViewModel CreateEditor(TRow? row);
+    protected abstract Task<MasterEditViewModel> CreateEditorAsync(TRow? row);
 
     protected abstract Task<ApiResult<TRow>> SetActiveAsync(TRow row, bool active, CancellationToken cancellationToken);
 
@@ -420,21 +420,21 @@ public abstract class MasterListViewModel<TRow> : ObservableObject where TRow : 
         OnPropertyChanged(nameof(EmptyMessage));
     }
 
-    private void NewRecord()
+    private async void NewRecord()
     {
-        var editor = CreateEditor(null);
+        var editor = await CreateEditorAsync(null);
         editor.Saved += () => { _ = LoadAsync(); };
         EditRequested?.Invoke(editor);
     }
 
-    private void EditSelected()
+    private async void EditSelected()
     {
         if (_selected is null)
         {
             return;
         }
 
-        var editor = CreateEditor(_selected);
+        var editor = await CreateEditorAsync(_selected);
         editor.Saved += () => { _ = LoadAsync(); };
         EditRequested?.Invoke(editor);
     }

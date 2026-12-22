@@ -80,8 +80,8 @@ public sealed class CompaniesViewModel : MasterListViewModel<CompanyRow>
             result.Value.Select(company => new CompanyRow(company, Loc)).ToList(), result.StatusCode);
     }
 
-    protected override MasterEditViewModel CreateEditor(CompanyRow? row) =>
-        new CompanyEditViewModel(Gateway, Loc, row?.Company);
+    protected override Task<MasterEditViewModel> CreateEditorAsync(CompanyRow? row) =>
+        Task.FromResult<MasterEditViewModel>(new CompanyEditViewModel(Gateway, Loc, row?.Company));
 
     protected override Task<ApiResult<CompanyRow>> SetActiveAsync(CompanyRow row, bool active,
         CancellationToken cancellationToken) =>
@@ -204,8 +204,17 @@ public sealed class CategoriesViewModel : MasterListViewModel<CategoryRow>
             result.Value.Select(category => new CategoryRow(category, Loc)).ToList(), result.StatusCode);
     }
 
-    protected override MasterEditViewModel CreateEditor(CategoryRow? row) =>
-        new CategoryEditViewModel(Gateway, Loc, row?.Category, Rows.ToList());
+    protected override async Task<MasterEditViewModel> CreateEditorAsync(CategoryRow? row)
+    {
+        // The parent list has to hold every category, not just the rows the current search matched:
+        // an operator filtering the grid would otherwise be offered a wrong parent and could not tell.
+        var all = await Gateway.GetCategoriesAsync(null, CancellationToken.None);
+        var categories = all.IsSuccess && all.Value is not null
+            ? all.Value.Select(category => new CategoryRow(category, Loc)).ToList()
+            : Rows.ToList();
+
+        return new CategoryEditViewModel(Gateway, Loc, row?.Category, categories);
+    }
 
     protected override async Task<ApiResult<CategoryRow>> SetActiveAsync(CategoryRow row, bool active,
         CancellationToken cancellationToken)
@@ -320,8 +329,8 @@ public sealed class StorageLocationsViewModel : MasterListViewModel<StorageLocat
             result.Value.Select(location => new StorageLocationRow(location, Loc)).ToList(), result.StatusCode);
     }
 
-    protected override MasterEditViewModel CreateEditor(StorageLocationRow? row) =>
-        new StorageLocationEditViewModel(Gateway, Loc, row?.Location);
+    protected override Task<MasterEditViewModel> CreateEditorAsync(StorageLocationRow? row) =>
+        Task.FromResult<MasterEditViewModel>(new StorageLocationEditViewModel(Gateway, Loc, row?.Location));
 
     protected override async Task<ApiResult<StorageLocationRow>> SetActiveAsync(StorageLocationRow row, bool active,
         CancellationToken cancellationToken)
@@ -443,14 +452,14 @@ public sealed class DoctorsViewModel : MasterListViewModel<DoctorRow>
             result.Value.Select(doctor => new DoctorRow(doctor, Loc)).ToList(), result.StatusCode);
     }
 
-    protected override MasterEditViewModel CreateEditor(DoctorRow? row) =>
-        new DoctorEditViewModel(Gateway, Loc, row?.Doctor);
+    protected override Task<MasterEditViewModel> CreateEditorAsync(DoctorRow? row) =>
+        Task.FromResult<MasterEditViewModel>(new DoctorEditViewModel(Gateway, Loc, row?.Doctor));
 
     protected override async Task<ApiResult<DoctorRow>> SetActiveAsync(DoctorRow row, bool active,
         CancellationToken cancellationToken)
     {
-        var write = new DoctorWrite(row.Id, row.Name, row.Doctor.Clinic, row.Doctor.Phone, active,
-            row.Doctor.RowVersion);
+        var write = new DoctorWrite(row.Id, row.Name, row.Doctor.Clinic, row.Doctor.Phone, row.Doctor.License,
+            active, row.Doctor.RowVersion);
         var result = await Gateway.SaveDoctorAsync(write, cancellationToken);
         return result.IsSuccess && result.Value is not null
             ? ApiResult<DoctorRow>.Ok(new DoctorRow(result.Value, Loc), result.StatusCode)
@@ -491,6 +500,7 @@ public sealed class DoctorEditViewModel : MasterEditViewModel
         AddText("name", "basicdata.field.name", doctor?.FullName);
         AddText("clinic", "basicdata.field.clinic", doctor?.Clinic);
         AddText("phone", "basicdata.field.phone", doctor?.Phone);
+        AddText("license", "basicdata.field.license", doctor?.License);
         AddFlag("active", "basicdata.field.active", doctor?.IsActive ?? true);
     }
 
@@ -501,7 +511,7 @@ public sealed class DoctorEditViewModel : MasterEditViewModel
     protected override async Task<bool> SaveCoreAsync()
     {
         var write = new DoctorWrite(Id, Field("name").Value.Trim(), Field("clinic").Value.Trim(),
-            Field("phone").Value.Trim(), Field("active").Checked, _doctor?.RowVersion);
+            Field("phone").Value.Trim(), Field("license").Value.Trim(), Field("active").Checked, _doctor?.RowVersion);
         var result = await Gateway.SaveDoctorAsync(write, CancellationToken.None);
         if (!result.IsSuccess)
         {
@@ -561,14 +571,14 @@ public sealed class CouriersViewModel : MasterListViewModel<CourierRow>
             result.Value.Select(courier => new CourierRow(courier, Loc)).ToList(), result.StatusCode);
     }
 
-    protected override MasterEditViewModel CreateEditor(CourierRow? row) =>
-        new CourierEditViewModel(Gateway, Loc, row?.Courier);
+    protected override Task<MasterEditViewModel> CreateEditorAsync(CourierRow? row) =>
+        Task.FromResult<MasterEditViewModel>(new CourierEditViewModel(Gateway, Loc, row?.Courier));
 
     protected override async Task<ApiResult<CourierRow>> SetActiveAsync(CourierRow row, bool active,
         CancellationToken cancellationToken)
     {
-        var result = await Gateway.SaveCourierAsync(new CourierWrite(row.Id, row.Name, row.Phone, active),
-            cancellationToken);
+        var result = await Gateway.SaveCourierAsync(
+            new CourierWrite(row.Id, row.Name, row.Phone, active, row.Courier.RowVersion), cancellationToken);
         return result.IsSuccess && result.Value is not null
             ? ApiResult<CourierRow>.Ok(new CourierRow(result.Value, Loc), result.StatusCode)
             : ApiResult<CourierRow>.Fail(result.Error!, result.StatusCode);
@@ -596,7 +606,7 @@ public sealed class CourierEditViewModel : MasterEditViewModel
     protected override async Task<bool> SaveCoreAsync()
     {
         var write = new CourierWrite(Id, Field("name").Value.Trim(), Field("phone").Value.Trim(),
-            Field("active").Checked);
+            Field("active").Checked, _courier?.RowVersion);
         var result = await Gateway.SaveCourierAsync(write, CancellationToken.None);
         if (!result.IsSuccess)
         {
@@ -662,8 +672,8 @@ public sealed class PaymentAccountsViewModel : MasterListViewModel<PaymentAccoun
             result.Value.Select(account => new PaymentAccountRow(account, Loc)).ToList(), result.StatusCode);
     }
 
-    protected override MasterEditViewModel CreateEditor(PaymentAccountRow? row) =>
-        new PaymentAccountEditViewModel(Gateway, Loc, row?.Account);
+    protected override Task<MasterEditViewModel> CreateEditorAsync(PaymentAccountRow? row) =>
+        Task.FromResult<MasterEditViewModel>(new PaymentAccountEditViewModel(Gateway, Loc, row?.Account));
 
     protected override async Task<ApiResult<PaymentAccountRow>> SetActiveAsync(PaymentAccountRow row, bool active,
         CancellationToken cancellationToken)
