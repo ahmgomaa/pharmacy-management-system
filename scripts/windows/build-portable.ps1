@@ -90,8 +90,14 @@ if (-not $PostgresSource -or $major -lt 15) {
     # AccessDenied, and this is the one way that is known to work from a clean machine.
     $url = "https://get.enterprisedb.com/postgresql/postgresql-$PostgresVersion-windows-x64-binaries.zip"
     Write-Host "downloading $url (about 300 MB, one time)"
-    $client = New-Object System.Net.WebClient
-    try { $client.DownloadFile($url, $zip) } finally { $client.Dispose() }
+    try {
+        $client = New-Object System.Net.WebClient
+        try { $client.DownloadFile($url, $zip) } finally { $client.Dispose() }
+    }
+    catch {
+        throw ("the PostgreSQL download failed: " + $_.Exception.Message +
+            ". Install PostgreSQL 15 or newer and run this again with -PostgresSource 'C:\Program Files\PostgreSQL\16'.")
+    }
     $staging = Join-Path $env:TEMP "pgsql-staging-$([guid]::NewGuid().ToString('N'))"
     Expand-Archive -Path $zip -DestinationPath $staging -Force
     $PostgresSource = (Get-ChildItem $staging -Directory | Select-Object -First 1).FullName
