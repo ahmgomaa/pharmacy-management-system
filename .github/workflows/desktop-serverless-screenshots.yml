@@ -97,17 +97,40 @@ jobs:
           Jwt__Key: ci-only-signing-key-0123456789abcdef0123456789
         run: dotnet run --project tools/Pharmacy.Seeder -c Release --no-build
 
-      # The seeder creates users and settings, not a catalogue. The demo seed is the pharmacy's
-      # starter list; it is applied without ON_ERROR_STOP because one row of it trips a route
-      # foreign key and that must not stop the rest.
-      - name: Load the demo catalogue
+      # A catalogue of our own, not the demo seed: that file runs in a transaction, aborts on one
+      # foreign key and reports success while inserting nothing, which is how an empty database
+      # reaches a capture looking healthy. ON_ERROR_STOP is on everywhere here.
+      - name: Load a starter catalogue
         timeout-minutes: 3
         shell: pwsh
         env:
           PGPASSWORD: postgres
         run: |
-          psql -h 127.0.0.1 -p 55432 -U postgres -d pms -f database/seeds/demo_catalogue.sql 2>&1 | Select-String -Pattern "ERROR" | ForEach-Object { Write-Host "seed: $_" }
-          psql -h 127.0.0.1 -p 55432 -U postgres -d pms -c "SELECT count(*) AS medicines FROM medicines"
+          $sql = @'
+          INSERT INTO tax_rates (code, name_en, name_ar, rate_percent)
+          VALUES ('STD14', 'Standard 14%', 'ضريبة 14%', 14)
+          ON CONFLICT (code) DO NOTHING;
+
+          INSERT INTO medicines (sku, name_en, name_ar, units_per_pack, selling_price, tax_rate_id)
+          SELECT 'SEED-' || g, 'Seed item ' || g, 'صنف ' || g, 20, 50 + g, t.id
+          FROM generate_series(1, 12) AS g
+          CROSS JOIN LATERAL (SELECT id FROM tax_rates WHERE code = 'STD14') t
+          ON CONFLICT (sku) DO NOTHING;
+
+          INSERT INTO batches (medicine_id, batch_number, expiration_date, expiry_precision, effective_unit_cost, status)
+          SELECT m.id, 'SEED-1', DATE '2028-01-01', 'DAY', 10, 'ACTIVE'
+          FROM medicines m WHERE m.sku LIKE 'SEED-%'
+          ON CONFLICT DO NOTHING;
+
+          INSERT INTO stock_balances (branch_id, batch_id, on_hand, reserved)
+          SELECT (SELECT id FROM branches WHERE is_active ORDER BY name_en LIMIT 1), b.id, 100, 0
+          FROM batches b WHERE b.batch_number = 'SEED-1'
+          ON CONFLICT (branch_id, batch_id) DO NOTHING;
+          '@
+          $sql | psql -h 127.0.0.1 -p 55432 -U postgres -d pms -v ON_ERROR_STOP=1
+          if ($LASTEXITCODE -ne 0) { throw "catalogue failed" }
+          psql -h 127.0.0.1 -p 55432 -U postgres -d pms -v ON_ERROR_STOP=1 -c "SELECT count(*) AS medicines FROM medicines"
+          psql -h 127.0.0.1 -p 55432 -U postgres -d pms -v ON_ERROR_STOP=1 -c "SELECT count(*) AS balances FROM stock_balances"
 
       # The till cannot open a shift without a register and a drawer, and the seeder creates neither.
       # This is the same state a pharmacy sets up once when the terminal arrives.
@@ -135,35 +158,6 @@ jobs:
           $sql | psql -h 127.0.0.1 -p 55432 -U postgres -d pms -v ON_ERROR_STOP=1
           if ($LASTEXITCODE -ne 0) { throw "register setup failed" }
           psql -h 127.0.0.1 -p 55432 -U postgres -d pms -c "SELECT r.register_code, c.container_type FROM registers r LEFT JOIN cash_containers c ON c.register_id = r.id"
-
-      # A catalogue with no stock shows nothing to sell, so give the first items a batch and a balance.
-      - name: Put stock on the shelf
-        timeout-minutes: 3
-        shell: pwsh
-        env:
-          PGPASSWORD: postgres
-        run: |
-          $sql = @'
-          WITH branch AS (
-              SELECT id FROM branches WHERE is_active ORDER BY name_en LIMIT 1
-          ), first_items AS (
-              SELECT id FROM medicines WHERE is_active ORDER BY name_en LIMIT 12
-          ), new_batches AS (
-              INSERT INTO batches (medicine_id, batch_number, expiration_date, expiry_precision, effective_unit_cost, status)
-              SELECT f.id, 'SEED-1', DATE '2028-01-01', 'DAY', 10, 'ACTIVE'
-              FROM first_items f
-              ON CONFLICT DO NOTHING
-              RETURNING id
-          )
-          INSERT INTO stock_balances (branch_id, batch_id, on_hand, reserved)
-          SELECT (SELECT id FROM branch), b.id, 100, 0
-          FROM batches b
-          WHERE b.batch_number = 'SEED-1'
-          ON CONFLICT (branch_id, batch_id) DO NOTHING;
-          '@
-          $sql | psql -h 127.0.0.1 -p 55432 -U postgres -d pms -v ON_ERROR_STOP=1
-          if ($LASTEXITCODE -ne 0) { throw "stock setup failed" }
-          psql -h 127.0.0.1 -p 55432 -U postgres -d pms -c "SELECT count(*) AS balances FROM stock_balances"
 
       - name: Capture with no API running
         timeout-minutes: 8

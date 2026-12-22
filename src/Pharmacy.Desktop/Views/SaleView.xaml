@@ -239,7 +239,7 @@
                                   VerticalScrollBarVisibility="Hidden"
                                   PreviewKeyDown="OnGridKeyDown" CurrentCellChanged="OnCurrentCellChanged">
                             <DataGrid.Columns>
-                                <DataGridTemplateColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.barcode]}" Width="120">
+                                <DataGridTemplateColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.barcode]}" Width="120" MinWidth="120">
                                     <DataGridTemplateColumn.CellTemplate>
                                         <DataTemplate>
                                             <TextBox Text="{Binding Code, UpdateSourceTrigger=PropertyChanged}" BorderThickness="0"
@@ -250,7 +250,7 @@
                                     </DataGridTemplateColumn.CellTemplate>
                                 </DataGridTemplateColumn>
                                 <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.itemName]}" Binding="{Binding NameEn}" Width="*" MinWidth="200" IsReadOnly="True" />
-                                <DataGridTemplateColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.unit]}" Width="84" IsReadOnly="True">
+                                <DataGridTemplateColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.unit]}" Width="84" MinWidth="84" IsReadOnly="True">
                                     <DataGridTemplateColumn.CellTemplate>
                                         <DataTemplate>
                                             <ComboBox ItemsSource="{Binding UnitNames}"
@@ -260,8 +260,8 @@
                                         </DataTemplate>
                                     </DataGridTemplateColumn.CellTemplate>
                                 </DataGridTemplateColumn>
-                                <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.expiry]}" Binding="{Binding ExpiryLabel}" Width="92" IsReadOnly="True" />
-                                <DataGridTemplateColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.quantity]}" Width="70">
+                                <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.expiry]}" Binding="{Binding ExpiryLabel}" Width="92" MinWidth="92" IsReadOnly="True" />
+                                <DataGridTemplateColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.quantity]}" Width="70" MinWidth="70">
                                     <DataGridTemplateColumn.CellTemplate>
                                         <DataTemplate>
                                             <TextBox Text="{Binding QuantityText, UpdateSourceTrigger=PropertyChanged}"
@@ -270,7 +270,7 @@
                                         </DataTemplate>
                                     </DataGridTemplateColumn.CellTemplate>
                                 </DataGridTemplateColumn>
-                                <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.salePrice]}" Binding="{Binding PriceLabel}" Width="86" IsReadOnly="True">
+                                <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.salePrice]}" Binding="{Binding PriceLabel}" Width="86" MinWidth="86" IsReadOnly="True">
                                     <DataGridTextColumn.ElementStyle>
                                         <Style TargetType="TextBlock">
                                             <Setter Property="FlowDirection" Value="LeftToRight" />
@@ -278,7 +278,7 @@
                                         </Style>
                                     </DataGridTextColumn.ElementStyle>
                                 </DataGridTextColumn>
-                                <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.balance]}" Binding="{Binding BalanceLabel}" Width="104" IsReadOnly="True">
+                                <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.balance]}" Binding="{Binding BalanceLabel}" Width="104" MinWidth="104" IsReadOnly="True">
                                     <DataGridTextColumn.ElementStyle>
                                         <Style TargetType="TextBlock">
                                             <Setter Property="FlowDirection" Value="LeftToRight" />
@@ -286,7 +286,7 @@
                                         </Style>
                                     </DataGridTextColumn.ElementStyle>
                                 </DataGridTextColumn>
-                                <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.total]}" Binding="{Binding TotalLabel}" Width="92" IsReadOnly="True">
+                                <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.total]}" Binding="{Binding TotalLabel}" Width="92" MinWidth="92" IsReadOnly="True">
                                     <DataGridTextColumn.ElementStyle>
                                         <Style TargetType="TextBlock">
                                             <Setter Property="FlowDirection" Value="LeftToRight" />
