@@ -416,7 +416,6 @@ public static class ScreenshotHarness
         ModuleRegistry.Register(patientNavigation, apiClient, loc);
         var patientShell = new ShellViewModel(AppConfig.FromEnvironment(), session, patientNavigation, loc, new DemoApiClient());
         var patientWindow = new ShellWindow { DataContext = patientShell };
-        PatientCardView.PrintingEnabled = false;
 
         await RenderAsync(patientWindow, 1280, 760, Path.Combine(directory, "16-patient-card-en.png"), async () =>
         {
@@ -438,7 +437,6 @@ public static class ScreenshotHarness
         ModuleRegistry.Register(reportNavigation, apiClient, loc);
         var reportShell = new ShellViewModel(AppConfig.FromEnvironment(), session, reportNavigation, loc, new DemoApiClient());
         var reportWindow = new ShellWindow { DataContext = reportShell };
-        ControlledReportView.PrintingEnabled = false;
 
         await RenderAsync(reportWindow, 1280, 760, Path.Combine(directory, "17-controlled-register-report-en.png"), async () =>
         {

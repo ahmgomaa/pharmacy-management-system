@@ -180,10 +180,7 @@
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-                <Button Grid.Column="0" MinWidth="150" Style="{StaticResource PrimaryButton}"
-                        Click="OnPrintClick"
-                        Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[patient.print]}" />
-                <Button Grid.Column="1" MinWidth="110" Margin="6,0,0,0" Command="{Binding RefreshCommand}"
+                <Button Grid.Column="0" MinWidth="110" Command="{Binding RefreshCommand}"
                         Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[patient.refresh]}" />
                 <TextBlock Grid.Column="2" Style="{StaticResource InlineMessage}" Margin="10,0,10,0"
                            Text="{Binding StatusMessage}"

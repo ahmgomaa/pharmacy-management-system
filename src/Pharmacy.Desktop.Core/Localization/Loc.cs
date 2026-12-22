@@ -646,10 +646,9 @@ public sealed class Loc : ObservableObject
         ["patient.tab.prescriptions"] = ("الوصفات", "Prescriptions"),
         ["patient.tab.dispensed"] = ("الأصناف المصروفة", "Dispensed"),
         ["patient.tab.controlled"] = ("سجل المراقبة", "Controlled register"),
-        ["patient.print"] = ("طباعة الوصفة F9", "Print prescription F9"),
         ["patient.refresh"] = ("تحديث F5", "Refresh F5"),
         ["patient.saveNote"] = ("حفظ الملاحظة", "Save note"),
-        ["patient.hint"] = ("F2 بحث · F5 تحديث · F9 طباعة الوصفة المختارة",
+        ["patient.hint"] = ("F2 بحث · F5 تحديث",
                              "F2 search · F5 refresh · F9 print the selected prescription"),
         ["patient.none"] = ("لا يوجد مريض مفتوح", "No patient open"),
         ["patient.selectFirst"] = ("ابحث عن مريض واختره أولاً.", "Search for a patient and select one first."),
@@ -664,9 +663,8 @@ public sealed class Loc : ObservableObject
         ["report.quantity"] = ("إجمالي الكمية", "Total units"),
         ["report.empty"] = ("لا توجد قيود في هذا النطاق.", "No entries in this range."),
         ["report.rangeInvalid"] = ("تاريخ البداية بعد تاريخ النهاية.", "The start date is after the end date."),
-        ["report.print"] = ("طباعة F9", "Print F9"),
         ["report.refresh"] = ("تحديث F5", "Refresh F5"),
-        ["report.hint"] = ("F5 تحديث · F9 طباعة على الطابعة المحلية", "F5 refresh · F9 print on the local printer")
+        ["report.hint"] = ("F5 تحديث", "F5 refresh")
     };
 
     private bool _isArabic;

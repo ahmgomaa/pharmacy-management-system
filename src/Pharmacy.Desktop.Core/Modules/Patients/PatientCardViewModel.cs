@@ -1,6 +1,5 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
-using System.Text;
 using Pharmacy.Desktop.Core.Infrastructure;
 using Pharmacy.Desktop.Core.Localization;
 
@@ -268,45 +267,6 @@ public sealed class PatientCardViewModel : ObservableObject
         Patient = _patient with { Note = Note };
         StatusMessage = _loc["patient.noteSaved"];
         StatusIsError = false;
-    }
-
-    /// <summary>
-    /// The prescription as it is printed from the card: the patient, the doctor, the date and the items with
-    /// their prescribed quantities, read fresh so the print always matches the server.
-    /// </summary>
-    public async Task<string?> BuildPrescriptionTextAsync()
-    {
-        if (_patient is null || SelectedPrescription is not { } prescription)
-        {
-            SetError(_loc["patient.selectPrescription"]);
-            return null;
-        }
-
-        var detail = await _apiClient.GetPrescriptionAsync(prescription.Id, CancellationToken.None);
-        var builder = new StringBuilder();
-        builder.AppendLine(_loc["receipt.header"]);
-        builder.AppendLine(_loc["patient.title"] + ": " + _patient.DisplayName);
-        builder.AppendLine(_loc["prescription.issueDate"] + ": " + prescription.IssueDate.ToString("yyyy-MM-dd")
-                           + "    " + _loc["prescription.validUntil"] + ": " + prescription.ValidUntil.ToString("yyyy-MM-dd"));
-        builder.AppendLine(_loc["prescription.prescriber"] + ": " + prescription.PrescriberName
-                           + (string.IsNullOrWhiteSpace(prescription.PrescriberLicense)
-                               ? string.Empty
-                               : " (" + prescription.PrescriberLicense + ")"));
-        builder.AppendLine(_loc["column.rxNumber"] + ": " + prescription.PrescriptionNumber);
-        builder.AppendLine(new string('-', 48));
-
-        if (detail.IsSuccess && detail.Value is not null)
-        {
-            foreach (var item in detail.Value.Items)
-            {
-                builder.AppendLine(item.MedicineName + "   " + item.PrescribedQuantity?.ToString("0.###")
-                                   + (string.IsNullOrWhiteSpace(item.Instructions) ? string.Empty : "   " + item.Instructions));
-            }
-        }
-
-        builder.AppendLine(new string('-', 48));
-        builder.AppendLine(_loc["patient.note"] + ": " + Note);
-        return builder.ToString();
     }
 
     private void OnLanguageChanged(object? sender, PropertyChangedEventArgs e)

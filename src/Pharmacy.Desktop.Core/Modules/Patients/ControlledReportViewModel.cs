@@ -1,7 +1,6 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Globalization;
-using System.Text;
 using Pharmacy.Desktop.Core.Infrastructure;
 using Pharmacy.Desktop.Core.Localization;
 
@@ -9,7 +8,7 @@ namespace Pharmacy.Desktop.Core.Modules.Patients;
 
 /// <summary>
 /// The controlled register over a date range: every entry with its medicine, quantity, patient, doctor and the
-/// pharmacist who dispensed it, ready for the local printer.
+/// pharmacist who dispensed it, with the entry count and the total quantity.
 /// </summary>
 public sealed class ControlledReportViewModel : ObservableObject
 {
@@ -127,31 +126,6 @@ public sealed class ControlledReportViewModel : ObservableObject
         {
             IsBusy = false;
         }
-    }
-
-    public string BuildPrintText()
-    {
-        var builder = new StringBuilder();
-        builder.AppendLine(_loc["receipt.header"]);
-        builder.AppendLine(_loc["report.controlled.title"] + "   " + FromText + " - " + ToText);
-        builder.AppendLine(new string('-', 96));
-        builder.AppendLine(_loc["column.regSeq"] + "  " + _loc["column.regDate"] + "        " + _loc["column.nameEn"]
-                           + "  " + _loc["column.qty"] + "  " + _loc["column.rxPatient"] + "  "
-                           + _loc["column.rxPrescriber"] + "  " + _loc["column.regPharmacist"] + "  "
-                           + _loc["column.regInvoice"]);
-
-        foreach (var entry in Entries)
-        {
-            builder.AppendLine(entry.RegisterSeq + "  " + entry.DispensedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm")
-                               + "  " + entry.MedicineName + "  " + entry.QuantityDispensed.ToString("0.###")
-                               + "  " + entry.PatientName + "  " + entry.PrescriberName + "  "
-                               + entry.PharmacistName + "  " + entry.InvoiceNumber);
-        }
-
-        builder.AppendLine(new string('-', 96));
-        builder.AppendLine(_loc["report.count"] + ": " + Entries.Count + "    " + _loc["report.quantity"] + ": "
-                           + QuantityText);
-        return builder.ToString();
     }
 
     private static DateOnly? ParseDate(string text) =>

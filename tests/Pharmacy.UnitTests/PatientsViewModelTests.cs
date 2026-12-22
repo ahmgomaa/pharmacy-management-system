@@ -102,39 +102,6 @@ public sealed class PatientsViewModelTests
     }
 
     [Fact]
-    public async Task The_printed_prescription_carries_the_patient_the_doctor_and_the_number()
-    {
-        var viewModel = CreateCard();
-        await viewModel.SearchAsync();
-        await viewModel.OpenAsync();
-        viewModel.SelectedPrescription = viewModel.Prescriptions.Single(prescription =>
-            prescription.PrescriptionNumber == "RX-2026-000014");
-
-        var text = await viewModel.BuildPrescriptionTextAsync();
-
-        Assert.NotNull(text);
-        Assert.Contains("Ahmed Gamal", text);
-        Assert.Contains("Dr. Hany Farouk", text);
-        Assert.Contains("EG-PH-4471", text);
-        Assert.Contains("RX-2026-000014", text);
-    }
-
-    [Fact]
-    public async Task Printing_without_a_prescription_reports_inline()
-    {
-        var viewModel = CreateCard();
-        await viewModel.SearchAsync();
-        await viewModel.OpenAsync();
-        viewModel.SelectedPrescription = null;
-
-        var text = await viewModel.BuildPrescriptionTextAsync();
-
-        Assert.Null(text);
-        Assert.True(viewModel.StatusIsError);
-        Assert.Equal("Select a prescription to print.", viewModel.StatusMessage);
-    }
-
-    [Fact]
     public async Task The_report_loads_the_range_and_totals_the_quantities()
     {
         var viewModel = CreateReport();
@@ -174,21 +141,5 @@ public sealed class PatientsViewModelTests
 
         Assert.True(viewModel.StatusIsError);
         Assert.Empty(viewModel.Entries);
-    }
-
-    [Fact]
-    public async Task The_printed_report_carries_every_entry_and_the_totals()
-    {
-        var viewModel = CreateReport();
-        viewModel.FromText = DateTime.Today.AddDays(-7).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-        viewModel.ToText = DateTime.Today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-        await viewModel.LoadAsync();
-
-        var text = viewModel.BuildPrintText();
-
-        Assert.Contains("Controlled register report", text);
-        Assert.Contains("INV-2026-000028", text);
-        Assert.Contains("Dr. Sherif Kamal", text);
-        Assert.Contains("Total units: 7", text);
     }
 }
