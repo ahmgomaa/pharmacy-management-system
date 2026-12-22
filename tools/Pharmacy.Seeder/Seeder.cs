@@ -464,6 +464,8 @@ public static class Seeder
     Console.WriteLine($"system settings added: {addedSettings}");
     Console.WriteLine($"user: {AdminUsername} ({user.Id})");
 
+    return 0;
+
     /// <summary>
     /// A password nobody has to remember and nobody else can guess: four groups of four from an alphabet without
     /// the characters people mistype, with a symbol and a digit guaranteed so the program's own rules accept it.
