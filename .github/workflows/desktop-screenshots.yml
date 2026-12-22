@@ -13,9 +13,11 @@ on:
       - 'src/Pharmacy.Desktop/App.xaml'
       - 'src/Pharmacy.Desktop/App.xaml.cs'
 
+# Branch runs queue instead of cancelling each other; only a new run on main
+# cancels an older one.
 concurrency:
-  group: desktop-screenshots
-  cancel-in-progress: true
+  group: desktop-screenshots-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref == 'refs/heads/main' }}
 
 jobs:
   capture:
