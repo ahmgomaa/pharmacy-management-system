@@ -445,7 +445,7 @@ public sealed class Loc : ObservableObject
         ["stockcount.historyOpen"] = ("فتح", "Open"),
         ["stockcount.historyClose"] = ("إغلاق", "Close"),
         ["stockcount.historySearch"] = ("بحث", "Search"),
-        ["stockcount.historyOpened"] = ("فتح الجرد للقراءة فقط:", "Opened read-only:"),
+        ["stockcount.historyOpened"] = ("فتح الجرد للقراءة: الكميات المعدودة ثابتة، والجرد المعلّق يمكن اعتماده:", "Opened for reading: the counted quantities are fixed, and a parked count can still be approved:"),
         ["stockcount.historyFailed"] = ("تعذر تحميل سجل الجرد.", "The count history could not be loaded."),
         ["stockcount.historyOpenFailed"] = ("تعذر فتح هذا الجرد.", "That count could not be opened."),
         ["stockcount.historyBadDate"] = ("التاريخ غير مقروء، استخدم 2026-12-22:", "That date is not readable, use 2026-12-22:"),
