@@ -177,8 +177,8 @@ jobs:
           Show "select sku, name_en, selling_price from medicines where sku like 'PMS-%' order by sku"
           Show 'select count(*) as batches, sum(on_hand) as pieces from batches b join stock_balances sb on sb.batch_id = b.id'
           Show 'select count(*) as sales from sales'
-          Show 'select s.invoice_number, s.total_amount, m.sku, si.quantity from sale_items si join sales s on s.id = si.sale_id join batches b on b.id = si.batch_id join medicines m on m.id = b.medicine_id order by s.sale_date desc limit 5'
-          Show "select count(*) as imported_items_sold from sale_items si join batches b on b.id = si.batch_id join medicines m on m.id = b.medicine_id where m.sku like 'PMS-%'"
+          Show 'select s.invoice_number, s.total_amount, m.sku, si.quantity, si.line_total from sale_items si join sales s on s.id = si.sale_id join medicines m on m.id = si.medicine_id order by s.sale_date desc limit 5'
+          Show "select count(*) as imported_items_sold from sale_items si join medicines m on m.id = si.medicine_id where m.sku like 'PMS-%'"
           Show "select count(*) as two_items_one_barcode from medicine_barcodes where barcode = '6221023010013'"
           Show "select username, is_active from users where username = 'admin'"
 
