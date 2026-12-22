@@ -174,6 +174,19 @@ public static class ModuleRegistry
             new Pharmacy.Desktop.Core.Data.InProcessBasicDataGateway(
                 () => AppHost.Database.CreateContext(), AppHost.Session);
 
+        // The purchase invoices: the list of what the pharmacy has been given, and the editor behind
+        // purchases.edit. It reads and writes the terminal's own database.
+        navigation.Register(new ScreenDefinition("purchases.invoices", "menu.purchaseInvoices",
+            () => new PurchaseInvoicesView
+            {
+                DataContext = new Pharmacy.Desktop.Core.Modules.Purchasing.PurchaseInvoicesViewModel(
+                    new Pharmacy.Desktop.Core.Data.PurchaseInvoiceGateway(
+                        () => new Pharmacy.Infrastructure.Persistence.EfPurchaseInvoiceRepository(AppHost.Database.CreateContext()),
+                        AppHost.Session),
+                    loc,
+                    AppHost.Session?.UserName)
+            }));
+
         navigation.Register(new ScreenDefinition("basicdata.companies", "menu.basicdata.companies",
             () => new CompaniesView { DataContext = new CompaniesViewModel(apiClient, loc) }));
         navigation.Register(new ScreenDefinition("basicdata.categories", "menu.basicdata.categories",

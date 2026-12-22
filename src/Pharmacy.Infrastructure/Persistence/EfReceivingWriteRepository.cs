@@ -274,13 +274,13 @@ public sealed class EfReceivingWriteRepository(PmsDbContext db) : IReceivingWrit
             await db.Database.ExecuteSqlInterpolatedAsync($"""
                 INSERT INTO supplier_invoices (id, supplier_id, goods_receipt_id, branch_id, invoice_number, invoice_date,
                                                due_date, subtotal, discount_amount, tax_amount, total_amount, status,
-                                               cash_paid, company_discount_amount, real_purchase_price, notes)
+                                               cash_paid, company_discount_amount, real_purchase_price, notes, entered_by)
                 VALUES ({invoiceId}, {supplierId.Value}, {receiptId}, {branchId}, {invoiceNumber},
                         {request.SupplierInvoiceDate ?? DateOnly.FromDateTime(DateTime.UtcNow)},
                         {request.DueDate},
                         {subtotal}, {discountTotal}, 0, {subtotal - discountTotal}, 'UNPAID',
                         {request.CashPaid}, {request.CompanyDiscount}, {request.RealPurchasePrice},
-                        {(string.IsNullOrWhiteSpace(request.Notes) ? null : request.Notes.Trim())})
+                        {(string.IsNullOrWhiteSpace(request.Notes) ? null : request.Notes.Trim())}, {request.UserId})
                 """, cancellationToken);
 
             foreach (var (line, _, _, name) in prepared)

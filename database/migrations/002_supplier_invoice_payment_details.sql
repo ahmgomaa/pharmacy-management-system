@@ -27,3 +27,9 @@ BEGIN
             ADD CONSTRAINT ck_supplier_invoices_real_purchase CHECK (real_purchase_price IS NULL OR real_purchase_price >= 0);
     END IF;
 END $$;
+
+-- Who typed the invoice and who last changed it. A posted invoice is a document somebody signed, and the
+-- question "who changed this number" has to have an answer in the row itself.
+ALTER TABLE supplier_invoices ADD COLUMN IF NOT EXISTS entered_by UUID REFERENCES users(id);
+ALTER TABLE supplier_invoices ADD COLUMN IF NOT EXISTS last_edited_by UUID REFERENCES users(id);
+ALTER TABLE supplier_invoices ADD COLUMN IF NOT EXISTS last_edited_at TIMESTAMPTZ;

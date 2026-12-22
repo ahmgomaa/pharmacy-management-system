@@ -1288,6 +1288,47 @@ public static class ScreenshotHarness
         });
         patientShell.Dispose();
 
+        // The purchase invoice list: what the pharmacy has been given, with the signed-in user named in the
+        // frame because who may edit a posted invoice is the point of the screen.
+        var invoiceNavigation = new NavigationService();
+        ModuleRegistry.Register(invoiceNavigation, apiClient, loc);
+
+        // No database on this runner, so the list is rendered from a demo repository with the same shape the
+        // screen reads in the program. It is a picture of the screen, not a claim that a database was queried.
+        var invoiceSession = new Pharmacy.Desktop.Core.Data.SessionContext
+        {
+            UserId = Guid.NewGuid(),
+            BranchId = Guid.NewGuid(),
+            UserName = "System Administrator"
+        };
+        invoiceNavigation.Register(new ScreenDefinition("purchases.invoices", "menu.purchaseInvoices",
+            () => new PurchaseInvoicesView
+            {
+                DataContext = new Pharmacy.Desktop.Core.Modules.Purchasing.PurchaseInvoicesViewModel(
+                    new Pharmacy.Desktop.Core.Data.PurchaseInvoiceGateway(() => new DemoPurchaseInvoiceRepository(), invoiceSession),
+                    loc,
+                    "System Administrator")
+            }));
+        var invoiceShell = new ShellViewModel(AppConfig.FromEnvironment(), session, invoiceNavigation, loc, new DemoApiClient());
+        var invoiceWindow = new ShellWindow { DataContext = invoiceShell };
+
+        await RenderAsync(invoiceWindow, 1280, 760, Path.Combine(directory, "26-purchase-invoices-en.png"), async () =>
+        {
+            invoiceNavigation.Select("purchases.invoices");
+            if (invoiceNavigation.CurrentContent is PurchaseInvoicesView { DataContext: Pharmacy.Desktop.Core.Modules.Purchasing.PurchaseInvoicesViewModel invoices })
+            {
+                await invoices.LoadAsync();
+                if (invoices.Invoices.Count > 0)
+                {
+                    invoices.Selected = invoices.Invoices[0];
+                    await invoices.OpenSelectedAsync();
+                }
+            }
+
+            await Task.Delay(150);
+        });
+        invoiceShell.Dispose();
+
         var reportNavigation = new NavigationService();
         ModuleRegistry.Register(reportNavigation, apiClient, loc);
         var reportShell = new ShellViewModel(AppConfig.FromEnvironment(), session, reportNavigation, loc, new DemoApiClient());
@@ -1627,6 +1668,46 @@ public static class ScreenshotHarness
     /// idea which screen did it; thirty seconds is generous for a render.
     /// </summary>
     private static readonly TimeSpan ScreenBudget = TimeSpan.FromSeconds(30);
+
+    /// <summary>The invoice list for the screenshot run, where there is no database to read.</summary>
+    private sealed class DemoPurchaseInvoiceRepository : Pharmacy.Application.Abstractions.IPurchaseInvoiceRepository
+    {
+        private static readonly Guid First = Guid.NewGuid();
+
+        private static readonly IReadOnlyList<Pharmacy.Application.Abstractions.PurchaseInvoiceSummary> Invoices =
+        [
+            new(First, "SUP-2026-118", "Nile Pharma", new DateOnly(2026, 12, 18), new DateOnly(2027, 1, 18),
+                972m, 200m, 200m, "PARTIALLY_PAID", 2),
+            new(Guid.NewGuid(), "SUP-2026-117", "Ibn Sina Distributors", new DateOnly(2026, 12, 15),
+                new DateOnly(2027, 1, 15), 1840m, 0m, 0m, "UNPAID", 1),
+            new(Guid.NewGuid(), "SUP-2026-116", "Al Amal Medical", new DateOnly(2026, 12, 9),
+                new DateOnly(2027, 1, 9), 640m, 640m, 640m, "PAID", 3)
+        ];
+
+        public Task<IReadOnlyList<Pharmacy.Application.Abstractions.PurchaseInvoiceSummary>> ListAsync(Guid branchId,
+            string? term, int limit, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<Pharmacy.Application.Abstractions.PurchaseInvoiceSummary>>(
+                string.IsNullOrWhiteSpace(term)
+                    ? Invoices
+                    : Invoices.Where(row => row.InvoiceNumber.Contains(term, StringComparison.OrdinalIgnoreCase)
+                        || row.SupplierName.Contains(term, StringComparison.OrdinalIgnoreCase)).ToList());
+
+        public Task<Pharmacy.Application.Abstractions.PurchaseInvoiceDetail?> GetAsync(Guid invoiceId, Guid branchId,
+            CancellationToken cancellationToken = default)
+        {
+            var row = Invoices.FirstOrDefault(invoice => invoice.Id == invoiceId) ?? Invoices[0];
+            return Task.FromResult<Pharmacy.Application.Abstractions.PurchaseInvoiceDetail?>(
+                new Pharmacy.Application.Abstractions.PurchaseInvoiceDetail(row.Id, row.InvoiceNumber, row.SupplierName,
+                    row.InvoiceDate, row.DueDate, row.Total, 5m, row.Total, row.CashPaid, 3m, 4.75m,
+                    "short-dated pack swapped", row.Status, row.RowVersion, "System Administrator", null, null));
+        }
+
+        public Task<Pharmacy.Application.Abstractions.PurchaseInvoiceEditResult> UpdateAsync(
+            Pharmacy.Application.Abstractions.PurchaseInvoiceEdit edit, Guid userId,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(Pharmacy.Application.Abstractions.PurchaseInvoiceEditResult.Fail("FORBIDDEN",
+                "Editing a purchase invoice needs the purchases.edit permission.", 403));
+    }
 
     private static async Task RenderAsync(Window window, int width, int height, string path, Func<Task>? prepare = null,
         bool keepOpen = false)

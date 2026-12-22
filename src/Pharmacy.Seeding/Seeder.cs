@@ -86,6 +86,7 @@ public static class Seeder
         ("purchases.create", "Purchasing", "Create suppliers, purchase orders, and returns"),
         ("purchases.receive", "Purchasing", "Receive goods and post supplier invoices"),
         ("purchases.approve", "Purchasing", "Approve purchase orders and purchase/expiry returns"),
+        ("purchases.edit", "Purchasing", "Edit a posted purchase invoice"),
         // Customers
         ("customers.view", "Customers", "View customer profiles"),
         ("customers.manage", "Customers", "Create and update customers, credit limits, and PDPL consent"),
@@ -147,7 +148,7 @@ public static class Seeder
             "sales.override_credit_limit", "sales.refund_override_tender",
             "medicines.view", "medicines.create", "medicines.edit", "medicines.change_price",
             "inventory.view", "inventory.view_cost", "inventory.adjust", "inventory.approve_adjustment",
-            "purchases.view", "purchases.create", "purchases.receive", "purchases.approve",
+            "purchases.view", "purchases.create", "purchases.receive", "purchases.approve", "purchases.edit",
             "customers.view", "customers.manage",
             "prescriptions.view", "clinical.override_interaction", "clinical.view_controlled",
             "finance.view", "finance.manage_payments", "finance.manage_expenses", "finance.view_profit",
