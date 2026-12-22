@@ -632,7 +632,7 @@ public sealed class ApiClient(HttpClient httpClient, SessionStore sessionStore) 
         {
             scope,
             parentCountId,
-            lines = lines.Select(line => new { batchId = line.BatchId, countedQuantity = line.CountedQuantity })
+            lines = lines.Select(line => new { batchId = line.BatchId, countedQuantity = line.CountedQuantity, reason = line.Reason })
         };
 
         var response = await SendAsync(HttpMethod.Post, "/stock-counts", body, cancellationToken);
@@ -789,7 +789,8 @@ public sealed class ApiClient(HttpClient httpClient, SessionStore sessionStore) 
                     ReadString(line, "nameAr") ?? string.Empty,
                     ReadString(line, "nameEn") ?? string.Empty,
                     ReadString(line, "batchNumber") ?? string.Empty,
-                    ReadDate(line, "expiryDate") ?? DateOnly.MinValue));
+                    ReadDate(line, "expiryDate") ?? DateOnly.MinValue,
+                    ReadString(line, "reason")));
             }
         }
 

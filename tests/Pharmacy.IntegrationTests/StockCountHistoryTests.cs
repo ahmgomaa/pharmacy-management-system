@@ -206,4 +206,48 @@ public sealed class StockCountHistoryTests(ApiFactory factory) : IClassFixture<A
         Assert.Equal(6m, line.GetProperty("countedQuantity").GetDecimal());
         Assert.Equal(-3m, line.GetProperty("difference").GetDecimal());
     }
+
+    [Fact]
+    public async Task A_reason_on_a_line_comes_back_with_the_count_and_a_missing_one_does_not_block_the_post()
+    {
+        using var admin = await SignedInClientAsync();
+        var (approverName, approverId) = await CreatePharmacistAsync(admin);
+        var batchId = await StockAsync(admin, 10m);
+
+        var withReason = await admin.PostAsJsonAsync("/stock-counts", new
+        {
+            scope = "Back shelf",
+            lines = new[] { new { batchId, countedQuantity = 7m, reason = "  Broken strips  " } }
+        });
+        Assert.Equal(HttpStatusCode.OK, withReason.StatusCode);
+        using var withReasonPayload = JsonDocument.Parse(await withReason.Content.ReadAsStringAsync());
+        var line = withReasonPayload.RootElement.GetProperty("lines").EnumerateArray().Single();
+        Assert.Equal("Broken strips", line.GetProperty("reason").GetString());
+
+        var withoutReason = await admin.PostAsJsonAsync("/stock-counts", new
+        {
+            scope = "Back shelf",
+            lines = new[] { new { batchId, countedQuantity = 9m } }
+        });
+        Assert.Equal(HttpStatusCode.OK, withoutReason.StatusCode);
+        using var withoutReasonPayload = JsonDocument.Parse(await withoutReason.Content.ReadAsStringAsync());
+        var quietCountId = withoutReasonPayload.RootElement.GetProperty("id").GetGuid();
+        var quietLine = withoutReasonPayload.RootElement.GetProperty("lines").EnumerateArray().Single();
+        Assert.True(quietLine.GetProperty("reason").ValueKind is JsonValueKind.Null or JsonValueKind.Undefined);
+
+        var parked = await admin.PostAsJsonAsync($"/stock-counts/{quietCountId}/post", new { approverId });
+        Assert.Equal(HttpStatusCode.OK, parked.StatusCode);
+
+        using var approver = await SignedInClientAsync(approverName, "Approver#2026");
+        var approved = await approver.PostAsync($"/stock-counts/{quietCountId}/approve", null);
+        Assert.Equal(HttpStatusCode.OK, approved.StatusCode);
+
+        var tooLong = new string('x', 301);
+        var rejected = await admin.PostAsJsonAsync("/stock-counts", new
+        {
+            scope = "Back shelf",
+            lines = new[] { new { batchId, countedQuantity = 9m, reason = tooLong } }
+        });
+        Assert.Equal(HttpStatusCode.BadRequest, rejected.StatusCode);
+    }
 }

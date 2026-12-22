@@ -2,10 +2,11 @@ using System.Globalization;
 
 namespace Pharmacy.Desktop.Core.Infrastructure;
 
-public sealed record StockCountLineInput(Guid BatchId, decimal CountedQuantity);
+public sealed record StockCountLineInput(Guid BatchId, decimal CountedQuantity, string? Reason = null);
 
 public sealed record StockCountLineDto(Guid BatchId, decimal SystemQuantity, decimal CountedQuantity, decimal Difference,
-    string Sku = "", string NameAr = "", string NameEn = "", string BatchNumber = "", DateOnly ExpiryDate = default);
+    string Sku = "", string NameAr = "", string NameEn = "", string BatchNumber = "", DateOnly ExpiryDate = default,
+    string? Reason = null);
 
 public sealed record StockCountDetailDto(Guid Id, string CountNumber, string Status, string? Scope,
     DateTimeOffset CreatedAt, Guid? ParentCountId, string? ParentCountNumber, Guid? CountedByUserId,

@@ -88,9 +88,16 @@ public sealed class StockCountsController(PmsDbContext db, ICurrentRequestContex
                 FROM stock_balances WHERE batch_id = {line.BatchId} AND branch_id = {branchId}
                 """).SingleAsync(cancellationToken);
 
+            var reason = string.IsNullOrWhiteSpace(line.Reason) ? null : line.Reason.Trim();
+            if (reason is { Length: > 300 })
+            {
+                return this.ProblemWithCode(StatusCodes.Status400BadRequest, "INVALID_REQUEST",
+                    "A reason cannot be longer than 300 characters.");
+            }
+
             await db.Database.ExecuteSqlInterpolatedAsync($"""
-                INSERT INTO stock_count_items (stock_count_id, batch_id, snapshot_quantity, counted_quantity)
-                VALUES ({countId}, {line.BatchId}, {snapshot}, {line.CountedQuantity})
+                INSERT INTO stock_count_items (stock_count_id, batch_id, snapshot_quantity, counted_quantity, reason)
+                VALUES ({countId}, {line.BatchId}, {snapshot}, {line.CountedQuantity}, {reason})
                 """, cancellationToken);
         }
 
@@ -393,7 +400,7 @@ public sealed class StockCountsController(PmsDbContext db, ICurrentRequestContex
 
         var lines = await db.Database.SqlQuery<StockCountLineRow>($"""
             SELECT i.batch_id AS "BatchId", i.snapshot_quantity AS "SnapshotQuantity",
-                   i.counted_quantity AS "CountedQuantity", i.difference AS "Difference",
+                   i.counted_quantity AS "CountedQuantity", i.difference AS "Difference", i.reason AS "Reason",
                    m.sku AS "Sku", m.name_ar AS "NameAr", m.name_en AS "NameEn",
                    b.batch_number AS "BatchNumber", b.expiration_date AS "ExpiryDate"
             FROM stock_count_items i
@@ -409,13 +416,13 @@ public sealed class StockCountsController(PmsDbContext db, ICurrentRequestContex
 
 public sealed record StockCountRequest(IReadOnlyList<StockCountLine> Lines, string? Scope = null, Guid? ParentCountId = null);
 
-public sealed record StockCountLine(Guid BatchId, decimal CountedQuantity);
+public sealed record StockCountLine(Guid BatchId, decimal CountedQuantity, string? Reason = null);
 
 internal sealed record StockCountHeader(Guid Id, string CountNumber, string Status, string? Scope, DateTimeOffset CreatedAt,
     Guid? ParentCountId, string? ParentCountNumber, Guid? CountedByUserId);
 
 public sealed record StockCountLineRow(Guid BatchId, decimal SnapshotQuantity, decimal? CountedQuantity, decimal? Difference,
-    string Sku, string NameAr, string NameEn, string BatchNumber, DateOnly ExpiryDate);
+    string? Reason, string Sku, string NameAr, string NameEn, string BatchNumber, DateOnly ExpiryDate);
 
 public sealed record StockCountPostRequest(Guid? ApproverId = null);
 

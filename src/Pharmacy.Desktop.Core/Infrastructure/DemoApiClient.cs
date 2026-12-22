@@ -268,7 +268,8 @@ public class DemoApiClient : IApiClient
         {
             var snapshot = _batchOnHand.TryGetValue(line.BatchId, out var onHand) ? onHand : line.CountedQuantity;
             return new StockCountLineDto(line.BatchId, snapshot, line.CountedQuantity,
-                Math.Round(line.CountedQuantity - snapshot, 3, MidpointRounding.AwayFromZero));
+                Math.Round(line.CountedQuantity - snapshot, 3, MidpointRounding.AwayFromZero),
+                Reason: line.Reason);
         }).ToList();
 
         _stockCount = new StockCountDetailDto(

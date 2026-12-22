@@ -492,7 +492,8 @@ public sealed class StockCountViewModel : ObservableObject
         try
         {
             var inputs = Lines
-                .Select(line => new StockCountLineInput(line.BatchId, line.CountedQuantity))
+                .Select(line => new StockCountLineInput(line.BatchId, line.CountedQuantity,
+                    string.IsNullOrWhiteSpace(line.Reason) ? null : line.Reason.Trim()))
                 .ToList();
             var scope = string.IsNullOrWhiteSpace(Scope) ? null : Scope.Trim();
 

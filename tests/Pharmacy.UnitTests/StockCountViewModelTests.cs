@@ -429,4 +429,33 @@ public sealed class StockCountViewModelTests
 
         Assert.False(viewModel.PostCommand.CanExecute(null));
     }
+
+    [Fact]
+    public async Task A_line_that_moved_without_a_reason_says_so_and_a_line_with_one_shows_it()
+    {
+        var viewModel = await WithPanadolAsync();
+        var line = viewModel.Lines[0];
+        line.CountedQuantity = line.SystemQuantity - 3;
+
+        Assert.True(line.NeedsReason);
+        Assert.Equal("No reason given", line.ReasonLabel);
+
+        line.Reason = "Broken strips";
+
+        Assert.False(line.NeedsReason);
+        Assert.Equal("Broken strips", line.ReasonLabel);
+    }
+
+    [Fact]
+    public async Task A_reason_typed_on_the_sheet_reaches_the_server_and_comes_back_on_the_line()
+    {
+        var viewModel = await WithPanadolAsync();
+        viewModel.Lines[0].CountedQuantity = viewModel.Lines[0].SystemQuantity - 2;
+        viewModel.Lines[0].Reason = "Damaged box";
+
+        await viewModel.StartAsync();
+
+        Assert.Equal("Damaged box", viewModel.Lines[0].Reason);
+        Assert.False(viewModel.Lines[0].NeedsReason);
+    }
 }
