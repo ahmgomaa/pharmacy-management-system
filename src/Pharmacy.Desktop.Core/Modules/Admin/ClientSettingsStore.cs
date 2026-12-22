@@ -11,6 +11,12 @@ public sealed record ClientSettings
 {
     public string ApiBaseUrl { get; init; } = string.Empty;
 
+    /// <summary>
+    /// The database this terminal talks to directly. Empty means the built-in local default; the
+    /// environment variable wins over this file, the same way it does for the API address.
+    /// </summary>
+    public string DatabaseConnectionString { get; init; } = string.Empty;
+
     public int TimeoutSeconds { get; init; } = 30;
 
     /// <summary>The queue the barcode labels print on. The app prints labels and nothing else.</summary>
