@@ -8,6 +8,12 @@ using Pharmacy.Infrastructure.Persistence;
 
 namespace Pharmacy.Api.Controllers;
 
+/// <summary>
+/// Stock counts, with the four-eyes rule the schema asks for and no threshold: a count that found a
+/// difference is never applied by the person who counted it. Posting such a count parks it in
+/// PENDING_APPROVAL with the named approver, and only that approver can apply it. A count that found
+/// no difference changes no stock, so it posts straight through.
+/// </summary>
 [ApiController]
 [Authorize]
 public sealed class StockCountsController(PmsDbContext db, ICurrentRequestContext requestContext) : ControllerBase
@@ -27,6 +33,35 @@ public sealed class StockCountsController(PmsDbContext db, ICurrentRequestContex
         }
 
         var branchId = requestContext.BranchId.Value;
+
+        if (request.ParentCountId is { } parentId)
+        {
+            var parentStatus = await db.Database
+                .SqlQuery<string?>($"SELECT status AS \"Value\" FROM stock_counts WHERE id = {parentId}")
+                .FirstOrDefaultAsync(cancellationToken);
+
+            if (parentStatus is null)
+            {
+                return this.ProblemWithCode(StatusCodes.Status404NotFound, "NOT_FOUND", "No stock count exists with that parent identifier.");
+            }
+
+            if (parentStatus is not ("PENDING_APPROVAL" or "COUNTING"))
+            {
+                return this.ProblemWithCode(StatusCodes.Status409Conflict, "PARENT_NOT_OPEN",
+                    "Only a count that is still open or waiting for approval can be recounted.");
+            }
+
+            var alreadyRecounted = await db.Database
+                .SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM stock_counts WHERE parent_count_id = {parentId}")
+                .SingleAsync(cancellationToken);
+
+            if (alreadyRecounted > 0)
+            {
+                return this.ProblemWithCode(StatusCodes.Status409Conflict, "ALREADY_RECOUNTED",
+                    "This count already has a recount. Post that one instead of counting it again.");
+            }
+        }
+
         var countId = Guid.NewGuid();
         var countNumber = $"CNT-{DateTime.UtcNow:yyyyMMdd}-{Guid.NewGuid().ToString("N")[..6].ToUpperInvariant()}";
 
@@ -34,9 +69,10 @@ public sealed class StockCountsController(PmsDbContext db, ICurrentRequestContex
 
         await db.Database.ExecuteSqlInterpolatedAsync($"""
             INSERT INTO stock_counts (id, branch_id, count_number, scope_description, status, blind, snapshot_at,
-                                      counted_by, created_by)
+                                      counted_by, created_by, parent_count_id)
             VALUES ({countId}, {branchId}, {countNumber}, {request.Scope}, 'COUNTING', TRUE, NOW(),
-                    {requestContext.UserId.Value}, {requestContext.UserId.Value})
+                    {requestContext.UserId.Value}, {requestContext.UserId.Value},
+                    CAST({request.ParentCountId} AS uuid))
             """, cancellationToken);
 
         foreach (var line in request.Lines)
@@ -78,6 +114,19 @@ public sealed class StockCountsController(PmsDbContext db, ICurrentRequestContex
             return this.ProblemWithCode(StatusCodes.Status404NotFound, "NOT_FOUND", "No stock count exists with this identifier.");
         }
 
+        // A recount owns this count now: neither posting nor approving the original may apply its lines.
+        if (await HasRecountAsync(id, cancellationToken))
+        {
+            return this.ProblemWithCode(StatusCodes.Status409Conflict, "SUPERSEDED",
+                "A recount of this count exists; post or approve the recount instead so the differences are applied once.");
+        }
+
+        if (count.Status == "PENDING_APPROVAL")
+        {
+            return this.ProblemWithCode(StatusCodes.Status409Conflict, "AWAITING_APPROVAL",
+                "This count is waiting for its approver; approve it instead of posting it again.");
+        }
+
         if (count.Status is not ("COUNTING" or "OPEN"))
         {
             return this.ProblemWithCode(StatusCodes.Status409Conflict, "COUNT_ALREADY_POSTED", "This count has already been posted.");
@@ -108,14 +157,114 @@ public sealed class StockCountsController(PmsDbContext db, ICurrentRequestContex
                 return this.ProblemWithCode(StatusCodes.Status404NotFound, "NOT_FOUND", "No active user exists with that identifier.");
             }
         }
-        else if (countedBy is { } counterOnly && counterOnly == requestContext.UserId.Value)
+
+        var hasVariance = count.Lines.Any(line => line.Difference is not null and not 0);
+
+        if (hasVariance && approverId is null && countedBy == requestContext.UserId.Value)
         {
             return this.ProblemWithCode(StatusCodes.Status409Conflict, "APPROVER_REQUIRED",
-                "Name the approver: a count has to be approved by someone other than the person who counted it.");
+                "Name the approver: a count that found a difference has to be approved by someone other than the person who counted it.");
         }
 
-        var approvedBy = approverId ?? requestContext.UserId.Value;
-        var branchId = requestContext.BranchId.Value;
+        // A count that found no difference moves no stock, so it applies at once; one that did is parked
+        // for the named approver, and only approving it applies the differences.
+        if (hasVariance)
+        {
+            var parkedApprover = approverId ?? countedBy;
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                UPDATE stock_counts SET status = 'PENDING_APPROVAL', approved_by = CAST({parkedApprover} AS uuid),
+                                        approved_at = NULL, updated_at = NOW(), row_version = row_version + 1
+                WHERE id = {id}
+                """, cancellationToken);
+
+            return Ok(await LoadAsync(id, cancellationToken));
+        }
+
+        // Nothing moved, so nobody approved anything: the column stays empty when the counter posts their
+        // own zero-difference sheet, which is also what the four-eyes CHECK on the table asks for.
+        Guid? appliedBy = approverId ?? (countedBy == requestContext.UserId.Value ? null : requestContext.UserId.Value);
+        await ApplyAsync(count, appliedBy, cancellationToken);
+        return Ok(await LoadAsync(id, cancellationToken));
+    }
+
+    [HttpPost("/stock-counts/{id:guid}/approve")]
+    [RequirePermission("inventory.approve_adjustment")]
+    public async Task<IActionResult> Approve(Guid id, CancellationToken cancellationToken)
+    {
+        if (requestContext.UserId is null || requestContext.BranchId is null)
+        {
+            return this.ProblemWithCode(StatusCodes.Status401Unauthorized, "NOT_ALLOWED", "A signed-in user and a branch are required.");
+        }
+
+        var count = await LoadAsync(id, cancellationToken);
+        if (count is null)
+        {
+            return this.ProblemWithCode(StatusCodes.Status404NotFound, "NOT_FOUND", "No stock count exists with this identifier.");
+        }
+
+        if (await HasRecountAsync(id, cancellationToken))
+        {
+            return this.ProblemWithCode(StatusCodes.Status409Conflict, "SUPERSEDED",
+                "A recount of this count exists; approve the recount instead so the differences are applied once.");
+        }
+
+        if (count.Status != "PENDING_APPROVAL")
+        {
+            return this.ProblemWithCode(StatusCodes.Status409Conflict, "NOT_PENDING_APPROVAL",
+                "Only a count waiting for approval can be approved.");
+        }
+
+        var countedBy = await db.Database.SqlQuery<Guid?>($"""
+            SELECT counted_by AS "Value" FROM stock_counts WHERE id = {id}
+            """).SingleAsync(cancellationToken);
+
+        if (countedBy is { } counter && counter == requestContext.UserId.Value)
+        {
+            return this.ProblemWithCode(StatusCodes.Status409Conflict, "SELF_APPROVAL",
+                "A count has to be approved by someone other than the person who counted it.");
+        }
+
+        var parkedApprover = await db.Database.SqlQuery<Guid?>($"""
+            SELECT approved_by AS "Value" FROM stock_counts WHERE id = {id}
+            """).SingleAsync(cancellationToken);
+
+        if (parkedApprover is { } named && named != requestContext.UserId.Value)
+        {
+            return this.ProblemWithCode(StatusCodes.Status409Conflict, "NOT_THE_APPROVER",
+                "This count was posted to a named approver; only that person can approve it.");
+        }
+
+        await ApplyAsync(count, requestContext.UserId.Value, cancellationToken);
+
+        if (count.ParentCountId is { } parentId)
+        {
+            // The recount decides now: the original is closed as superseded and never applies its own lines.
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                UPDATE stock_counts SET status = 'CANCELLED', updated_at = NOW(), row_version = row_version + 1
+                WHERE id = {parentId} AND status <> 'APPROVED'
+                """, cancellationToken);
+        }
+
+        return Ok(await LoadAsync(id, cancellationToken));
+    }
+
+    [HttpGet("/stock-counts/{id:guid}")]
+    [RequirePermission("inventory.view")]
+    public async Task<IActionResult> Get(Guid id, CancellationToken cancellationToken)
+    {
+        var count = await LoadAsync(id, cancellationToken);
+        return count is null
+            ? this.ProblemWithCode(StatusCodes.Status404NotFound, "NOT_FOUND", "No stock count exists with this identifier.")
+            : Ok(count);
+    }
+
+    /// <summary>
+    /// Applies the differences of a count to the balances and the movement ledger, and marks it approved.
+    /// Shared by the straight-through post and by the approver, so the two can never apply a count differently.
+    /// </summary>
+    private async Task ApplyAsync(StockCountDetail count, Guid? approvedBy, CancellationToken cancellationToken)
+    {
+        var branchId = requestContext.BranchId!.Value;
 
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
 
@@ -135,38 +284,36 @@ public sealed class StockCountsController(PmsDbContext db, ICurrentRequestContex
                 INSERT INTO stock_movements (branch_id, batch_id, movement_type, quantity_change, reference_type,
                                              reference_id, reason, created_by)
                 VALUES ({branchId}, {line.BatchId}, {(line.Difference.Value > 0 ? "ADJUSTMENT_GAIN" : "ADJUSTMENT_LOSS")},
-                        {line.Difference.Value}, 'STOCK_COUNT', {id}, {"Stock count " + count.CountNumber},
-                        {requestContext.UserId.Value})
+                        {line.Difference.Value}, 'STOCK_COUNT', {count.Id}, {"Stock count " + count.CountNumber},
+                        {requestContext.UserId!.Value})
                 """, cancellationToken);
         }
 
         await db.Database.ExecuteSqlInterpolatedAsync($"""
-            UPDATE stock_counts SET status = 'APPROVED', approved_by = {approvedBy},
+            UPDATE stock_counts SET status = 'APPROVED', approved_by = CAST({approvedBy} AS uuid),
                                     approved_at = NOW(), updated_at = NOW(), row_version = row_version + 1
-            WHERE id = {id}
+            WHERE id = {count.Id}
             """, cancellationToken);
 
         await transaction.CommitAsync(cancellationToken);
-
-        return Ok(await LoadAsync(id, cancellationToken));
     }
 
-    [HttpGet("/stock-counts/{id:guid}")]
-    [RequirePermission("inventory.view")]
-    public async Task<IActionResult> Get(Guid id, CancellationToken cancellationToken)
-    {
-        var count = await LoadAsync(id, cancellationToken);
-        return count is null
-            ? this.ProblemWithCode(StatusCodes.Status404NotFound, "NOT_FOUND", "No stock count exists with this identifier.")
-            : Ok(count);
-    }
+    private Task<int> RecountCountAsync(Guid id, CancellationToken cancellationToken) =>
+        db.Database.SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM stock_counts WHERE parent_count_id = {id}")
+            .SingleAsync(cancellationToken);
+
+    private async Task<bool> HasRecountAsync(Guid id, CancellationToken cancellationToken) =>
+        await RecountCountAsync(id, cancellationToken) > 0;
 
     private async Task<StockCountDetail?> LoadAsync(Guid id, CancellationToken cancellationToken)
     {
         var header = await db.Database.SqlQuery<StockCountHeader>($"""
             SELECT c.id AS "Id", c.count_number AS "CountNumber", c.status AS "Status", c.scope_description AS "Scope",
-                   c.created_at AS "CreatedAt"
-            FROM stock_counts c WHERE c.id = {id}
+                   c.created_at AS "CreatedAt", c.parent_count_id AS "ParentCountId",
+                   p.count_number AS "ParentCountNumber", c.counted_by AS "CountedByUserId"
+            FROM stock_counts c
+            LEFT JOIN stock_counts p ON p.id = c.parent_count_id
+            WHERE c.id = {id}
             """).FirstOrDefaultAsync(cancellationToken);
 
         if (header is null)
@@ -181,19 +328,22 @@ public sealed class StockCountsController(PmsDbContext db, ICurrentRequestContex
             WHERE i.stock_count_id = {id}
             """).ToListAsync(cancellationToken);
 
-        return new StockCountDetail(header.Id, header.CountNumber, header.Status, header.Scope, header.CreatedAt, lines);
+        return new StockCountDetail(header.Id, header.CountNumber, header.Status, header.Scope, header.CreatedAt,
+            header.ParentCountId, header.ParentCountNumber, header.CountedByUserId, lines);
     }
 }
 
-public sealed record StockCountRequest(IReadOnlyList<StockCountLine> Lines, string? Scope = null);
+public sealed record StockCountRequest(IReadOnlyList<StockCountLine> Lines, string? Scope = null, Guid? ParentCountId = null);
 
 public sealed record StockCountLine(Guid BatchId, decimal CountedQuantity);
 
-internal sealed record StockCountHeader(Guid Id, string CountNumber, string Status, string? Scope, DateTimeOffset CreatedAt);
+internal sealed record StockCountHeader(Guid Id, string CountNumber, string Status, string? Scope, DateTimeOffset CreatedAt,
+    Guid? ParentCountId, string? ParentCountNumber, Guid? CountedByUserId);
 
 public sealed record StockCountLineRow(Guid BatchId, decimal SnapshotQuantity, decimal? CountedQuantity, decimal? Difference);
 
 public sealed record StockCountPostRequest(Guid? ApproverId = null);
 
 public sealed record StockCountDetail(Guid Id, string CountNumber, string Status, string? Scope,
-    DateTimeOffset CreatedAt, IReadOnlyList<StockCountLineRow> Lines);
+    DateTimeOffset CreatedAt, Guid? ParentCountId, string? ParentCountNumber, Guid? CountedByUserId,
+    IReadOnlyList<StockCountLineRow> Lines);

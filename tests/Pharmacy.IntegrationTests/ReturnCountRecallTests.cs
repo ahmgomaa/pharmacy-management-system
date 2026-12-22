@@ -107,7 +107,7 @@ public sealed class ReturnCountRecallTests(ApiFactory factory) : IClassFixture<A
     }
 
     [Fact]
-    public async Task Stock_count_posts_its_differences()
+    public async Task Stock_count_will_not_apply_its_own_differences_without_an_approver()
     {
         using var client = await SignedInClientAsync();
         var (productId, batchId) = await StockAsync(client, 12m);
@@ -123,17 +123,15 @@ public sealed class ReturnCountRecallTests(ApiFactory factory) : IClassFixture<A
         Assert.Equal("COUNTING", countPayload.RootElement.GetProperty("status").GetString());
         Assert.Equal(-2m, countPayload.RootElement.GetProperty("lines")[0].GetProperty("difference").GetDecimal());
 
+        // The counter found a difference, so the counter cannot be the one who applies it.
         var posted = await client.PostAsync($"/stock-counts/{countId}/post", null);
-        Assert.Equal(HttpStatusCode.OK, posted.StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, posted.StatusCode);
         using var postedPayload = JsonDocument.Parse(await posted.Content.ReadAsStringAsync());
-        Assert.Equal("APPROVED", postedPayload.RootElement.GetProperty("status").GetString());
+        Assert.Equal("APPROVER_REQUIRED", postedPayload.RootElement.GetProperty("code").GetString());
 
         var batches = await client.GetAsync($"/batches?productId={productId}");
         using var batchesPayload = JsonDocument.Parse(await batches.Content.ReadAsStringAsync());
-        Assert.Equal(10m, batchesPayload.RootElement.GetProperty("items")[0].GetProperty("onHand").GetDecimal());
-
-        var secondPost = await client.PostAsync($"/stock-counts/{countId}/post", null);
-        Assert.Equal(HttpStatusCode.Conflict, secondPost.StatusCode);
+        Assert.Equal(12m, batchesPayload.RootElement.GetProperty("items")[0].GetProperty("onHand").GetDecimal());
     }
 
     [Fact]

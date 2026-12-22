@@ -295,6 +295,29 @@ public static class ScreenshotHarness
             }
         });
         stockShellViewModel.Dispose();
+
+        // The parked state: a count that found differences waits for the person named to approve it.
+        var approvalNavigation = new NavigationService();
+        ModuleRegistry.Register(approvalNavigation, apiClient, loc);
+        var approvalShellViewModel = new ShellViewModel(AppConfig.FromEnvironment(), session, approvalNavigation, loc, new DemoApiClient());
+        var approvalWindow = new ShellWindow { DataContext = approvalShellViewModel };
+
+        await RenderAsync(approvalWindow, 1280, 760, Path.Combine(directory, "14-stockcount-approval-en.png"), async () =>
+        {
+            approvalNavigation.Select("inventory.count");
+            if (approvalNavigation.CurrentContent is StockCountView { DataContext: StockCountViewModel stock })
+            {
+                stock.Scope = "Front shelf, antibiotics";
+                stock.SearchText = "Panadol";
+                await stock.SearchAsync();
+                stock.Lines[0].CountedQuantity = stock.Lines[0].SystemQuantity - 3;
+                await stock.StartAsync();
+                await stock.LoadApproversAsync();
+                stock.SelectedApprover = stock.Approvers.FirstOrDefault(approver => approver.Username != "admin");
+                await stock.PostAsync();
+            }
+        });
+        approvalShellViewModel.Dispose();
         var dashboardNavigation = new NavigationService();
         ModuleRegistry.Register(dashboardNavigation, apiClient, loc);
         var dashboardShellViewModel = new ShellViewModel(AppConfig.FromEnvironment(), session, dashboardNavigation, loc, new DemoApiClient());

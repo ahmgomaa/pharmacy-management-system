@@ -170,6 +170,7 @@ public sealed class StockCountViewModelTests
     public async Task A_count_cannot_be_posted_without_naming_the_approver()
     {
         var viewModel = await WithPanadolAsync();
+        viewModel.Lines[0].CountedQuantity = viewModel.Lines[0].SystemQuantity - 3;
         await viewModel.StartAsync();
 
         var posted = await viewModel.PostAsync();
@@ -178,6 +179,19 @@ public sealed class StockCountViewModelTests
         Assert.False(viewModel.IsPosted);
         Assert.Equal("A count has to be approved by someone other than the person who counted it. Choose the approver first.",
             viewModel.StatusMessage);
+    }
+
+    [Fact]
+    public async Task A_count_with_no_difference_posts_without_an_approver()
+    {
+        var viewModel = await WithPanadolAsync();
+        await viewModel.StartAsync();
+
+        var posted = await viewModel.PostAsync();
+
+        Assert.True(posted, viewModel.StatusMessage);
+        Assert.True(viewModel.IsPosted);
+        Assert.False(viewModel.HasVariance);
     }
 
     [Fact]
@@ -198,7 +212,7 @@ public sealed class StockCountViewModelTests
     }
 
     [Fact]
-    public async Task Posting_applies_the_differences_once()
+    public async Task A_count_with_a_difference_waits_for_its_approver_and_the_approver_applies_it()
     {
         var viewModel = await WithPanadolAsync();
         viewModel.Lines[0].CountedQuantity = viewModel.Lines[0].SystemQuantity - 3;
@@ -209,16 +223,77 @@ public sealed class StockCountViewModelTests
         var posted = await viewModel.PostAsync();
 
         Assert.True(posted);
+        Assert.True(viewModel.IsPendingApproval);
+        Assert.False(viewModel.IsPosted);
+        Assert.Equal("Pending approval", viewModel.StatusLabel);
+        Assert.Equal("pending", viewModel.StatusTone);
+        Assert.StartsWith("Waiting for approval by:", viewModel.StatusMessage);
+        Assert.False(viewModel.PostCommand.CanExecute(null));
+        Assert.True(viewModel.CanApprove);
+        Assert.True(viewModel.CanRecount);
+
+        var approved = await viewModel.ApproveAsync();
+
+        Assert.True(approved, viewModel.StatusMessage);
         Assert.True(viewModel.IsPosted);
         Assert.Equal("Posted", viewModel.StatusLabel);
-        Assert.Equal("posted", viewModel.StatusTone);
-        Assert.StartsWith("Count posted and differences applied:", viewModel.StatusMessage);
-        Assert.False(viewModel.PostCommand.CanExecute(null));
+        Assert.StartsWith("Count approved and the differences applied:", viewModel.StatusMessage);
+        Assert.False(viewModel.CanApprove);
+        Assert.False(viewModel.ApproveCommand.CanExecute(null));
 
-        var again = await viewModel.PostAsync();
+        var again = await viewModel.ApproveAsync();
 
         Assert.False(again);
-        Assert.Equal("This count is already posted.", viewModel.StatusMessage);
+        Assert.Equal("This count is not waiting for approval.", viewModel.StatusMessage);
+    }
+
+    [Fact]
+    public async Task The_person_who_counted_cannot_approve_it()
+    {
+        var loc = new Loc();
+        loc.SetLanguage(false);
+        var client = new DemoApiClient();
+        var counter = Guid.Parse("77777777-7777-7777-7777-777777777701");
+        var viewModel = new StockCountViewModel(client, loc, counter);
+        viewModel.SearchText = "Panadol";
+        await viewModel.SearchAsync();
+        viewModel.Lines[0].CountedQuantity = viewModel.Lines[0].SystemQuantity - 3;
+        await viewModel.StartAsync();
+        await viewModel.LoadApproversAsync();
+        viewModel.SelectedApprover = viewModel.Approvers[1];
+        await viewModel.PostAsync();
+
+        Assert.True(viewModel.IsPendingApproval);
+        Assert.False(viewModel.CanApprove);
+        Assert.False(viewModel.ApproveCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public async Task Recounting_keeps_only_the_differing_lines_and_links_the_new_count()
+    {
+        var viewModel = await WithPanadolAsync();
+        viewModel.Lines[0].CountedQuantity = viewModel.Lines[0].SystemQuantity - 3;
+        await viewModel.StartAsync();
+        await viewModel.LoadApproversAsync();
+        viewModel.SelectedApprover = viewModel.Approvers[1];
+        await viewModel.PostAsync();
+        var originalNumber = viewModel.CountNumber;
+
+        viewModel.RecountVariances();
+
+        Assert.Single(viewModel.Lines);
+        Assert.Equal(-3m, viewModel.Lines[0].Difference);
+        Assert.False(viewModel.HasCount);
+        Assert.True(viewModel.IsEditable);
+        Assert.True(viewModel.IsRecount);
+        Assert.Equal("Recount of " + originalNumber, viewModel.ParentCountLabel);
+        Assert.StartsWith("Recount sheet ready for the differing lines of", viewModel.StatusMessage);
+
+        viewModel.Lines[0].CountedQuantity = viewModel.Lines[0].SystemQuantity - 1;
+        await viewModel.StartAsync();
+
+        Assert.True(viewModel.HasCount);
+        Assert.Equal("Recount of CNT-DEMO-PARENT", viewModel.ParentCountLabel);
     }
 
     [Fact]
