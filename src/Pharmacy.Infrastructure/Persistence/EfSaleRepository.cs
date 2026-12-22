@@ -9,6 +9,9 @@ namespace Pharmacy.Infrastructure.Persistence;
 /// </summary>
 public sealed class EfSaleRepository(PmsDbContext db) : ISaleRepository
 {
+    public Task<bool> CanReadAsync(CancellationToken cancellationToken = default) =>
+        db.Database.CanConnectAsync(cancellationToken);
+
     public async Task<SaleShift?> GetCurrentShiftAsync(Guid branchId, Guid? registerId,
         CancellationToken cancellationToken = default)
     {

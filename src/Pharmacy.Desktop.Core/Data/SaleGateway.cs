@@ -10,20 +10,32 @@ namespace Pharmacy.Desktop.Core.Data;
 /// </summary>
 public sealed class SaleGateway(IApiClient apiClient, Func<ISaleRepository>? repositoryFactory, SessionContext session)
 {
-    private ISaleRepository? Open()
+    /// <summary>
+    /// A repository when the database is reachable and the session knows the branch. A terminal with no
+    /// database falls back to the server rather than failing the screen, and a database that answers is
+    /// the path the till takes.
+    /// </summary>
+    private async Task<ISaleRepository?> OpenAsync(CancellationToken cancellationToken)
     {
-        if (repositoryFactory is null)
+        if (repositoryFactory is null || session.BranchId is null)
         {
             return null;
         }
 
-        var repository = repositoryFactory();
-        return session.BranchId is null ? null : repository;
+        try
+        {
+            var repository = repositoryFactory();
+            return await repository.CanReadAsync(cancellationToken) ? repository : null;
+        }
+        catch (Exception)
+        {
+            return null;
+        }
     }
 
     public async Task<ApiResult<ShiftDto>> GetCurrentShiftAsync(CancellationToken cancellationToken)
     {
-        if (Open() is not { } repository || session.BranchId is not { } branchId)
+        if (await OpenAsync(cancellationToken) is not { } repository || session.BranchId is not { } branchId)
         {
             return await apiClient.GetCurrentShiftAsync(cancellationToken);
         }
@@ -36,7 +48,7 @@ public sealed class SaleGateway(IApiClient apiClient, Func<ISaleRepository>? rep
 
     public async Task<ApiResult<ShiftDto>> OpenShiftAsync(decimal openingAmount, CancellationToken cancellationToken)
     {
-        if (Open() is not { } repository || session.BranchId is not { } branchId || session.UserId is not { } userId)
+        if (await OpenAsync(cancellationToken) is not { } repository || session.BranchId is not { } branchId || session.UserId is not { } userId)
         {
             return await apiClient.OpenShiftAsync(openingAmount, cancellationToken);
         }
@@ -48,7 +60,7 @@ public sealed class SaleGateway(IApiClient apiClient, Func<ISaleRepository>? rep
     public async Task<ApiResult<MedicinePage>> GetPageAsync(string? term, int page, int pageSize,
         CancellationToken cancellationToken)
     {
-        if (Open() is not { } repository || session.BranchId is not { } branchId)
+        if (await OpenAsync(cancellationToken) is not { } repository || session.BranchId is not { } branchId)
         {
             return await apiClient.GetPageAsync(term, page, pageSize, cancellationToken);
         }
@@ -60,7 +72,7 @@ public sealed class SaleGateway(IApiClient apiClient, Func<ISaleRepository>? rep
 
     public async Task<ApiResult<MedicineDto>> GetByBarcodeAsync(string code, CancellationToken cancellationToken)
     {
-        if (Open() is not { } repository || session.BranchId is not { } branchId)
+        if (await OpenAsync(cancellationToken) is not { } repository || session.BranchId is not { } branchId)
         {
             return await apiClient.GetByBarcodeAsync(code, cancellationToken);
         }
@@ -74,7 +86,7 @@ public sealed class SaleGateway(IApiClient apiClient, Func<ISaleRepository>? rep
     public async Task<ApiResult<IReadOnlyList<BatchDto>>> GetBatchesAsync(Guid productId,
         CancellationToken cancellationToken)
     {
-        if (Open() is not { } repository || session.BranchId is not { } branchId)
+        if (await OpenAsync(cancellationToken) is not { } repository || session.BranchId is not { } branchId)
         {
             return await apiClient.GetBatchesAsync(productId, cancellationToken);
         }

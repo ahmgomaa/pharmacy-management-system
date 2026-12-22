@@ -7,6 +7,9 @@ namespace Pharmacy.Application.Abstractions;
 /// </summary>
 public interface ISaleRepository
 {
+    /// <summary>True when the database answers, so a terminal with none can fall back to the server.</summary>
+    Task<bool> CanReadAsync(CancellationToken cancellationToken = default);
+
     /// <summary>The open shift on this branch's register, or null when nobody has opened one.</summary>
     Task<SaleShift?> GetCurrentShiftAsync(Guid branchId, Guid? registerId, CancellationToken cancellationToken = default);
 
