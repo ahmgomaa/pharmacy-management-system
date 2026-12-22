@@ -30,6 +30,89 @@ public sealed class EfStockCountWriteRepository(PmsDbContext db) : IStockCountWr
             ORDER BY full_name, username
             """).ToListAsync(cancellationToken);
 
+    public async Task<StockCountSummaryPage> SearchAsync(Guid branchId, DateOnly? from, DateOnly? to, string? status,
+        string? scope, int page, int pageSize, CancellationToken cancellationToken = default)
+    {
+        var wanted = string.IsNullOrWhiteSpace(status) ? null : status.Trim().ToUpperInvariant();
+        var text = string.IsNullOrWhiteSpace(scope) ? null : scope.Trim();
+        var skip = Math.Max(page - 1, 0) * Math.Max(pageSize, 1);
+
+        var total = await db.Database.SqlQuery<int>($"""
+            SELECT count(*)::int AS "Value"
+            FROM stock_counts c
+            WHERE c.branch_id = {branchId}
+              AND ({from}::date IS NULL OR c.created_at::date >= {from}::date)
+              AND ({to}::date IS NULL OR c.created_at::date <= {to}::date)
+              AND ({wanted}::text IS NULL OR c.status = {wanted}::text)
+              AND ({text}::text IS NULL
+                   OR coalesce(c.scope_description, '') ILIKE '%' || {text}::text || '%'
+                   OR c.count_number ILIKE '%' || {text}::text || '%')
+            """).SingleAsync(cancellationToken);
+
+        var items = await db.Database.SqlQuery<StockCountSummary>($"""
+            SELECT c.id AS "Id", c.count_number AS "CountNumber", c.status AS "Status",
+                   c.scope_description AS "Scope", c.created_at AS "CreatedAt", c.approved_at AS "ApprovedAt",
+                   cu.full_name AS "CountedBy", au.full_name AS "ApprovedBy",
+                   p.count_number AS "ParentCountNumber",
+                   count(i.id)::int AS "LineCount",
+                   count(i.id) FILTER (WHERE coalesce(i.difference, 0) <> 0)::int AS "VarianceCount",
+                   coalesce(sum(i.difference), 0)::numeric AS "NetDifference"
+            FROM stock_counts c
+            LEFT JOIN stock_count_items i ON i.stock_count_id = c.id
+            LEFT JOIN users cu ON cu.id = c.counted_by
+            LEFT JOIN users au ON au.id = c.approved_by
+            LEFT JOIN stock_counts p ON p.id = c.parent_count_id
+            WHERE c.branch_id = {branchId}
+              AND ({from}::date IS NULL OR c.created_at::date >= {from}::date)
+              AND ({to}::date IS NULL OR c.created_at::date <= {to}::date)
+              AND ({wanted}::text IS NULL OR c.status = {wanted}::text)
+              AND ({text}::text IS NULL
+                   OR coalesce(c.scope_description, '') ILIKE '%' || {text}::text || '%'
+                   OR c.count_number ILIKE '%' || {text}::text || '%')
+            GROUP BY c.id, c.count_number, c.status, c.scope_description, c.created_at, c.approved_at,
+                     cu.full_name, au.full_name, p.count_number
+            ORDER BY c.created_at DESC
+            LIMIT {Math.Max(pageSize, 1)} OFFSET {skip}
+            """).ToListAsync(cancellationToken);
+
+        return new StockCountSummaryPage(items, total);
+    }
+
+    public async Task<StockCountItemPage> SearchItemsAsync(string? term, int page, int pageSize,
+        CancellationToken cancellationToken = default)
+    {
+        var text = string.IsNullOrWhiteSpace(term) ? null : term.Trim();
+        var skip = Math.Max(page - 1, 0) * Math.Max(pageSize, 1);
+
+        var total = await db.Database.SqlQuery<int>($"""
+            SELECT count(*)::int AS "Value"
+            FROM medicines m
+            WHERE m.is_active
+              AND ({text}::text IS NULL
+                   OR m.name_ar ILIKE '%' || {text}::text || '%'
+                   OR m.name_en ILIKE '%' || {text}::text || '%'
+                   OR m.sku ILIKE '%' || {text}::text || '%')
+            """).SingleAsync(cancellationToken);
+
+        var items = await db.Database.SqlQuery<StockCountItem>($"""
+            SELECT m.id AS "Id", m.sku AS "Sku", m.name_ar AS "NameAr", m.name_en AS "NameEn",
+                   m.generic_name AS "GenericName", m.pharmaceutical_form AS "PharmaceuticalForm",
+                   m.route AS "Route", m.units_per_pack AS "UnitsPerPack", m.selling_price AS "SellingPrice",
+                   m.prescription_required AS "PrescriptionRequired", m.controlled_class AS "ControlledClass",
+                   m.is_active AS "IsActive"
+            FROM medicines m
+            WHERE m.is_active
+              AND ({text}::text IS NULL
+                   OR m.name_ar ILIKE '%' || {text}::text || '%'
+                   OR m.name_en ILIKE '%' || {text}::text || '%'
+                   OR m.sku ILIKE '%' || {text}::text || '%')
+            ORDER BY m.name_ar
+            LIMIT {Math.Max(pageSize, 1)} OFFSET {skip}
+            """).ToListAsync(cancellationToken);
+
+        return new StockCountItemPage(items, total);
+    }
+
     public async Task<StockCountWriteResult> CreateAsync(StockCountWriteRequest request,
         CancellationToken cancellationToken = default)
     {

@@ -23,9 +23,29 @@ public interface IStockCountWriteRepository
 
     /// <summary>The active users of the branch, for the approver picker: the second pair of eyes on a count.</summary>
     Task<IReadOnlyList<StockCountApprover>> GetApproversAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>One page of the count history, with what each count found, for the screen's list.</summary>
+    Task<StockCountSummaryPage> SearchAsync(Guid branchId, DateOnly? from, DateOnly? to, string? status, string? scope,
+        int page, int pageSize, CancellationToken cancellationToken = default);
+
+    /// <summary>The items the sheet can be built from: the catalogue search the counter types into.</summary>
+    Task<StockCountItemPage> SearchItemsAsync(string? term, int page, int pageSize,
+        CancellationToken cancellationToken = default);
 }
 
 public sealed record StockCountApprover(Guid Id, string Username, string FullName);
+
+public sealed record StockCountSummary(Guid Id, string CountNumber, string Status, string? Scope,
+    DateTimeOffset CreatedAt, DateTimeOffset? ApprovedAt, string? CountedBy, string? ApprovedBy,
+    string? ParentCountNumber, int LineCount, int VarianceCount, decimal NetDifference);
+
+public sealed record StockCountSummaryPage(IReadOnlyList<StockCountSummary> Items, int TotalCount);
+
+public sealed record StockCountItem(Guid Id, string Sku, string NameAr, string NameEn, string? GenericName,
+    string? PharmaceuticalForm, string? Route, int? UnitsPerPack, decimal SellingPrice, bool PrescriptionRequired,
+    string ControlledClass, bool IsActive);
+
+public sealed record StockCountItemPage(IReadOnlyList<StockCountItem> Items, int TotalCount);
 
 public sealed record StockCountWriteRequest(Guid BranchId, Guid UserId, IReadOnlyList<StockCountWriteLine> Lines,
     string? Scope = null, Guid? ParentCountId = null);

@@ -329,7 +329,9 @@ public sealed class StockCountViewModel : ObservableObject
         IsBusy = true;
         try
         {
-            var result = await _apiClient.GetPageAsync(SearchText.Trim(), 1, 20, CancellationToken.None);
+            var result = await (_gateway is null
+                ? _apiClient.GetPageAsync(SearchText.Trim(), 1, 20, CancellationToken.None)
+                : _gateway.SearchItemsAsync(SearchText.Trim(), 1, 20, CancellationToken.None));
             Results.Clear();
 
             if (!result.IsSuccess || result.Value is null)
@@ -782,8 +784,11 @@ public sealed class StockCountViewModel : ObservableObject
         IsBusy = true;
         try
         {
-            var result = await _apiClient.SearchStockCountsAsync(from, to, HistoryStatus?.Value, HistoryScope, 1, 50,
-                CancellationToken.None);
+            var result = await (_gateway is null
+                ? _apiClient.SearchStockCountsAsync(from, to, HistoryStatus?.Value, HistoryScope, 1, 50,
+                    CancellationToken.None)
+                : _gateway.SearchHistoryAsync(from, to, HistoryStatus?.Value, HistoryScope, 1, 50,
+                    CancellationToken.None));
             if (!result.IsSuccess || result.Value is null)
             {
                 StatusMessage = DescribeError(result.Error, _loc["stockcount.historyFailed"]);

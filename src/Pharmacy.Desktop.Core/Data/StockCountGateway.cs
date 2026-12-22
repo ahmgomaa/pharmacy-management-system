@@ -207,4 +207,66 @@ public sealed class StockCountGateway(IApiClient apiClient, Func<IStockCountWrit
             count.ParentCountNumber, count.CountedByUserId,
             count.Lines.Select(line => new StockCountLineDto(line.BatchId, line.SnapshotQuantity, line.CountedQuantity ?? 0m,
                 line.Difference ?? 0m, line.Sku, line.NameAr, line.NameEn, line.BatchNumber, line.ExpiryDate, line.Reason)).ToList());
+
+    public async Task<ApiResult<MedicinePage>> SearchItemsAsync(string? term, int page, int pageSize,
+        CancellationToken cancellationToken)
+    {
+        if (countFactory is null)
+        {
+            return await apiClient.GetPageAsync(term, page, pageSize, cancellationToken);
+        }
+
+        try
+        {
+            var repository = countFactory();
+            if (!await AvailableAsync(repository, cancellationToken))
+            {
+                return await apiClient.GetPageAsync(term, page, pageSize, cancellationToken);
+            }
+
+            var found = await repository.SearchItemsAsync(term, page, pageSize, cancellationToken);
+            IReadOnlyList<MedicineDto> items = found.Items
+                .Select(item => new MedicineDto(item.Id, item.Sku, item.NameAr, item.NameEn, item.GenericName,
+                    item.PharmaceuticalForm, item.Route, item.UnitsPerPack, item.SellingPrice,
+                    item.PrescriptionRequired, item.ControlledClass, item.IsActive))
+                .ToList();
+            return ApiResult<MedicinePage>.Ok(new MedicinePage(items, page, pageSize, found.TotalCount), 200);
+        }
+        catch (Exception exception)
+        {
+            return ApiResult<MedicinePage>.Fail(
+                new ApiErrorBody("DATABASE_ERROR", exception.GetBaseException().Message, null), 503);
+        }
+    }
+
+    public async Task<ApiResult<StockCountPage>> SearchHistoryAsync(DateOnly? from, DateOnly? to, string? status,
+        string? scope, int page, int pageSize, CancellationToken cancellationToken)
+    {
+        if (countFactory is null || session.BranchId is not { } branchId)
+        {
+            return await apiClient.SearchStockCountsAsync(from, to, status, scope, page, pageSize, cancellationToken);
+        }
+
+        try
+        {
+            var repository = countFactory();
+            if (!await AvailableAsync(repository, cancellationToken))
+            {
+                return await apiClient.SearchStockCountsAsync(from, to, status, scope, page, pageSize, cancellationToken);
+            }
+
+            var found = await repository.SearchAsync(branchId, from, to, status, scope, page, pageSize, cancellationToken);
+            IReadOnlyList<StockCountRowDto> items = found.Items
+                .Select(row => new StockCountRowDto(row.Id, row.CountNumber, row.Status, row.Scope, row.CreatedAt,
+                    row.ApprovedAt, row.CountedBy, row.ApprovedBy, row.ParentCountNumber, row.LineCount,
+                    row.VarianceCount, row.NetDifference))
+                .ToList();
+            return ApiResult<StockCountPage>.Ok(new StockCountPage(items, page, pageSize, found.TotalCount), 200);
+        }
+        catch (Exception exception)
+        {
+            return ApiResult<StockCountPage>.Fail(
+                new ApiErrorBody("DATABASE_ERROR", exception.GetBaseException().Message, null), 503);
+        }
+    }
 }
