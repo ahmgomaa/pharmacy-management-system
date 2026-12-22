@@ -18,8 +18,15 @@ public sealed record ProfitRowDto(DateOnly Day, int Receipts, decimal Revenue, d
 
 /// <summary>One batch that runs out inside the expiry window, with the stock left in it and what that stock cost.</summary>
 public sealed record ExpiryAlertDto(string Sku, string NameAr, string NameEn, string BatchNumber, DateOnly ExpiryDate, decimal OnHand,
-    Guid BatchId = default, decimal UnitCost = 0m, string Status = "ACTIVE", int DaysLeft = 0, Guid ProductId = default)
+    Guid BatchId = default, decimal UnitCost = 0m, string Status = "ACTIVE", int DaysLeft = 0, Guid ProductId = default,
+    bool ExpiryStated = true)
 {
+    /// <summary>
+    /// A tick when the batch's expiry is the pharmacy's own, an exclamation when the import guessed it because
+    /// the file did not state one. The mark is what makes the guess visible where the pharmacist works.
+    /// </summary>
+    public string ExpiryStatedMark => ExpiryStated ? "\u2713" : "!";
+
     /// <summary>The name the shelf label uses, falling back to the Arabic name when there is no English one.</summary>
     public string ItemName => string.IsNullOrWhiteSpace(NameEn) ? NameAr : NameEn;
 

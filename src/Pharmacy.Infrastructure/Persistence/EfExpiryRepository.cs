@@ -41,7 +41,7 @@ public sealed class EfExpiryRepository(PmsDbContext db) : IExpiryRepository
               AND sb.on_hand > 0
               AND b.expiration_date <= CURRENT_DATE + ({window}::int * INTERVAL '1 day')
             GROUP BY m.sku, m.name_ar, m.name_en, m.id, b.id, b.batch_number, b.expiration_date,
-                     b.effective_unit_cost, b.status
+                     b.effective_unit_cost, b.status, b.source_document
             ORDER BY b.expiration_date, m.name_ar
             LIMIT 200
             """).ToListAsync(cancellationToken);

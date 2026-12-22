@@ -53,7 +53,7 @@ public sealed class ExpiryGateway(IApiClient apiClient, Func<IExpiryRepository>?
         var rows = await repository.GetAlertsAsync(branchId, days, cancellationToken);
         IReadOnlyList<ExpiryAlertDto> alerts = rows
             .Select(row => new ExpiryAlertDto(row.Sku, row.NameAr, row.NameEn, row.BatchNumber, row.ExpiryDate,
-                row.OnHand, row.BatchId, row.UnitCost, row.Status, row.DaysLeft, row.ProductId))
+                row.OnHand, row.BatchId, row.UnitCost, row.Status, row.DaysLeft, row.ProductId, row.ExpiryStated))
             .ToList();
         return ApiResult<IReadOnlyList<ExpiryAlertDto>>.Ok(alerts, 200);
     }

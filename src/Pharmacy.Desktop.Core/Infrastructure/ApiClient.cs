@@ -1693,7 +1693,9 @@ public sealed partial class ApiClient : IApiClient
                     ReadDecimal(element, "unitCost") ?? 0m,
                     ReadString(element, "status") ?? "ACTIVE",
                     ReadInt(element, "daysLeft") ?? 0,
-                    ReadGuid(element, "productId") ?? Guid.Empty));
+                    ReadGuid(element, "productId") ?? Guid.Empty,
+                    !(ReadString(element, "sourceDocument") ?? string.Empty)
+                        .Contains("expiry not stated", StringComparison.OrdinalIgnoreCase)));
             }
         }
 

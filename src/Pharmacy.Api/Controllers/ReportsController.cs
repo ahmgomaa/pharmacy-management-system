@@ -85,7 +85,7 @@ public sealed class ReportsController(PmsDbContext db, ICurrentRequestContext re
                 var rows = await db.Database.SqlQuery<ExpiryRow>($"""
                     SELECT m.sku AS "Sku", m.name_ar AS "NameAr", m.name_en AS "NameEn",
                            m.id AS "ProductId", b.id AS "BatchId", b.batch_number AS "BatchNumber", b.expiration_date AS "ExpiryDate",
-                           b.effective_unit_cost AS "UnitCost", b.status AS "Status",
+                           b.effective_unit_cost AS "UnitCost", b.status AS "Status", b.source_document AS "SourceDocument",
                            (b.expiration_date - CURRENT_DATE) AS "DaysLeft",
                            sum(sb.on_hand)::numeric AS "OnHand"
                     FROM batches b
@@ -96,7 +96,7 @@ public sealed class ReportsController(PmsDbContext db, ICurrentRequestContext re
                       AND sb.on_hand > 0
                       AND b.expiration_date <= CURRENT_DATE + ({window}::int * INTERVAL '1 day')
                     GROUP BY m.sku, m.name_ar, m.name_en, m.id, b.id, b.batch_number, b.expiration_date,
-                             b.effective_unit_cost, b.status
+                             b.effective_unit_cost, b.status, b.source_document
                     ORDER BY b.expiration_date, m.name_ar
                     LIMIT 200
                     """).ToListAsync(cancellationToken);
@@ -166,6 +166,6 @@ public sealed record StockRow(string Sku, string NameAr, string NameEn, decimal 
     decimal Quarantined, decimal Expired, decimal MinimumStock);
 
 public sealed record ExpiryRow(string Sku, string NameAr, string NameEn, Guid ProductId, Guid BatchId, string BatchNumber, DateOnly ExpiryDate,
-    decimal UnitCost, string Status, int DaysLeft, decimal OnHand);
+    decimal UnitCost, string Status, int DaysLeft, decimal OnHand, string? SourceDocument = null);
 
 public sealed record ProfitRow(DateOnly Day, int Receipts, decimal Revenue, decimal Cost, decimal Refunds, decimal Profit);

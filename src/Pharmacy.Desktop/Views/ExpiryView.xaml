@@ -39,6 +39,8 @@
                                                     Binding="{Binding ItemName}" Width="*" MinWidth="220" />
                                 <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[expiry.batch]}"
                                                     Binding="{Binding BatchNumber}" Width="90" />
+                                <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[expiry.stated]}"
+                                                    Binding="{Binding ExpiryStatedMark}" Width="70" />
                                 <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[expiry.expiry]}"
                                                     Binding="{Binding ExpiryDate, StringFormat={}{0:yyyy-MM-dd}}" Width="96" />
                                 <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[expiry.daysLeft]}"

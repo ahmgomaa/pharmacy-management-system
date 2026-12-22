@@ -20,7 +20,16 @@ public interface IExpiryRepository
 }
 
 public sealed record ExpiryBatch(string Sku, string NameAr, string NameEn, Guid ProductId, Guid BatchId,
-    string BatchNumber, DateOnly ExpiryDate, decimal UnitCost, string Status, int DaysLeft, decimal OnHand);
+    string BatchNumber, DateOnly ExpiryDate, decimal UnitCost, string Status, int DaysLeft, decimal OnHand,
+    string? SourceDocument = null)
+{
+    /// <summary>
+    /// Whether the batch's expiry is the pharmacy's own or a date the import guessed because the file did not
+    /// state one. A guess that nobody can see becomes an assumption two years later, when the batch expires.
+    /// </summary>
+    public bool ExpiryStated => SourceDocument is null
+        || !SourceDocument.Contains("expiry not stated", StringComparison.OrdinalIgnoreCase);
+}
 
 public sealed record ExpiryActionResult(bool Success, string BatchNumber, decimal Quantity, string? ErrorCode = null,
     string? ErrorMessage = null, int StatusCode = 200)

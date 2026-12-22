@@ -815,6 +815,7 @@ public sealed class Loc : ObservableObject
         ["expiry.horizon.empty"] = ("لا توجد دفعات تنتهي في هذه الفترة.", "No batches expire in this window."),
         ["expiry.item"] = ("الصنف", "Item"),
         ["expiry.batch"] = ("الدفعة", "Batch"),
+        ["expiry.stated"] = ("الصلاحية مذكورة", "Expiry stated"),
         ["expiry.expiry"] = ("تاريخ الانتهاء", "Expiry date"),
         ["expiry.daysLeft"] = ("الأيام المتبقية", "Days left"),
         ["expiry.quantity"] = ("الكمية", "On hand"),
