@@ -13,6 +13,59 @@ public sealed class EfCatalogueRepository(PmsDbContext db) : ICatalogueRepositor
         NextCodeAsync(CodePrefix, cancellationToken);
 
     /// <summary>
+    /// The products screen's list, moved off ConsumptionController with its query unchanged: sold minus returned
+    /// in each window, divided by the days in it, and the shelf beside it.
+    /// </summary>
+    public async Task<IReadOnlyList<CatalogueConsumption>> GetConsumptionAsync(Guid branchId, string? term,
+        int pageSize, CancellationToken cancellationToken)
+    {
+        var wanted = string.IsNullOrWhiteSpace(term) ? null : term.Trim();
+        var limit = Math.Clamp(pageSize, 1, 200);
+
+        return await db.Database.SqlQuery<CatalogueConsumption>($"""
+            WITH sold AS (
+                SELECT si.medicine_id,
+                       sum(si.quantity) FILTER (WHERE s.sale_date >= NOW() - INTERVAL '30 days') AS qty30,
+                       sum(si.quantity) FILTER (WHERE s.sale_date >= NOW() - INTERVAL '90 days') AS qty90,
+                       max(s.sale_date) AS last_sale
+                FROM sale_items si
+                JOIN sales s ON s.id = si.sale_id
+                WHERE s.branch_id = {branchId} AND s.status = 'COMPLETED'
+                GROUP BY si.medicine_id
+            ),
+            returned AS (
+                SELECT si.medicine_id,
+                       sum(sri.quantity) FILTER (WHERE sr.posted_at >= NOW() - INTERVAL '30 days') AS qty30,
+                       sum(sri.quantity) FILTER (WHERE sr.posted_at >= NOW() - INTERVAL '90 days') AS qty90
+                FROM sales_return_items sri
+                JOIN sales_returns sr ON sr.id = sri.sales_return_id
+                JOIN sale_items si ON si.id = sri.sale_item_id
+                WHERE sr.branch_id = {branchId} AND sr.status = 'POSTED'
+                GROUP BY si.medicine_id
+            )
+            SELECT m.id AS "ProductId", m.sku AS "Sku", m.name_ar AS "NameAr", m.name_en AS "NameEn",
+                   coalesce(sold.qty30, 0) - coalesce(returned.qty30, 0) AS "Units30",
+                   coalesce(sold.qty90, 0) - coalesce(returned.qty90, 0) AS "Units90",
+                   round(((coalesce(sold.qty30, 0) - coalesce(returned.qty30, 0)) / 30.0)::numeric, 3) AS "PerDay30",
+                   round(((coalesce(sold.qty90, 0) - coalesce(returned.qty90, 0)) / 90.0)::numeric, 3) AS "PerDay90",
+                   sold.last_sale AS "LastSaleDate",
+                   coalesce((SELECT sum(sb.on_hand) FROM stock_balances sb
+                             JOIN batches b ON b.id = sb.batch_id
+                             WHERE b.medicine_id = m.id AND sb.branch_id = {branchId}), 0)::numeric AS "OnHand"
+            FROM medicines m
+            LEFT JOIN sold ON sold.medicine_id = m.id
+            LEFT JOIN returned ON returned.medicine_id = m.id
+            WHERE m.is_active
+              AND (CAST({wanted} AS text) IS NULL
+                   OR m.name_ar ILIKE '%' || CAST({wanted} AS text) || '%'
+                   OR m.name_en ILIKE '%' || CAST({wanted} AS text) || '%'
+                   OR m.sku ILIKE '%' || CAST({wanted} AS text) || '%')
+            ORDER BY m.name_en
+            LIMIT {limit}
+            """).ToListAsync(cancellationToken);
+    }
+
+    /// <summary>
     /// The highest numeric suffix on the codes with this prefix, not the last row inserted: an item
     /// added out of order must not hand out a code that is already printed on a label.
     /// </summary>

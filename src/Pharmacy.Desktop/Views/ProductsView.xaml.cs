@@ -16,12 +16,23 @@ public partial class ProductsView : UserControl
     public ProductsView()
     {
         InitializeComponent();
+        // Loading happens on activation and its failure is caught here: a read that runs in a constructor has
+        // nothing above it to catch it, which is how this screen closed the program on an install with no server.
         Loaded += async (_, _) =>
         {
-            if (DataContext is ProductsViewModel viewModel)
+            if (DataContext is not ProductsViewModel viewModel)
             {
-                viewModel.EditRequested += ShowEditor;
+                return;
+            }
+
+            viewModel.EditRequested += ShowEditor;
+            try
+            {
                 await viewModel.LoadAsync();
+            }
+            catch (Exception exception)
+            {
+                ScreenFailures.Show(this, exception, "catalog.medicines");
             }
         };
     }

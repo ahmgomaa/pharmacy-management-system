@@ -344,6 +344,23 @@ public sealed class ProductsViewModel : ObservableObject
         IsBusy = true;
         try
         {
+            // The terminal's own database first: this screen is the first thing after sign-in, and a read that
+            // needs a server is what closed the program on an install that has none.
+            if (_catalogue?.BranchId is { } branchId
+                && await _catalogue.GetConsumptionAsync(branchId, SearchText, 200, CancellationToken.None) is { } local)
+            {
+                Products.Clear();
+                foreach (var row in local)
+                {
+                    Products.Add(new ConsumptionDto(row.ProductId, row.Sku, row.NameAr, row.NameEn, row.Units30,
+                        row.Units90, row.PerDay30, row.PerDay90, row.LastSaleDate, row.OnHand));
+                }
+
+                StatusMessage = string.Empty;
+                NotifyTotals();
+                return;
+            }
+
             var result = await _apiClient.GetConsumptionAsync(SearchText, SortByConsumption, CancellationToken.None);
             Products.Clear();
 

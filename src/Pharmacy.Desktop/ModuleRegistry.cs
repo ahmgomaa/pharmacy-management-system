@@ -48,7 +48,8 @@ public static class ModuleRegistry
             {
                 DataContext = new ProductsViewModel(apiClient, loc,
                     new Pharmacy.Desktop.Core.Data.CatalogueGateway(
-                        () => new Pharmacy.Infrastructure.Persistence.EfCatalogueRepository(AppHost.Database.CreateContext())))
+                        () => new Pharmacy.Infrastructure.Persistence.EfCatalogueRepository(AppHost.Database.CreateContext()),
+                        AppHost.Session))
             }));
 
         // Inventory -> Import items from a file. The same screen a pharmacy reaches from the menu and the same
