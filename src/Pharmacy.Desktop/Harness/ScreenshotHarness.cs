@@ -178,7 +178,10 @@ public static class ScreenshotHarness
 
                 sale.CustomerName = "Ahmed Gamal";
                 sale.Discount = 0.50m;
-                sale.Tendered = 10;
+
+                // Cash handed over above the net, so the frame shows a real change rather than the short
+                // tender it used to show as 0.00.
+                sale.Tendered = 200;
 
                 // Show the unit picker doing its job: the first line sold by the box, with the price
                 // converted and the balance reading in boxes, and the cursor sitting in the unit cell.
@@ -199,6 +202,25 @@ public static class ScreenshotHarness
                 }
             }
         }, keepOpen: true);
+
+        // The discount pair, both ways: type a percent and the money follows, type money and the percent
+        // follows. Two frames, because the claim is that either cell takes typing and the other agrees.
+        await RenderAsync(saleWindow, 1280, 760, Path.Combine(directory, "04c-sale-discount-percent-en.png"), async () =>
+        {
+            if (saleNavigation.CurrentContent is SaleView { DataContext: SaleViewModel sale })
+            {
+                sale.DiscountPercent = 10m;
+            }
+        }, keepOpen: true);
+
+        await RenderAsync(saleWindow, 1280, 760, Path.Combine(directory, "04d-sale-discount-amount-en.png"), async () =>
+        {
+            if (saleNavigation.CurrentContent is SaleView { DataContext: SaleViewModel sale })
+            {
+                sale.Discount = 4.50m;
+            }
+        }, keepOpen: true);
+
         // Pay for the sale that is on screen, and keep the frame that comes back: with no server the
         // receipt number and the new balance are the proof that the till wrote to the database itself.
         await RenderAsync(saleWindow, 1280, 760, Path.Combine(directory, "04b-sale-posted-en.png"), async () =>
