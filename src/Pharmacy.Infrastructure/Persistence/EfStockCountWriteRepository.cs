@@ -42,8 +42,8 @@ public sealed class EfStockCountWriteRepository(PmsDbContext db) : IStockCountWr
             SELECT count(*)::int AS "Value"
             FROM stock_counts c
             WHERE c.branch_id = {branchId}
-              AND ({from}::date IS NULL OR c.created_at::date >= {from}::date)
-              AND ({to}::date IS NULL OR c.created_at::date <= {to}::date)
+              AND ({from}::date IS NULL OR (c.created_at AT TIME ZONE 'Africa/Cairo')::date >= {from}::date)
+              AND ({to}::date IS NULL OR (c.created_at AT TIME ZONE 'Africa/Cairo')::date <= {to}::date)
               AND ({wanted}::text IS NULL OR c.status = {wanted}::text)
               AND ({text}::text IS NULL
                    OR coalesce(c.scope_description, '') ILIKE '%' || {text}::text || '%'
@@ -64,8 +64,8 @@ public sealed class EfStockCountWriteRepository(PmsDbContext db) : IStockCountWr
             LEFT JOIN users au ON au.id = c.approved_by
             LEFT JOIN stock_counts p ON p.id = c.parent_count_id
             WHERE c.branch_id = {branchId}
-              AND ({from}::date IS NULL OR c.created_at::date >= {from}::date)
-              AND ({to}::date IS NULL OR c.created_at::date <= {to}::date)
+              AND ({from}::date IS NULL OR (c.created_at AT TIME ZONE 'Africa/Cairo')::date >= {from}::date)
+              AND ({to}::date IS NULL OR (c.created_at AT TIME ZONE 'Africa/Cairo')::date <= {to}::date)
               AND ({wanted}::text IS NULL OR c.status = {wanted}::text)
               AND ({text}::text IS NULL
                    OR coalesce(c.scope_description, '') ILIKE '%' || {text}::text || '%'

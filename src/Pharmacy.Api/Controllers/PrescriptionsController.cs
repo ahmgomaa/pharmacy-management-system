@@ -545,8 +545,8 @@ public sealed class PrescriptionsController(PmsDbContext db, ICurrentRequestCont
             JOIN prescriptions p ON p.id = e.prescription_id
             JOIN sales s ON s.id = e.sale_id
             WHERE e.branch_id = {branchId}
-              AND (CAST({from} AS date) IS NULL OR e.dispensed_at::date >= CAST({from} AS date))
-              AND (CAST({to} AS date) IS NULL OR e.dispensed_at::date <= CAST({to} AS date))
+              AND (CAST({from} AS date) IS NULL OR (e.dispensed_at AT TIME ZONE 'Africa/Cairo')::date >= CAST({from} AS date))
+              AND (CAST({to} AS date) IS NULL OR (e.dispensed_at AT TIME ZONE 'Africa/Cairo')::date <= CAST({to} AS date))
               AND (CAST({term} AS text) IS NULL
                    OR m.name_en ILIKE '%' || CAST({term} AS text) || '%'
                    OR m.name_ar ILIKE '%' || CAST({term} AS text) || '%'
@@ -565,8 +565,8 @@ public sealed class PrescriptionsController(PmsDbContext db, ICurrentRequestCont
             JOIN prescriptions p ON p.id = e.prescription_id
             JOIN sales s ON s.id = e.sale_id
             WHERE e.branch_id = {branchId}
-              AND (CAST({from} AS date) IS NULL OR e.dispensed_at::date >= CAST({from} AS date))
-              AND (CAST({to} AS date) IS NULL OR e.dispensed_at::date <= CAST({to} AS date))
+              AND (CAST({from} AS date) IS NULL OR (e.dispensed_at AT TIME ZONE 'Africa/Cairo')::date >= CAST({from} AS date))
+              AND (CAST({to} AS date) IS NULL OR (e.dispensed_at AT TIME ZONE 'Africa/Cairo')::date <= CAST({to} AS date))
               AND (CAST({term} AS text) IS NULL
                    OR m.name_en ILIKE '%' || CAST({term} AS text) || '%'
                    OR m.name_ar ILIKE '%' || CAST({term} AS text) || '%'

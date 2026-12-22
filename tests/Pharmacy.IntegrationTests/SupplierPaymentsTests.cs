@@ -1,6 +1,8 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using Microsoft.EntityFrameworkCore;
+using Pharmacy.Infrastructure.Persistence;
 using System.Text.Json;
 using Pharmacy.Contracts.V1.Auth;
 
@@ -199,6 +201,52 @@ public sealed class SupplierPaymentsTests(ApiFactory factory) : IClassFixture<Ap
     }
 
     [Fact]
+    public async Task A_payment_made_late_at_night_belongs_to_the_next_cairo_day()
+    {
+        using var client = await SignedInClientAsync();
+        var supplierId = await FirstSupplierAsync(client);
+        await EnsureOpenShiftAsync(client);
+
+        var reference = "REF-NIGHT-" + Guid.NewGuid().ToString("N")[..6];
+        var paid = await client.PostAsJsonAsync("/supplier-payments", new
+        {
+            supplierId,
+            amount = 12m,
+            paymentMethod = "CASH",
+            reference
+        });
+        paid.EnsureSuccessStatusCode();
+        using var paidPayload = JsonDocument.Parse(await paid.Content.ReadAsStringAsync());
+        var paymentId = paidPayload.RootElement.GetProperty("payment").GetProperty("id").GetGuid();
+
+        // 23:30 UTC on the 22nd is 01:30 on the 23rd in Cairo, and the pharmacy's day is the Cairo one. A list
+        // that casts the timestamp to a date on a UTC server reads this payment as the 22nd and loses it.
+        var lateNight = new DateTimeOffset(2026, 12, 22, 23, 30, 0, TimeSpan.Zero);
+        await using (var db = new PmsDbContext(new DbContextOptionsBuilder<PmsDbContext>()
+                         .UseNpgsql(Environment.GetEnvironmentVariable("ConnectionStrings__Pms")
+                                    ?? "Host=localhost;Port=5432;Database=pms;Username=postgres;Password=postgres")
+                         .Options))
+        {
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                UPDATE payments SET payment_date = {lateNight} WHERE id = {paymentId}
+                """);
+        }
+
+        var theTwentyThird = new DateOnly(2026, 12, 23).ToString("yyyy-MM-dd");
+        var listed = await client.GetAsync($"/supplier-payments?supplierId={supplierId}&from={theTwentyThird}&to={theTwentyThird}");
+        Assert.Equal(HttpStatusCode.OK, listed.StatusCode);
+        using var listedPayload = JsonDocument.Parse(await listed.Content.ReadAsStringAsync());
+        Assert.Contains(listedPayload.RootElement.GetProperty("items").EnumerateArray(),
+            item => item.GetProperty("id").GetGuid() == paymentId);
+
+        // And it is not in the 22nd: the boundary has one home, not two.
+        var theTwentySecond = new DateOnly(2026, 12, 22).ToString("yyyy-MM-dd");
+        var previousDay = await client.GetAsync($"/supplier-payments?supplierId={supplierId}&from={theTwentySecond}&to={theTwentySecond}");
+        using var previousPayload = JsonDocument.Parse(await previousDay.Content.ReadAsStringAsync());
+        Assert.DoesNotContain(previousPayload.RootElement.GetProperty("items").EnumerateArray(),
+            item => item.GetProperty("id").GetGuid() == paymentId);
+    }
+
     public async Task The_payment_list_shows_the_supplier_the_reference_and_who_recorded_it()
     {
         using var client = await SignedInClientAsync();

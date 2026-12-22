@@ -27,7 +27,7 @@ public sealed class SupplierReturnReadController(PmsDbContext db, ICurrentReques
 
         var header = await db.Database.SqlQuery<SupplierReturnHeaderRow>($"""
             SELECT pr.id AS "Id", pr.return_number AS "Number", pr.return_type AS "ReturnType",
-                   pr.supplier_id AS "SupplierId", s.name AS "SupplierName", pr.created_at::date AS "ReturnDate",
+                   pr.supplier_id AS "SupplierId", s.name AS "SupplierName", (pr.created_at AT TIME ZONE 'Africa/Cairo')::date AS "ReturnDate",
                    pr.status AS "Status", pr.reason AS "Reason", pr.total_credit_amount AS "TotalCredit"
             FROM purchase_returns pr
             JOIN suppliers s ON s.id = pr.supplier_id

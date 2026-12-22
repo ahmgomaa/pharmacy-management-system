@@ -268,8 +268,12 @@ public sealed class EfSalesReturnWriteRepository(PmsDbContext db) : ISalesReturn
         // the day somebody got round to typing it.
         if (request.ReturnDate is { } returnDay)
         {
+            // The Cairo day the goods came back, at the clock time the return is being typed at - a UTC day
+            // would put a return made at 23:30 in the wrong day's takings.
+            var postedAt = CairoTime.StartOfDayUtc(returnDay)
+                + (CairoTime.Now - CairoTime.StartOfDayUtc(CairoTime.Today));
             await db.Database.ExecuteSqlInterpolatedAsync($"""
-                UPDATE sales_returns SET posted_at = ({returnDay}::date + LOCALTIME)::timestamptz WHERE id = {returnId}
+                UPDATE sales_returns SET posted_at = {postedAt} WHERE id = {returnId}
                 """, cancellationToken);
         }
 

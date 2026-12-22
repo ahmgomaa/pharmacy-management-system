@@ -88,6 +88,13 @@ public sealed class SupplierPaymentsController(PmsDbContext db, ICurrentRequestC
         var windowFrom = from ?? CairoTime.Today.AddDays(-30);
         var windowTo = to ?? CairoTime.Today;
 
+        // A Cairo business day, not a UTC one. payment_date is a timestamp, and casting it to a date takes the
+        // session's time zone - UTC on a server - so a payment made at 23:30 UTC on the 22nd was being read as
+        // the 22nd and fell outside a 23rd-to-23rd Cairo window. The bounds are worked out in Cairo and compared
+        // against the timestamp itself.
+        var windowStart = CairoTime.StartOfDayUtc(windowFrom);
+        var windowEnd = CairoTime.StartOfDayUtc(windowTo.AddDays(1));
+
         var items = await db.Database.SqlQuery<SupplierPaymentRow>($"""
             SELECT p.id AS "Id", p.payment_number AS "Number", p.supplier_id AS "SupplierId", s.name AS "SupplierName",
                    p.payment_date AS "PaidAt", p.amount AS "Amount", p.payment_method AS "PaymentMethod",
@@ -99,7 +106,7 @@ public sealed class SupplierPaymentsController(PmsDbContext db, ICurrentRequestC
             LEFT JOIN users u ON u.id = p.created_by
             WHERE p.branch_id = {branchId}
               AND p.payment_direction = 'SUPPLIER_OUT'
-              AND p.payment_date::date BETWEEN {windowFrom} AND {windowTo}
+              AND p.payment_date >= {windowStart} AND p.payment_date < {windowEnd}
               AND (CAST({supplierId} AS uuid) IS NULL OR p.supplier_id = CAST({supplierId} AS uuid))
             ORDER BY p.payment_date DESC
             LIMIT {pageSize}
