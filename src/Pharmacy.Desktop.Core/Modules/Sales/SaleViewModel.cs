@@ -638,7 +638,7 @@ public sealed class SaleViewModel : ObservableObject
             _editingSaleId = saleId;
             _editingInvoice = value.InvoiceNumber;
             PaymentMethod = string.IsNullOrWhiteSpace(value.PaymentMethod) ? "CASH" : value.PaymentMethod;
-            StatusMessage = string.Format(CultureInfo.InvariantCulture, _loc["sale.editing"], value.InvoiceNumber);
+            StatusMessage = null;
             RaiseEditing();
             await RefreshBalancesAsync();
             return true;

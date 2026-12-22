@@ -42,6 +42,9 @@ public sealed class SaleEntryRow : ObservableObject
     public string BalanceLabel => _line is null ? string.Empty : _line.OnHand.ToString("0.###");
     public string TotalLabel => _line is null ? string.Empty : _line.LineTotal.ToString("0.00");
 
+    /// <summary>Empty for an empty row, so a waiting line never shows a zero in the grid.</summary>
+    public string QuantityLabel => _line is null ? string.Empty : _line.Units.ToString("0.###");
+
     public decimal Quantity
     {
         get => _line?.Units ?? 0m;
@@ -54,6 +57,7 @@ public sealed class SaleEntryRow : ObservableObject
 
             _line.Units = value;
             OnPropertyChanged(nameof(Quantity));
+            OnPropertyChanged(nameof(QuantityLabel));
             OnPropertyChanged(nameof(TotalLabel));
             RowChanged?.Invoke();
         }
