@@ -297,7 +297,8 @@ public static class ScreenshotHarness
             .Select(product => new LabelProductDto(product.Id, product.Sku, product.NameEn, product.NameAr,
                 product.SellingPrice, DemoApiClient.DemoBarcode(product.Id), "INTERNAL", true))
             .ToList();
-        var labelViewModel = new LabelPrintViewModel(labelDtos.Select(dto => BarcodeLabelFactory.From(dto, loc)),
+        var labelViewModel = new LabelPrintViewModel(
+            labelDtos.Select(dto => BarcodeLabelFactory.From(dto, loc, "2027-08-31", "010 1234 5678")),
             new LabelSpec(), loc);
         if (labelViewModel.Items.Count > 0)
         {

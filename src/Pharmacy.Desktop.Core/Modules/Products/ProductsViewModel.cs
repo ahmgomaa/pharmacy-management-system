@@ -115,6 +115,20 @@ public sealed class ProductsViewModel : ObservableObject
         OnPropertyChanged(nameof(SelectionLabel));
     }
 
+    /// <summary>The earliest batch expiry on the item card, which is what a shelf label carries.</summary>
+    private DateOnly? EarliestExpiry() =>
+        Batches.Count == 0 ? null : Batches.Min(batch => batch.ExpiryDate);
+
+    private string? ExpiryFor(LabelProductDto product, DateOnly? fallback)
+    {
+        if (product.ProductId != _selected?.ProductId || fallback is null)
+        {
+            return null;
+        }
+
+        return fallback.Value.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+    }
+
     public string SelectionLabel => SelectedProducts.Count == 0
         ? _loc["label.none"]
         : SelectedProducts.Count + " " + _loc["medicines.items"];
@@ -143,7 +157,10 @@ public sealed class ProductsViewModel : ObservableObject
             }
 
             StatusMessage = null;
-            return result.Value.Select(product => BarcodeLabelFactory.From(product, _loc)).ToList();
+            var expiry = EarliestExpiry();
+            return result.Value
+                .Select(product => BarcodeLabelFactory.From(product, _loc, ExpiryFor(product, expiry)))
+                .ToList();
         }
         finally
         {
