@@ -251,7 +251,13 @@
                                         <DataTemplate>
                                             <ComboBox ItemsSource="{Binding UnitOptions}"
                                                       SelectedItem="{Binding SelectedUnit, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                                      DisplayMemberPath="Name" Margin="0" Padding="4,0" Height="20" />
+                                                      Margin="0" Padding="4,0" Height="20">
+                                                <ComboBox.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <TextBlock Text="{Binding Name}" />
+                                                    </DataTemplate>
+                                                </ComboBox.ItemTemplate>
+                                            </ComboBox>
                                         </DataTemplate>
                                     </DataGridTemplateColumn.CellTemplate>
                                 </DataGridTemplateColumn>
