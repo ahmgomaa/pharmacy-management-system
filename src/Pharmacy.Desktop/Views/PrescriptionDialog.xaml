@@ -4,9 +4,9 @@
         xmlns:loc="clr-namespace:Pharmacy.Desktop.Core.Localization;assembly=Pharmacy.Desktop.Core"
         xmlns:conv="clr-namespace:Pharmacy.Desktop.Converters"
         Title="{Binding Title}"
-        Width="980" Height="580"
+        Width="1180" Height="680" MinWidth="980" MinHeight="520"
         WindowStartupLocation="CenterOwner"
-        ResizeMode="NoResize"
+        ResizeMode="CanResize"
         Background="{StaticResource SurfaceBrush}"
         ShowInTaskbar="False">
     <Window.Resources>
