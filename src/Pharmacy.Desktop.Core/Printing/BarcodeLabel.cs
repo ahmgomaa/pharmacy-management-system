@@ -9,4 +9,5 @@ public sealed record BarcodeLabel(
     string Barcode,
     string PriceText,
     string CompanyName = "",
-    string ExpireDate = "");
+    string ExpireDate = "",
+    string Phone = "");

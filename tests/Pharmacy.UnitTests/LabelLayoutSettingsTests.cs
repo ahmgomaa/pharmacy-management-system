@@ -10,6 +10,11 @@ namespace Pharmacy.UnitTests;
 /// </summary>
 public sealed class LabelLayoutSettingsTests
 {
+    private static IReadOnlyList<LabelFieldBox> Move(LabelField field, Func<LabelFieldBox, LabelFieldBox> change) =>
+        LabelLayoutSettings.Defaults
+            .Select(box => box.Field == field ? change(box) : box)
+            .ToList();
+
     private static LabelPrintViewModel Queue(IReadOnlyList<LabelFieldBox>? fields = null)
     {
         var loc = new Loc();
@@ -32,8 +37,7 @@ public sealed class LabelLayoutSettingsTests
     [Fact]
     public void A_layout_that_was_moved_into_another_field_is_refused_by_name()
     {
-        var fields = LabelLayoutSettings.Defaults.ToList();
-        fields[3] = fields[3] with { X = fields[2].X };
+        var fields = Move(LabelField.ExpireDate, box => box with { X = 60 });
 
         var check = LabelLayoutSettings.Validate(fields);
 
@@ -44,8 +48,7 @@ public sealed class LabelLayoutSettingsTests
     [Fact]
     public void A_layout_that_leaves_the_label_is_refused()
     {
-        var fields = LabelLayoutSettings.Defaults.ToList();
-        fields[5] = fields[5] with { Y = 950 };
+        var fields = Move(LabelField.ItemName, box => box with { Y = 1000 });
 
         var check = LabelLayoutSettings.Validate(fields);
 
@@ -56,8 +59,7 @@ public sealed class LabelLayoutSettingsTests
     [Fact]
     public void A_field_with_no_size_is_refused()
     {
-        var fields = LabelLayoutSettings.Defaults.ToList();
-        fields[4] = fields[4] with { Width = 0 };
+        var fields = Move(LabelField.Price, box => box with { Width = 0 });
 
         var check = LabelLayoutSettings.Validate(fields);
 
@@ -86,8 +88,7 @@ public sealed class LabelLayoutSettingsTests
     [Fact]
     public void A_queue_with_an_overlapping_layout_will_not_print_and_says_why()
     {
-        var fields = LabelLayoutSettings.Defaults.ToList();
-        fields[3] = fields[3] with { X = fields[2].X };
+        var fields = Move(LabelField.ExpireDate, box => box with { X = 60 });
         var viewModel = Queue(fields);
 
         Assert.False(viewModel.CanPrint);
@@ -100,8 +101,7 @@ public sealed class LabelLayoutSettingsTests
     [Fact]
     public void An_edited_but_valid_layout_is_what_the_label_is_built_from()
     {
-        var fields = LabelLayoutSettings.Defaults.ToList();
-        fields[0] = fields[0] with { Y = 40 };
+        var fields = Move(LabelField.CompanyName, box => box with { Y = 40 });
         var layout = BarcodeLabelLayout.Build(
             new BarcodeLabel(Guid.NewGuid(), "MED-0001", "Panadol", 12.5m, "5901234123457", "EGP 12.50"),
             new LabelSpec(), fields);

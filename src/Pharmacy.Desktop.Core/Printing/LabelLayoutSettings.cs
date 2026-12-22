@@ -81,6 +81,7 @@ public static class LabelLayoutSettings
     public static string Name(LabelField field) => field switch
     {
         LabelField.CompanyName => "Company name",
+        LabelField.Phone => "Phone",
         LabelField.Barcode => "Barcode",
         LabelField.ItemCode => "Item code",
         LabelField.ExpireDate => "Expire date",

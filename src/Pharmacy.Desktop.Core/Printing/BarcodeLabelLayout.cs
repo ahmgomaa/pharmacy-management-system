@@ -11,6 +11,7 @@ public enum LabelAlign
 public enum LabelField
 {
     CompanyName,
+    Phone,
     Barcode,
     ItemCode,
     ExpireDate,
@@ -41,21 +42,23 @@ public sealed record BarcodeLabelLayout(
     public const double DesignHeight = 1040;
     public const double QuietZoneUnits = 40;
 
-    private const double CompanyNameFontRatio = 0.62;
-    private const double BarcodeDigitsRatio = 0.26;
+    private const double CompanyNameFontRatio = 0.80;
     private const double FieldFontRatio = 0.56;
+    private const double ItemCodeFontRatio = 0.72;
     private const double AverageGlyphWidth = 0.62;
+    private const double BoldGlyphWidth = 0.72;
     private const double FitSafety = 0.94;
 
     /// <summary>The reference layout, exactly as given: nothing overlaps and nothing leaves the label.</summary>
     public static readonly IReadOnlyList<LabelFieldBox> ReferenceBoxes =
     [
-        new(LabelField.CompanyName, 60, 10, 3680, 200),
-        new(LabelField.Barcode, 60, 220, 3680, 300),
-        new(LabelField.ItemCode, 60, 540, 950, 240),
-        new(LabelField.ExpireDate, 1050, 540, 1300, 240),
-        new(LabelField.Price, 2400, 540, 1340, 240),
-        new(LabelField.ItemName, 60, 800, 3680, 240)
+        new(LabelField.CompanyName, 60, 10, 2600, 260),
+        new(LabelField.Phone, 2700, 40, 1040, 200),
+        new(LabelField.Barcode, 60, 290, 3680, 300),
+        new(LabelField.ItemCode, 60, 620, 1300, 260),
+        new(LabelField.ExpireDate, 1420, 620, 900, 260),
+        new(LabelField.Price, 2400, 620, 1340, 260),
+        new(LabelField.ItemName, 60, 900, 3680, 140)
     ];
 
     public static BarcodeLabelLayout Build(BarcodeLabel label, LabelSpec spec) => Build(label, spec, ReferenceBoxes);
@@ -82,9 +85,9 @@ public sealed record BarcodeLabelLayout(
             {
                 case LabelField.Barcode:
                 {
-                    var digitHeight = box.Height * BarcodeDigitsRatio;
+                    // Bars only: the code is never written under them, so the whole box is the symbol.
                     barTop = box.Y;
-                    barHeight = box.Height - digitHeight;
+                    barHeight = box.Height;
                     if (BarcodeSymbol.TryEncodeEan13(label.Barcode, out var modules))
                     {
                         var quiet = QuietZoneUnits * scaleX;
@@ -105,8 +108,6 @@ public sealed record BarcodeLabelLayout(
                         }
                     }
 
-                    texts.Add(Fit(box.Field, label.Barcode, box, box.Y + box.Height - digitHeight, digitHeight,
-                        digitHeight * 0.72, false, LabelAlign.Center));
                     break;
                 }
 
@@ -115,13 +116,18 @@ public sealed record BarcodeLabelLayout(
                         box.Height * CompanyNameFontRatio, true, LabelAlign.Center));
                     break;
 
+                case LabelField.Phone:
+                    texts.Add(Fit(box.Field, label.Phone, box, box.Y, box.Height,
+                        box.Height * FieldFontRatio, false, LabelAlign.Right));
+                    break;
+
                 case LabelField.ItemCode:
                     texts.Add(Fit(box.Field, label.Sku, box, box.Y, box.Height,
-                        box.Height * FieldFontRatio, false, LabelAlign.Left));
+                        box.Height * ItemCodeFontRatio, true, LabelAlign.Left));
                     break;
 
                 case LabelField.ExpireDate:
-                    texts.Add(Fit(box.Field, label.ExpireDate, box, box.Y, box.Height,
+                    texts.Add(Fit(box.Field, MonthAndYear(label.ExpireDate), box, box.Y, box.Height,
                         box.Height * FieldFontRatio, false, LabelAlign.Left));
                     break;
 
@@ -152,7 +158,8 @@ public sealed record BarcodeLabelLayout(
 
         if (value.Length > 0)
         {
-            var estimated = value.Length * font * AverageGlyphWidth;
+            var glyph = bold ? BoldGlyphWidth : AverageGlyphWidth;
+            var estimated = value.Length * font * glyph;
             if (estimated > 0)
             {
                 font = Math.Max(0.5, Math.Min(font, font * box.Width * FitSafety / estimated));
@@ -160,6 +167,24 @@ public sealed record BarcodeLabelLayout(
         }
 
         return new LabelText(value, box.X, yMm, box.Width, heightMm, font, bold, align);
+    }
+
+    /// <summary>
+    /// The expiry as the label carries it: month and year, MM/yyyy. A date typed as yyyy-MM-dd is
+    /// converted; anything else is printed as it stands.
+    /// </summary>
+    public static string MonthAndYear(string? expireDate)
+    {
+        var value = (expireDate ?? string.Empty).Trim();
+        if (value.Length == 0)
+        {
+            return string.Empty;
+        }
+
+        return DateTime.TryParse(value, System.Globalization.CultureInfo.InvariantCulture,
+            System.Globalization.DateTimeStyles.None, out var date)
+            ? date.ToString("MM/yyyy", System.Globalization.CultureInfo.InvariantCulture)
+            : value;
     }
 
     /// <summary>The estimated width of a line at a font size, in millimetres. Used to fit and to test.</summary>

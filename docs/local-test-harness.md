@@ -120,6 +120,24 @@ clean, drop and recreate it and repeat steps 3 to 5:
 psql -U postgres -d postgres -c "DROP DATABASE pms;"
 ```
 
+## A stale database is the usual false alarm
+
+If a test that has nothing to do with your change fails, and it is about a constraint or a status value,
+suspect the database before the code. Example: the two `PurchasingTests` supplier-return failures agents
+keep re-reporting need `purchase_returns_status_check` to allow `DRAFT`, which the schema on main has
+(line 1153). A database built before that constraint changed fails them while the code is fine.
+
+Rebuild from the current schema rather than reusing an older database, and when a single constraint
+changed, replace just that one:
+
+```bash
+psql -h /tmp/pgdata2 -U postgres -d pms -c "ALTER TABLE purchase_returns DROP CONSTRAINT purchase_returns_status_check;"
+psql -h /tmp/pgdata2 -U postgres -d pms -c "ALTER TABLE purchase_returns ADD CONSTRAINT purchase_returns_status_check CHECK (status IN ('DRAFT','POSTED','CANCELLED'));"
+```
+
+Read the constraint from the schema file rather than from this page, which will age. A full rebuild is
+steps 3 to 5 after `DROP DATABASE pms;`.
+
 ## About the counts
 
 The suite counts move with the branch: main and each feature branch carry a different number of tests, so
