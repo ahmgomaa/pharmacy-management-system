@@ -810,8 +810,31 @@ public static class ScreenshotHarness
     private static void Render(Window window, int width, int height, string path) =>
         RenderAsync(window, width, height, path).GetAwaiter().GetResult();
 
+    /// <summary>
+    /// How long one screen may take before it is called a failure by name. A capture that opens a modal
+    /// dialog and waits for a person never returns, and the run then dies at the step ceiling with no
+    /// idea which screen did it; thirty seconds is generous for a render.
+    /// </summary>
+    private static readonly TimeSpan ScreenBudget = TimeSpan.FromSeconds(30);
+
     private static async Task RenderAsync(Window window, int width, int height, string path, Func<Task>? prepare = null)
     {
+        var screen = Path.GetFileName(path);
+        var watchdog = new System.Windows.Threading.DispatcherTimer(
+            ScreenBudget,
+            System.Windows.Threading.DispatcherPriority.Send,
+            (_, _) =>
+            {
+                RecordFailure(Path.ChangeExtension(path, ".txt"),
+                    new TimeoutException(
+                        $"The screen {screen} did not finish rendering within {ScreenBudget.TotalSeconds:0} seconds. " +
+                        "A capture path that opens a modal dialog waits for a person who is not there."));
+                Console.Error.WriteLine($"screenshot {screen} timed out after {ScreenBudget.TotalSeconds:0}s");
+                System.Windows.Application.Current?.Shutdown(1);
+            },
+            System.Windows.Threading.Dispatcher.CurrentDispatcher);
+        watchdog.Start();
+
         try
         {
             window.Width = width;
@@ -827,6 +850,7 @@ public static class ScreenshotHarness
 
             RenderElement((FrameworkElement)window.Content, width, height, path, window.Background);
             window.Close();
+            watchdog.Stop();
         }
         catch (Exception exception)
         {
@@ -834,6 +858,7 @@ public static class ScreenshotHarness
             var content = (FrameworkElement)window.Content;
             window.Content = null;
             RenderElement(content, width, height, path, window.Background);
+            watchdog.Stop();
         }
     }
 

@@ -92,6 +92,33 @@ jobs:
           Jwt__Key: ci-only-signing-key-0123456789abcdef0123456789
         run: dotnet run --project tools/Pharmacy.Seeder -c Release --no-build
 
+      # The till cannot open a shift without a register and a drawer, and the seeder creates neither.
+      # This is the same state a pharmacy sets up once when the terminal arrives.
+      - name: Give the branch a register and a drawer
+        timeout-minutes: 3
+        shell: pwsh
+        env:
+          PGPASSWORD: postgres
+        run: |
+          $sql = @'
+          INSERT INTO registers (branch_id, register_code, register_name)
+          SELECT b.id, 'POS-1', 'Main drawer'
+          FROM branches b
+          WHERE b.is_active
+          ORDER BY b.name_en
+          LIMIT 1
+          ON CONFLICT DO NOTHING;
+
+          INSERT INTO cash_containers (branch_id, register_id, container_type, name_en, name_ar)
+          SELECT r.branch_id, r.id, 'DRAWER', 'Main drawer', 'درج رئيسي'
+          FROM registers r
+          WHERE r.register_code = 'POS-1'
+            AND NOT EXISTS (SELECT 1 FROM cash_containers c WHERE c.register_id = r.id);
+          '@
+          $sql | psql -h 127.0.0.1 -p 55432 -U postgres -d pms -v ON_ERROR_STOP=1
+          if ($LASTEXITCODE -ne 0) { throw "register setup failed" }
+          psql -h 127.0.0.1 -p 55432 -U postgres -d pms -c "SELECT r.register_code, c.container_type FROM registers r LEFT JOIN cash_containers c ON c.register_id = r.id"
+
       - name: Capture with no API running
         timeout-minutes: 8
         shell: pwsh
