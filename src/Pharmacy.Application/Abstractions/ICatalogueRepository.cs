@@ -20,6 +20,9 @@ public interface ICatalogueRepository
     /// <summary>One product as the editor opens it, or null when it does not exist.</summary>
     Task<CatalogueProduct?> GetProductAsync(Guid productId, CancellationToken cancellationToken);
 
+    /// <summary>The customers the till knows, filtered by a name, a code or a phone when one is given.</summary>
+    Task<IReadOnlyList<CustomerSummary>> SearchCustomersAsync(string? term, int limit, CancellationToken cancellationToken);
+
     /// <summary>The batches of a product on this branch's shelf, with what is left of each.</summary>
     Task<IReadOnlyList<CatalogueBatch>> GetBatchesAsync(Guid productId, Guid branchId, CancellationToken cancellationToken);
 }
@@ -34,3 +37,6 @@ public sealed record CatalogueBatch(Guid Id, Guid ProductId, string BatchNumber,
 public sealed record CatalogueConsumption(Guid ProductId, string Sku, string NameAr, string NameEn,
     decimal Units30, decimal Units90, decimal PerDay30, decimal PerDay90, DateTimeOffset? LastSaleDate,
     decimal OnHand);
+
+public sealed record CustomerSummary(Guid Id, string CustomerCode, string FullName, string? Phone, string? Address,
+    decimal CreditLimit, bool IsActive, int RowVersion);

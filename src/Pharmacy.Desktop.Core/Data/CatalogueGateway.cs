@@ -39,6 +39,26 @@ public sealed class CatalogueGateway(Func<ICatalogueRepository>? repositoryFacto
         }
     }
 
+    /// <summary>The customers the till knows, from its own database.</summary>
+    public async Task<IReadOnlyList<CustomerSummary>?> SearchCustomersAsync(string? term, int limit,
+        CancellationToken cancellationToken)
+    {
+        if (repositoryFactory is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            return await repositoryFactory().SearchCustomersAsync(term, limit, cancellationToken);
+        }
+        catch (Exception exception)
+        {
+            UnavailableReason = exception.GetBaseException().Message;
+            return null;
+        }
+    }
+
     /// <summary>One product as the editor opens it. Null when there is no database or the product is gone.</summary>
     public async Task<CatalogueProduct?> GetProductAsync(Guid productId, CancellationToken cancellationToken)
     {

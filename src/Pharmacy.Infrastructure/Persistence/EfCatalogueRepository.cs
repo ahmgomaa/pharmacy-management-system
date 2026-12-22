@@ -65,6 +65,25 @@ public sealed class EfCatalogueRepository(PmsDbContext db) : ICatalogueRepositor
             """).ToListAsync(cancellationToken);
     }
 
+    public async Task<IReadOnlyList<CustomerSummary>> SearchCustomersAsync(string? term, int limit,
+        CancellationToken cancellationToken)
+    {
+        var wanted = string.IsNullOrWhiteSpace(term) ? null : term.Trim();
+        return await db.Database.SqlQuery<CustomerSummary>($"""
+            SELECT id AS "Id", customer_code AS "CustomerCode", full_name AS "FullName", phone AS "Phone",
+                   address AS "Address", credit_limit AS "CreditLimit", is_active AS "IsActive",
+                   row_version AS "RowVersion"
+            FROM customers
+            WHERE deleted_at IS NULL
+              AND (CAST({wanted} AS text) IS NULL
+                   OR full_name ILIKE '%' || CAST({wanted} AS text) || '%'
+                   OR customer_code ILIKE '%' || CAST({wanted} AS text) || '%'
+                   OR coalesce(phone, '') ILIKE '%' || CAST({wanted} AS text) || '%')
+            ORDER BY full_name
+            LIMIT {Math.Clamp(limit, 1, 200)}
+            """).ToListAsync(cancellationToken);
+    }
+
     public async Task<CatalogueProduct?> GetProductAsync(Guid productId, CancellationToken cancellationToken) =>
         await db.Database.SqlQuery<CatalogueProduct>($"""
             SELECT id AS "Id", sku AS "Sku", name_en AS "NameEn", name_ar AS "NameAr", generic_name AS "GenericName",

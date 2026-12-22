@@ -52,6 +52,27 @@ public sealed class JournalEntryTests(ApiFactory factory) : IClassFixture<ApiFac
     }
 
     [Fact]
+    public async Task A_split_tender_is_booked_to_each_account_it_was_paid_with()
+    {
+        await using var db = NewContext();
+        var repository = new EfSaleWriteRepository(db);
+        var seed = await SaleSeed.CreateAsync(db);
+
+        // Half in the drawer, half on the customer's account. The sale is one invoice and two debts.
+        var sale = await repository.CreateAsync(new SaleWriteRequest(seed.ShiftId, seed.BranchId, seed.UserId,
+            [new SaleWriteLine(seed.BatchId, 1m, seed.UnitId)],
+            [new SaleWritePayment("CASH", 28m), new SaleWritePayment("CREDIT", 29m)],
+            CustomerId: seed.CustomerId));
+
+        Assert.True(sale.Success, sale.ErrorMessage);
+
+        var lines = await LinesAsync(db, "SALE", sale.SaleId);
+        Assert.Equal(28m, lines.Single(line => line.AccountCode == JournalWriter.Cash).Debit);
+        Assert.Equal(29m, lines.Single(line => line.AccountCode == JournalWriter.AccountsReceivable).Debit);
+        Assert.Equal(lines.Sum(line => line.Debit), lines.Sum(line => line.Credit));
+    }
+
+    [Fact]
     public async Task A_return_posts_the_mirror_of_the_sale_and_the_drawer_goes_back()
     {
         await using var db = NewContext();

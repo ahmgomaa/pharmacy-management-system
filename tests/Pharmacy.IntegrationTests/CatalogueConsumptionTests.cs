@@ -21,6 +21,29 @@ public sealed class CatalogueConsumptionTests(ApiFactory factory) : IClassFixtur
     }
 
     [Fact]
+    public async Task The_customer_directory_reads_from_the_database_and_finds_a_customer_by_name_or_phone()
+    {
+        await using var db = NewContext();
+        var repository = new EfCatalogueRepository(db);
+
+        var tag = Guid.NewGuid().ToString("N")[..6].ToUpperInvariant();
+        var customerId = Guid.NewGuid();
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO customers (id, customer_code, full_name, phone, credit_limit)
+            VALUES ({customerId}, {"CUS-" + tag}, {"Directory customer " + tag}, {"0100" + tag}, 250)
+            """);
+
+        var byName = await repository.SearchCustomersAsync("Directory customer " + tag, 200, CancellationToken.None);
+        var found = Assert.Single(byName);
+        Assert.Equal(customerId, found.Id);
+        Assert.Equal(250m, found.CreditLimit);
+        Assert.True(found.IsActive);
+
+        var byPhone = await repository.SearchCustomersAsync("0100" + tag, 200, CancellationToken.None);
+        Assert.Contains(byPhone, row => row.Id == customerId);
+    }
+
+    [Fact]
     public async Task The_editor_opens_a_product_and_its_batches_from_the_database()
     {
         await using var db = NewContext();

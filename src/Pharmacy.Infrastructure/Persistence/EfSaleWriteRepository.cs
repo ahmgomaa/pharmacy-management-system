@@ -314,16 +314,42 @@ public sealed class EfSaleWriteRepository(PmsDbContext db) : ISaleWriteRepositor
         // The books, in the same transaction as the sale. A sale that commits and leaves no entry is a till that
         // is busy all day and a set of accounts that says nothing happened.
         var journal = new JournalWriter(db);
-        var tender = request.Payments.FirstOrDefault(payment => payment.Amount > 0m)?.Method?.ToUpperInvariant();
-        var paidInto = tender == "CREDIT" ? JournalWriter.AccountsReceivable : JournalWriter.Cash;
         var cost = priced.Sum(line => line.UnitCost * line.Quantity);
 
-        var saleLines = new List<JournalLine>
+        // Each tender is its own account. Booking the whole total to whichever method came first is how a sale
+        // of a hundred with fifty cash and fifty on account debited the drawer for a hundred and left the
+        // customer owing nothing.
+        // Only the total stays with the till: a customer who hands over more gets change, and the books record
+        // what the sale was worth on each account, not the notes that crossed the counter.
+        var saleLines = new List<JournalLine>();
+        var unapplied = total;
+        foreach (var payment in request.Payments.Where(payment => payment.Amount > 0m))
         {
-            new(paidInto, total, 0m, "Sale " + invoiceNumber),
-            new(JournalWriter.SalesRevenue, 0m, subtotal - discountAmount, "Sale " + invoiceNumber),
-            new(JournalWriter.OutputVat, 0m, taxTotal, "VAT on " + invoiceNumber)
-        };
+            var applied = Math.Min(payment.Amount, unapplied);
+            if (applied <= 0m)
+            {
+                continue;
+            }
+
+            saleLines.Add(new JournalLine(TenderAccount(payment.Method), applied, 0m, "Sale " + invoiceNumber));
+            unapplied -= applied;
+        }
+
+        saleLines.Add(new JournalLine(JournalWriter.SalesRevenue, 0m, subtotal - discountAmount, "Sale " + invoiceNumber));
+        saleLines.Add(new JournalLine(JournalWriter.OutputVat, 0m, taxTotal, "VAT on " + invoiceNumber));
+
+        // Rounding is part of the total by the schema's own invariant, so the entry carries it too: a rounded
+        // cash sale whose rounding is not posted is an entry that does not balance, and PostAsync refuses it.
+        var rounding = Math.Round(total - (subtotal - discountAmount + taxTotal), 2, MidpointRounding.AwayFromZero);
+        if (rounding > 0m)
+        {
+            saleLines.Add(new JournalLine(JournalWriter.RoundingIncome, 0m, rounding, "Rounding on " + invoiceNumber));
+        }
+        else if (rounding < 0m)
+        {
+            saleLines.Add(new JournalLine(JournalWriter.RoundingExpense, -rounding, 0m, "Rounding on " + invoiceNumber));
+        }
+
         if (cost > 0m)
         {
             saleLines.Add(new JournalLine(JournalWriter.CostOfGoodsSold, cost, 0m, "Cost of " + invoiceNumber));
@@ -337,6 +363,15 @@ public sealed class EfSaleWriteRepository(PmsDbContext db) : ISaleWriteRepositor
 
         return new SaleWriteResult(true, saleId, invoiceNumber, subtotal, discountAmount, taxTotal, total, lineResults);
     }
+
+    /// <summary>Where a tender lands in the books. A method with no account of its own is a till error, not cash.</summary>
+    private static string TenderAccount(string? method) => (method ?? string.Empty).Trim().ToUpperInvariant() switch
+    {
+        "CREDIT" => JournalWriter.AccountsReceivable,
+        "INSTAPAY" or "CARD" or "VISA" => JournalWriter.Bank,
+        "WALLET" => JournalWriter.Wallet,
+        _ => JournalWriter.Cash
+    };
 
     /// <summary>
     /// The sale a repeated request is asking about, read back as the answer it would have got the first time.

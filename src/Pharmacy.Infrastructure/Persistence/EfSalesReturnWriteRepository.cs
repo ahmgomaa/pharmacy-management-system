@@ -257,7 +257,14 @@ public sealed class EfSalesReturnWriteRepository(PmsDbContext db) : ISalesReturn
         // The books for the return: the refund leaves the drawer (or the customer's account), the sale and its
         // VAT come back down, and the restocked units go back onto the shelf's value.
         var journal = new JournalWriter(db);
-        var refundAccount = refundMethod == "CREDIT" ? JournalWriter.AccountsReceivable : JournalWriter.Cash;
+        // The refund goes back the way it came, so the account follows the method rather than defaulting to cash.
+        var refundAccount = refundMethod switch
+        {
+            "CREDIT" => JournalWriter.AccountsReceivable,
+            "INSTAPAY" or "CARD" or "VISA" => JournalWriter.Bank,
+            "WALLET" => JournalWriter.Wallet,
+            _ => JournalWriter.Cash
+        };
         var taxReversed = prepared.Sum(line => line.Tax);
         var netReversed = totalRefund - taxReversed;
 

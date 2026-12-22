@@ -276,6 +276,10 @@ public sealed class ProductsViewModelTests
     {
         public Task<string> NextProductCodeAsync(CancellationToken cancellationToken) => Task.FromResult(code);
 
+        public Task<IReadOnlyList<Pharmacy.Application.Abstractions.CustomerSummary>> SearchCustomersAsync(string? term,
+            int limit, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<Pharmacy.Application.Abstractions.CustomerSummary>>([]);
+
         public Task<Pharmacy.Application.Abstractions.CatalogueProduct?> GetProductAsync(Guid productId,
             CancellationToken cancellationToken) =>
             Task.FromResult<Pharmacy.Application.Abstractions.CatalogueProduct?>(null);
