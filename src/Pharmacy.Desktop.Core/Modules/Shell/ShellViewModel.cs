@@ -8,20 +8,19 @@ namespace Pharmacy.Desktop.Core.Modules.Shell;
 
 public sealed class ShellViewModel : ObservableObject, IDisposable
 {
-    private static readonly (string Id, string TitleKey, string ScreenId)[] MenuDefinition =
+    private static readonly (string HeaderKey, (string TitleKey, string ScreenId)[] Items)[] MenuDefinition =
     [
-        ("sales", "menu.sales", "sales.pos"),
-        ("returns", "menu.returns", "sales.returns"),
-        ("shift", "menu.shift", "sales.shift"),
-        ("receiving", "menu.receiving", "purchases.receiving"),
-        ("purchases", "menu.purchases", "purchases.orders"),
-        ("inventory", "menu.inventory", "catalog.medicines"),
-        ("shortages", "menu.shortages", "inventory.shortages"),
-        ("customers", "menu.customers", "customers.master"),
-        ("suppliers", "menu.suppliers", "suppliers.master"),
-        ("finance", "menu.finance", "finance.cash"),
-        ("reports", "menu.reports", "reports.center"),
-        ("settings", "menu.settings", "settings.general")
+        ("menu.sales", [("menu.sale", "sales.pos"), ("menu.returns", "sales.returns"), ("menu.shift", "sales.shift")]),
+        ("menu.purchases", [("menu.receiving", "purchases.receiving"), ("menu.orders", "purchases.orders")]),
+        ("menu.inventory", [("menu.products", "catalog.medicines"), ("menu.stockcount", "inventory.count")]),
+        ("menu.shortages", [("menu.shortagesList", "inventory.shortages")]),
+        ("menu.customers", [("menu.customersList", "customers.master")]),
+        ("menu.suppliers", [("menu.suppliersList", "suppliers.master")]),
+        ("menu.finance", [("menu.cash", "finance.cash")]),
+        ("menu.reports", [("menu.reportsList", "reports.center")]),
+        ("menu.basicdata", [("menu.products", "catalog.medicines"), ("menu.customersList", "customers.master"), ("menu.suppliersList", "suppliers.master")]),
+        ("menu.system", [("menu.settings", "settings.general")]),
+        ("menu.help", [("menu.about", "help.about")])
     ];
 
     private readonly AppConfig _config;
@@ -39,14 +38,23 @@ public sealed class ShellViewModel : ObservableObject, IDisposable
         Navigation = navigation;
         ApiClient = apiClient;
 
-        MenuItems = new ObservableCollection<MenuItemViewModel>(
-            MenuDefinition.Select(item => new MenuItemViewModel(item.Id, item.TitleKey, item.ScreenId)));
+        MenuGroups = new ObservableCollection<MenuGroupViewModel>(
+            MenuDefinition.Select(group => new MenuGroupViewModel(group.HeaderKey,
+                group.Items.Select(item => new MenuItemViewModel(item.TitleKey, item.TitleKey, item.ScreenId)).ToList())));
 
-        SelectMenuCommand = new RelayCommand<MenuItemViewModel>(item =>
+        OpenScreenCommand = new RelayCommand<object>(parameter =>
         {
-            if (item is not null)
+            var screenId = parameter switch
             {
-                SelectedMenuItem = item;
+                MenuItemViewModel item => item.ScreenId,
+                MenuGroupViewModel group => group.ScreenId,
+                string text => text,
+                _ => null
+            };
+
+            if (!string.IsNullOrWhiteSpace(screenId) && Navigation.Select(screenId))
+            {
+                SelectMenuFor(screenId);
             }
         });
 
@@ -56,13 +64,15 @@ public sealed class ShellViewModel : ObservableObject, IDisposable
         _clockTimer = new Timer(_ => OnPropertyChanged(nameof(Clock)), null, TimeSpan.Zero, TimeSpan.FromSeconds(1));
     }
 
-    public RelayCommand<MenuItemViewModel> SelectMenuCommand { get; }
+    public RelayCommand<object> OpenScreenCommand { get; }
 
     public NavigationService Navigation { get; }
 
     public IApiClient ApiClient { get; }
 
-    public ObservableCollection<MenuItemViewModel> MenuItems { get; }
+    public ObservableCollection<MenuGroupViewModel> MenuGroups { get; }
+
+    public IEnumerable<MenuItemViewModel> MenuItems => MenuGroups.SelectMany(group => group.Items);
 
     public object? CurrentContent => Navigation.CurrentContent;
 
@@ -122,15 +132,14 @@ public sealed class ShellViewModel : ObservableObject, IDisposable
     public void Start()
     {
         Navigation.StartSession(_session.SessionKey);
-        var screenId = Navigation.CurrentId ?? MenuDefinition[2].ScreenId;
+        var screenId = Navigation.CurrentId ?? "catalog.medicines";
         SelectMenuFor(screenId);
         _ = RefreshConnectionAsync();
     }
 
     public void SelectMenuFor(string screenId)
     {
-        var match = MenuItems.FirstOrDefault(item => string.Equals(item.ScreenId, screenId, StringComparison.OrdinalIgnoreCase))
-                    ?? MenuItems.FirstOrDefault();
+        var match = MenuItems.FirstOrDefault(item => string.Equals(item.ScreenId, screenId, StringComparison.OrdinalIgnoreCase));
         if (match is not null)
         {
             SelectedMenuItem = match;
@@ -161,9 +170,9 @@ public sealed class ShellViewModel : ObservableObject, IDisposable
     {
         if (e.PropertyName is nameof(Loc.IsArabic) or "Item[]")
         {
-            foreach (var item in MenuItems)
+            foreach (var group in MenuGroups)
             {
-                item.RefreshTitle();
+                group.RefreshTitle();
             }
 
             OnPropertyChanged(nameof(PharmacyName));

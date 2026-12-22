@@ -5,8 +5,8 @@ The fifteen screens of section 11 of the design document, and where each one sta
 | # | Screen | Status | What it does |
 | --- | --- | --- | --- |
 | 1 | Login and lock | Built | Sign in against the API, keeps the token for the session, shows the server address and reports an unreachable server. The quick-PIN unlock is not built yet. |
-| 2 | Sale | Built | F2 search, F3 customer, F4 discount, F6 alternatives, F8 hold, F9 pay, Esc remove line. Picks the earliest-expiring sellable batch, shows the running total, takes cash, card or insurance with tendered and change, and prints the receipt. |
-| 3 | Product search | Built, inside the Sale screen | The F2 search panel of the Sale screen searches name, code and generic and adds a line with its batch. It is not a separate window. |
+| 2 | Sale | Built, laid out to the point-of-sale reference | Header with invoice number, date, time, drawer, notes, receiver, supplier and user; grid with line number, bar code, item name, unit, quantity, price, discount percent, discount value, total and expiry; totals strip with total, available quantity for the highlighted line, discount percent, discount and net; buttons Save, Clear all, Gridview, Suspended, Package, Kobon and Exit. The spec key map works on top of it: F2 search, F3 customer, F4 discount, F6 alternatives, F8 hold, F9 pay, Esc remove line, and every button does what its key does. Picks the earliest-expiring sellable batch, prices on the server, takes cash, card or insurance with tendered and change, and prints the receipt. |
+| 3 | Product search | Built, inside the Sale screen | The F2 search panel of the Sale screen searches name, code and generic and adds a line with its batch. Gridview puts the cursor back in it. It is not a separate window. |
 | 4 | Return | Built | Look a receipt up by its number, see its lines, choose the quantity per line, mark each line restockable or not, give a reason and post the return. The refund total follows the lines, and the posted refund is shown when the server accepts it. Reached from the Returns menu. |
 | 5 | Shift | Built | Open a shift with the counted float, record pay-in, pay-out and expense movements against it, and close it with the counted cash. After closing the screen shows the expected cash the server computed, the counted amount and the variance. Reached from the Shift menu; the Sale screen still opens a shift automatically when none is open. |
 | 6 | Goods receiving | Built | Search a product, add it as a receipt line with its batch number, expiry, quantity and unit cost, then post the receipt. The server creates the batch, the stock balance and the stock movement in one transaction and returns the receipt number. Reached from the Goods receiving menu. |
@@ -21,3 +21,7 @@ The fifteen screens of section 11 of the design document, and where each one sta
 | 15 | Admin | Not built | Users, counters, printers and backup. User, role and setting APIs exist from the previous phase. |
 
 Screenshots come from the desktop workflow run on Windows: login, the shell with the catalogue in Arabic and English, and the Sale screen.
+
+## Shell
+
+The top line is a classic drop-down menu bar: Sales, Purchases, Inventory, Shortages, Customers, Suppliers, Finance, Reports, Basic data, System and Help, each holding its screens, in Arabic right to left and in English left to right. The pharmacy name, branch, register, version, working date, clock, user, shift, connection state and the language toggle sit in a status band under the menu bar.

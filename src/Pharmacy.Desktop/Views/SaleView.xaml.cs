@@ -101,6 +101,30 @@ public partial class SaleView : UserControl
 
     private async void OnResultDoubleClick(object sender, MouseButtonEventArgs e) => await AddSelectedResultAsync();
 
+    private async void OnSaveClick(object sender, RoutedEventArgs e) => await PayAsync();
+
+    private void OnCartSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (ViewModel is { } viewModel)
+        {
+            viewModel.SelectedLine = CartGrid.SelectedItem as SaleLineItem;
+        }
+    }
+
+    private void OnGridviewClick(object sender, RoutedEventArgs e)
+    {
+        SearchBox.Focus();
+        SearchBox.SelectAll();
+    }
+
+    private void OnExitClick(object sender, RoutedEventArgs e)
+    {
+        if (Window.GetWindow(this) is { } window)
+        {
+            window.Close();
+        }
+    }
+
     private async void OnAlternativeDoubleClick(object sender, MouseButtonEventArgs e)
     {
         if (ViewModel is { } viewModel && AlternativesList.SelectedItem is MedicineDto product)

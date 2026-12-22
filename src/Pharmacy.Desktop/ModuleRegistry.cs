@@ -18,7 +18,7 @@ public static class ModuleRegistry
             () => new MedicinesView { DataContext = new MedicinesViewModel(apiClient, loc) }));
 
         navigation.Register(new ScreenDefinition("sales.pos", "menu.sales",
-            () => new SaleView { DataContext = new SaleViewModel(apiClient, loc) }));
+            () => new SaleView { DataContext = new SaleViewModel(apiClient, loc, AppHost.Sessions.Current?.FullName ?? string.Empty) }));
         navigation.Register(new ScreenDefinition("sales.returns", "menu.returns",
             () => new ReturnView { DataContext = new ReturnViewModel(apiClient, loc) }));
 
@@ -35,5 +35,7 @@ public static class ModuleRegistry
         navigation.Register(new ScreenDefinition("finance.cash", "menu.finance", () => new PlaceholderView()));
         navigation.Register(new ScreenDefinition("reports.center", "menu.reports", () => new PlaceholderView()));
         navigation.Register(new ScreenDefinition("settings.general", "menu.settings", () => new PlaceholderView()));
+        navigation.Register(new ScreenDefinition("inventory.count", "menu.stockcount", () => new PlaceholderView()));
+        navigation.Register(new ScreenDefinition("help.about", "menu.about", () => new PlaceholderView()));
     }
 }

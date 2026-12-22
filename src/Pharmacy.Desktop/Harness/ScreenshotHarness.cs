@@ -70,6 +70,8 @@ public static class ScreenshotHarness
             ExpiresAt = DateTimeOffset.Now.AddHours(8)
         };
 
+        AppHost.Sessions.Set(session);
+
         var navigation = new NavigationService();
         ModuleRegistry.Register(navigation, apiClient, loc);
         var shellViewModel = new ShellViewModel(AppConfig.FromEnvironment(), session, navigation, loc, new DemoApiClient());
@@ -82,6 +84,7 @@ public static class ScreenshotHarness
         }
 
         Render(shellWindow, 1280, 760, Path.Combine(directory, "02-shell-medicines-ar.png"));
+        CaptureMenuBar(loc, session, apiClient, directory);
 
         shellViewModel.Dispose();
 
@@ -196,6 +199,51 @@ public static class ScreenshotHarness
 
         Render(englishWindow, 1280, 760, Path.Combine(directory, "03-shell-medicines-en.png"));
         englishViewModel.Dispose();
+    }
+
+    private static void CaptureMenuBar(Loc loc, UserSession session, IApiClient apiClient, string directory)
+    {
+        var navigation = new NavigationService();
+        ModuleRegistry.Register(navigation, apiClient, loc);
+        var viewModel = new ShellViewModel(AppConfig.FromEnvironment(), session, navigation, loc, new DemoApiClient());
+        var window = new ShellWindow { DataContext = viewModel, WindowStartupLocation = WindowStartupLocation.Manual, Left = 40, Top = 40 };
+
+        try
+        {
+            window.Width = 1280;
+            window.Height = 760;
+            window.Show();
+            window.UpdateLayout();
+            window.OpenMenu(0);
+            window.UpdateLayout();
+
+            var left = (int)window.Left;
+            var top = (int)window.Top;
+            var width = (int)window.ActualWidth;
+            var height = (int)window.ActualHeight;
+
+            using var bitmap = new System.Drawing.Bitmap(width, height);
+            using var graphics = System.Drawing.Graphics.FromImage(bitmap);
+            graphics.CopyFromScreen(left, top, 0, 0, new System.Drawing.Size(width, height));
+            bitmap.Save(Path.Combine(directory, "08-shell-menu-ar.png"), System.Drawing.Imaging.ImageFormat.Png);
+            window.Close();
+        }
+        catch (Exception exception)
+        {
+            File.WriteAllText(Path.Combine(directory, "menu-error.txt"), exception.ToString());
+            try
+            {
+                window.Close();
+            }
+            catch (Exception)
+            {
+                // The window may already be closed.
+            }
+        }
+        finally
+        {
+            viewModel.Dispose();
+        }
     }
 
     private static async Task<IApiClient?> TryCreateLiveClientAsync()

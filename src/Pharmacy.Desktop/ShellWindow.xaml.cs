@@ -17,6 +17,15 @@ public partial class ShellWindow : Window
 
     private void OnLoaded(object sender, RoutedEventArgs e) => ViewModel?.Start();
 
+    /// <summary>Opens one drop-down of the menu bar, used by the screenshot harness.</summary>
+    public void OpenMenu(int index)
+    {
+        if (MainMenu.Items.Count > index && MainMenu.Items[index] is System.Windows.Controls.MenuItem item)
+        {
+            item.IsSubmenuOpen = true;
+        }
+    }
+
     private void OnClosed(object? sender, EventArgs e) => ViewModel?.Dispose();
 
     private void OnToggleLanguage(object sender, RoutedEventArgs e) => Loc.Instance.Toggle();

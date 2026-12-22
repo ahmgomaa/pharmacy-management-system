@@ -13,30 +13,40 @@
 
     <Grid FlowDirection="{Binding Source={x:Static loc:Loc.Instance}, Path=IsRightToLeft, Converter={StaticResource Flow}}">
         <Grid.RowDefinitions>
-            <RowDefinition Height="34" />
-            <RowDefinition Height="64" />
-            <RowDefinition Height="42" />
-            <RowDefinition Height="*" />
             <RowDefinition Height="30" />
+            <RowDefinition Height="62" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="28" />
         </Grid.RowDefinitions>
 
-        <Border Grid.Row="0" Background="{StaticResource TitleStripBrush}">
-            <Grid Margin="14,0">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
-                <TextBlock Grid.Column="0" VerticalAlignment="Center" Foreground="White" FontSize="13" FontWeight="SemiBold"
-                           Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[app.title]}" />
-                <TextBlock Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center" Foreground="#8FA3C8" FontSize="12"
-                           Text="{Binding VersionLine}" />
-                <Button Grid.Column="3" Padding="12,3" Background="#2A3757" Foreground="White" BorderThickness="0" Cursor="Hand"
-                        Click="OnToggleLanguage" Content="{Binding LanguageLabel}" />
-            </Grid>
+        <!-- Classic drop-down menu bar -->
+        <Border Grid.Row="0" Background="{StaticResource MenuBrush}" BorderBrush="#DDE3EE" BorderThickness="0,0,0,1">
+            <Menu x:Name="MainMenu"
+                  Background="Transparent"
+                  VerticalContentAlignment="Center"
+                  ItemsSource="{Binding MenuGroups}">
+                <Menu.ItemTemplate>
+                    <HierarchicalDataTemplate ItemsSource="{Binding Items}">
+                        <TextBlock Text="{Binding Header}" FontSize="13" Foreground="#1F2A44" Padding="4,2" />
+                        <HierarchicalDataTemplate.ItemTemplate>
+                            <DataTemplate>
+                                <TextBlock Text="{Binding Title}" FontSize="13" Foreground="#1F2A44" Padding="4,2" />
+                            </DataTemplate>
+                        </HierarchicalDataTemplate.ItemTemplate>
+                    </HierarchicalDataTemplate>
+                </Menu.ItemTemplate>
+                <Menu.ItemContainerStyle>
+                    <Style TargetType="MenuItem">
+                        <Setter Property="Command"
+                                Value="{Binding DataContext.OpenScreenCommand, RelativeSource={RelativeSource AncestorType=Menu}}" />
+                        <Setter Property="CommandParameter" Value="{Binding}" />
+                        <Setter Property="Padding" Value="10,4" />
+                    </Style>
+                </Menu.ItemContainerStyle>
+            </Menu>
         </Border>
 
+        <!-- Status band: pharmacy, branch, register, user, shift, date, connection -->
         <Border Grid.Row="1" Background="{StaticResource HeaderBrush}">
             <Grid Margin="18,0">
                 <Grid.ColumnDefinitions>
@@ -44,61 +54,47 @@
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
 
                 <StackPanel Grid.Column="0" VerticalAlignment="Center">
-                    <TextBlock Foreground="White" FontSize="19" FontWeight="SemiBold" Text="{Binding PharmacyName}" />
-                    <StackPanel Orientation="Horizontal" Margin="0,3,0,0">
-                        <TextBlock Foreground="#9FB2D4" FontSize="12" Text="{Binding BranchLine}" />
-                        <TextBlock Foreground="#63799F" FontSize="12" Text="  |  " />
-                        <TextBlock Foreground="#9FB2D4" FontSize="12" Text="{Binding RegisterLine}" />
+                    <TextBlock Foreground="White" FontSize="17" FontWeight="SemiBold" Text="{Binding PharmacyName}" />
+                    <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
+                        <TextBlock Foreground="#9FB2D4" FontSize="11" Text="{Binding BranchLine}" />
+                        <TextBlock Foreground="#63799F" FontSize="11" Text="  |  " />
+                        <TextBlock Foreground="#9FB2D4" FontSize="11" Text="{Binding RegisterLine}" />
+                        <TextBlock Foreground="#63799F" FontSize="11" Text="  |  " />
+                        <TextBlock Foreground="#9FB2D4" FontSize="11" Text="{Binding VersionLine}" />
                     </StackPanel>
                 </StackPanel>
 
-                <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,26,0">
+                <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,24,0">
                     <TextBlock Foreground="#9FB2D4" FontSize="11" Text="{Binding WorkingDate}" FlowDirection="LeftToRight" HorizontalAlignment="Right" />
                     <TextBlock Foreground="White" FontSize="13" Text="{Binding Clock}" FlowDirection="LeftToRight" HorizontalAlignment="Right" />
                 </StackPanel>
 
-                <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="0,0,26,0">
+                <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="0,0,24,0">
                     <TextBlock Foreground="#9FB2D4" FontSize="11" Text="{Binding UserLine}" />
                     <TextBlock Foreground="#9FB2D4" FontSize="11" Text="{Binding ShiftLine}" />
                 </StackPanel>
 
-                <Border Grid.Column="3" Background="#22304F" CornerRadius="12" Padding="10,5" VerticalAlignment="Center">
+                <Border Grid.Column="3" Background="#22304F" CornerRadius="12" Padding="10,5" VerticalAlignment="Center" Margin="0,0,12,0">
                     <StackPanel Orientation="Horizontal">
                         <Ellipse Width="8" Height="8" VerticalAlignment="Center" Fill="{StaticResource OnlineBrush}" />
                         <TextBlock Margin="6,0,0,0" Foreground="White" FontSize="12" Text="{Binding ConnectionLabel}" />
                     </StackPanel>
                 </Border>
+
+                <Button Grid.Column="4" Padding="12,4" Background="#2A3757" Foreground="White" BorderThickness="0" Cursor="Hand"
+                        Click="OnToggleLanguage" Content="{Binding LanguageLabel}" VerticalAlignment="Center" />
             </Grid>
         </Border>
 
-        <Border Grid.Row="2" Background="{StaticResource MenuBrush}" BorderBrush="#DDE3EE" BorderThickness="0,0,0,1">
-            <ScrollViewer HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled">
-                <ItemsControl ItemsSource="{Binding MenuItems}" Margin="6,0">
-                    <ItemsControl.ItemsPanel>
-                        <ItemsPanelTemplate>
-                            <StackPanel Orientation="Horizontal" VerticalAlignment="Stretch" />
-                        </ItemsPanelTemplate>
-                    </ItemsControl.ItemsPanel>
-                    <ItemsControl.ItemTemplate>
-                        <DataTemplate>
-                            <Button Style="{StaticResource MenuButton}"
-                                    Command="{Binding DataContext.SelectMenuCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                                    CommandParameter="{Binding}"
-                                    Content="{Binding Title}" />
-                        </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                </ItemsControl>
-            </ScrollViewer>
-        </Border>
-
-        <Border Grid.Row="3" Background="{StaticResource WorkspaceBrush}">
+        <Border Grid.Row="2" Background="{StaticResource WorkspaceBrush}">
             <ContentControl Content="{Binding CurrentContent}" />
         </Border>
 
-        <Border Grid.Row="4" Background="{StaticResource StatusBrush}" BorderBrush="#DDE3EE" BorderThickness="0,1,0,0">
+        <Border Grid.Row="3" Background="{StaticResource StatusBrush}" BorderBrush="#DDE3EE" BorderThickness="0,1,0,0">
             <Grid Margin="14,0">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />

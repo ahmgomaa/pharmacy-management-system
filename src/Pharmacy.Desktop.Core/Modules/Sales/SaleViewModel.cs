@@ -20,10 +20,12 @@ public sealed class SaleViewModel : ObservableObject
     private string? _lastReceipt;
     private List<SaleLineItem>? _held;
 
-    public SaleViewModel(IApiClient apiClient, Loc loc)
+    public SaleViewModel(IApiClient apiClient, Loc loc, string userName = "")
     {
         _apiClient = apiClient;
         _loc = loc;
+        ReceiverLabel = string.IsNullOrWhiteSpace(userName) ? "-" : userName;
+        UserLabel = ReceiverLabel;
 
         Results = new ObservableCollection<MedicineDto>();
         Alternatives = new ObservableCollection<MedicineDto>();
@@ -38,6 +40,8 @@ public sealed class SaleViewModel : ObservableObject
 
         Cart.CollectionChanged += (_, _) => RaiseTotals();
     }
+
+    public event Action? ExitRequested;
 
     public ObservableCollection<MedicineDto> Results { get; }
     public ObservableCollection<MedicineDto> Alternatives { get; }
@@ -156,6 +160,58 @@ public sealed class SaleViewModel : ObservableObject
 
     public ShiftDto? Shift => _shift;
 
+    public string InvoiceNo => string.IsNullOrWhiteSpace(_lastInvoiceNumber) ? "—" : _lastInvoiceNumber;
+
+    public string DateLabel => DateTime.Now.ToString("yyyy-MM-dd");
+
+    public string TimeLabel => DateTime.Now.ToString("HH:mm:ss");
+
+    public string BoxLabel => _loc["sale.boxValue"];
+
+    public string ReceiverLabel { get; }
+
+    public string UserLabel { get; }
+
+    public string SupplierLabel => string.Empty;
+
+    private string? _lastInvoiceNumber;
+
+    private SaleLineItem? _selectedLine;
+
+    public SaleLineItem? SelectedLine
+    {
+        get => _selectedLine;
+        set
+        {
+            if (SetProperty(ref _selectedLine, value))
+            {
+                OnPropertyChanged(nameof(AvailableQuantityLabel));
+            }
+        }
+    }
+
+    public string AvailableQuantityLabel => _selectedLine is null
+        ? _loc["sale.availableNone"]
+        : _selectedLine.NameAr + " — " + _selectedLine.OnHand.ToString("0.###");
+
+    public string Notes
+    {
+        get => _notes;
+        set => SetProperty(ref _notes, value);
+    }
+
+    private string _notes = string.Empty;
+
+    public string DiscPercentLabel => Subtotal <= 0 ? "0.00" : (Discount / Subtotal * 100).ToString("0.00");
+
+    public string DiscLabel => _loc.FormatMoney(Discount);
+
+    public string NetLabel => _loc.FormatMoney(Total);
+
+    public RelayCommand ExitCommand => _exitCommand ??= new RelayCommand(() => ExitRequested?.Invoke());
+
+    private RelayCommand? _exitCommand;
+
     public string ShiftLabel => _shift is null ? _loc["sale.noShift"] : _loc["sale.shiftOpen"];
 
     public async Task EnsureShiftAsync()
@@ -246,12 +302,14 @@ public sealed class SaleViewModel : ObservableObject
         else
         {
             Cart.Add(new SaleLineItem(product.Id, product.NameAr, product.NameEn, batch.Id, batch.BatchNumber,
-                batch.ExpiryDate, unitPrice, 1, packSize));
+                batch.ExpiryDate, unitPrice, 1, packSize) { OnHand = batch.OnHand, Sku = product.Sku });
+            Renumber();
         }
 
         StatusMessage = null;
         Results.Clear();
         SearchText = string.Empty;
+        Renumber();
         RaiseTotals();
         return true;
     }
@@ -285,6 +343,7 @@ public sealed class SaleViewModel : ObservableObject
         }
 
         Cart.Remove(line);
+        Renumber();
         RaiseTotals();
     }
 
@@ -293,6 +352,7 @@ public sealed class SaleViewModel : ObservableObject
         if (Cart.Count > 0)
         {
             Cart.RemoveAt(Cart.Count - 1);
+            Renumber();
         }
     }
 
@@ -371,6 +431,8 @@ public sealed class SaleViewModel : ObservableObject
                 return false;
             }
 
+            _lastInvoiceNumber = result.Value.InvoiceNumber;
+            OnPropertyChanged(nameof(InvoiceNo));
             LastReceipt = BuildReceipt(result.Value, snapshot);
             StatusMessage = _loc["sale.saved"] + " " + result.Value.InvoiceNumber;
             ClearCart();
@@ -413,6 +475,14 @@ public sealed class SaleViewModel : ObservableObject
         return builder.ToString();
     }
 
+    private void Renumber()
+    {
+        for (var index = 0; index < Cart.Count; index++)
+        {
+            Cart[index].LineNumber = index + 1;
+        }
+    }
+
     private void RaiseTotals()
     {
         OnPropertyChanged(nameof(Subtotal));
@@ -421,6 +491,9 @@ public sealed class SaleViewModel : ObservableObject
         OnPropertyChanged(nameof(TotalLabel));
         OnPropertyChanged(nameof(Change));
         OnPropertyChanged(nameof(ChangeLabel));
+        OnPropertyChanged(nameof(DiscPercentLabel));
+        OnPropertyChanged(nameof(DiscLabel));
+        OnPropertyChanged(nameof(NetLabel));
         PayCommand.RaiseCanExecuteChanged();
         HoldCommand.RaiseCanExecuteChanged();
         ClearCommand.RaiseCanExecuteChanged();

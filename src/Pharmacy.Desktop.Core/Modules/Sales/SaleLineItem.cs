@@ -31,4 +31,24 @@ public sealed class SaleLineItem(Guid productId, string nameAr, string nameEn, G
     public decimal LineTotal => Math.Round(UnitPrice * Units, 2, MidpointRounding.AwayFromZero);
 
     public string ExpiryLabel => ExpiryDate.ToString("yyyy-MM-dd");
+
+    public decimal OnHand { get; init; }
+
+    public string Sku { get; init; } = string.Empty;
+
+    public string Barcode => Sku;
+
+    private int _lineNumber;
+
+    public int LineNumber
+    {
+        get => _lineNumber;
+        set => SetProperty(ref _lineNumber, value);
+    }
+
+    public string UnitLabel => "Piece";
+
+    public decimal DiscountPercent => 0m;
+
+    public decimal DiscountValue => 0m;
 }

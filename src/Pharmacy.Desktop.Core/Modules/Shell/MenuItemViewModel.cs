@@ -21,3 +21,24 @@ public sealed class MenuItemViewModel(string id, string titleKey, string screenI
         set => SetProperty(ref _isSelected, value);
     }
 }
+
+/// <summary>One drop-down of the classic menu bar, holding the screens that belong to it.</summary>
+public sealed class MenuGroupViewModel(string headerKey, IReadOnlyList<MenuItemViewModel> items) : ObservableObject
+{
+    public string HeaderKey { get; } = headerKey;
+
+    public IReadOnlyList<MenuItemViewModel> Items { get; } = items;
+
+    public string Header => Loc.Instance[HeaderKey];
+
+    public string? ScreenId => Items.Count > 0 ? Items[0].ScreenId : null;
+
+    public void RefreshTitle()
+    {
+        OnPropertyChanged(nameof(Header));
+        foreach (var item in Items)
+        {
+            item.RefreshTitle();
+        }
+    }
+}
