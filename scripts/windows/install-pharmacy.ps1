@@ -452,32 +452,34 @@ function Ensure-Database {
     }
 
     if (-not $script:AppPassword) { $script:AppPassword = New-RandomPassword 24 }
-
-    # apply_pms_app_grants.sql creates the role, sets its password and gives it exactly the rights the
-    # program needs - including the append-only ledgers it may write but never rewrite.
-    $grants = Join-Path $script:SourcePath 'database\security\apply_pms_app_grants.sql'
-    Invoke-Psql -Database $DatabaseName -File $grants -Variables @("pms_app_password='$($script:AppPassword)'") | Out-Null
-    Write-Done "role $AppRole ready, with the program's grants applied"
+    Write-Done "database $DatabaseName ready; the program's role and its grants come after the tables"
 }
 
 function Ensure-Schema {
     Write-Step 'The tables'
 
     $count = (Invoke-Psql -Database $DatabaseName -Sql "select count(*) from information_schema.tables where table_schema = 'public' and table_type = 'BASE TABLE'").Output
+    $schema = Join-Path $script:SourcePath 'database\02_Database_Schema_PostgreSQL.sql'
     if ([int]$count -gt 0) {
         Write-Skip "$count tables are already in the database"
-        return
+    }
+    else {
+        Write-Note 'creating the tables, indexes and constraints'
+        Invoke-Psql -Database $DatabaseName -File $schema | Out-Null
+
+        # The schema file is the only place a table is declared, so the file itself is the expected count.
+        $expected = (Select-String -Path $schema -Pattern '^\s*CREATE TABLE ' -AllMatches).Count
+        $actual = (Invoke-Psql -Database $DatabaseName -Sql "select count(*) from information_schema.tables where table_schema = 'public' and table_type = 'BASE TABLE'").Output
+        if ([int]$actual -ne $expected) { Stop-WithError "the schema made $actual tables but the file declares $expected." }
+        Write-Done "$actual tables created"
     }
 
-    $schema = Join-Path $script:SourcePath 'database\02_Database_Schema_PostgreSQL.sql'
-    Write-Note 'creating the tables, indexes and constraints'
-    Invoke-Psql -Database $DatabaseName -File $schema | Out-Null
-
-    # The schema file is the only place a table is declared, so the file itself is the expected count.
-    $expected = (Select-String -Path $schema -Pattern '^\s*CREATE TABLE ' -AllMatches).Count
-    $actual = (Invoke-Psql -Database $DatabaseName -Sql "select count(*) from information_schema.tables where table_schema = 'public' and table_type = 'BASE TABLE'").Output
-    if ([int]$actual -ne $expected) { Stop-WithError "the schema made $actual tables but the file declares $expected." }
-    Write-Done "$actual tables created"
+    # The role and its grants come after the tables: the grants script revokes write rights on tables
+    # by name, so on a database with no tables it stops at the first one it cannot find. It also sets
+    # the password the program connects with, which is why it runs on every install, not just the first.
+    $grants = Join-Path $script:SourcePath 'database\security\apply_pms_app_grants.sql'
+    Invoke-Psql -Database $DatabaseName -File $grants -Variables @("pms_app_password='$($script:AppPassword)'") | Out-Null
+    Write-Done "role $AppRole ready, with the program's grants applied to the tables"
 }
 
 function Ensure-Tools {
