@@ -721,7 +721,6 @@ public sealed record SaleDetail(Guid Id, string InvoiceNumber, DateTimeOffset Sa
     decimal DiscountPercent, decimal DiscountAmount, decimal TotalAmount,
     string PaymentStatus, string Status, Guid ShiftId, Guid RegisterId, IReadOnlyList<SaleLineRow> Lines);
 
-internal sealed record SaleUnit(Guid Id, string Name, decimal Conversion, bool IsBase);
 
 internal sealed record CustomerCreditState(Guid Id, decimal CreditLimit, bool IsBlacklisted);
 
