@@ -104,7 +104,7 @@ public sealed class ReportsViewModelTests
 
         await viewModel.ShowCalendarAsync(Today.AddDays(-3));
 
-        Assert.Equal(5, viewModel.SelectedTab);
+        Assert.Equal(6, viewModel.SelectedTab);
         Assert.Equal(Today.AddDays(-3).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), viewModel.Calendar.SelectedDayLabel);
         Assert.NotEmpty(viewModel.Calendar.DayReceipts);
     }
@@ -150,5 +150,19 @@ public sealed class ReportsViewModelTests
         Assert.NotEmpty(viewModel.MovementRows);
         Assert.All(viewModel.MovementRows, row => Assert.Equal(viewModel.MovementRows[0].Sku, row.Sku));
         Assert.True(viewModel.HasOpeningBalance);
+    }
+
+    [Fact]
+    public async Task The_invoice_reports_list_what_is_owed()
+    {
+        var viewModel = Create(Today);
+
+        await viewModel.LoadAsync();
+
+        Assert.NotEmpty(viewModel.SalesInvoiceRows);
+        Assert.NotEmpty(viewModel.PurchaseInvoiceRows);
+        Assert.All(viewModel.SalesInvoiceRows, row => Assert.Equal(row.Total - row.Paid, row.Remaining));
+        Assert.All(viewModel.PurchaseInvoiceRows, row => Assert.Equal(row.Total - row.Paid, row.Remaining));
+        Assert.Equal(viewModel.SalesInvoiceRows.Count.ToString(), viewModel.SalesInvoiceCountLabel);
     }
 }

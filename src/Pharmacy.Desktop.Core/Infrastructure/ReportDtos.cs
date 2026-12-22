@@ -25,6 +25,14 @@ public sealed record ItemSalesRowDto(Guid MedicineId, string Sku, string NameEn,
 /// <summary>One line of an item's own sales: which day, which receipt, how many and how much.</summary>
 public sealed record ItemSaleLineDto(DateOnly Day, string InvoiceNumber, decimal Quantity, decimal Value);
 
+/// <summary>A sales invoice over the range: who bought, how it was paid, what it came to and what is still owed.</summary>
+public sealed record SalesInvoiceRowDto(string InvoiceNumber, DateTimeOffset SoldAt, string Customer, string PaymentMethod,
+    decimal Total, decimal Paid, decimal Remaining, string Status);
+
+/// <summary>A supplier invoice over the range: who supplied, what it came to, what is paid and what remains.</summary>
+public sealed record PurchaseInvoiceRowDto(string Supplier, string InvoiceNumber, DateOnly InvoiceDate, decimal Total,
+    decimal Paid, decimal Remaining, string Status);
+
 /// <summary>One movement of stock: when, what moved, the document behind it, in or out, and the balance after it.</summary>
 public sealed record StockMovementRowDto(DateOnly Day, DateTimeOffset At, string Sku, string NameEn, string DocumentType,
     string DocumentNumber, decimal In, decimal Out, decimal Balance);

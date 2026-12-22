@@ -271,6 +271,52 @@ public sealed class ReportsController(PmsDbContext db, ICurrentRequestContext re
                 return Ok(new { report = "item-movement", from = DateOnly.FromDateTime(start), to = DateOnly.FromDateTime(end), opening, rows });
             }
 
+            case "sales-invoices":
+            {
+                var rows = await db.Database.SqlQuery<SalesInvoiceRow>($"""
+                    SELECT s.invoice_number AS "InvoiceNumber",
+                           s.sale_date AS "SoldAt",
+                           coalesce(c.full_name, 'Walk-in customer') AS "Customer",
+                           coalesce((SELECT string_agg(DISTINCT p.payment_method, ', ')
+                                     FROM sale_payments p WHERE p.sale_id = s.id), 'CASH') AS "PaymentMethod",
+                           s.total_amount AS "Total",
+                           s.total_amount - s.amount_due AS "Paid",
+                           s.amount_due AS "Remaining",
+                           s.status AS "Status"
+                    FROM sales s
+                    LEFT JOIN customers c ON c.id = s.customer_id
+                    WHERE s.branch_id = {branchId}
+                      AND s.status <> 'DRAFT'
+                      AND s.sale_date BETWEEN {start} AND {end}
+                    ORDER BY s.sale_date DESC
+                    LIMIT 500
+                    """).ToListAsync(cancellationToken);
+
+                return Ok(new { report = "sales-invoices", from = DateOnly.FromDateTime(start), to = DateOnly.FromDateTime(end), rows });
+            }
+
+            case "purchase-invoices":
+            {
+                var rows = await db.Database.SqlQuery<PurchaseInvoiceRow>($"""
+                    SELECT sup.name AS "Supplier",
+                           si.invoice_number AS "InvoiceNumber",
+                           si.invoice_date AS "InvoiceDate",
+                           si.total_amount AS "Total",
+                           coalesce((SELECT sum(a.amount) FROM payment_allocations a WHERE a.supplier_invoice_id = si.id), 0) AS "Paid",
+                           si.total_amount - coalesce((SELECT sum(a.amount) FROM payment_allocations a WHERE a.supplier_invoice_id = si.id), 0) AS "Remaining",
+                           si.status AS "Status"
+                    FROM supplier_invoices si
+                    JOIN suppliers sup ON sup.id = si.supplier_id
+                    WHERE si.branch_id = {branchId}
+                      AND si.status <> 'CANCELLED'
+                      AND si.invoice_date BETWEEN {start} AND {end}
+                    ORDER BY si.invoice_date DESC
+                    LIMIT 500
+                    """).ToListAsync(cancellationToken);
+
+                return Ok(new { report = "purchase-invoices", from = DateOnly.FromDateTime(start), to = DateOnly.FromDateTime(end), rows });
+            }
+
             default:
                 return this.ProblemWithCode(StatusCodes.Status404NotFound, "NOT_FOUND", $"There is no report called '{name}'.");
         }
@@ -283,6 +329,12 @@ public sealed record StockRow(string Sku, string NameAr, string NameEn, decimal 
     decimal Quarantined, decimal Expired, decimal MinimumStock);
 
 public sealed record ExpiryRow(string Sku, string NameAr, string NameEn, string BatchNumber, DateOnly ExpiryDate, decimal OnHand);
+
+public sealed record SalesInvoiceRow(string InvoiceNumber, DateTimeOffset SoldAt, string Customer, string PaymentMethod,
+    decimal Total, decimal Paid, decimal Remaining, string Status);
+
+public sealed record PurchaseInvoiceRow(string Supplier, string InvoiceNumber, DateOnly InvoiceDate, decimal Total,
+    decimal Paid, decimal Remaining, string Status);
 
 public sealed record StockMovementRow(string Sku, string NameEn, DateTimeOffset At, DateOnly Day, string DocumentType,
     string DocumentNumber, decimal In, decimal Out, decimal Balance);

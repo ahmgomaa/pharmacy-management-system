@@ -108,6 +108,49 @@
         <!-- One tab per report, each with its own grid and totals strip -->
         <Border Grid.Row="1" Style="{StaticResource SunkenFrame}">
             <TabControl SelectedIndex="{Binding SelectedTab}">
+                <TabControl.Template>
+                    <ControlTemplate TargetType="TabControl">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="190" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Border Grid.Column="0" Background="{StaticResource SurfaceContainerLowBrush}"
+                                    BorderBrush="{StaticResource OutlineVariantBrush}" BorderThickness="0,0,1,0">
+                                <StackPanel IsItemsHost="True" Margin="4,6,4,0" />
+                            </Border>
+                            <Border Grid.Column="1">
+                                <ContentPresenter ContentSource="SelectedContent" />
+                            </Border>
+                        </Grid>
+                    </ControlTemplate>
+                </TabControl.Template>
+                <TabControl.ItemContainerStyle>
+                    <Style TargetType="TabItem">
+                        <Setter Property="FontSize" Value="12" />
+                        <Setter Property="Foreground" Value="{StaticResource OnSurfaceBrush}" />
+                        <Setter Property="Template">
+                            <Setter.Value>
+                                <ControlTemplate TargetType="TabItem">
+                                    <Border x:Name="Face" Background="Transparent" CornerRadius="{StaticResource ShapeExtraSmall}"
+                                            Padding="8,5" Margin="0,0,0,2">
+                                        <ContentPresenter ContentSource="Header" HorizontalAlignment="Left" VerticalAlignment="Center" />
+                                    </Border>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsSelected" Value="True">
+                                            <Setter TargetName="Face" Property="Background" Value="{StaticResource PrimaryContainerBrush}" />
+                                            <Setter Property="Foreground" Value="{StaticResource OnPrimaryContainerBrush}" />
+                                            <Setter Property="FontWeight" Value="Medium" />
+                                        </Trigger>
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter TargetName="Face" Property="Background" Value="{StaticResource HoverRowBrush}" />
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </Setter.Value>
+                        </Setter>
+                    </Style>
+                </TabControl.ItemContainerStyle>
                 <TabItem Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[reports.tab.sales]}">
                     <Grid>
                         <Grid.RowDefinitions>
@@ -133,6 +176,49 @@
                                     <StackPanel Orientation="Horizontal">
                                         <TextBlock Style="{StaticResource StripLabel}" Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.total]}" />
                                         <TextBlock Style="{StaticResource NetValue}" Margin="8,0,0,0" Text="{Binding SalesTotalLabel}" />
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+                </TabItem>
+
+                <TabItem Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[reports.tab.salesInvoices]}">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="*" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <DataGrid Grid.Row="0" AutoGenerateColumns="False" IsReadOnly="True" ItemsSource="{Binding SalesInvoiceRows}">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[sale.invoice]}" Binding="{Binding InvoiceNumber}" Width="170" MinWidth="170" ElementStyle="{StaticResource NameCell}" />
+                                <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.date]}" Binding="{Binding SoldAt, StringFormat={}{0:yyyy-MM-dd}}" Width="100" MinWidth="100" />
+                                <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.customer]}" Binding="{Binding Customer}" Width="*" MinWidth="140" ElementStyle="{StaticResource NameCell}" />
+                                <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.paymentMethod]}" Binding="{Binding PaymentMethod}" Width="90" MinWidth="90" />
+                                <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.total]}" Binding="{Binding Total, StringFormat={}{0:0.00}}" Width="90" MinWidth="90" ElementStyle="{StaticResource NumCell}" />
+                                <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.paid]}" Binding="{Binding Paid, StringFormat={}{0:0.00}}" Width="90" MinWidth="90" ElementStyle="{StaticResource NumCell}" />
+                                <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.remaining]}" Binding="{Binding Remaining, StringFormat={}{0:0.00}}" Width="90" MinWidth="90" ElementStyle="{StaticResource NumCell}" />
+                                <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.status]}" Binding="{Binding Status}" Width="130" MinWidth="130" />
+                            </DataGrid.Columns>
+                        </DataGrid>
+                        <Border Grid.Row="1" Style="{StaticResource GroupFrame}" Margin="0,4,0,0">
+                            <StackPanel Orientation="Horizontal">
+                                <Border Style="{StaticResource StripCell}">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Style="{StaticResource StripLabel}" Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[reports.items]}" />
+                                        <TextBlock Style="{StaticResource StripValue}" Margin="8,0,0,0" Text="{Binding SalesInvoiceCountLabel}" />
+                                    </StackPanel>
+                                </Border>
+                                <Border Style="{StaticResource StripCell}">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Style="{StaticResource StripLabel}" Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.total]}" />
+                                        <TextBlock Style="{StaticResource NetValue}" Margin="8,0,0,0" Text="{Binding SalesInvoiceTotalLabel}" />
+                                    </StackPanel>
+                                </Border>
+                                <Border Style="{StaticResource StripCell}">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Style="{StaticResource StripLabel}" Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.remaining]}" />
+                                        <TextBlock Style="{StaticResource StripValue}" Margin="8,0,0,0" Text="{Binding SalesInvoiceRemainingLabel}" />
                                     </StackPanel>
                                 </Border>
                             </StackPanel>
@@ -441,6 +527,48 @@
                                 </StackPanel>
                             </Border>
                         </Grid>
+                    </Grid>
+                </TabItem>
+
+                <TabItem Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[reports.tab.purchaseInvoices]}">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="*" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <DataGrid Grid.Row="0" AutoGenerateColumns="False" IsReadOnly="True" ItemsSource="{Binding PurchaseInvoiceRows}">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.supplier]}" Binding="{Binding Supplier}" Width="*" MinWidth="160" ElementStyle="{StaticResource NameCell}" />
+                                <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[sale.invoice]}" Binding="{Binding InvoiceNumber}" Width="160" MinWidth="160" ElementStyle="{StaticResource NameCell}" />
+                                <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.date]}" Binding="{Binding InvoiceDate, StringFormat={}{0:yyyy-MM-dd}}" Width="100" MinWidth="100" />
+                                <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.total]}" Binding="{Binding Total, StringFormat={}{0:0.00}}" Width="100" MinWidth="100" ElementStyle="{StaticResource NumCell}" />
+                                <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.paid]}" Binding="{Binding Paid, StringFormat={}{0:0.00}}" Width="100" MinWidth="100" ElementStyle="{StaticResource NumCell}" />
+                                <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.remaining]}" Binding="{Binding Remaining, StringFormat={}{0:0.00}}" Width="100" MinWidth="100" ElementStyle="{StaticResource NumCell}" />
+                                <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.status]}" Binding="{Binding Status}" Width="130" MinWidth="130" />
+                            </DataGrid.Columns>
+                        </DataGrid>
+                        <Border Grid.Row="1" Style="{StaticResource GroupFrame}" Margin="0,4,0,0">
+                            <StackPanel Orientation="Horizontal">
+                                <Border Style="{StaticResource StripCell}">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Style="{StaticResource StripLabel}" Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[reports.items]}" />
+                                        <TextBlock Style="{StaticResource StripValue}" Margin="8,0,0,0" Text="{Binding PurchaseInvoiceCountLabel}" />
+                                    </StackPanel>
+                                </Border>
+                                <Border Style="{StaticResource StripCell}">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Style="{StaticResource StripLabel}" Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.total]}" />
+                                        <TextBlock Style="{StaticResource NetValue}" Margin="8,0,0,0" Text="{Binding PurchaseInvoiceTotalLabel}" />
+                                    </StackPanel>
+                                </Border>
+                                <Border Style="{StaticResource StripCell}">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Style="{StaticResource StripLabel}" Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.remaining]}" />
+                                        <TextBlock Style="{StaticResource StripValue}" Margin="8,0,0,0" Text="{Binding PurchaseInvoiceRemainingLabel}" />
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                        </Border>
                     </Grid>
                 </TabItem>
             </TabControl>

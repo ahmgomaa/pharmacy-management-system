@@ -934,6 +934,67 @@ public sealed class ApiClient(HttpClient httpClient, SessionStore sessionStore) 
         return ApiResult<IReadOnlyList<StockMovementRowDto>>.Ok(items, 200);
     }
 
+    public async Task<ApiResult<IReadOnlyList<SalesInvoiceRowDto>>> GetSalesInvoicesAsync(DateOnly from, DateOnly to,
+        CancellationToken cancellationToken)
+    {
+        var path = $"/reports/sales-invoices?from={FormatDate(from)}&to={FormatDate(to)}";
+        var response = await SendAsync(HttpMethod.Get, path, null, cancellationToken);
+        if (!response.IsSuccessStatusCode)
+        {
+            return ApiResult<IReadOnlyList<SalesInvoiceRowDto>>.Fail(await ReadErrorAsync(response, cancellationToken), (int)response.StatusCode);
+        }
+
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
+        var items = new List<SalesInvoiceRowDto>();
+        if (TryGetProperty(document.RootElement, "rows") is { ValueKind: JsonValueKind.Array } rows)
+        {
+            foreach (var element in rows.EnumerateArray())
+            {
+                items.Add(new SalesInvoiceRowDto(
+                    ReadString(element, "invoiceNumber") ?? string.Empty,
+                    ReadDateTime(element, "soldAt") ?? DateTimeOffset.MinValue,
+                    ReadString(element, "customer") ?? string.Empty,
+                    ReadString(element, "paymentMethod") ?? string.Empty,
+                    ReadDecimal(element, "total") ?? 0m,
+                    ReadDecimal(element, "paid") ?? 0m,
+                    ReadDecimal(element, "remaining") ?? 0m,
+                    ReadString(element, "status") ?? string.Empty));
+            }
+        }
+
+        return ApiResult<IReadOnlyList<SalesInvoiceRowDto>>.Ok(items, 200);
+    }
+
+    public async Task<ApiResult<IReadOnlyList<PurchaseInvoiceRowDto>>> GetPurchaseInvoicesAsync(DateOnly from, DateOnly to,
+        CancellationToken cancellationToken)
+    {
+        var path = $"/reports/purchase-invoices?from={FormatDate(from)}&to={FormatDate(to)}";
+        var response = await SendAsync(HttpMethod.Get, path, null, cancellationToken);
+        if (!response.IsSuccessStatusCode)
+        {
+            return ApiResult<IReadOnlyList<PurchaseInvoiceRowDto>>.Fail(await ReadErrorAsync(response, cancellationToken), (int)response.StatusCode);
+        }
+
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
+        var items = new List<PurchaseInvoiceRowDto>();
+        if (TryGetProperty(document.RootElement, "rows") is { ValueKind: JsonValueKind.Array } rows)
+        {
+            foreach (var element in rows.EnumerateArray())
+            {
+                items.Add(new PurchaseInvoiceRowDto(
+                    ReadString(element, "supplier") ?? string.Empty,
+                    ReadString(element, "invoiceNumber") ?? string.Empty,
+                    ReadDate(element, "invoiceDate") ?? DateOnly.MinValue,
+                    ReadDecimal(element, "total") ?? 0m,
+                    ReadDecimal(element, "paid") ?? 0m,
+                    ReadDecimal(element, "remaining") ?? 0m,
+                    ReadString(element, "status") ?? string.Empty));
+            }
+        }
+
+        return ApiResult<IReadOnlyList<PurchaseInvoiceRowDto>>.Ok(items, 200);
+    }
+
     private static string FormatDate(DateOnly value) => value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
     public async Task<ApiResult<IReadOnlyList<PrescriptionDto>>> GetPrescriptionsAsync(string? query, string? status,
         CancellationToken cancellationToken)

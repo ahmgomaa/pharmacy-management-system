@@ -506,6 +506,71 @@ public class DemoApiClient : IApiClient
         return Task.FromResult(ApiResult<IReadOnlyList<StockMovementRowDto>>.Ok(rows, 200));
     }
 
+    public Task<ApiResult<IReadOnlyList<SalesInvoiceRowDto>>> GetSalesInvoicesAsync(DateOnly from, DateOnly to,
+        CancellationToken cancellationToken)
+    {
+        var today = DateOnly.FromDateTime(DateTime.Today);
+        var names = new[] { "Ahmed Gamal", "Mona Salah", "Mostafa Kamel", "Walk-in customer", "Nour El Din" };
+        var methods = new[] { "CASH", "INSTAPAY", "WALLET", "CREDIT" };
+
+        var rows = new List<SalesInvoiceRowDto>();
+        for (var index = 0; index < 12; index++)
+        {
+            var day = today.AddDays(-(index % 5));
+            if (day < from || day > to)
+            {
+                continue;
+            }
+
+            var total = 240.50m + (index * 37.25m);
+            var method = methods[index % methods.Length];
+            var paid = method == "CREDIT" ? Math.Round(total * 0.4m, 2) : total;
+            rows.Add(new SalesInvoiceRowDto(
+                "INV-" + day.ToString("yyyyMMdd") + "-" + (index + 1).ToString("D3"),
+                new DateTimeOffset(day.ToDateTime(new TimeOnly(9 + (index % 8), (index * 5) % 60)), TimeSpan.FromHours(2)),
+                names[index % names.Length],
+                method,
+                total,
+                paid,
+                Math.Round(total - paid, 2),
+                paid >= total ? "COMPLETED" : "PENDING_PAYMENT"));
+        }
+
+        return Task.FromResult(ApiResult<IReadOnlyList<SalesInvoiceRowDto>>.Ok(
+            rows.OrderByDescending(row => row.SoldAt).ToList(), 200));
+    }
+
+    public Task<ApiResult<IReadOnlyList<PurchaseInvoiceRowDto>>> GetPurchaseInvoicesAsync(DateOnly from, DateOnly to,
+        CancellationToken cancellationToken)
+    {
+        var today = DateOnly.FromDateTime(DateTime.Today);
+        var suppliers = new[] { "Ibn Sina Pharma", "Nahdet Misr Distribution", "Al Dawaa Medical Supply" };
+
+        var rows = new List<PurchaseInvoiceRowDto>();
+        for (var index = 0; index < 9; index++)
+        {
+            var day = today.AddDays(-(index * 3));
+            if (day < from || day > to)
+            {
+                continue;
+            }
+
+            var total = 4200.00m + (index * 830.50m);
+            var paid = index % 3 == 0 ? 0m : Math.Round(total * 0.5m, 2);
+            rows.Add(new PurchaseInvoiceRowDto(
+                suppliers[index % suppliers.Length],
+                "SUP-" + day.ToString("yyyyMM") + "-" + (index + 1).ToString("D3"),
+                day,
+                total,
+                paid,
+                Math.Round(total - paid, 2),
+                paid <= 0m ? "UNPAID" : "PARTIALLY_PAID"));
+        }
+
+        return Task.FromResult(ApiResult<IReadOnlyList<PurchaseInvoiceRowDto>>.Ok(
+            rows.OrderByDescending(row => row.InvoiceDate).ToList(), 200));
+    }
+
     private static Guid StableId(Guid productId, byte suffix)
     {
         var bytes = productId.ToByteArray();

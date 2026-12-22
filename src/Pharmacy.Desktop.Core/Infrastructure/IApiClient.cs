@@ -78,6 +78,12 @@ public interface IApiClient : IMedicinesGateway
 
     Task<ApiResult<IReadOnlyList<StockMovementRowDto>>> GetStockMovementsAsync(string? query, DateOnly from, DateOnly to,
         CancellationToken cancellationToken);
+
+    Task<ApiResult<IReadOnlyList<SalesInvoiceRowDto>>> GetSalesInvoicesAsync(DateOnly from, DateOnly to,
+        CancellationToken cancellationToken);
+
+    Task<ApiResult<IReadOnlyList<PurchaseInvoiceRowDto>>> GetPurchaseInvoicesAsync(DateOnly from, DateOnly to,
+        CancellationToken cancellationToken);
     Task<ApiResult<IReadOnlyList<PrescriptionDto>>> GetPrescriptionsAsync(string? query, string? status,
         CancellationToken cancellationToken);
 

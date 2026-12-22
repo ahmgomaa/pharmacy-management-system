@@ -41,6 +41,8 @@ public sealed class ReportsViewModel : ObservableObject
         ItemRows = new ObservableCollection<ItemSalesViewRow>();
         ItemLines = new ObservableCollection<ItemSaleLineDto>();
         MovementRows = new ObservableCollection<StockMovementRowDto>();
+        SalesInvoiceRows = new ObservableCollection<SalesInvoiceRowDto>();
+        PurchaseInvoiceRows = new ObservableCollection<PurchaseInvoiceRowDto>();
         SetRangeCommand = new AsyncRelayCommand<string>(range => { ApplyRange(range); return LoadAsync(); });
         MovementFilterCommand = new AsyncRelayCommand(LoadMovementsAsync, () => !IsBusy);
         RunCommand = new AsyncRelayCommand(LoadAsync, () => !IsBusy);
@@ -93,6 +95,22 @@ public sealed class ReportsViewModel : ObservableObject
     public AsyncRelayCommand MovementFilterCommand { get; }
 
     public ObservableCollection<StockMovementRowDto> MovementRows { get; }
+
+    public ObservableCollection<SalesInvoiceRowDto> SalesInvoiceRows { get; }
+
+    public ObservableCollection<PurchaseInvoiceRowDto> PurchaseInvoiceRows { get; }
+
+    public string SalesInvoiceCountLabel => SalesInvoiceRows.Count.ToString(CultureInfo.InvariantCulture);
+
+    public string SalesInvoiceTotalLabel => _loc.FormatMoney(SalesInvoiceRows.Sum(row => row.Total));
+
+    public string SalesInvoiceRemainingLabel => _loc.FormatMoney(SalesInvoiceRows.Sum(row => row.Remaining));
+
+    public string PurchaseInvoiceCountLabel => PurchaseInvoiceRows.Count.ToString(CultureInfo.InvariantCulture);
+
+    public string PurchaseInvoiceTotalLabel => _loc.FormatMoney(PurchaseInvoiceRows.Sum(row => row.Total));
+
+    public string PurchaseInvoiceRemainingLabel => _loc.FormatMoney(PurchaseInvoiceRows.Sum(row => row.Remaining));
 
     public string MovementFilter
     {
@@ -252,6 +270,34 @@ public sealed class ReportsViewModel : ObservableObject
                 failures++;
             }
 
+            var salesInvoices = await _apiClient.GetSalesInvoicesAsync(from, to, CancellationToken.None);
+            SalesInvoiceRows.Clear();
+            if (salesInvoices.IsSuccess && salesInvoices.Value is not null)
+            {
+                foreach (var row in salesInvoices.Value)
+                {
+                    SalesInvoiceRows.Add(row);
+                }
+            }
+            else
+            {
+                failures++;
+            }
+
+            var purchaseInvoices = await _apiClient.GetPurchaseInvoicesAsync(from, to, CancellationToken.None);
+            PurchaseInvoiceRows.Clear();
+            if (purchaseInvoices.IsSuccess && purchaseInvoices.Value is not null)
+            {
+                foreach (var row in purchaseInvoices.Value)
+                {
+                    PurchaseInvoiceRows.Add(row);
+                }
+            }
+            else
+            {
+                failures++;
+            }
+
             await LoadMovementsAsync();
             await Calendar.ShowMonthAsync(to);
 
@@ -344,7 +390,7 @@ public sealed class ReportsViewModel : ObservableObject
     /// <summary>Opens the calendar tab on a given day with that day's receipts, for a day picked elsewhere.</summary>
     public async Task ShowCalendarAsync(DateOnly day)
     {
-        SelectedTab = 5;
+        SelectedTab = 6;
         await Calendar.ShowMonthAsync(day);
         var cell = Calendar.Cells.FirstOrDefault(candidate => !candidate.IsEmpty && candidate.Date == day);
         if (cell is not null)
@@ -368,6 +414,12 @@ public sealed class ReportsViewModel : ObservableObject
 
     private void RaiseTotals()
     {
+        OnPropertyChanged(nameof(SalesInvoiceCountLabel));
+        OnPropertyChanged(nameof(SalesInvoiceTotalLabel));
+        OnPropertyChanged(nameof(SalesInvoiceRemainingLabel));
+        OnPropertyChanged(nameof(PurchaseInvoiceCountLabel));
+        OnPropertyChanged(nameof(PurchaseInvoiceTotalLabel));
+        OnPropertyChanged(nameof(PurchaseInvoiceRemainingLabel));
         OnPropertyChanged(nameof(ItemCountLabel));
         OnPropertyChanged(nameof(ItemQuantityLabel));
         OnPropertyChanged(nameof(ItemValueLabel));
