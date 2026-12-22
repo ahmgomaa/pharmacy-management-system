@@ -331,6 +331,7 @@ public sealed class Loc : ObservableObject
         ["sale.noResults"] = ("لا توجد أصناف مطابقة.", "No products match this search."),
         ["sale.noShift"] = ("لا توجد وردية مفتوحة.", "No shift is open."),
         ["sale.shiftOpen"] = ("وردية مفتوحة", "Shift open"),
+        ["sale.codeNotFound"] = ("لا يوجد صنف بهذا الكود.", "No item matches that code."),
         ["sale.failed"] = ("تعذر إتمام العملية.", "The operation could not be completed."),
         ["sale.saved"] = ("تم حفظ الفاتورة:", "Sale saved:"),
         ["sale.held"] = ("تم تعليق الفاتورة.", "The sale was held."),

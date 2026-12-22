@@ -34,23 +34,33 @@
     <SolidColorBrush x:Key="OnPrimaryBrush" Color="#FFFFFF" />
     <SolidColorBrush x:Key="PrimaryContainerBrush" Color="#DCE6FF" />
     <SolidColorBrush x:Key="OnPrimaryContainerBrush" Color="#001A43" />
-    <SolidColorBrush x:Key="SurfaceBrush" Color="#F4F6F8" />
-    <SolidColorBrush x:Key="SurfaceContainerLowBrush" Color="#F1F4F9" />
-    <SolidColorBrush x:Key="SurfaceContainerBrush" Color="#EAEEF5" />
-    <SolidColorBrush x:Key="SurfaceContainerHighBrush" Color="#E3E8F0" />
+    <SolidColorBrush x:Key="SurfaceBrush" Color="#EEF2FB" />
+    <SolidColorBrush x:Key="SurfaceContainerLowBrush" Color="#E7ECF8" />
+    <SolidColorBrush x:Key="SurfaceContainerBrush" Color="#DCE4F6" />
+    <SolidColorBrush x:Key="SurfaceContainerHighBrush" Color="#CDD9F2" />
     <SolidColorBrush x:Key="OnSurfaceBrush" Color="#1A1C1E" />
     <SolidColorBrush x:Key="OnSurfaceVariantBrush" Color="#5A6070" />
     <SolidColorBrush x:Key="OutlineBrush" Color="#8A90A0" />
     <SolidColorBrush x:Key="OutlineVariantBrush" Color="#E3E7ED" />
     <SolidColorBrush x:Key="FieldBorderBrush" Color="#D5DAE1" />
+    <SolidColorBrush x:Key="SecondaryBrush" Color="#4A5B8C" />
+    <SolidColorBrush x:Key="SecondaryContainerBrush" Color="#DDE3F8" />
+    <SolidColorBrush x:Key="OnSecondaryContainerBrush" Color="#131C34" />
+    <SolidColorBrush x:Key="TertiaryBrush" Color="#7B4E9E" />
+    <SolidColorBrush x:Key="TertiaryContainerBrush" Color="#F0DAFF" />
+    <SolidColorBrush x:Key="OnTertiaryContainerBrush" Color="#2B0A44" />
+    <SolidColorBrush x:Key="StockOkBrush" Color="#1B6B3A" />
+    <SolidColorBrush x:Key="StockLowBrush" Color="#B26A00" />
+    <SolidColorBrush x:Key="StockOutBrush" Color="#BA1A1A" />
+    <SolidColorBrush x:Key="InfoBrush" Color="#2563EB" />
     <SolidColorBrush x:Key="ErrorBrush" Color="#BA1A1A" />
     <SolidColorBrush x:Key="OnlineBrush" Color="#1B8A3A" />
-    <SolidColorBrush x:Key="SelectedRowBrush" Color="#E8F0FE" />
-    <SolidColorBrush x:Key="HoverRowBrush" Color="#F7F9FC" />
-    <SolidColorBrush x:Key="GridLineBrush" Color="#EEF1F5" />
+    <SolidColorBrush x:Key="SelectedRowBrush" Color="#D3E0FB" />
+    <SolidColorBrush x:Key="HoverRowBrush" Color="#E9EFFB" />
+    <SolidColorBrush x:Key="GridLineBrush" Color="#DDE5F5" />
 
     <!-- Legacy keys kept as aliases so screens written before the theme still resolve -->
-    <SolidColorBrush x:Key="AppBackgroundBrush" Color="#F4F6F8" />
+    <SolidColorBrush x:Key="AppBackgroundBrush" Color="#EEF2FB" />
     <SolidColorBrush x:Key="PanelBrush" Color="#FFFFFF" />
     <SolidColorBrush x:Key="PanelFaceBrush" Color="#FFFFFF" />
     <SolidColorBrush x:Key="FieldBackgroundBrush" Color="#FFFFFF" />
@@ -66,7 +76,7 @@
     <SolidColorBrush x:Key="StatusBandBrush" Color="#FFFFFF" />
     <SolidColorBrush x:Key="TitleBrush" Color="#1A1C1E" />
     <SolidColorBrush x:Key="AccentBrush" Color="#2563EB" />
-    <SolidColorBrush x:Key="RailBrush" Color="#F1F4F9" />
+    <SolidColorBrush x:Key="RailBrush" Color="#E7ECF8" />
 
     <Thickness x:Key="PanelPadding">6</Thickness>
     <Thickness x:Key="FieldPadding">6,3</Thickness>
@@ -100,6 +110,16 @@
         <Setter Property="FontWeight" Value="Medium" />
         <Setter Property="Foreground" Value="{StaticResource OnSurfaceVariantBrush}" />
         <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+
+    <Style x:Key="NetValue" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="{StaticResource AppFontFamily}" />
+        <Setter Property="FontSize" Value="{StaticResource TitleSmall}" />
+        <Setter Property="FontWeight" Value="Bold" />
+        <Setter Property="Foreground" Value="{StaticResource TertiaryBrush}" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="FlowDirection" Value="LeftToRight" />
+        <Setter Property="HorizontalAlignment" Value="Right" />
     </Style>
 
     <Style x:Key="TotalsValue" TargetType="TextBlock">
@@ -231,6 +251,50 @@
             </Setter.Value>
         </Setter>
     </Style>
+
+    <!-- Material 3 segmented button group: connected segments, selected one filled with primary -->
+    <Style x:Key="SegmentedBase" TargetType="ToggleButton">
+        <Setter Property="FontFamily" Value="{StaticResource AppFontFamily}" />
+        <Setter Property="FontSize" Value="{StaticResource BodySmall}" />
+        <Setter Property="FontWeight" Value="Medium" />
+        <Setter Property="Foreground" Value="{StaticResource OnSurfaceBrush}" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Padding" Value="14,4" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ToggleButton">
+                    <Grid>
+                        <Border x:Name="Face" Background="{TemplateBinding Background}"
+                                BorderBrush="{StaticResource OutlineBrush}" BorderThickness="1"
+                                CornerRadius="{StaticResource ShapeExtraSmall}">
+                            <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <Border x:Name="State" Background="{StaticResource PrimaryBrush}" Opacity="0" CornerRadius="{StaticResource ShapeExtraSmall}" />
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsChecked" Value="True">
+                            <Setter TargetName="Face" Property="Background" Value="{StaticResource PrimaryBrush}" />
+                            <Setter TargetName="Face" Property="BorderBrush" Value="{StaticResource PrimaryBrush}" />
+                            <Setter Property="Foreground" Value="{StaticResource OnPrimaryBrush}" />
+                        </Trigger>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="State" Property="Opacity" Value="0.08" />
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Opacity" Value="0.4" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style x:Key="SegmentedFirst" TargetType="ToggleButton" BasedOn="{StaticResource SegmentedBase}" />
+    <Style x:Key="SegmentedMiddle" TargetType="ToggleButton" BasedOn="{StaticResource SegmentedBase}">
+        <Setter Property="Margin" Value="-1,0,0,0" />
+    </Style>
+    <Style x:Key="SegmentedLast" TargetType="ToggleButton" BasedOn="{StaticResource SegmentedMiddle}" />
 
     <Style x:Key="TextButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
         <Setter Property="Background" Value="Transparent" />

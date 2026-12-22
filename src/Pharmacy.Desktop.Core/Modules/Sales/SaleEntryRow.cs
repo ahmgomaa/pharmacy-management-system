@@ -1,0 +1,105 @@
+using Pharmacy.Desktop.Core.Infrastructure;
+
+namespace Pharmacy.Desktop.Core.Modules.Sales;
+
+/// <summary>One row of the point-of-sale entry grid: either a filled sale line or an empty row waiting for a code.</summary>
+public sealed class SaleEntryRow : ObservableObject
+{
+    private string _code = string.Empty;
+    private string? _error;
+    private SaleLineItem? _line;
+
+    public SaleLineItem? Line
+    {
+        get => _line;
+        private set
+        {
+            if (SetProperty(ref _line, value))
+            {
+                RaiseLineChanged();
+            }
+        }
+    }
+
+    public bool IsEmpty => _line is null;
+
+    public string Code
+    {
+        get => _code;
+        set
+        {
+            if (SetProperty(ref _code, value))
+            {
+                Error = null;
+            }
+        }
+    }
+
+    public string NameEn => _line?.NameEn ?? string.Empty;
+    public string UnitLabel => _line?.UnitLabel ?? string.Empty;
+    public string ExpiryLabel => _line?.ExpiryLabel ?? string.Empty;
+    public string PriceLabel => _line is null ? string.Empty : _line.UnitPrice.ToString("0.00");
+    public string BalanceLabel => _line is null ? string.Empty : _line.OnHand.ToString("0.###");
+    public string TotalLabel => _line is null ? string.Empty : _line.LineTotal.ToString("0.00");
+
+    public decimal Quantity
+    {
+        get => _line?.Units ?? 0m;
+        set
+        {
+            if (_line is null)
+            {
+                return;
+            }
+
+            _line.Units = value;
+            OnPropertyChanged(nameof(Quantity));
+            OnPropertyChanged(nameof(TotalLabel));
+            RowChanged?.Invoke();
+        }
+    }
+
+    public string? Error
+    {
+        get => _error;
+        set
+        {
+            if (SetProperty(ref _error, value))
+            {
+                OnPropertyChanged(nameof(HasError));
+            }
+        }
+    }
+
+    public bool HasError => !string.IsNullOrWhiteSpace(_error);
+
+    public event Action? RowChanged;
+
+    public void Fill(SaleLineItem line)
+    {
+        _code = line.Sku;
+        OnPropertyChanged(nameof(Code));
+        Error = null;
+        Line = line;
+    }
+
+    public void Clear()
+    {
+        _code = string.Empty;
+        OnPropertyChanged(nameof(Code));
+        Error = null;
+        Line = null;
+    }
+
+    private void RaiseLineChanged()
+    {
+        OnPropertyChanged(nameof(IsEmpty));
+        OnPropertyChanged(nameof(NameEn));
+        OnPropertyChanged(nameof(UnitLabel));
+        OnPropertyChanged(nameof(ExpiryLabel));
+        OnPropertyChanged(nameof(PriceLabel));
+        OnPropertyChanged(nameof(BalanceLabel));
+        OnPropertyChanged(nameof(TotalLabel));
+        OnPropertyChanged(nameof(Quantity));
+    }
+}

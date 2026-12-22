@@ -32,7 +32,19 @@ public sealed class SaleLineItem(Guid productId, string nameAr, string nameEn, G
 
     public string ExpiryLabel => ExpiryDate.ToString("yyyy-MM-dd");
 
-    public decimal OnHand { get; init; }
+    private decimal _onHand;
+
+    public decimal OnHand
+    {
+        get => _onHand;
+        init => _onHand = value;
+    }
+
+    public void SetOnHand(decimal value)
+    {
+        _onHand = value;
+        OnPropertyChanged(nameof(OnHand));
+    }
 
     public string Sku { get; init; } = string.Empty;
 

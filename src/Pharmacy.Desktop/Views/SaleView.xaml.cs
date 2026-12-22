@@ -140,6 +140,59 @@ public partial class SaleView : UserControl
         }
     }
 
+    private async void OnGridKeyDown(object sender, KeyEventArgs e)
+    {
+        if (ViewModel is not { } viewModel || CartGrid.CurrentItem is not SaleEntryRow row)
+        {
+            return;
+        }
+
+        if (e.Key == Key.Delete)
+        {
+            e.Handled = true;
+            viewModel.ClearRow(row);
+            return;
+        }
+
+        if (e.Key != Key.Enter)
+        {
+            return;
+        }
+
+        e.Handled = true;
+        CartGrid.CommitEdit(DataGridEditingUnit.Cell, true);
+
+        if (row.Line is null)
+        {
+            await viewModel.CommitRowAsync(row);
+        }
+
+        MoveToNextRow(row);
+    }
+
+    private void MoveToNextRow(SaleEntryRow row)
+    {
+        var index = ViewModel?.Rows.IndexOf(row) ?? -1;
+        if (index < 0 || index + 1 >= (ViewModel?.Rows.Count ?? 0))
+        {
+            return;
+        }
+
+        var next = ViewModel!.Rows[index + 1];
+        CartGrid.CurrentCell = new DataGridCellInfo(next, CartGrid.Columns[0]);
+        CartGrid.SelectedItem = next;
+        CartGrid.ScrollIntoView(next);
+        CartGrid.BeginEdit();
+    }
+
+    private void OnCurrentCellChanged(object? sender, EventArgs e)
+    {
+        if (ViewModel is { } viewModel && CartGrid.CurrentItem is SaleEntryRow row)
+        {
+            viewModel.SelectedLine = row.Line;
+        }
+    }
+
     private void OnCartSelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (ViewModel is { } viewModel)

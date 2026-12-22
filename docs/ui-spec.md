@@ -152,3 +152,40 @@ User, role and setting APIs exist from the previous phase.
 ## 5. Deliberately not Material
 
 The grid is dense on purpose: 22px rows, thin separators, no vertical lines, no zebra striping, no card-per-row, no generous padding. It is a till: a cashier reads forty rows at a glance and works at keyboard speed. Do not "fix" it into a roomy Material list. The same applies to the totals strip, which is a single line of small cells rather than Material chips, and to the icon rail, which is a fixed narrow column rather than a navigation drawer.
+
+### Invoice type: segmented button group
+
+The four invoice types (Cash, Credit, Visa, Delivery) render as one Material 3 segmented
+button group: connected segments sharing a single outline, the selected segment filled with
+the primary colour and white text, the others outlined on a transparent surface. Left and
+right arrow keys move the selection. Discount stays invoice level only.
+
+### Entry grid (POS behaviour)
+
+The cart is a fixed-height entry grid of 14 rows, of which the trailing empty rows are always
+present so the operator can type straight into the next line.
+
+| Column | Width | Behaviour |
+| --- | --- | --- |
+| Bar Code | 96 | Editable. Type a barcode or a custom code and press Enter to look the item up and fill the row. Unknown codes report inline in the row ("Code not found"). |
+| Item Name | * | Read only, filled by the lookup. |
+| Unit | 60 | Read only. |
+| Expiry | 84 | Read only, earliest expiry of the allocated batches. |
+| Qty | 62 | Editable. Editing the quantity reallocates batches and recomputes Balance and Total. |
+| Sale price | 76 | Read only, from the price list. |
+| Balance | 68 | Read only, live on-hand after this line. |
+| Total | 84 | Read only, qty x sale price. |
+
+Keys: Enter on the code column commits the row and moves to the next empty row; Enter on the
+quantity column commits and moves down; Delete clears the focused line; arrow keys move
+between cells; F2 opens the search panel. The selected row uses primary-container with
+on-primary-container text.
+
+### Colour
+
+One hue family, seeded from `#2563EB`. The tonal set is generated from that single seed, so
+every surface tint and container shade derives from the same hue: primary header band with
+the menu bar on it, primary-container and secondary-container surfaces, rail icons and
+primary buttons in primary, secondary actions in secondary-container, semantic status chips
+(green in stock, amber low, red out, blue information), and primary-container for the
+selected grid row.

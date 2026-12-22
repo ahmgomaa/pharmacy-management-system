@@ -38,10 +38,20 @@ public sealed class SaleViewModel : ObservableObject
         ResumeCommand = new RelayCommand(Resume, () => _held is not null);
         ClearCommand = new RelayCommand(ClearCart, () => Cart.Count > 0);
 
-        Cart.CollectionChanged += (_, _) => RaiseTotals();
+        Cart.CollectionChanged += (_, _) =>
+        {
+            SyncRows();
+            RaiseTotals();
+        };
+
+        SyncRows();
     }
 
     public event Action? ExitRequested;
+
+    public ObservableCollection<SaleEntryRow> Rows { get; } = new();
+
+    public const int VisibleRows = 14;
 
     public ObservableCollection<MedicineDto> Results { get; }
     public ObservableCollection<MedicineDto> Alternatives { get; }
@@ -188,8 +198,34 @@ public sealed class SaleViewModel : ObservableObject
                     "card" => "CARD",
                     _ => "CASH"
                 };
+                OnPropertyChanged(nameof(IsCash));
+                OnPropertyChanged(nameof(IsVisa));
                 OnPropertyChanged(nameof(IsCredit));
                 OnPropertyChanged(nameof(IsDelivery));
+            }
+        }
+    }
+
+    public bool IsCash
+    {
+        get => _invoiceType == "cash";
+        set
+        {
+            if (value)
+            {
+                InvoiceType = "cash";
+            }
+        }
+    }
+
+    public bool IsVisa
+    {
+        get => _invoiceType == "card";
+        set
+        {
+            if (value)
+            {
+                InvoiceType = "card";
             }
         }
     }
@@ -479,12 +515,33 @@ public sealed class SaleViewModel : ObservableObject
             LastReceipt = BuildReceipt(result.Value, snapshot);
             StatusMessage = _loc["sale.saved"] + " " + result.Value.InvoiceNumber;
             ClearCart();
+            await RefreshBalancesAsync();
             return true;
         }
         finally
         {
             IsBusy = false;
         }
+    }
+
+    /// <summary>After a sale posts, the balances on screen must match the shelf again.</summary>
+    private async Task RefreshBalancesAsync()
+    {
+        foreach (var line in Cart)
+        {
+            var batches = await _apiClient.GetBatchesAsync(line.ProductId, CancellationToken.None);
+            if (!batches.IsSuccess || batches.Value is null)
+            {
+                continue;
+            }
+
+            var onHand = batches.Value
+                .Where(batch => string.Equals(batch.Status, "ACTIVE", StringComparison.OrdinalIgnoreCase))
+                .Sum(batch => batch.OnHand);
+            line.SetOnHand(onHand);
+        }
+
+        SyncRows();
     }
 
     public string BuildReceipt(SaleResultDto sale, IReadOnlyList<SaleLineItem> lines)
@@ -516,6 +573,90 @@ public sealed class SaleViewModel : ObservableObject
         builder.AppendLine(paid + ": " + Math.Max(Tendered, sale.TotalAmount).ToString("0.00") + " EGP");
         builder.AppendLine(change + ": " + Change.ToString("0.00") + " EGP");
         return builder.ToString();
+    }
+
+    /// <summary>Keeps a fixed block of rows on screen so the next line can be typed straight in.</summary>
+    public void SyncRows()
+    {
+        while (Rows.Count > Cart.Count)
+        {
+            Rows.RemoveAt(Rows.Count - 1);
+        }
+
+        for (var index = 0; index < Cart.Count; index++)
+        {
+            if (index < Rows.Count)
+            {
+                if (!ReferenceEquals(Rows[index].Line, Cart[index]))
+                {
+                    Rows[index].Fill(Cart[index]);
+                }
+            }
+            else
+            {
+                var row = new SaleEntryRow();
+                row.Fill(Cart[index]);
+                row.RowChanged += RaiseTotals;
+                Rows.Add(row);
+            }
+        }
+
+        while (Rows.Count < VisibleRows)
+        {
+            var empty = new SaleEntryRow();
+            empty.RowChanged += RaiseTotals;
+            Rows.Add(empty);
+        }
+    }
+
+    /// <summary>Typing a code into a row and pressing Enter looks the item up and fills that row.</summary>
+    public async Task<bool> CommitRowAsync(SaleEntryRow row)
+    {
+        if (row.Line is not null)
+        {
+            return true;
+        }
+
+        var code = row.Code.Trim();
+        if (string.IsNullOrWhiteSpace(code))
+        {
+            return false;
+        }
+
+        var found = await _apiClient.GetPageAsync(code, 1, 5, CancellationToken.None);
+        var product = found.IsSuccess && found.Value is not null
+            ? found.Value.Items.FirstOrDefault(item =>
+                string.Equals(item.Sku, code, StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(item.Sku.Replace("MED-", string.Empty), code, StringComparison.OrdinalIgnoreCase))
+              ?? found.Value.Items.FirstOrDefault()
+            : null;
+
+        if (product is null)
+        {
+            row.Error = _loc["sale.codeNotFound"];
+            StatusMessage = _loc["sale.codeNotFound"];
+            return false;
+        }
+
+        var added = await AddProductAsync(product);
+        if (!added)
+        {
+            row.Error = StatusMessage ?? _loc["sale.noStock"];
+        }
+
+        return added;
+    }
+
+    public void ClearRow(SaleEntryRow row)
+    {
+        if (row.Line is { } line)
+        {
+            Cart.Remove(line);
+        }
+        else
+        {
+            row.Clear();
+        }
     }
 
     private void Renumber()
