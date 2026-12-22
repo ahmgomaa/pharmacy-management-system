@@ -972,6 +972,14 @@ public static class ScreenshotHarness
                 stock.Scope = "Journey shelf";
                 stock.SearchText = "para";
                 await stock.SearchAsync();
+
+                // The sheet is built by adding the item the search found: searching alone leaves it empty.
+                if (stock.Results.Count > 0)
+                {
+                    stock.SelectedResult = stock.Results[0];
+                    await stock.AddSelectedAsync();
+                }
+
                 if (stock.Lines.Count > 0)
                 {
                     stock.Lines[0].CountedQuantity = stock.Lines[0].SystemQuantity - 2;
