@@ -41,6 +41,14 @@ public sealed class NavigationService : ObservableObject
         }
     }
 
+    /// <summary>
+    /// Puts a failure in the frame of the screen that is open. Called when a screen throws after it was created
+    /// - an async load that ran into a missing server, say - so the program says what happened in the place the
+    /// person was looking instead of disappearing.
+    /// </summary>
+    public void ShowFailure(string? id, Exception exception) =>
+        CurrentContent = ScreenFailureViewModel.For(id ?? CurrentId ?? "shell", exception);
+
     public bool Select(string id)
     {
         if (!_screens.TryGetValue(id, out var screen))
@@ -49,7 +57,18 @@ public sealed class NavigationService : ObservableObject
         }
 
         CurrentId = id;
-        CurrentContent = screen.CreateView();
+
+        // Every screen is created here and nowhere else, so this is the one place that can promise a broken
+        // screen stays a broken screen: the failure takes the frame, the process keeps running, and the person
+        // can go to another screen and finish their day.
+        try
+        {
+            CurrentContent = screen.CreateView();
+        }
+        catch (Exception exception)
+        {
+            CurrentContent = ScreenFailureViewModel.For(id, exception);
+        }
 
         if (_sessionKey is { } key)
         {

@@ -129,7 +129,7 @@ public sealed class FirstRunWindow : Window
 
             Report(_loc.IsArabic ? "إنشاء حساب الأدمن" : "creating the administrator account");
             Environment.SetEnvironmentVariable("PMS_ADMIN_PASSWORD", password);
-            var seeded = await Pharmacy.Seeder.Seeder.RunAsync(Array.Empty<string>());
+            var seeded = await Pharmacy.Seeding.Seeder.RunAsync(Array.Empty<string>());
             if (seeded != 0)
             {
                 throw new InvalidOperationException(_loc.IsArabic

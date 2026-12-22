@@ -3,11 +3,29 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:loc="clr-namespace:Pharmacy.Desktop.Core.Localization;assembly=Pharmacy.Desktop.Core"
         xmlns:conv="clr-namespace:Pharmacy.Desktop.Converters"
+        xmlns:nav="clr-namespace:Pharmacy.Desktop.Core.Navigation;assembly=Pharmacy.Desktop.Core"
         Title="{Binding Source={x:Static loc:Loc.Instance}, Path=[app.title]}"
         Height="760" Width="1280"
         WindowStartupLocation="CenterScreen"
         Background="{StaticResource AppBackgroundBrush}">
     <Window.Resources>
+        <!-- A screen that could not open shows its own failure here, in the frame it would have used. -->
+        <DataTemplate DataType="{x:Type nav:ScreenFailureViewModel}">
+            <Border Background="White" CornerRadius="8" Padding="28" Margin="24" VerticalAlignment="Top">
+                <StackPanel>
+                    <TextBlock FontSize="18" FontWeight="SemiBold" Foreground="#B03A2E" Text="{Binding Title}" />
+                    <TextBlock Margin="0,10,0,0" FontSize="13" TextWrapping="Wrap" Foreground="#33415C" Text="{Binding Explanation}" />
+                    <Border Margin="0,16,0,0" Padding="12" Background="#FDECEA" CornerRadius="6">
+                        <StackPanel>
+                            <TextBlock FontSize="13" FontWeight="SemiBold" Foreground="#B03A2E" Text="{Binding Detail}" />
+                            <TextBlock Margin="0,4,0,0" FontSize="13" TextWrapping="Wrap" Foreground="#7B241C" Text="{Binding Message}" />
+                        </StackPanel>
+                    </Border>
+                    <TextBlock Margin="0,14,0,0" FontSize="11" Foreground="#6B7280" TextWrapping="Wrap"
+                               Text="{Binding LogPath}" Visibility="{Binding HasLog, Converter={StaticResource BoolToVisibility}}" />
+                </StackPanel>
+            </Border>
+        </DataTemplate>
     </Window.Resources>
 
     <Grid FlowDirection="{Binding Source={x:Static loc:Loc.Instance}, Path=IsRightToLeft, Converter={StaticResource Flow}}">

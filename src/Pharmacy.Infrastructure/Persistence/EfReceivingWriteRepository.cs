@@ -230,6 +230,30 @@ public sealed class EfReceivingWriteRepository(PmsDbContext db) : IReceivingWrit
             }
         }
 
+        // The delivery is a debt. Receiving used to write the invoice and nothing in the supplier's ledger, so a
+        // pharmacy that owed its distributor for everything on the shelf showed a balance of zero and the supplier
+        // screen was decoration. It is recorded for the delivery, not for the invoice: a number the supplier has
+        // not given yet does not make the goods free.
+        var delivered = Math.Round(prepared.Sum(item => (item.Line.Quantity + item.Line.BonusQuantity) * item.Line.UnitCost),
+            2, MidpointRounding.AwayFromZero);
+
+        if (delivered > 0m)
+        {
+            var supplierBalance = await db.Database.SqlQuery<decimal>($"""
+                SELECT (coalesce(s.opening_balance, 0) + coalesce(sum(l.credit - l.debit), 0))::numeric AS "Value"
+                FROM suppliers s
+                LEFT JOIN supplier_ledger l ON l.supplier_id = s.id
+                WHERE s.id = {supplierId.Value}
+                GROUP BY s.opening_balance
+                """).SingleAsync(cancellationToken);
+
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO supplier_ledger (supplier_id, branch_id, document_type, document_id, debit, credit, balance_after)
+                VALUES ({supplierId.Value}, {branchId}, 'GOODS_RECEIPT', {receiptId}, 0, {delivered},
+                        {supplierBalance + delivered})
+                """, cancellationToken);
+        }
+
         string? purchaseOrderStatus = null;
         if (purchaseOrderId is not null)
         {

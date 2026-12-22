@@ -8,20 +8,15 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\Pharmacy.Desktop.Core\Pharmacy.Desktop.Core.csproj" />
-    <!-- The portable build carries no second executable, and a self-contained program cannot reference another
-         executable project, so the seeder's source is compiled into the program instead: one copy of the code,
-         called from the program's own first run, while the console project stays for the installer. -->
-    <Compile Include="..\..\tools\Pharmacy.Seeder\Seeder.cs" Link="Seeding\Seeder.cs" />
+    <!-- The portable build carries no second executable: the seeding logic is a library, so a self-contained
+         single-file program can reference it. One copy of the code, called from the program's own first run,
+         and the console project stays for the installer. -->
+    <ProjectReference Include="..\Pharmacy.Seeding\Pharmacy.Seeding.csproj" />
   </ItemGroup>
   <ItemGroup>
     <Resource Include="Assets\Fonts\GoogleSans.ttf" />
   </ItemGroup>
 
-  <!-- The schema, the migrations, the grants and the seed travel inside the program: a portable copy that
-       reached for a folder beside it would break the moment somebody moved the file. -->
-  <ItemGroup>
-    <EmbeddedResource Include="..\..\database\**\*.sql" LogicalName="database/%(RecursiveDir)%(Filename)%(Extension)" />
-  </ItemGroup>
 
   <!-- What makes the single file: everything the program needs, including the runtime, in one exe. -->
   <PropertyGroup Condition="'$(PortableBuild)' == 'true'">

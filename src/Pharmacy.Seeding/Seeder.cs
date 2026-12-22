@@ -7,7 +7,7 @@ using Pharmacy.Domain.Modules.Organization;
 using Pharmacy.Infrastructure.Persistence;
 using Pharmacy.Infrastructure.Security;
 
-namespace Pharmacy.Seeder;
+namespace Pharmacy.Seeding;
 
 /// <summary>
 /// The reference data the program needs before anyone can sign in: roles and their permissions, the branch,

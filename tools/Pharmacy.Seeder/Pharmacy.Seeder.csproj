@@ -5,6 +5,9 @@
     <RootNamespace>Pharmacy.Seeder</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="..\..\src\Pharmacy.Infrastructure\Pharmacy.Infrastructure.csproj" />
+    <!-- The seeding itself lives in a library: the desktop is self-contained and single-file, and a
+         self-contained exe cannot reference another exe. Both the installer and the program call the same
+         code this way. -->
+    <ProjectReference Include="..\..\src\Pharmacy.Seeding\Pharmacy.Seeding.csproj" />
   </ItemGroup>
 </Project>

@@ -6,10 +6,38 @@ namespace Pharmacy.Desktop.Core.Data;
 /// The products screen's adapter to the catalogue it reads in process. The till reaches its shift,
 /// catalogue and batches this way, so the new-item code does too.
 /// </summary>
-public sealed class CatalogueGateway(Func<ICatalogueRepository>? repositoryFactory)
+public sealed class CatalogueGateway(Func<ICatalogueRepository>? repositoryFactory,
+    SessionContext? session = null)
 {
     /// <summary>Why the code could not be read, when it could not.</summary>
     public string? UnavailableReason { get; private set; }
+
+    /// <summary>
+    /// The products list, read from the terminal's own database. Null when there is no database to read, which
+    /// is the one case the caller still takes to the server.
+    /// </summary>
+    /// <summary>The branch this terminal is signed in to, when it is.</summary>
+    public Guid? BranchId => session?.BranchId;
+
+    public async Task<IReadOnlyList<CatalogueConsumption>?> GetConsumptionAsync(Guid branchId, string? term,
+        int pageSize, CancellationToken cancellationToken)
+    {
+        if (repositoryFactory is null)
+        {
+            UnavailableReason = "no database is configured";
+            return null;
+        }
+
+        try
+        {
+            return await repositoryFactory().GetConsumptionAsync(branchId, term, pageSize, cancellationToken);
+        }
+        catch (Exception exception)
+        {
+            UnavailableReason = exception.GetBaseException().Message;
+            return null;
+        }
+    }
 
     public async Task<string?> NextProductCodeAsync(CancellationToken cancellationToken)
     {

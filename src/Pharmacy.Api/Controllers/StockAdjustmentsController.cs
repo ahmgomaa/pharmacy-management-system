@@ -71,11 +71,30 @@ public sealed class StockAdjustmentsController(PmsDbContext db, ICurrentRequestC
                 continue;
             }
 
-            await db.Database.ExecuteSqlInterpolatedAsync($"""
+            // The movement has to land on a balance row. Writing it without one leaves the ledger saying units
+            // moved and the shelf with nothing, which the reconciliation then reports as drift nobody can
+            // explain. A gain on a batch this branch has never held creates the row; a loss with no row is a
+            // shortage that was never there, so it is refused rather than invented.
+            var balanced = await db.Database.ExecuteSqlInterpolatedAsync($"""
                 UPDATE stock_balances
                 SET on_hand = on_hand + {line.Difference}, row_version = row_version + 1
                 WHERE batch_id = {line.BatchId} AND branch_id = {branchId}
                 """, cancellationToken);
+
+            if (balanced == 0)
+            {
+                if (line.Difference < 0)
+                {
+                    await transaction.RollbackAsync(cancellationToken);
+                    return this.ProblemWithCode(StatusCodes.Status409Conflict, "NO_BALANCE",
+                        "That batch has no stock record on this branch, so there is nothing to count down.");
+                }
+
+                await db.Database.ExecuteSqlInterpolatedAsync($"""
+                    INSERT INTO stock_balances (branch_id, batch_id, on_hand, reserved)
+                    VALUES ({branchId}, {line.BatchId}, {line.Difference}, 0)
+                    """, cancellationToken);
+            }
 
             await db.Database.ExecuteSqlInterpolatedAsync($"""
                 INSERT INTO stock_movements (branch_id, batch_id, movement_type, quantity_change, reference_type,

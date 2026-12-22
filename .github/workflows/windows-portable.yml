@@ -7,7 +7,7 @@ name: Portable program
 on:
   workflow_dispatch:
   push:
-    branches: ['main']
+    branches: ['main', 'work']
     paths:
       - 'src/Pharmacy.Desktop/**'
       - 'src/Pharmacy.Desktop.Core/**'
@@ -72,8 +72,28 @@ jobs:
         run: |
           $out = Join-Path $PWD 'shots-1'
           New-Item -ItemType Directory -Force -Path $out | Out-Null
-          & 'C:\portable\Pharmacy.Desktop.exe' --screenshots $out
-          Write-Host "the program exited with $LASTEXITCODE"
+          $exe = 'C:\portable\Pharmacy.Desktop.exe'
+          Write-Host "the exe is $([math]::Round((Get-Item $exe).Length / 1MB, 1)) MB at $exe"
+          $console = Join-Path $PWD 'program-output.txt'
+          $errors = Join-Path $PWD 'program-errors.txt'
+          $started = Get-Date
+          $p = Start-Process -FilePath $exe -ArgumentList '--screenshots', $out -Wait -PassThru -NoNewWindow `
+            -RedirectStandardOutput $console -RedirectStandardError $errors
+          Write-Host "the program exited with code $($p.ExitCode)"
+          if (Test-Path $console) { Write-Host '--- what the program printed:'; Get-Content $console | Write-Host }
+          if (Test-Path $errors) { Write-Host '--- what the program wrote to stderr:'; Get-Content $errors | Write-Host }
+          Write-Host '--- what Windows recorded about it:'
+          Get-WinEvent -LogName Application -MaxEvents 40 -ErrorAction SilentlyContinue |
+            Where-Object { $_.TimeCreated -ge $started.AddSeconds(-5) } |
+            ForEach-Object { Write-Host "[$($_.ProviderName) $($_.Id)] $($_.Message -replace "`r?`n", ' ')" }
+          $defender = Get-MpThreatDetection -ErrorAction SilentlyContinue | Select-Object -First 5
+          if ($defender) { $defender | ForEach-Object { Write-Host "defender: $($_.Resources -join ', ') action=$($_.ActionSuccess)" } }
+          $reason = Join-Path $out 'startup-error.txt'
+          if (Test-Path $reason) { Write-Host '::error::the first run stopped:'; Get-Content $reason | Write-Host }
+          $logs = Join-Path $env:LOCALAPPDATA 'PharmacyManagementSystem\logs'
+          if (Test-Path $logs) {
+            Get-ChildItem $logs -File | ForEach-Object { Write-Host "--- $($_.Name)"; Get-Content $_.FullName -Tail 25 | Write-Host }
+          }
           Get-ChildItem $out | Select-Object Name, Length | Format-Table | Out-String | Write-Host
 
           $sidecars = @(Get-ChildItem $out -Filter *.txt -File)

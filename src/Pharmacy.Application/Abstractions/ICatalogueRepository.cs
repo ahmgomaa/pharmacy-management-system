@@ -8,4 +8,16 @@ public interface ICatalogueRepository
     /// MED-nnnn form the labels print. An empty catalogue answers MED-0001.
     /// </summary>
     Task<string> NextProductCodeAsync(CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The products screen's list: units sold in the last thirty and ninety days, minus the units returned
+    /// against those sales, per day, with what is on the shelf. The figure is computed from the sale lines on
+    /// every call rather than cached, so it cannot drift away from the sales it comes from.
+    /// </summary>
+    Task<IReadOnlyList<CatalogueConsumption>> GetConsumptionAsync(Guid branchId, string? term, int pageSize,
+        CancellationToken cancellationToken);
 }
+
+public sealed record CatalogueConsumption(Guid ProductId, string Sku, string NameAr, string NameEn,
+    decimal Units30, decimal Units90, decimal PerDay30, decimal PerDay90, DateTimeOffset? LastSaleDate,
+    decimal OnHand);

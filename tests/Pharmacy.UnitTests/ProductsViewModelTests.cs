@@ -275,5 +275,10 @@ public sealed class ProductsViewModelTests
     private sealed class FixedCatalogue(string code) : Pharmacy.Application.Abstractions.ICatalogueRepository
     {
         public Task<string> NextProductCodeAsync(CancellationToken cancellationToken) => Task.FromResult(code);
+
+        /// <summary>No database in these tests: the screen is exercised against the fake client.</summary>
+        public Task<IReadOnlyList<Pharmacy.Application.Abstractions.CatalogueConsumption>> GetConsumptionAsync(
+            Guid branchId, string? term, int pageSize, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<Pharmacy.Application.Abstractions.CatalogueConsumption>>([]);
     }
 }
