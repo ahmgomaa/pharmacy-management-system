@@ -878,38 +878,6 @@ public sealed class ApiClient(HttpClient httpClient, SessionStore sessionStore) 
         return ApiResult<IReadOnlyList<ExpiryAlertDto>>.Ok(items, 200);
     }
 
-    public async Task<ApiResult<IReadOnlyList<IntegrationMessageDto>>> GetIntegrationMessagesAsync(string? status,
-        CancellationToken cancellationToken)
-    {
-        var path = string.IsNullOrWhiteSpace(status)
-            ? "/integration/messages"
-            : "/integration/messages?status=" + Uri.EscapeDataString(status.Trim());
-
-        var response = await SendAsync(HttpMethod.Get, path, null, cancellationToken);
-        if (!response.IsSuccessStatusCode)
-        {
-            return ApiResult<IReadOnlyList<IntegrationMessageDto>>.Fail(await ReadErrorAsync(response, cancellationToken), (int)response.StatusCode);
-        }
-
-        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
-        var items = new List<IntegrationMessageDto>();
-        if (TryGetProperty(document.RootElement, "items") is { ValueKind: JsonValueKind.Array } rows)
-        {
-            foreach (var element in rows.EnumerateArray())
-            {
-                items.Add(new IntegrationMessageDto(
-                    ReadGuid(element, "id") ?? Guid.Empty,
-                    ReadString(element, "targetSystem") ?? string.Empty,
-                    ReadString(element, "eventType") ?? string.Empty,
-                    ReadString(element, "status") ?? string.Empty,
-                    ReadInt(element, "retryCount") ?? 0,
-                    ReadString(element, "lastError"),
-                    ReadDateTime(element, "createdAt") ?? DateTimeOffset.MinValue));
-            }
-        }
-
-        return ApiResult<IReadOnlyList<IntegrationMessageDto>>.Ok(items, 200);
-    }
 
     private static string FormatDate(DateOnly value) => value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
     public async Task<ApiResult<IReadOnlyList<PrescriptionDto>>> GetPrescriptionsAsync(string? query, string? status,

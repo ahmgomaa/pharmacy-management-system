@@ -58,20 +58,6 @@ public sealed class DashboardViewModelTests
     }
 
     [Fact]
-    public async Task Failed_messages_are_the_rejected_and_dead_lettered_ones_newest_first()
-    {
-        var viewModel = Create(Today);
-
-        await viewModel.LoadAsync();
-
-        Assert.NotEmpty(viewModel.FailedMessages);
-        Assert.All(viewModel.FailedMessages, message => Assert.Contains(message.Status, new[] { "REJECTED", "DEAD_LETTER" }));
-        var created = viewModel.FailedMessages.Select(message => message.CreatedAt).ToList();
-        Assert.Equal(created.OrderByDescending(value => value).ToList(), created);
-        Assert.Equal(viewModel.FailedMessages.Count, viewModel.FailedCount);
-    }
-
-    [Fact]
     public async Task A_second_load_replaces_the_rows_instead_of_appending_them()
     {
         var viewModel = Create(Today);
