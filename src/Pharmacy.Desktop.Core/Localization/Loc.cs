@@ -327,6 +327,7 @@ public sealed class Loc : ObservableObject
         ["status.machine"] = ("الجهاز", "Machine"),
         ["status.pointOfSale"] = ("نقطة البيع", "Point of sale"),
         ["sale.invoice"] = ("فاتورة رقم", "Invoice No."),
+        ["sale.barcodeShared"] = ("الباركود مشترك بين أكثر من صنف، اختر الصنف", "This barcode belongs to more than one item - pick the one you are selling"),
         ["sale.databaseUnavailable"] = ("قاعدة البيانات غير متاحة:", "Database not reachable:"),
         ["sale.date"] = ("التاريخ", "Date"),
         ["sale.time"] = ("الوقت", "Time"),

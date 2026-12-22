@@ -104,6 +104,19 @@ public sealed class SaleGateway(IApiClient apiClient, Func<ISaleRepository>? rep
             : ApiResult<MedicineDto>.Ok(Map(item), 200);
     }
 
+    /// <summary>Every item a scanned code belongs to. Two products can share a supplier's barcode.</summary>
+    public async Task<IReadOnlyList<MedicineDto>> GetByBarcodeMatchesAsync(string code, CancellationToken cancellationToken)
+    {
+        if (await OpenAsync(cancellationToken) is not { } repository || session.BranchId is not { } branchId)
+        {
+            var single = await apiClient.GetByBarcodeAsync(code, cancellationToken);
+            return single.IsSuccess && single.Value is not null ? [single.Value] : [];
+        }
+
+        var matches = await repository.GetByBarcodeMatchesAsync(code, branchId, cancellationToken);
+        return matches.Select(Map).ToList();
+    }
+
     public async Task<ApiResult<IReadOnlyList<BatchDto>>> GetBatchesAsync(Guid productId,
         CancellationToken cancellationToken)
     {

@@ -24,6 +24,13 @@ public interface ISaleRepository
     Task<IReadOnlyList<SaleCatalogueItem>> SearchAsync(string? term, Guid branchId, int limit = 20,
         CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Every active item carrying this barcode. More than one is normal - a supplier's own code can sit on
+    /// two products - and the till must list them rather than pick one.
+    /// </summary>
+    Task<IReadOnlyList<SaleCatalogueItem>> GetByBarcodeMatchesAsync(string code, Guid branchId,
+        CancellationToken cancellationToken = default);
+
     /// <summary>The item a scanned label belongs to, or null when no active item carries the code.</summary>
     Task<SaleCatalogueItem?> GetByBarcodeAsync(string code, Guid branchId,
         CancellationToken cancellationToken = default);

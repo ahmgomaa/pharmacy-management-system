@@ -713,10 +713,25 @@ public sealed class SaleViewModel : ObservableObject
         // A scanner types the code and then Enter, which is exactly what a cashier does, so a scanned
         // label takes this same path. The code is looked up as a barcode first, because that is what the
         // label carries, and only then as a catalogue search.
-        var scanned = await _gateway.GetByBarcodeAsync(code, CancellationToken.None);
-        if (scanned.IsSuccess && scanned.Value is not null)
+        var matches = await _gateway.GetByBarcodeMatchesAsync(code, CancellationToken.None);
+        if (matches.Count > 1)
         {
-            var addedFromBarcode = await AddProductAsync(scanned.Value);
+            // Two products can carry the same supplier barcode. Nothing is added: the till lists them
+            // and the operator says which one was handed over.
+            Results.Clear();
+            foreach (var match in matches)
+            {
+                Results.Add(match);
+            }
+
+            StatusMessage = _loc["sale.barcodeShared"];
+            row.Error = StatusMessage;
+            return false;
+        }
+
+        if (matches.Count == 1)
+        {
+            var addedFromBarcode = await AddProductAsync(matches[0]);
             if (!addedFromBarcode)
             {
                 row.Error = StatusMessage ?? _loc["sale.noStock"];
