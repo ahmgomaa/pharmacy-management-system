@@ -116,6 +116,24 @@ public static class ScreenshotHarness
                 sale.CustomerName = "Ahmed Gamal";
                 sale.Discount = 0.50m;
                 sale.Tendered = 10;
+
+                // Show the unit picker doing its job: the first line sold by the box, with the price
+                // converted and the balance reading in boxes, and the cursor sitting in the unit cell.
+                if (sale.Cart.Count > 0)
+                {
+                    var line = sale.Cart[0];
+                    var box = line.UnitOptions.FirstOrDefault(unit => unit.Name == "Box");
+                    if (box is not null)
+                    {
+                        line.SelectedUnit = box;
+                        line.Units = 1;
+                    }
+
+                    if (saleNavigation.CurrentContent is SaleView view)
+                    {
+                        view.FocusCell(0, 1);
+                    }
+                }
             }
         });
         saleShellViewModel.Dispose();

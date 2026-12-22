@@ -12,6 +12,8 @@ public sealed record SalePaymentInput(string Method, decimal Amount);
 
 public sealed record SaleLineInput(Guid BatchId, decimal Units, Guid? UnitId = null);
 
+public sealed record MedicineUnitDto(Guid Id, string NameEn, string? NameAr, decimal Conversion, bool IsBaseUnit);
+
 public sealed record SaleSummaryDto(Guid Id, string InvoiceNumber, DateTimeOffset SaleDate, decimal TotalAmount,
     string PaymentStatus, string Status);
 

@@ -9,6 +9,8 @@ public interface IApiClient : IMedicinesGateway
 
     Task<ApiResult<IReadOnlyList<MedicineDto>>> GetAlternativesAsync(Guid productId, CancellationToken cancellationToken);
 
+    Task<ApiResult<IReadOnlyList<MedicineUnitDto>>> GetUnitsAsync(Guid productId, CancellationToken cancellationToken);
+
     Task<ApiResult<ShiftDto>> GetCurrentShiftAsync(CancellationToken cancellationToken);
 
     Task<ApiResult<ShiftDto>> OpenShiftAsync(decimal openingAmount, CancellationToken cancellationToken);

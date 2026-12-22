@@ -39,7 +39,41 @@ public sealed class SaleEntryRow : ObservableObject
     public string UnitLabel => _line?.UnitLabel ?? string.Empty;
     public string ExpiryLabel => _line?.ExpiryLabel ?? string.Empty;
     public string PriceLabel => _line is null ? string.Empty : _line.UnitPrice.ToString("0.00");
-    public string BalanceLabel => _line is null ? string.Empty : _line.OnHand.ToString("0.###");
+    public string BalanceLabel => _line?.BalanceLabel ?? string.Empty;
+
+    public IReadOnlyList<SaleUnitOption> UnitOptions => _line?.UnitOptions ?? [];
+
+    public IReadOnlyList<string> UnitNames => _line?.UnitNames ?? [];
+
+    public string SelectedUnitName
+    {
+        get => _line?.SelectedUnitName ?? string.Empty;
+        set
+        {
+            if (_line is null)
+            {
+                return;
+            }
+
+            _line.SelectedUnitName = value;
+            RaiseLineChanged();
+        }
+    }
+
+    public SaleUnitOption? SelectedUnit
+    {
+        get => _line?.SelectedUnit;
+        set
+        {
+            if (_line is null || value is null)
+            {
+                return;
+            }
+
+            _line.SelectedUnit = value;
+            RaiseLineChanged();
+        }
+    }
     public string TotalLabel => _line is null ? string.Empty : _line.LineTotal.ToString("0.00");
 
     /// <summary>Empty for an empty row, so a waiting line never shows a zero in the grid.</summary>
@@ -103,6 +137,10 @@ public sealed class SaleEntryRow : ObservableObject
         OnPropertyChanged(nameof(ExpiryLabel));
         OnPropertyChanged(nameof(PriceLabel));
         OnPropertyChanged(nameof(BalanceLabel));
+        OnPropertyChanged(nameof(UnitOptions));
+        OnPropertyChanged(nameof(SelectedUnit));
+        OnPropertyChanged(nameof(UnitNames));
+        OnPropertyChanged(nameof(SelectedUnitName));
         OnPropertyChanged(nameof(TotalLabel));
         OnPropertyChanged(nameof(Quantity));
     }

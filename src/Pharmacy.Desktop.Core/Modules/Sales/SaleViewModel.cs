@@ -427,8 +427,19 @@ public sealed class SaleViewModel : ObservableObject
         }
         else
         {
-            Cart.Add(new SaleLineItem(product.Id, product.NameAr, product.NameEn, batch.Id, batch.BatchNumber,
-                batch.ExpiryDate, unitPrice, 1, packSize) { OnHand = onHandTotal, Sku = product.Sku });
+            var line = new SaleLineItem(product.Id, product.NameAr, product.NameEn, batch.Id, batch.BatchNumber,
+                batch.ExpiryDate, unitPrice, 1, packSize) { OnHand = onHandTotal, Sku = product.Sku };
+
+            var units = await _apiClient.GetUnitsAsync(product.Id, CancellationToken.None);
+            if (units.IsSuccess && units.Value is { Count: > 0 })
+            {
+                line.SetUnits(units.Value
+                    .Select(unit => new SaleUnitOption(unit.Id, unit.NameEn, unit.Conversion, unit.IsBaseUnit))
+                    .OrderBy(unit => unit.Conversion)
+                    .ToList());
+            }
+
+            Cart.Add(line);
             Renumber();
         }
 
@@ -553,7 +564,8 @@ public sealed class SaleViewModel : ObservableObject
         try
         {
             var snapshot = Cart.ToList();
-            var lines = snapshot.Select(line => new SaleLineInput(line.BatchId, line.Units, line.UnitId)).ToList();
+            var lines = snapshot.Select(line => new SaleLineInput(line.BatchId, line.Units,
+                line.SelectedUnit.Id == Guid.Empty ? null : line.SelectedUnit.Id)).ToList();
             var payments = new List<SalePaymentInput> { new(PaymentMethod, Math.Max(Tendered, Total)) };
 
             // The pre-check runs before the money is taken, so a cart that does not fit the prescription is
@@ -663,7 +675,8 @@ public sealed class SaleViewModel : ObservableObject
         IsBusy = true;
         try
         {
-            var lines = Cart.Select(line => new SaleLineInput(line.BatchId, line.Units, line.UnitId)).ToList();
+            var lines = Cart.Select(line => new SaleLineInput(line.BatchId, line.Units,
+                line.SelectedUnit.Id == Guid.Empty ? null : line.SelectedUnit.Id)).ToList();
             var payments = new List<SalePaymentInput> { new(PaymentMethod, Math.Max(Tendered, Total)) };
             var result = await _apiClient.UpdateSaleAsync(saleId, lines, payments, PrescriptionId, CancellationToken.None);
             if (!result.IsSuccess || result.Value is null)
