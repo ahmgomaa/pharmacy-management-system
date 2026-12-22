@@ -13,18 +13,18 @@
         <Style x:Key="Caption" TargetType="TextBlock" BasedOn="{StaticResource HeaderLabel}" />
     </Window.Resources>
 
-    <Grid Margin="12">
+    <Grid Margin="16">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <TextBlock Grid.Row="0" FontSize="20" FontWeight="Medium" Margin="0,0,0,8" Text="{Binding Title}" />
+        <TextBlock Grid.Row="0" FontSize="20" FontWeight="Medium" Margin="0,0,0,10" Text="{Binding Title}" />
 
         <TabControl Grid.Row="1" Background="{StaticResource PanelBrush}">
             <TabItem Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[customer.tab.general]}">
-                <Grid Margin="12">
+                <Grid Margin="16">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="*" />
