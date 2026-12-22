@@ -1,3 +1,6 @@
+using Pharmacy.Desktop.Core.Modules.Customers;
+using Pharmacy.Desktop.Core.Modules.Receivables;
+
 namespace Pharmacy.Desktop.Core.Infrastructure;
 
 public interface IApiClient : IMedicinesGateway
@@ -8,6 +11,8 @@ public interface IApiClient : IMedicinesGateway
     Task<ApiResult<IReadOnlyList<BatchDto>>> GetBatchesAsync(Guid productId, CancellationToken cancellationToken);
 
     Task<ApiResult<IReadOnlyList<MedicineDto>>> GetAlternativesAsync(Guid productId, CancellationToken cancellationToken);
+
+    Task<ApiResult<IReadOnlyList<MedicineUnitDto>>> GetUnitsAsync(Guid productId, CancellationToken cancellationToken);
 
     Task<ApiResult<ShiftDto>> GetCurrentShiftAsync(CancellationToken cancellationToken);
 
@@ -42,6 +47,8 @@ public interface IApiClient : IMedicinesGateway
 
     Task<ApiResult<IReadOnlyList<CustomerDto>>> GetCustomersAsync(string? query, CancellationToken cancellationToken);
 
+    Task<ApiResult<IReadOnlyList<ApproverDto>>> GetApproversAsync(CancellationToken cancellationToken);
+
     Task<ApiResult<CustomerDto>> GetCustomerAsync(Guid id, CancellationToken cancellationToken);
 
     Task<ApiResult<CustomerDto>> SaveCustomerAsync(CustomerWrite customer, CancellationToken cancellationToken);
@@ -52,13 +59,23 @@ public interface IApiClient : IMedicinesGateway
 
     Task<ApiResult<ProductEditDto>> SaveProductAsync(ProductWrite product, CancellationToken cancellationToken);
 
+    Task<ApiResult<CustomerStatementDto>> GetCustomerStatementAsync(Guid customerId, DateOnly from, DateOnly to,
+        CancellationToken cancellationToken);
+
+    Task<ApiResult<ReceivablesPageDto>> GetReceivablesAsync(CancellationToken cancellationToken);
+
+    Task<ApiResult<CustomerPaymentResultDto>> TakeCustomerPaymentAsync(Guid customerId, decimal amount, string method,
+        CancellationToken cancellationToken);
+
     Task<ApiResult<IReadOnlyList<ConsumptionDto>>> GetConsumptionAsync(string? query, bool sortByConsumption,
         CancellationToken cancellationToken);
 
     Task<ApiResult<StockCountDetailDto>> CreateStockCountAsync(IReadOnlyList<StockCountLineInput> lines, string? scope,
-        CancellationToken cancellationToken);
+        Guid? parentCountId, CancellationToken cancellationToken);
 
-    Task<ApiResult<StockCountDetailDto>> PostStockCountAsync(Guid stockCountId, CancellationToken cancellationToken);
+    Task<ApiResult<StockCountDetailDto>> PostStockCountAsync(Guid stockCountId, Guid? approverId, CancellationToken cancellationToken);
+
+    Task<ApiResult<StockCountDetailDto>> ApproveStockCountAsync(Guid stockCountId, CancellationToken cancellationToken);
 
     Task<ApiResult<StockCountDetailDto>> GetStockCountAsync(Guid stockCountId, CancellationToken cancellationToken);
     Task<ApiResult<IReadOnlyList<SalesSummaryRowDto>>> GetSalesSummaryAsync(DateOnly from, DateOnly to,
@@ -71,8 +88,21 @@ public interface IApiClient : IMedicinesGateway
 
     Task<ApiResult<IReadOnlyList<ExpiryAlertDto>>> GetExpiryAlertsAsync(int days, CancellationToken cancellationToken);
 
-    Task<ApiResult<IReadOnlyList<IntegrationMessageDto>>> GetIntegrationMessagesAsync(string? status,
+    /// <summary>Takes a batch off the shelf: the batch, its serials and its branch stock stop being sellable.</summary>
+    Task<ApiResult<string>> QuarantineBatchAsync(Guid batchId, string reason, CancellationToken cancellationToken);
+
+    /// <summary>Puts a quarantined batch back on the shelf. The server refuses a batch that is not quarantined.</summary>
+    Task<ApiResult<string>> ReleaseBatchAsync(Guid batchId, string reason, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Writes a supplier return for one batch as a draft. Nothing leaves stock until the draft is posted,
+    /// which is a separate call from the supplier returns list.
+    /// </summary>
+    Task<ApiResult<SupplierReturnDraftDto>> CreateDraftSupplierReturnAsync(Guid batchId, decimal quantity, string reason,
         CancellationToken cancellationToken);
+
+    /// <summary>Posts a draft supplier return: the stock leaves the shelf and the supplier credit is recorded.</summary>
+    Task<ApiResult<SupplierReturnDraftDto>> PostSupplierReturnAsync(Guid returnId, CancellationToken cancellationToken);
     Task<ApiResult<IReadOnlyList<PrescriptionDto>>> GetPrescriptionsAsync(string? query, string? status,
         CancellationToken cancellationToken);
 

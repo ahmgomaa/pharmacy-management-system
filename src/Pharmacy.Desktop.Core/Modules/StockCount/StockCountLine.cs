@@ -28,6 +28,20 @@ public sealed class StockCountLine : ObservableObject
 
     public Guid ProductId { get; }
 
+    /// <summary>A copy of a line with a fresh counted quantity, used when a recount keeps only the variances.</summary>
+    public StockCountLine(StockCountLine source, decimal countedQuantity)
+    {
+        ProductId = source.ProductId;
+        Sku = source.Sku;
+        NameAr = source.NameAr;
+        NameEn = source.NameEn;
+        BatchId = source.BatchId;
+        BatchNumber = source.BatchNumber;
+        ExpiryDate = source.ExpiryDate;
+        SystemQuantity = source.SystemQuantity;
+        _countedQuantity = countedQuantity;
+    }
+
     public string Sku { get; }
 
     public string NameAr { get; }

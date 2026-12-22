@@ -52,19 +52,20 @@ public sealed record SupplierReturnDto(Guid Id, string Number, string ReturnType
     public string TypeLabel => string.Equals(ReturnType, "EXPIRY", StringComparison.OrdinalIgnoreCase) ? "Expiry" : "Standard";
 }
 
-/// <summary>The receipt the server writes when an order line is received into a batch and stock.</summary>
-public sealed record ReceiveReceiptDto(Guid Id, string ReceiptNumber, Guid PurchaseOrderId, string Status,
-    string PurchaseOrderStatus, decimal OutstandingQuantity, IReadOnlyList<ReceivedLineDto> Lines);
-
-public sealed record ReceivedLineDto(Guid LineId, Guid ProductId, decimal Quantity, decimal UnitCost);
-
 public sealed record PurchaseOrderLineInput(Guid ProductId, decimal Quantity, decimal UnitCost);
 
 public sealed record PurchaseOrderInput(Guid? SupplierId, DateOnly? ExpectedDate, string? Notes,
     IReadOnlyList<PurchaseOrderLineInput> Lines);
 
-public sealed record ReceiveLineInput(Guid LineId, string BatchNumber, DateOnly Expiry, decimal Quantity, decimal UnitCost,
-    string ExpiryPrecision = "MONTH");
+/// <summary>One line of a goods receipt: the batch it lands in, what was paid for, the free units and the shelf.</summary>
+public sealed record PurchaseReceiptLineInput(Guid ProductId, string BatchNumber, DateOnly Expiry, decimal Quantity,
+    decimal UnitCost, decimal BonusQuantity = 0m, string? LocationCode = null, string ExpiryPrecision = "MONTH");
+
+/// <summary>The distributor's delivery as the server takes it: lines, the order it settles and the invoice behind it.</summary>
+public sealed record PurchaseReceiptInput(Guid? SupplierId, string? PurchaseOrderNumber, string? SupplierInvoiceNumber,
+    DateOnly? SupplierInvoiceDate, IReadOnlyList<PurchaseReceiptLineInput> Lines);
+
+public sealed record PurchaseReceiptResultDto(Guid Id, string ReceiptNumber, string Status, int LineCount);
 
 public sealed record SupplierReturnLineInput(Guid BatchId, decimal Quantity);
 

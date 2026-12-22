@@ -16,7 +16,7 @@ public interface IPurchasingGateway
 
     Task<ApiResult<PurchaseOrderDto>> CreateOrderAsync(PurchaseOrderInput input, CancellationToken cancellationToken);
 
-    Task<ApiResult<ReceiveReceiptDto>> ReceiveOrderAsync(Guid id, IReadOnlyList<ReceiveLineInput> lines,
+    Task<ApiResult<PurchaseReceiptResultDto>> PostGoodsReceiptAsync(PurchaseReceiptInput input,
         CancellationToken cancellationToken);
 
     Task<ApiResult<IReadOnlyList<SupplierReturnDto>>> GetReturnsAsync(OrderFilter filter, CancellationToken cancellationToken);

@@ -141,16 +141,56 @@ public sealed class ProductsController(PmsDbContext db, ICurrentRequestContext r
                     {requestContext.UserId}, {defaultLocationId})
             """, cancellationToken);
 
+        // A pack of more than one piece gets its own units, so the till can sell a box, a strip or a
+        // single piece and convert between them.
+        var piecesPerPack = request.UnitsPerPack is > 0 ? request.UnitsPerPack.Value : 1;
         await db.Database.ExecuteSqlInterpolatedAsync($"""
             INSERT INTO medicine_units (id, medicine_id, unit_name_en, unit_name_ar, conversion_to_base,
                                         is_base_unit, is_default_sale_unit, is_default_purchase_unit)
-            VALUES ({unitId}, {id}, 'Unit', 'وحدة', 1, TRUE, TRUE, TRUE)
+            VALUES ({unitId}, {id}, 'Piece', 'قطعة', 1, TRUE, TRUE, TRUE)
             """, cancellationToken);
+
+        if (piecesPerPack > 1)
+        {
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO medicine_units (id, medicine_id, unit_name_en, unit_name_ar, conversion_to_base,
+                                            is_base_unit, is_default_sale_unit, is_default_purchase_unit)
+                VALUES ({Guid.NewGuid()}, {id}, 'Box', 'علبة', {piecesPerPack}, FALSE, TRUE, TRUE)
+                ON CONFLICT (medicine_id, unit_name_en) DO NOTHING
+                """, cancellationToken);
+
+            if (piecesPerPack % 10 == 0 && piecesPerPack > 10)
+            {
+                await db.Database.ExecuteSqlInterpolatedAsync($"""
+                    INSERT INTO medicine_units (id, medicine_id, unit_name_en, unit_name_ar, conversion_to_base,
+                                                is_base_unit, is_default_sale_unit, is_default_purchase_unit)
+                    VALUES ({Guid.NewGuid()}, {id}, 'Strip', 'شريط', 10, FALSE, FALSE, FALSE)
+                    ON CONFLICT (medicine_id, unit_name_en) DO NOTHING
+                    """, cancellationToken);
+            }
+        }
 
         await transaction.CommitAsync(cancellationToken);
 
         var created = await LoadAsync(id, cancellationToken);
         return CreatedAtAction(nameof(Get), new { id }, created);
+    }
+
+    [HttpGet("/products/{id:guid}/units")]
+    [RequirePermission("medicines.view")]
+    public async Task<IActionResult> Units(Guid id, CancellationToken cancellationToken)
+    {
+        var units = await db.Database.SqlQuery<MedicineUnitRow>($"""
+            SELECT id AS "Id", unit_name_en AS "NameEn", unit_name_ar AS "NameAr",
+                   conversion_to_base AS "Conversion", is_base_unit AS "IsBaseUnit",
+                   is_default_sale_unit AS "IsDefaultSale"
+            FROM medicine_units WHERE medicine_id = {id}
+            ORDER BY conversion_to_base
+            """).ToListAsync(cancellationToken);
+
+        return units.Count == 0
+            ? this.ProblemWithCode(StatusCodes.Status404NotFound, "NOT_FOUND", "This product has no units.")
+            : Ok(new { items = units });
     }
 
     [HttpPut("/products/{id:guid}")]
@@ -301,6 +341,9 @@ public sealed class ProductsController(PmsDbContext db, ICurrentRequestContext r
         return null;
     }
 }
+
+public sealed record MedicineUnitRow(Guid Id, string NameEn, string? NameAr, decimal Conversion,
+    bool IsBaseUnit, bool IsDefaultSale);
 
 public sealed record ProductRow(
     Guid Id,

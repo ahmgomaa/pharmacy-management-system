@@ -1,11 +1,12 @@
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.Globalization;
 using Pharmacy.Desktop.Core.Infrastructure;
 using Pharmacy.Desktop.Core.Localization;
 
 namespace Pharmacy.Desktop.Core.Modules.Customers;
 
-public sealed class CustomersViewModel : ObservableObject
+public sealed class CustomersViewModel : ObservableObject, IDisposable
 {
     private readonly IApiClient _apiClient;
     private readonly Loc _loc;
@@ -13,6 +14,7 @@ public sealed class CustomersViewModel : ObservableObject
     private string? _statusMessage;
     private bool _isBusy;
     private CustomerRow? _selected;
+    private readonly PropertyChangedEventHandler _languageHandler;
 
     public CustomersViewModel(IApiClient apiClient, Loc loc)
     {
@@ -20,6 +22,10 @@ public sealed class CustomersViewModel : ObservableObject
         _loc = loc;
 
         Customers = new ObservableCollection<CustomerRow>();
+        // The labels come out of Loc, so a language switch has to re-raise them; the rows carry their own.
+        _languageHandler = (_, _) => NotifyLanguage();
+        _loc.PropertyChanged += _languageHandler;
+
         SearchCommand = new AsyncRelayCommand(LoadAsync, () => !IsBusy);
         RefreshCommand = new AsyncRelayCommand(LoadAsync, () => !IsBusy);
         NewCommand = new RelayCommand(NewCustomer);
@@ -98,38 +104,57 @@ public sealed class CustomersViewModel : ObservableObject
 
     public string CreditTotalLabel => _loc.FormatMoney(CreditTotal);
 
-    public bool IsEmpty => Customers.Count == 0;
+    private bool _loaded;
+
+    /// <summary>Only a load that came back is allowed to say there is no match; a failed load has its own message.</summary>
+    public bool IsEmpty => _loaded && Customers.Count == 0;
 
     public string EmptyMessage => _loc["customer.empty"];
 
+    private int _loadVersion;
+
     public async Task LoadAsync()
     {
+        // Two loads can overlap: F5, the search box and the Loaded handler all call this directly. Only the
+        // newest one may touch the grid, otherwise an older response that lands last replaces newer rows.
+        var version = ++_loadVersion;
         IsBusy = true;
         try
         {
-            var result = await _apiClient.GetCustomersAsync(SearchText, CancellationToken.None);
-            Customers.Clear();
+            var query = SearchText;
+            var result = await _apiClient.GetCustomersAsync(query, CancellationToken.None);
+
+            if (version != _loadVersion)
+            {
+                return;
+            }
 
             if (!result.IsSuccess || result.Value is null)
             {
                 StatusMessage = DescribeError(result.Error);
                 Selected = null;
+                _loaded = false;
                 NotifyTotals();
                 return;
             }
 
+            Customers.Clear();
             foreach (var customer in result.Value)
             {
                 Customers.Add(new CustomerRow(customer, _loc));
             }
 
+            _loaded = true;
             StatusMessage = null;
             Selected = null;
             NotifyTotals();
         }
         finally
         {
-            IsBusy = false;
+            if (version == _loadVersion)
+            {
+                IsBusy = false;
+            }
         }
     }
 
@@ -150,6 +175,24 @@ public sealed class CustomersViewModel : ObservableObject
         var editor = new CustomerEditViewModel(_apiClient, _loc, _selected.Customer);
         editor.Saved += saved => { _ = LoadAsync(); };
         EditRequested?.Invoke(editor);
+    }
+
+    /// <summary>
+    /// Loc outlives every screen, so a screen that listens to it has to let go when it closes or the closed
+    /// view models pile up in its handler list and keep re-raising labels on a grid nobody can see.
+    /// </summary>
+    public void Dispose() => _loc.PropertyChanged -= _languageHandler;
+
+    private void NotifyLanguage()
+    {
+        OnPropertyChanged(nameof(EmptyMessage));
+        OnPropertyChanged(nameof(ActiveLabel));
+        OnPropertyChanged(nameof(CountLabel));
+        OnPropertyChanged(nameof(CreditTotalLabel));
+        foreach (var row in Customers)
+        {
+            row.Refresh();
+        }
     }
 
     private void NotifyTotals()

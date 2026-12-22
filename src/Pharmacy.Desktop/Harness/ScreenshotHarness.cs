@@ -17,6 +17,7 @@ using Pharmacy.Desktop.Core.Modules.Reports;
 using Pharmacy.Desktop.Core.Modules.Returns;
 using Pharmacy.Desktop.Core.Modules.Sales;
 using Pharmacy.Desktop.Core.Modules.Shifts;
+using Pharmacy.Desktop.Core.Modules.Expiry;
 using Pharmacy.Desktop.Core.Modules.StockCount;
 using Pharmacy.Desktop.Core.Modules.Shell;
 using Pharmacy.Desktop.Core.Navigation;
@@ -72,7 +73,7 @@ public static class ScreenshotHarness
             UserId = Guid.NewGuid(),
             Username = "admin",
             FullName = "System Administrator",
-            Permissions = ["users.manage", "medicines.view"],
+            Permissions = ["users.manage", "medicines.view", "inventory.adjust", "purchases.create"],
             DefaultBranchId = Guid.NewGuid(),
             ExpiresAt = DateTimeOffset.Now.AddHours(8)
         };
@@ -117,6 +118,24 @@ public static class ScreenshotHarness
                 sale.CustomerName = "Ahmed Gamal";
                 sale.Discount = 0.50m;
                 sale.Tendered = 10;
+
+                // Show the unit picker doing its job: the first line sold by the box, with the price
+                // converted and the balance reading in boxes, and the cursor sitting in the unit cell.
+                if (sale.Cart.Count > 0)
+                {
+                    var line = sale.Cart[0];
+                    var box = line.UnitOptions.FirstOrDefault(unit => unit.Name == "Box");
+                    if (box is not null)
+                    {
+                        line.SelectedUnit = box;
+                        line.Units = 1;
+                    }
+
+                    if (saleNavigation.CurrentContent is SaleView view)
+                    {
+                        view.FocusCell(0, 1);
+                    }
+                }
             }
         });
         saleShellViewModel.Dispose();
@@ -218,6 +237,44 @@ public static class ScreenshotHarness
         var dialog = new CustomerDialog { DataContext = dialogEditor };
         Render(dialog, 640, 430, Path.Combine(directory, "10-customer-dialog-en.png"));
 
+        var ordersNavigation = new NavigationService();
+        ModuleRegistry.Register(ordersNavigation, apiClient, loc);
+        var ordersShellViewModel = new ShellViewModel(AppConfig.FromEnvironment(), session, ordersNavigation, loc, new DemoApiClient());
+        var ordersWindow = new ShellWindow { DataContext = ordersShellViewModel };
+
+        await RenderAsync(ordersWindow, 1280, 760, Path.Combine(directory, "12-orders-en.png"), async () =>
+        {
+            ordersNavigation.Select("purchases.orders");
+            if (ordersNavigation.CurrentContent is OrdersView { DataContext: OrdersViewModel orders })
+            {
+                await orders.LoadAsync();
+                orders.SelectedOrder = orders.Orders.FirstOrDefault(order => order.Status == "PARTIALLY_RECEIVED")
+                                       ?? orders.Orders.FirstOrDefault();
+                await orders.LoadSelectedOrderAsync();
+                if (orders.ReceiveLines.Count > 0)
+                {
+                    orders.ReceiveLines[0].BatchNumber = "B2612";
+                    orders.ReceiveLines[0].BonusQuantity = 2;
+                    orders.ReceiveLines[0].ShelfLocation = "A-03";
+                }
+
+                orders.SupplierInvoiceNumber = "INV-8891";
+                orders.SupplierInvoiceDateText = "2026-12-21";
+                orders.SelectedTab = 1;
+                await Task.Delay(100);
+            }
+        });
+        ordersShellViewModel.Dispose();
+        var statementCustomer = (await apiClient.GetCustomersAsync(null, CancellationToken.None)).Value?.FirstOrDefault();
+        if (statementCustomer is not null)
+        {
+            var statementEditor = new CustomerEditViewModel(apiClient, loc, statementCustomer);
+            statementEditor.TabIndex = 4;
+            statementEditor.LoadStatementAsync().GetAwaiter().GetResult();
+            var statementDialog = new CustomerDialog { DataContext = statementEditor };
+            Render(statementDialog, 640, 430, Path.Combine(directory, "10b-customer-statement-en.png"));
+        }
+
         var productNavigation = new NavigationService();
         ModuleRegistry.Register(productNavigation, apiClient, loc);
         var productShellViewModel = new ShellViewModel(AppConfig.FromEnvironment(), session, productNavigation, loc, new DemoApiClient());
@@ -266,6 +323,47 @@ public static class ScreenshotHarness
             }
         });
         stockShellViewModel.Dispose();
+
+        // The parked state: a count that found differences waits for the person named to approve it.
+        var approvalNavigation = new NavigationService();
+        ModuleRegistry.Register(approvalNavigation, apiClient, loc);
+        var approvalShellViewModel = new ShellViewModel(AppConfig.FromEnvironment(), session, approvalNavigation, loc, new DemoApiClient());
+        var approvalWindow = new ShellWindow { DataContext = approvalShellViewModel };
+
+        await RenderAsync(approvalWindow, 1280, 760, Path.Combine(directory, "14-stockcount-approval-en.png"), async () =>
+        {
+            approvalNavigation.Select("inventory.count");
+            if (approvalNavigation.CurrentContent is StockCountView { DataContext: StockCountViewModel stock })
+            {
+                stock.Scope = "Front shelf, antibiotics";
+                stock.SearchText = "Panadol";
+                await stock.SearchAsync();
+                stock.Lines[0].CountedQuantity = stock.Lines[0].SystemQuantity - 3;
+                await stock.StartAsync();
+                await stock.LoadApproversAsync();
+                stock.SelectedApprover = stock.Approvers.FirstOrDefault(approver => approver.Username != "admin");
+                await stock.PostAsync();
+            }
+        });
+        approvalShellViewModel.Dispose();
+
+        // The expiry screen: three horizons, what each batch cost, and the actions a row offers.
+        var expiryNavigation = new NavigationService();
+        ModuleRegistry.Register(expiryNavigation, apiClient, loc);
+        var expiryShellViewModel = new ShellViewModel(AppConfig.FromEnvironment(), session, expiryNavigation, loc, new DemoApiClient());
+        var expiryWindow = new ShellWindow { DataContext = expiryShellViewModel };
+
+        await RenderAsync(expiryWindow, 1280, 760, Path.Combine(directory, "15-expiry-en.png"), async () =>
+        {
+            expiryNavigation.Select("inventory.expiry");
+            if (expiryNavigation.CurrentContent is ExpiryView { DataContext: ExpiryViewModel expiry })
+            {
+                expiry.Reason = "Short expiry";
+                await expiry.LoadAsync();
+                expiry.Horizons[0].SelectedRow = expiry.Horizons[0].Rows.FirstOrDefault();
+            }
+        });
+        expiryShellViewModel.Dispose();
         var dashboardNavigation = new NavigationService();
         ModuleRegistry.Register(dashboardNavigation, apiClient, loc);
         var dashboardShellViewModel = new ShellViewModel(AppConfig.FromEnvironment(), session, dashboardNavigation, loc, new DemoApiClient());
@@ -298,26 +396,7 @@ public static class ScreenshotHarness
 
             await Task.Delay(150);
         });
-        reportsShellViewModel.Dispose();
-        var ordersNavigation = new NavigationService();
-        ModuleRegistry.Register(ordersNavigation, apiClient, loc);
-        var ordersShellViewModel = new ShellViewModel(AppConfig.FromEnvironment(), session, ordersNavigation, loc, new DemoApiClient());
-        var ordersWindow = new ShellWindow { DataContext = ordersShellViewModel };
-
-        await RenderAsync(ordersWindow, 1280, 760, Path.Combine(directory, "12-orders-en.png"), async () =>
-        {
-            ordersNavigation.Select("purchases.orders");
-            if (ordersNavigation.CurrentContent is OrdersView { DataContext: OrdersViewModel orders })
-            {
-                await orders.LoadAsync();
-                orders.SelectedOrder = orders.Orders.FirstOrDefault(order => order.Status == "PARTIALLY_RECEIVED")
-                                       ?? orders.Orders.FirstOrDefault();
-                await orders.LoadSelectedOrderAsync();
-                orders.SelectedTab = 1;
-            }
-        });
-        ordersShellViewModel.Dispose();
-        var prescriptionNavigation = new NavigationService();
+        reportsShellViewModel.Dispose();        var prescriptionNavigation = new NavigationService();
         ModuleRegistry.Register(prescriptionNavigation, apiClient, loc);
         var prescriptionShell = new ShellViewModel(AppConfig.FromEnvironment(), session, prescriptionNavigation, loc, new DemoApiClient());
         var prescriptionWindow = new ShellWindow { DataContext = prescriptionShell };

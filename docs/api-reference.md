@@ -22,13 +22,16 @@ Conventions:
 | `POST /purchase-orders` | POST | `/purchase-orders` | `purchases.create` | Raise a purchase order with lines | `PurchaseOrderRequest` | 201 with the created record, or 200 for actions | `INVALID_REQUEST`, `NOT_ALLOWED`, `NOT_FOUND` |
 | `GET /purchase-orders` | GET | `/purchase-orders?status=&supplierId=&from=&to=&page=&pageSize=` | `purchases.create` | Paged purchase orders for the branch | - | 200 `PagedResult<PurchaseOrderRow>` | `NOT_ALLOWED` |
 | `GET /purchase-orders/{id}` | GET | `/purchase-orders/{id}` | `purchases.create` | One purchase order with its lines and received quantities | - | 200 `{ order, lines }` | `NOT_ALLOWED`, `NOT_FOUND` |
-| `POST /purchase-orders/{id}/receive` | POST | `/purchase-orders/{id}/receive` | `purchases.receive` | Receive lines into batches and stock in one transaction | `ReceiveOrderRequest` | 200 receipt with `purchaseOrderStatus` and `outstandingQuantity` | `INVALID_REQUEST`, `INVALID_STATE`, `OVER_RECEIPT`, `NOT_FOUND` |
+| `POST /traceability/batches/{id}/release` | POST | `/traceability/batches/{id}/release` | `inventory.adjust` | Undo a quarantine taken by mistake: the batch goes back on sale and the units come back | `{ reason }` | 200 with `{ id, batchNumber, status, restored, reason }` | `NOT_FOUND`, `NOT_QUARANTINED` |
 | `GET /supplier-returns` | GET | `/supplier-returns?supplierId=&from=&to=&page=&pageSize=` | `purchases.create` | Paged supplier returns | - | 200 `PagedResult<SupplierReturnRow>` | `NOT_ALLOWED` |
 | `GET /suppliers` | GET | `/suppliers?q=&page=&pageSize=` | `inventory.view` | Suppliers with phone, tax number and ledger balance | - | 200 `PagedResult<SupplierRow>` | `NOT_ALLOWED` |
-| `POST /supplier-returns` | POST | `/supplier-returns` | `purchases.create` | Return stock to a supplier | `SupplierReturnRequest` | 201 with the created record, or 200 for actions | `INVALID_REQUEST`, `NOT_ALLOWED`, `OUT_OF_STOCK` |
+| `POST /supplier-returns` | POST | `/supplier-returns` | `purchases.create` | Return stock to a supplier. With `draft: true` it writes a draft that moves nothing; without it the return posts at once and the stock leaves | `SupplierReturnRequest` | 201 with the created record, or 200 for actions | `INVALID_REQUEST`, `NOT_ALLOWED`, `OUT_OF_STOCK` |
+| `POST /supplier-returns/{id:guid}/post` | POST | `/supplier-returns/{id:guid}/post` | `purchases.create` | Post a draft supplier return: the stock leaves the shelf and the supplier credit is recorded. A posted return cannot be posted twice | - | 200 with the return | `INVALID_REQUEST`, `NOT_A_DRAFT`, `NOT_ALLOWED`, `NOT_FOUND`, `OUT_OF_STOCK` |
+| `PUT /supplier-returns/{id:guid}` | PUT | `/supplier-returns/{id:guid}` | `purchases.create` | Replace a draft's reason and lines. Only a draft can be edited | `SupplierReturnDraftUpdate` | 200 with the return | `INVALID_REQUEST`, `NOT_A_DRAFT`, `NOT_ALLOWED`, `NOT_FOUND` |
+| `DELETE /supplier-returns/{id:guid}` | DELETE | `/supplier-returns/{id:guid}` | `purchases.create` | Delete a draft supplier return. Only a draft can be deleted, and nothing moves | - | 200 `{ id, deleted }` | `NOT_A_DRAFT`, `NOT_ALLOWED`, `NOT_FOUND` |
 | `POST /batches/{id:guid}/recall` | POST | `/batches/{id:guid}/recall` | `inventory.adjust` | Recall a batch and block it from sale | `RecallRequest` | 201 with the created record, or 200 for actions | `ALREADY_RECALLED`, `NOT_ALLOWED`, `NOT_FOUND` |
 | `GET /products/{id:guid}/alternatives` | GET | `/products/{id:guid}/alternatives` | `medicines.view` | Same-ingredient alternatives with stock | - | 200 with the rows, or `{ items: [...] }` for lists | `NOT_ALLOWED`, `NOT_FOUND` |
-| `GET /reports/{name}` | GET | `/reports/{name}` | `sales.view` | Named report: `sales-summary`, `stock-on-hand`, `expiry` (with `days`, default 90) and `profit`, both dated reports taking `from` and `to` | - | 200 with `{ report, rows }` | `NOT_ALLOWED`, `NOT_FOUND` |
+| `GET /reports/{name}` | GET | `/reports/{name}` | `sales.view` | Named report: `sales-summary`, `stock-on-hand`, `expiry` (with `days`, default 90, one row per batch carrying `batchId`, `unitCost`, `status` and `daysLeft` so a row can be acted on) and `profit`, both dated reports taking `from` and `to` | - | 200 with `{ report, rows }` | `NOT_ALLOWED`, `NOT_FOUND` |
 | `POST /sales` | POST | `/sales` | `sales.create` | Create a sale and take payment | `SaleRequest` | 201 with the created record, or 200 for actions | `BATCH_EXPIRED`, `INVALID_REQUEST`, `NOT_ALLOWED`, `NOT_FOUND`, `OUT_OF_STOCK`, `PRESCRIPTION_REQUIRED`, `SHIFT_CLOSED` |
 | `GET /sales` | GET | `/sales` | `sales.view` | Find sales by register or receipt number | - | 200 with the rows, or `{ items: [...] }` for lists | `NOT_ALLOWED` |
 | `GET /sales/{id:guid}` | GET | `/sales/{id:guid}` | `sales.view` | One sale with its lines and payments | - | 200 with the rows, or `{ items: [...] }` for lists | `NOT_FOUND` |
@@ -37,8 +40,9 @@ Conventions:
 | `POST /shifts/{id:guid}/close` | POST | `/shifts/{id:guid}/close` | `sales.create` | Close a shift and record the counted cash | `CloseShiftRequest` | 201 with the created record, or 200 for actions | `INVALID_REQUEST`, `NOT_ALLOWED`, `NOT_FOUND`, `SHIFT_ALREADY_CLOSED` |
 | `GET /shifts/current` | GET | `/shifts/current` | `sales.view` | The signed-in user's open shift | - | 200 with the rows, or `{ items: [...] }` for lists | `NOT_ALLOWED`, `NO_OPEN_SHIFT` |
 | `POST /stock-adjustments` | POST | `/stock-adjustments` | `inventory.adjust` | Adjust or destroy stock with a reason | `StockAdjustmentRequest` | 201 with the created record, or 200 for actions | `INVALID_REQUEST`, `NOT_ALLOWED` |
-| `POST /stock-counts` | POST | `/stock-counts` | `inventory.adjust` | Start a stock count with counted quantities | `StockCountRequest` | 201 with the created record, or 200 for actions | `INVALID_REQUEST`, `NOT_ALLOWED` |
-| `POST /stock-counts/{id:guid}/post` | POST | `/stock-counts/{id:guid}/post` | `inventory.adjust` | Post the differences of a count | - | 201 with the created record, or 200 for actions | `COUNT_ALREADY_POSTED`, `NOT_ALLOWED`, `NOT_FOUND` |
+| `POST /stock-counts` | POST | `/stock-counts` | `inventory.adjust` | Start a stock count with counted quantities, or a recount of another count's variances with `parentCountId` | `StockCountRequest` | 201 with the created record, or 200 for actions | `ALREADY_RECOUNTED`, `INVALID_REQUEST`, `NOT_ALLOWED`, `NOT_FOUND`, `PARENT_NOT_OPEN` |
+| `POST /stock-counts/{id:guid}/post` | POST | `/stock-counts/{id:guid}/post` | `inventory.adjust` | Post a count: a count with any difference parks in `PENDING_APPROVAL` for the named approver and moves no stock; a count with no difference applies at once | `{ approverId }` | 201 with the created record, or 200 for actions | `APPROVER_REQUIRED`, `AWAITING_APPROVAL`, `COUNT_ALREADY_POSTED`, `NOT_ALLOWED`, `NOT_FOUND`, `SELF_APPROVAL`, `SUPERSEDED` |
+| `POST /stock-counts/{id:guid}/approve` | POST | `/stock-counts/{id:guid}/approve` | `inventory.approve_adjustment` | The named approver applies a parked count's differences and closes its original as superseded | - | 200 with the count | `NOT_ALLOWED`, `NOT_FOUND`, `NOT_PENDING_APPROVAL`, `NOT_THE_APPROVER`, `SELF_APPROVAL`, `SUPERSEDED` |
 | `GET /stock-counts/{id:guid}` | GET | `/stock-counts/{id:guid}` | `inventory.view` | One count with its differences | - | 200 with the rows, or `{ items: [...] }` for lists | `NOT_FOUND` |
 
 ## Added after the first alignment
@@ -70,6 +74,7 @@ expired less what is reserved; `quarantined` covers quarantined and recalled bat
 their expiry date. Quarantined and expired units are also part of `onHand`, so the columns are not additive.
 `GET /reports/expiry` takes `days` (default 90) and lists the batches that run out inside that window.
 
+<<<<<<< HEAD
 Changing a product's `sellingPrice` on `PUT /products/{id}` needs `priceChangeReason` and the
 `medicines.change_price` permission. Without the reason the route answers 400 `PRICE_REASON_REQUIRED`; without
 the permission, 403 `PRICE_PERMISSION_REQUIRED`. The change is written to `medicine_price_history` with the old
@@ -83,6 +88,12 @@ A product carries a default shelf as `defaultLocationCode` on `GET /products`, `
 been used is created as a `storage_locations` row for the user's branch, the same rule the goods receipt route
 applies to a line's `locationCode`. The desktop receiving screen prefills each line from it and the receiver can
 still override the shelf per line, so one delivery can be put away on several shelves.
+=======
+A stock count records the person who counted it (`counted_by`) when it is created, and posting names the
+approver in `{ "approverId": "..." }`. The approver has to be an active user other than the counter; the
+schema's `CHECK (approved_by <> counted_by)` is what that enforces. A count posted without an approver by the
+person who counted it answers 409 `APPROVER_REQUIRED`, and naming the counter answers 409 `SELF_APPROVAL`.
+>>>>>>> origin/main
 
 Consumption is computed from the sale lines and the posted returns every time it is read. It is defined as units sold in the window, minus units returned against those sales in the same window, divided by the days in the window, so returns reduce consumption and no cached counter can drift.
 
@@ -119,15 +130,14 @@ These are the places where the implementation knowingly differs from the documen
 `expectedDate`, `status`, `notes`, `total`) and `lines[]` (`lineId`, `productId`, `productName`, `unitId`,
 `quantity`, `unitCost`, `receivedQuantity`, `remainingQuantity`).
 
-`POST /purchase-orders/{id}/receive` takes `lines[]` of `lineId`, `batchNumber`, `expiry`, `quantity`,
-`unitCost`, optional `expiryPrecision`. It returns `id`, `receiptNumber`, `purchaseOrderId`, `status`
-(`POSTED`), `purchaseOrderStatus` (`PARTIALLY_RECEIVED` or `RECEIVED`), `outstandingQuantity` and the
-accepted `lines[]` (`lineId`, `productId`, `quantity`, `unitCost`). Over-receipt answers 409 `OVER_RECEIPT`
-with the outstanding quantity in the detail; a cancelled order answers 409 `INVALID_STATE`. Batches are
-created or reused on `(medicine_id, batch_number, expiration_date)`, stock balances are incremented and a
-`PURCHASE_RECEIPT` stock movement is written for every line, all in one transaction.
+Receiving is a goods receipt: `POST /goods-receipts` with `purchaseOrderNumber` is the only receive path,
+and it refuses an over-receipt with 409 `OVER_RECEIPT`.
 
 `SupplierReturnRow`: `id`, `number`, `returnType`, `supplierId`, `supplierName`, `returnDate`, `status`, `totalCredit`.
 
 `SupplierRow`: `id`, `supplierCode`, `name`, `phone`, `taxRegNo`, `openingBalance`, `balance`
 (`balance` = opening balance + ledger credits - ledger debits).
+
+`POST /goods-receipts` accepts `purchaseOrderNumber`; the receipt is linked to that order and the order's
+status is recomputed from received quantities inside the same transaction, so the response carries
+`purchaseOrderId` and `purchaseOrderStatus` (`PARTIALLY_RECEIVED` or `RECEIVED`).
