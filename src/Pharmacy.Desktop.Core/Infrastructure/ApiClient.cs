@@ -543,11 +543,11 @@ public sealed class ApiClient(HttpClient httpClient, SessionStore sessionStore) 
         var response = await SendAsync(HttpMethod.Post, "/stock-counts", body, cancellationToken);
         if (!response.IsSuccessStatusCode)
         {
-            return ApiResult<StockCountDetailDto>.Fail(await ReadErrorAsync(response, cancellationToken), (int)response.StatusCode);
+            return ApiResult<StockCountDetailDto>.Fail(await ReadProblemAsync(response, cancellationToken), (int)response.StatusCode);
         }
 
         using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
-        return ApiResult<StockCountDetailDto>.Ok(ReadStockCount(document.RootElement), 201);
+        return ApiResult<StockCountDetailDto>.Ok(ReadStockCount(document.RootElement), (int)response.StatusCode);
     }
 
     public async Task<ApiResult<StockCountDetailDto>> PostStockCountAsync(Guid stockCountId, CancellationToken cancellationToken)
@@ -555,11 +555,11 @@ public sealed class ApiClient(HttpClient httpClient, SessionStore sessionStore) 
         var response = await SendAsync(HttpMethod.Post, $"/stock-counts/{stockCountId}/post", null, cancellationToken);
         if (!response.IsSuccessStatusCode)
         {
-            return ApiResult<StockCountDetailDto>.Fail(await ReadErrorAsync(response, cancellationToken), (int)response.StatusCode);
+            return ApiResult<StockCountDetailDto>.Fail(await ReadProblemAsync(response, cancellationToken), (int)response.StatusCode);
         }
 
         using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
-        return ApiResult<StockCountDetailDto>.Ok(ReadStockCount(document.RootElement), 200);
+        return ApiResult<StockCountDetailDto>.Ok(ReadStockCount(document.RootElement), (int)response.StatusCode);
     }
 
     public async Task<ApiResult<StockCountDetailDto>> GetStockCountAsync(Guid stockCountId, CancellationToken cancellationToken)
@@ -567,11 +567,38 @@ public sealed class ApiClient(HttpClient httpClient, SessionStore sessionStore) 
         var response = await SendAsync(HttpMethod.Get, $"/stock-counts/{stockCountId}", null, cancellationToken);
         if (!response.IsSuccessStatusCode)
         {
-            return ApiResult<StockCountDetailDto>.Fail(await ReadErrorAsync(response, cancellationToken), (int)response.StatusCode);
+            return ApiResult<StockCountDetailDto>.Fail(await ReadProblemAsync(response, cancellationToken), (int)response.StatusCode);
         }
 
         using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
         return ApiResult<StockCountDetailDto>.Ok(ReadStockCount(document.RootElement), 200);
+    }
+
+    /// <summary>
+    /// RFC 9457 problem details carry the message in `detail`, not `message`, so the stock count calls
+    /// read that too: the screen shows what the server said rather than the HTTP reason phrase.
+    /// </summary>
+    private static async Task<ApiErrorBody> ReadProblemAsync(HttpResponseMessage response, CancellationToken cancellationToken)
+    {
+        var body = await response.Content.ReadAsStringAsync(cancellationToken);
+        if (string.IsNullOrWhiteSpace(body))
+        {
+            return new ApiErrorBody(null, response.ReasonPhrase, null);
+        }
+
+        try
+        {
+            using var document = JsonDocument.Parse(body);
+            var root = document.RootElement;
+            return new ApiErrorBody(
+                ReadString(root, "code"),
+                ReadString(root, "detail", "message") ?? response.ReasonPhrase,
+                ReadString(root, "messageAr", "message_ar"));
+        }
+        catch (JsonException)
+        {
+            return new ApiErrorBody(null, response.ReasonPhrase, null);
+        }
     }
 
     private static StockCountDetailDto ReadStockCount(JsonElement element)
