@@ -51,10 +51,13 @@
             <Border Grid.Column="0" Margin="0,0,10,0" Background="White" BorderBrush="#D5DDEA" BorderThickness="1" CornerRadius="4">
                 <DataGrid AutoGenerateColumns="False" HeadersVisibility="Column" GridLinesVisibility="Horizontal"
                           Background="Transparent" BorderThickness="0" RowHeight="32"
+                          HorizontalScrollBarVisibility="Auto"
                           ItemsSource="{Binding Lines}">
                     <DataGrid.Columns>
-                        <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.nameAr]}" Binding="{Binding NameAr}" Width="*" IsReadOnly="True" />
-                        <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.sold]}" Binding="{Binding SoldLabel}" Width="110" IsReadOnly="True">
+                        <!-- Each column is wide enough for its own header: the Arabic-name column was a star
+                             column that collapsed, so the header read "Ar" and "Return qty" read "Ret...". -->
+                        <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.nameAr]}" Binding="{Binding NameAr}" Width="*" MinWidth="220" IsReadOnly="True" />
+                        <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.sold]}" Binding="{Binding SoldLabel}" Width="130" MinWidth="130" IsReadOnly="True">
                             <DataGridTextColumn.ElementStyle>
                                 <Style TargetType="TextBlock">
                                     <Setter Property="FlowDirection" Value="LeftToRight" />
@@ -62,7 +65,7 @@
                                 </Style>
                             </DataGridTextColumn.ElementStyle>
                         </DataGridTextColumn>
-                        <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.returnQty]}" Binding="{Binding Quantity, UpdateSourceTrigger=PropertyChanged, StringFormat={}{0:0.###}}" Width="110">
+                        <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.returnQty]}" Binding="{Binding Quantity, UpdateSourceTrigger=PropertyChanged, StringFormat={}{0:0.###}}" Width="130" MinWidth="130">
                             <DataGridTextColumn.ElementStyle>
                                 <Style TargetType="TextBlock">
                                     <Setter Property="FlowDirection" Value="LeftToRight" />
@@ -71,7 +74,7 @@
                             </DataGridTextColumn.ElementStyle>
                         </DataGridTextColumn>
                         <DataGridCheckBoxColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[return.restock]}" Binding="{Binding Restockable, UpdateSourceTrigger=PropertyChanged}" Width="90" />
-                        <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[return.refund]}" Binding="{Binding Refund, StringFormat={}{0:0.00}}" Width="90" IsReadOnly="True">
+                        <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[return.refund]}" Binding="{Binding Refund, StringFormat={}{0:0.00}}" Width="110" MinWidth="110" IsReadOnly="True">
                             <DataGridTextColumn.ElementStyle>
                                 <Style TargetType="TextBlock">
                                     <Setter Property="FlowDirection" Value="LeftToRight" />
