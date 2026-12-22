@@ -46,7 +46,14 @@ public static class ModuleRegistry
             () => new ShiftView { DataContext = new ShiftViewModel(apiClient, loc) }));
 
         navigation.Register(new ScreenDefinition("purchases.receiving", "menu.receiving",
-            () => new ReceivingView { DataContext = new ReceivingViewModel(apiClient, loc) }));
+            () => new ReceivingView
+            {
+                DataContext = new ReceivingViewModel(apiClient, loc,
+                    new Pharmacy.Desktop.Core.Data.ReceivingGateway(apiClient,
+                        () => new Pharmacy.Infrastructure.Persistence.EfSaleRepository(AppHost.Database.CreateContext()),
+                        () => new Pharmacy.Infrastructure.Persistence.EfReceivingRepository(AppHost.Database.CreateContext()),
+                        AppHost.Session))
+            }));
 
         navigation.Register(new ScreenDefinition("purchases.orders", "menu.purchases",
             () => new OrdersView
