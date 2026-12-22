@@ -17,6 +17,23 @@ public sealed class ReportsViewModelTests
     }
 
     [Fact]
+    public async Task The_stock_report_separates_what_is_on_the_shelf_from_what_can_be_sold()
+    {
+        var viewModel = Create(Today);
+
+        await viewModel.LoadAsync();
+
+        Assert.NotEmpty(viewModel.StockRows);
+        Assert.All(viewModel.StockRows, row => Assert.True(row.Available <= row.OnHand));
+        Assert.Contains(viewModel.StockRows, row => row.Quarantined > 0);
+        Assert.Contains(viewModel.StockRows, row => row.Expired > 0);
+
+        // Short of the minimum is judged on what can be sold, so a quarantined or expired batch cannot hide it.
+        var expected = viewModel.StockRows.Count(row => row.Available <= row.MinimumStock && row.MinimumStock > 0);
+        Assert.Equal(expected.ToString(CultureInfo.InvariantCulture), viewModel.StockBelowMinimumLabel);
+    }
+
+    [Fact]
     public void The_default_range_covers_the_last_thirty_days()
     {
         var viewModel = Create(Today);
