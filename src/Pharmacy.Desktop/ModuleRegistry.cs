@@ -1,5 +1,6 @@
 ﻿using Pharmacy.Desktop.Core.Infrastructure;
 using Pharmacy.Desktop.Core.Localization;
+using Pharmacy.Desktop.Core.Modules.Backup;
 using Pharmacy.Desktop.Core.Modules.BasicData;
 using Pharmacy.Desktop.Core.Modules.Admin;
 using Pharmacy.Desktop.Core.Modules.Cash;
@@ -121,6 +122,16 @@ public static class ModuleRegistry
             () => new ReportsView { DataContext = new ReportsViewModel(apiClient, loc) }));
         navigation.Register(new ScreenDefinition("settings.general", "menu.settings",
             () => new AdminView { DataContext = new AdminViewModel(apiClient, loc, AppHost.Config.ApiBaseUrl, AppHost.Config.Version) }));
+        navigation.Register(new ScreenDefinition("system.backup", "backup.title", () => new BackupView
+        {
+            DataContext = new BackupViewModel(
+                new BackupApiClient(new System.Net.Http.HttpClient
+                {
+                    BaseAddress = new Uri(AppHost.Config.ApiBaseUrl.TrimEnd('/') + "/"),
+                    Timeout = TimeSpan.FromMinutes(5)
+                }, AppHost.Sessions),
+                loc)
+        }));
         navigation.Register(new ScreenDefinition("inventory.count", "menu.stockcount",
             () => new StockCountView
             {
