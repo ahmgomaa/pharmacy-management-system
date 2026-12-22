@@ -457,20 +457,28 @@ public static class ScreenshotHarness
         editor.RefillsAllowed = 2;
         var editorDialog = new PrescriptionDialog { DataContext = editor };
 
-        await RenderAsync(editorDialog, 1280, 760, Path.Combine(directory, "18-prescription-entry-en.png"), async () =>
+        // The dialog is a window, and the capture desktop is smaller than the app window, so the window would
+        // be clamped. Its content is rendered on its own at the full size instead.
+        editorDialog.Show();
+        editorDialog.UpdateLayout();
+        editor.MedicineQuery = "Panadol";
+        await editor.AddMedicineAsync();
+        editor.MedicineQuery = "Tramal";
+        await editor.AddMedicineAsync();
+        foreach (var line in editor.Items)
         {
-            editor.MedicineQuery = "Panadol";
-            await editor.AddMedicineAsync();
-            editor.MedicineQuery = "Tramal";
-            await editor.AddMedicineAsync();
-            foreach (var line in editor.Items)
-            {
-                line.Dose = line.IsControlled ? "كبسولة" : "قرص";
-                line.Frequency = "كل 8 ساعات";
-                line.Duration = "5 أيام";
-                line.Instructions = line.IsControlled ? "عند اللزوم" : "بعد الأكل";
-            }
-        });
+            line.Dose = line.IsControlled ? "كبسولة" : "قرص";
+            line.Frequency = "كل 8 ساعات";
+            line.Duration = "5 أيام";
+            line.Instructions = line.IsControlled ? "عند اللزوم" : "بعد الأكل";
+        }
+
+        editorDialog.UpdateLayout();
+        var editorContent = (FrameworkElement)editorDialog.Content;
+        editorDialog.Content = null;
+        editorDialog.Close();
+        RenderElement(editorContent, 1280, 760, Path.Combine(directory, "18-prescription-entry-en.png"),
+            editorDialog.Background);
 
         var englishNavigation = new NavigationService();
         ModuleRegistry.Register(englishNavigation, apiClient, loc);
