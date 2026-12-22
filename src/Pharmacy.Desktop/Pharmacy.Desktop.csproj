@@ -8,9 +8,10 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\Pharmacy.Desktop.Core\Pharmacy.Desktop.Core.csproj" />
-    <!-- The portable build carries no second executable: the reference data the installer used to run as a
-         console program is called from the program's own first run. -->
-    <ProjectReference Include="..\..\tools\Pharmacy.Seeder\Pharmacy.Seeder.csproj" />
+    <!-- The portable build carries no second executable, and a self-contained program cannot reference another
+         executable project, so the seeder's source is compiled into the program instead: one copy of the code,
+         called from the program's own first run, while the console project stays for the installer. -->
+    <Compile Include="..\..\tools\Pharmacy.Seeder\Seeder.cs" Link="Seeding\Seeder.cs" />
   </ItemGroup>
   <ItemGroup>
     <Resource Include="Assets\Fonts\GoogleSans.ttf" />
