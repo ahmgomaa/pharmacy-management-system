@@ -179,11 +179,15 @@ public sealed class ProductImportController(PmsDbContext db) : ControllerBase
             }
         }
 
-        var next = from + processed;
+        // The counter the loop walks with holds the rows it has passed, including the prefix before `from`, so
+        // what this batch actually processed is that count minus its own offset. Reporting the raw counter made
+        // every resume start at twice its offset and silently skip the rows in between.
+        var inBatch = Math.Max(0, processed - from);
+        var next = from + inBatch;
         return Ok(new
         {
             from,
-            processed,
+            processed = inBatch,
             next,
             hasMore = next < rows.Count - 1,
             added,

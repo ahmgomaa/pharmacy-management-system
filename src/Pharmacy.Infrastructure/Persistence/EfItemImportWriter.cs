@@ -52,7 +52,6 @@ public sealed class EfItemImportWriter(PmsDbContext db) : IItemImportWriter
         var added = 0;
         var skipped = 0;
         var failed = 0;
-        var processed = 0;
         var withPackSize = 0;
         var needsPackSize = 0;
         var packRows = new List<ImportPackRow>();
@@ -61,23 +60,21 @@ public sealed class EfItemImportWriter(PmsDbContext db) : IItemImportWriter
 
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
 
-        for (var index = 0; index < rows.Count; index++)
+        // The window is walked by index, and the count is of the rows this batch wrote, not of every row the
+        // loop has walked past: adding an offset to a counter that already held the skipped prefix doubled it
+        // on every resume, so the third batch started at twice its own offset and whole slices of the file
+        // were never read.
+        var inBatch = 0;
+        for (var index = from; index < rows.Count && inBatch < count; index++)
         {
+            cancellationToken.ThrowIfCancellationRequested();
+
             var row = rows[index];
+
+            // Only the rows in this window are classified, so the conflicts and the pack numbers this batch
+            // reports are its own and not the ones an earlier batch already showed.
             var status = ItemClassifier.Classify(row, known, seenBarcodes, conflicts, barcodePolicy);
-
-            if (processed < from)
-            {
-                processed++;
-                continue;
-            }
-
-            if (processed >= from + count)
-            {
-                break;
-            }
-
-            processed++;
+            inBatch++;
 
             if (status != ItemClassifier.AddStatus)
             {
@@ -105,9 +102,12 @@ public sealed class EfItemImportWriter(PmsDbContext db) : IItemImportWriter
                 added++;
                 ItemClassifier.CountPack(row, ref withPackSize, ref needsPackSize, packRows, needsRows);
             }
-            catch (Exception exception)
+            catch (Exception exception) when (exception is not OperationCanceledException)
             {
+                // Release as well as roll back: a savepoint that is only rolled back stays alive for the rest
+                // of the batch, so a file with many bad rows would carry one for each of them.
                 await db.Database.ExecuteSqlRawAsync($"ROLLBACK TO SAVEPOINT {savepoint}", cancellationToken);
+                await db.Database.ExecuteSqlRawAsync($"RELEASE SAVEPOINT {savepoint}", cancellationToken);
                 failed++;
                 failures.Add(new ImportFailure(row.RowNumber, exception.GetBaseException().Message));
             }
@@ -115,8 +115,8 @@ public sealed class EfItemImportWriter(PmsDbContext db) : IItemImportWriter
 
         await transaction.CommitAsync(cancellationToken);
 
-        var next = from + processed;
-        return new ItemImportBatch(from, processed, next, next < rows.Count, added, skipped, failed,
+        var next = from + inBatch;
+        return new ItemImportBatch(from, inBatch, next, next < rows.Count, added, skipped, failed,
             failures.Take(200).ToList(), conflicts.Count, conflicts, withPackSize, needsPackSize,
             packRows.Take(200).ToList(), needsRows.Take(200).ToList());
     }
