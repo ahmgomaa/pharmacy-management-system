@@ -1,7 +1,6 @@
 using System.Collections.ObjectModel;
 using Pharmacy.Application.Abstractions;
 using Pharmacy.Desktop.Core.Infrastructure;
-using Pharmacy.Desktop.Core.Localization;
 
 namespace Pharmacy.Desktop.Core.Modules.Receiving;
 
@@ -74,7 +73,6 @@ public sealed class ReceivingLineItem(MedicineDto product) : ObservableObject
         {
             if (SetProperty(ref _selectedUnit, value))
             {
-                OnPropertyChanged(nameof(UnitLabel));
                 OnPropertyChanged(nameof(BaseQuantity));
                 OnPropertyChanged(nameof(BaseUnitCost));
             }
@@ -130,25 +128,6 @@ public sealed class ReceivingLineItem(MedicineDto product) : ObservableObject
     }
 
     public decimal ReceivedQuantity => Quantity + Bonus;
-
-    /// <summary>
-    /// The unit the line was counted in, in the language on screen: a delivery of three boxes reads "Box"
-    /// beside the three, not a piece the receiver never typed.
-    /// </summary>
-    public string UnitLabel
-    {
-        get
-        {
-            if (_selectedUnit is not { } unit)
-            {
-                return Loc.Instance["column.piece"];
-            }
-
-            return Loc.Instance.IsArabic && !string.IsNullOrWhiteSpace(unit.NameAr)
-                ? unit.NameAr!
-                : unit.NameEn;
-        }
-    }
 
     public string CurrentBalanceLabel => string.Empty;
 }
