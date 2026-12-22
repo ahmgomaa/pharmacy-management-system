@@ -388,7 +388,10 @@ public sealed class ProductsViewModel : ObservableObject
             Batches.Add(batch);
         }
 
-        SelectedBatch = Batches.FirstOrDefault(row => row.Id == SelectedBatch?.Id) ?? Batches.FirstOrDefault();
+        // Nothing is preselected: quarantine acts on a row the operator picked, so an empty selection
+        // offers neither the reason box nor the button.
+        var keep = SelectedBatch?.Id;
+        SelectedBatch = keep is null ? null : Batches.FirstOrDefault(row => row.Id == keep);
     }
 
     /// <summary>Reads the full product so the dialog starts from the server's copy, not the grid row.</summary>

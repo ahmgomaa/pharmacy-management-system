@@ -158,6 +158,7 @@ public sealed class ProductsViewModelTests
         await viewModel.LoadAsync();
         viewModel.Selected = viewModel.Products[0];
         await viewModel.LoadBatchesAsync();
+        viewModel.SelectedBatch = viewModel.Batches.First();
 
         Assert.NotNull(viewModel.SelectedBatch);
         Assert.False(viewModel.CanQuarantine);
@@ -174,6 +175,7 @@ public sealed class ProductsViewModelTests
         await viewModel.LoadAsync();
         viewModel.Selected = viewModel.Products[0];
         await viewModel.LoadBatchesAsync();
+        viewModel.SelectedBatch = viewModel.Batches.First();
 
         viewModel.QuarantineReason = "Damaged cold chain";
         await viewModel.QuarantineAsync();
@@ -192,6 +194,7 @@ public sealed class ProductsViewModelTests
         await viewModel.LoadAsync();
         viewModel.Selected = viewModel.Products[0];
         await viewModel.LoadBatchesAsync();
+        viewModel.SelectedBatch = viewModel.Batches.First();
 
         viewModel.QuarantineReason = "Authority request";
         await viewModel.QuarantineAsync();
@@ -221,10 +224,13 @@ public sealed class ProductsViewModelTests
         viewModel.Selected = viewModel.Products[0];
         await viewModel.LoadBatchesAsync();
 
-        Assert.True(viewModel.ShowQuarantineReason);
-
-        viewModel.SelectedBatch = null;
+        // Loading the batches preselects nothing, so quarantine offers nothing until a row is picked.
+        Assert.Null(viewModel.SelectedBatch);
         Assert.False(viewModel.ShowQuarantineReason);
+        Assert.False(viewModel.CanQuarantine);
+
+        viewModel.SelectedBatch = viewModel.Batches.First();
+        Assert.True(viewModel.ShowQuarantineReason);
     }
 
     [Fact]
