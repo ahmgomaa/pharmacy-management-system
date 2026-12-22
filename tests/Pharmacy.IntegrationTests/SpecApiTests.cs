@@ -60,6 +60,7 @@ public sealed class SpecApiTests(ApiFactory factory) : IClassFixture<ApiFactory>
             nameAr = "صنف اختبار معدل",
             unitsPerPack = 20,
             sellingPrice = 30m,
+            priceChangeReason = "Test repricing",
             rowVersion = 1
         };
         var updated = await client.PutAsJsonAsync($"/products/{id}", updateBody);

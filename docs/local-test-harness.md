@@ -55,6 +55,26 @@ psql -U postgres -d pms -v ON_ERROR_STOP=1 -q -f database/security/apply_pms_app
 
 Step 4 replaces the first of those two lines. The second is unchanged.
 
+**Connect to `pms` first.** `psql -d pms` above does that for the shell. If you apply the schema from Python
+with `srv.psql(...)`, that call lands in the `postgres` database unless you say otherwise, and the schema then
+exists somewhere the tests never look. Either keep using the `psql` command above, or open the right
+database in the same call:
+
+```bash
+"$(python3 -c "import pgserver, pathlib; print(pathlib.Path(pgserver.__file__).parent / 'pginstall' / 'bin')")/psql" \
+  -h /tmp/pgdata2 -U postgres -d pms -v ON_ERROR_STOP=1 -q -f /tmp/schema_local.sql
+```
+
+The symptom of getting this wrong is a suite failing on constraints rather than on code: stock count tests
+failing because `parent_count_id` is missing, supplier returns failing because `DRAFT` is not allowed. That
+is a stale or wrong database, not a defect. Check which database you actually loaded before reading the
+failure as a bug:
+
+```bash
+psql -h /tmp/pgdata2 -U postgres -d pms -c "\d stock_counts" | head -20
+```
+
+
 ## 4. What the bundled server cannot do, and the workaround
 
 `pgserver`'s build has no `pgcrypto` and no `pg_trgm` control files, so these fail:

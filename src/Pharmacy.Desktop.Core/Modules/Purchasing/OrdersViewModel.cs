@@ -85,6 +85,7 @@ public sealed class OrdersViewModel : ObservableObject
 
         NewOrderLines.CollectionChanged += (_, _) => RaiseTotals();
         ReturnLines.CollectionChanged += (_, _) => RaiseTotals();
+        ReturnProductResults.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasReturnProductResults));
         Orders.CollectionChanged += (_, _) => RaiseTotals();
         Returns.CollectionChanged += (_, _) => RaiseTotals();
         ReceiveLines.CollectionChanged += (_, _) => OnPropertyChanged(nameof(ReceiveQuantity));
@@ -297,6 +298,8 @@ public sealed class OrdersViewModel : ObservableObject
     }
 
     public bool IsEditingDraft => _editingReturnId is not null;
+
+    public bool HasReturnProductResults => ReturnProductResults.Count > 0;
 
     public string ReturnEditorTitle => _editingReturnId is null
         ? _loc["orders.newReturn"]
@@ -1009,14 +1012,7 @@ public sealed class OrdersViewModel : ObservableObject
 
         ReturnReason = header.Reason;
         ReturnType = string.Equals(header.ReturnType, "EXPIRY", StringComparison.OrdinalIgnoreCase) ? "EXPIRY" : "STANDARD";
-        var supplier = Suppliers.FirstOrDefault(candidate => candidate.Id == header.SupplierId);
-        if (supplier is null && header.SupplierId != Guid.Empty)
-        {
-            supplier = new SupplierDto(header.SupplierId, string.Empty, header.SupplierName, null, null, 0m, 0m);
-            Suppliers.Insert(0, supplier);
-        }
-
-        _selectedReturnSupplier = supplier;
+        _selectedReturnSupplier = null;
         OnPropertyChanged(nameof(SelectedReturnSupplier));
         _editingReturnId = header.Id;
         OnPropertyChanged(nameof(IsEditingDraft));

@@ -81,6 +81,10 @@ public interface IApiClient : IMedicinesGateway
 
     Task<ApiResult<CustomerDto>> SaveCustomerAsync(CustomerWrite customer, CancellationToken cancellationToken);
 
+    Task<ApiResult<ProductEditDto>> GetProductAsync(Guid id, CancellationToken cancellationToken);
+
+    Task<ApiResult<ProductEditDto>> SaveProductAsync(ProductWrite product, CancellationToken cancellationToken);
+
     Task<ApiResult<CustomerStatementDto>> GetCustomerStatementAsync(Guid customerId, DateOnly from, DateOnly to,
         CancellationToken cancellationToken);
 
@@ -109,6 +113,13 @@ public interface IApiClient : IMedicinesGateway
     Task<ApiResult<StockCountDetailDto>> ApproveStockCountAsync(Guid stockCountId, CancellationToken cancellationToken);
 
     Task<ApiResult<StockCountDetailDto>> GetStockCountAsync(Guid stockCountId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Past counts, newest first, narrowed by a date range, a status or a word from the scope or the count
+    /// number. The screen uses it for the history list rather than keeping its own record of counts.
+    /// </summary>
+    Task<ApiResult<StockCountPage>> SearchStockCountsAsync(DateOnly? from, DateOnly? to, string? status, string? scope,
+        int page, int pageSize, CancellationToken cancellationToken);
     Task<ApiResult<IReadOnlyList<SalesSummaryRowDto>>> GetSalesSummaryAsync(DateOnly from, DateOnly to,
         CancellationToken cancellationToken);
 
@@ -149,6 +160,12 @@ public interface IApiClient : IMedicinesGateway
 
     Task<ApiResult<IReadOnlyList<ControlledRegisterEntryDto>>> GetControlledRegisterAsync(string? query,
         DateOnly? from, DateOnly? to, CancellationToken cancellationToken);
+
+    Task<ApiResult<IReadOnlyList<PatientSummaryDto>>> SearchPatientsAsync(string? query, CancellationToken cancellationToken);
+
+    Task<ApiResult<PatientCardDto>> GetPatientCardAsync(string key, CancellationToken cancellationToken);
+
+    Task<ApiResult<bool>> SavePatientNoteAsync(string key, string? note, CancellationToken cancellationToken);
 
     Task<ApiResult<AdminUserPage>> GetUsersAsync(string? query, int page, int pageSize, CancellationToken cancellationToken);
 

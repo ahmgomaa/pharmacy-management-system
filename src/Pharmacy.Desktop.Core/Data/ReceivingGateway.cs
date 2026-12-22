@@ -1,0 +1,134 @@
+using Pharmacy.Application.Abstractions;
+using Pharmacy.Desktop.Core.Infrastructure;
+
+namespace Pharmacy.Desktop.Core.Data;
+
+/// <summary>
+/// The receiving screen's adapter, the same shape as the till's: read from the database when it answers,
+/// keep the server path while it does not, and never fall back without saying why.
+/// </summary>
+public sealed class ReceivingGateway(
+    IApiClient apiClient,
+    Func<ISaleRepository>? saleRepositoryFactory,
+    Func<IReceivingRepository>? receivingRepositoryFactory,
+    SessionContext session,
+    Func<IReceivingWriteRepository>? writeRepositoryFactory = null)
+{
+    public string? UnavailableReason { get; private set; }
+
+    public async Task<ApiResult<IReadOnlyList<SupplierDto>>> GetSuppliersAsync(string? term,
+        CancellationToken cancellationToken)
+    {
+        if (await OpenAsync(cancellationToken) is not { } repository || session.BranchId is null)
+        {
+            return await apiClient.GetSuppliersAsync(term, cancellationToken);
+        }
+
+        var suppliers = await repository.ListSuppliersAsync(term, cancellationToken);
+        IReadOnlyList<SupplierDto> mapped = suppliers
+            .Select(supplier => new SupplierDto(supplier.Id, supplier.SupplierCode, supplier.Name, supplier.Phone,
+                supplier.TaxRegNo, supplier.Balance))
+            .ToList();
+        return ApiResult<IReadOnlyList<SupplierDto>>.Ok(mapped, 200);
+    }
+
+    public async Task<ApiResult<MedicinePage>> GetPageAsync(string? term, int page, int pageSize,
+        CancellationToken cancellationToken)
+    {
+        if (saleRepositoryFactory is null || session.BranchId is not { } branchId)
+        {
+            return await apiClient.GetPageAsync(term, page, pageSize, cancellationToken);
+        }
+
+        try
+        {
+            var saleRepository = saleRepositoryFactory();
+            if (!await saleRepository.CanReadAsync(cancellationToken))
+            {
+                UnavailableReason = saleRepository.Target;
+                return await apiClient.GetPageAsync(term, page, pageSize, cancellationToken);
+            }
+
+            var items = await saleRepository.SearchAsync(term, branchId, Math.Max(pageSize, 1), cancellationToken);
+            var mapped = items.Select(item => new MedicineDto(item.ProductId, item.Sku, item.NameAr, item.NameEn,
+                null, null, null, null, item.SellingPrice, item.RequiresPrescription, string.Empty, true)).ToList();
+            return ApiResult<MedicinePage>.Ok(new MedicinePage(mapped, page, pageSize, mapped.Count), 200);
+        }
+        catch (Exception exception)
+        {
+            UnavailableReason = exception.Message;
+            return await apiClient.GetPageAsync(term, page, pageSize, cancellationToken);
+        }
+    }
+
+    /// <summary>
+    /// Books a delivery in. The database takes it in process when it answers; while a screen has not moved
+    /// yet the server still does, and a database that fails mid-write reports its own refusal rather than
+    /// quietly retrying over HTTP, so a duplicate receipt cannot be created behind the operator's back.
+    /// </summary>
+    public async Task<ApiResult<GoodsReceiptResultDto>> PostAsync(Guid? supplierId,
+        IReadOnlyList<GoodsReceiptLineInput> lines, string? invoiceNumber, CancellationToken cancellationToken)
+    {
+        if (writeRepositoryFactory is null || session.BranchId is not { } branchId || session.UserId is not { } userId)
+        {
+            return await apiClient.CreateGoodsReceiptAsync(supplierId, lines, null, invoiceNumber, cancellationToken);
+        }
+
+        try
+        {
+            var repository = writeRepositoryFactory();
+            var request = new GoodsReceiptWriteRequest(branchId, userId, supplierId,
+                lines.Select(line => new GoodsReceiptWriteLine(line.ProductId, line.BatchNumber, line.ExpiryDate,
+                    line.Quantity, line.UnitCost, "MONTH", line.BonusQuantity, line.LocationCode)).ToList(),
+                SupplierInvoiceNumber: invoiceNumber);
+
+            var result = await repository.PostAsync(request, cancellationToken);
+            if (!result.Success)
+            {
+                return ApiResult<GoodsReceiptResultDto>.Fail(
+                    new ApiErrorBody(result.ErrorCode, result.ErrorMessage, null), result.StatusCode);
+            }
+
+            UnavailableReason = null;
+            return ApiResult<GoodsReceiptResultDto>.Ok(
+                new GoodsReceiptResultDto(result.ReceiptId, result.ReceiptNumber, result.Status, result.LineCount), 200);
+        }
+        catch (Exception exception)
+        {
+            UnavailableReason = exception.Message;
+            return await apiClient.CreateGoodsReceiptAsync(supplierId, lines, null, invoiceNumber, cancellationToken);
+        }
+    }
+
+    private async Task<IReceivingRepository?> OpenAsync(CancellationToken cancellationToken)
+    {
+        if (receivingRepositoryFactory is null)
+        {
+            return null;
+        }
+
+        if (session.BranchId is null)
+        {
+            UnavailableReason = "the session has no branch yet";
+            return null;
+        }
+
+        try
+        {
+            var repository = receivingRepositoryFactory();
+            if (await repository.CanReadAsync(cancellationToken))
+            {
+                UnavailableReason = null;
+                return repository;
+            }
+
+            UnavailableReason = repository.Target;
+            return null;
+        }
+        catch (Exception exception)
+        {
+            UnavailableReason = exception.Message;
+            return null;
+        }
+    }
+}

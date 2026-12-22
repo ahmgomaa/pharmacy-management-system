@@ -112,9 +112,17 @@ public sealed class PrescriptionsController(PmsDbContext db, ICurrentRequestCont
             return this.ProblemWithCode(StatusCodes.Status400BadRequest, "INVALID_REQUEST", "A prescription needs at least one item.");
         }
 
-        if (request.RefillsAllowed < 0)
+        if (request.RefillsAllowed is < 0 or > 99)
         {
-            return this.ProblemWithCode(StatusCodes.Status400BadRequest, "INVALID_REQUEST", "The refill count cannot be negative.");
+            return this.ProblemWithCode(StatusCodes.Status400BadRequest, "INVALID_REQUEST",
+                "The refill count has to be between 0 and 99.");
+        }
+
+        var prescriberLicense = string.IsNullOrWhiteSpace(request.PrescriberLicense) ? null : request.PrescriberLicense.Trim();
+        if (prescriberLicense is { Length: > 80 })
+        {
+            return this.ProblemWithCode(StatusCodes.Status400BadRequest, "INVALID_REQUEST",
+                "The prescriber's licence number is longer than 80 characters.");
         }
 
         var issueDate = request.IssueDate ?? DateOnly.FromDateTime(DateTime.UtcNow);
@@ -147,7 +155,7 @@ public sealed class PrescriptionsController(PmsDbContext db, ICurrentRequestCont
             }
 
             var medicine = await db.Database.SqlQuery<MedicineState>($"""
-                SELECT m.id AS "Id", m.name_en AS "NameEn"
+                SELECT m.id AS "Id", m.name_en AS "NameEn", m.controlled_class AS "ControlledClass"
                 FROM medicines m
                 WHERE m.id = {item.MedicineId} AND m.is_active
                 """).FirstOrDefaultAsync(cancellationToken);
@@ -158,7 +166,24 @@ public sealed class PrescriptionsController(PmsDbContext db, ICurrentRequestCont
                     "An item points at a medicine that does not exist or is not active.");
             }
 
-            items.Add(new PricedItem(medicine.Id, item.PrescribedQuantity, item.Instructions));
+            var dose = Clean(item.Dose);
+            var frequency = Clean(item.Frequency);
+            var duration = Clean(item.Duration);
+            if (dose is { Length: > 60 } || frequency is { Length: > 60 } || duration is { Length: > 60 })
+            {
+                return this.ProblemWithCode(StatusCodes.Status400BadRequest, "INVALID_REQUEST",
+                    "A dose, a frequency or a duration is longer than 60 characters.");
+            }
+
+            items.Add(new PricedItem(medicine.Id, item.PrescribedQuantity, Clean(item.Instructions, 250), dose,
+                frequency, duration, medicine.ControlledClass != "NONE"));
+        }
+
+        // The register row records the licence, so a controlled medicine cannot be prescribed without one.
+        if (prescriberLicense is null && items.Any(item => item.IsControlled))
+        {
+            return this.ProblemWithCode(StatusCodes.Status400BadRequest, "INVALID_REQUEST",
+                "A prescription that carries a controlled medicine needs the prescriber's licence number.");
         }
 
         var branchId = requestContext.BranchId.Value;
@@ -172,15 +197,17 @@ public sealed class PrescriptionsController(PmsDbContext db, ICurrentRequestCont
                                        prescriber_name, prescriber_license, issue_date, valid_until,
                                        refills_allowed, refills_used, status)
             VALUES ({prescriptionId}, {prescriptionNumber}, {branchId}, {request.CustomerId},
-                    {request.PatientName.Trim()}, {request.PrescriberName.Trim()}, {request.PrescriberLicense},
+                    {request.PatientName.Trim()}, {request.PrescriberName.Trim()}, {prescriberLicense},
                     {issueDate}, {validUntil}, {(short)request.RefillsAllowed}, 0, 'PENDING')
             """, cancellationToken);
 
         foreach (var item in items)
         {
             await db.Database.ExecuteSqlInterpolatedAsync($"""
-                INSERT INTO prescription_items (id, prescription_id, medicine_id, prescribed_quantity, dispensed_quantity, instructions)
-                VALUES ({Guid.NewGuid()}, {prescriptionId}, {item.MedicineId}, {item.Quantity}, 0, {item.Instructions})
+                INSERT INTO prescription_items (id, prescription_id, medicine_id, prescribed_quantity, dispensed_quantity,
+                                                instructions, dose, frequency, duration)
+                VALUES ({Guid.NewGuid()}, {prescriptionId}, {item.MedicineId}, {item.Quantity}, 0, {item.Instructions},
+                        {item.Dose}, {item.Frequency}, {item.Duration})
                 """, cancellationToken);
         }
 
@@ -520,6 +547,9 @@ public sealed class PrescriptionsController(PmsDbContext db, ICurrentRequestCont
         return Ok(new { items, page, pageSize, totalCount = total });
     }
 
+    private static string? Clean(string? value, int max = 60) =>
+        string.IsNullOrWhiteSpace(value) ? null : value.Trim()[..Math.Min(value.Trim().Length, max)];
+
     private static (string Code, string Detail)? CheckState(PrescriptionState prescription)
     {
         if (prescription.Status == "REJECTED")
@@ -529,7 +559,8 @@ public sealed class PrescriptionsController(PmsDbContext db, ICurrentRequestCont
 
         if (prescription.Status == "EXHAUSTED")
         {
-            return ("PRESCRIPTION_EXHAUSTED", "This prescription has no refills left and everything on it was dispensed.");
+            return ("PRESCRIPTION_EXHAUSTED",
+                $"No refills left: {prescription.RefillsUsed} of {prescription.RefillsAllowed} refills used and everything on it was dispensed.");
         }
 
         if (prescription.Status == "EXPIRED" || prescription.ValidUntil < DateOnly.FromDateTime(DateTime.UtcNow))
@@ -628,7 +659,8 @@ public sealed class PrescriptionsController(PmsDbContext db, ICurrentRequestCont
                    m.name_en AS "NameEn", m.controlled_class AS "ControlledClass",
                    m.prescription_required AS "RequiresPrescription",
                    pi.prescribed_quantity AS "PrescribedQuantity", pi.dispensed_quantity AS "DispensedQuantity",
-                   pi.instructions AS "Instructions",
+                   pi.instructions AS "Instructions", pi.dose AS "Dose", pi.frequency AS "Frequency",
+                   pi.duration AS "Duration",
                    coalesce((SELECT sum(sb.on_hand) FROM stock_balances sb
                              JOIN batches b ON b.id = sb.batch_id
                              WHERE b.medicine_id = m.id AND sb.branch_id = {branchId}), 0)::numeric AS "OnHand"
@@ -641,7 +673,8 @@ public sealed class PrescriptionsController(PmsDbContext db, ICurrentRequestCont
         return new PrescriptionDetail(header, items);
     }
 
-    private sealed record PricedItem(Guid MedicineId, decimal Quantity, string? Instructions);
+    private sealed record PricedItem(Guid MedicineId, decimal Quantity, string? Instructions, string? Dose,
+        string? Frequency, string? Duration, bool IsControlled);
 
     private sealed record CartLine(Guid MedicineId, decimal Quantity, string NameEn);
 }
@@ -650,7 +683,8 @@ public sealed record PrescriptionWriteRequest(Guid? CustomerId, string PatientNa
     string? PrescriberLicense, DateOnly? IssueDate, DateOnly? ValidUntil, int RefillsAllowed,
     IReadOnlyList<PrescriptionItemRequest> Items);
 
-public sealed record PrescriptionItemRequest(Guid MedicineId, decimal PrescribedQuantity, string? Instructions);
+public sealed record PrescriptionItemRequest(Guid MedicineId, decimal PrescribedQuantity, string? Instructions,
+    string? Dose, string? Frequency, string? Duration);
 
 public sealed record DispenseRequest(Guid SaleId);
 
@@ -664,7 +698,7 @@ public sealed record PrescriptionRow(Guid Id, string PrescriptionNumber, Guid? C
 
 public sealed record PrescriptionItemRow(Guid Id, Guid MedicineId, string Sku, string NameAr, string NameEn,
     string ControlledClass, bool RequiresPrescription, decimal? PrescribedQuantity, decimal DispensedQuantity,
-    string? Instructions, decimal OnHand);
+    string? Instructions, string? Dose, string? Frequency, string? Duration, decimal OnHand);
 
 public sealed record PrescriptionDetail(PrescriptionRow Header, IReadOnlyList<PrescriptionItemRow> Items);
 
@@ -685,4 +719,4 @@ internal sealed record SaleLineState(Guid Id, Guid MedicineId, decimal Quantity,
 
 internal sealed record DispensedState(int Remaining, int Total);
 
-internal sealed record MedicineState(Guid Id, string NameEn);
+internal sealed record MedicineState(Guid Id, string NameEn, string ControlledClass);

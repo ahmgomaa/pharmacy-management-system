@@ -27,12 +27,25 @@ public sealed class BarcodeLabelTests(ApiFactory factory) : IClassFixture<ApiFac
         return client;
     }
 
-    private static async Task<Guid> FirstProductIdAsync(HttpClient client)
+    /// <summary>
+    /// Each test makes the item it needs, so it never depends on what another test or the seed data left
+    /// behind, and the result does not change with the order the suite runs in.
+    /// </summary>
+    private static async Task<Guid> CreateProductAsync(HttpClient client)
     {
-        var response = await client.GetAsync("/products?q=&page=1&pageSize=1");
+        var sku = "TST-" + Guid.NewGuid().ToString("N")[..12].ToUpperInvariant();
+        var response = await client.PostAsJsonAsync("/products", new
+        {
+            sku,
+            nameEn = "Test item " + sku,
+            nameAr = "صنف اختبار " + sku,
+            sellingPrice = 12.5m,
+            unitsPerPack = 1
+        });
+
         response.EnsureSuccessStatusCode();
         using var payload = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
-        return payload.RootElement.GetProperty("items")[0].GetProperty("id").GetGuid();
+        return payload.RootElement.GetProperty("id").GetGuid();
     }
 
     [Fact]
@@ -49,7 +62,7 @@ public sealed class BarcodeLabelTests(ApiFactory factory) : IClassFixture<ApiFac
     public async Task An_item_without_a_barcode_gets_one_and_keeps_it()
     {
         using var client = await CreateSignedInClientAsync();
-        var productId = await FirstProductIdAsync(client);
+        var productId = await CreateProductAsync(client);
 
         var first = await client.PostAsJsonAsync("/labels/products", new { productIds = new[] { productId } });
         first.EnsureSuccessStatusCode();
@@ -71,10 +84,38 @@ public sealed class BarcodeLabelTests(ApiFactory factory) : IClassFixture<ApiFac
     }
 
     [Fact]
+    public async Task Printing_the_same_item_twice_returns_the_same_internal_code()
+    {
+        using var client = await CreateSignedInClientAsync();
+        var productId = await CreateProductAsync(client);
+
+        var first = await client.PostAsJsonAsync("/labels/products", new { productIds = new[] { productId } });
+        first.EnsureSuccessStatusCode();
+        using var firstPayload = JsonDocument.Parse(await first.Content.ReadAsStringAsync());
+        var code = firstPayload.RootElement.GetProperty("items")[0].GetProperty("internalCode").GetString();
+
+        var second = await client.PostAsJsonAsync("/labels/products", new { productIds = new[] { productId } });
+        second.EnsureSuccessStatusCode();
+        using var secondPayload = JsonDocument.Parse(await second.Content.ReadAsStringAsync());
+        var again = secondPayload.RootElement.GetProperty("items")[0].GetProperty("internalCode").GetString();
+
+        Assert.False(string.IsNullOrWhiteSpace(code));
+        Assert.Equal(code, again);
+
+        // And that code resolves back to this item. A code the generator made is already thirteen digits,
+        // so it prints as it stands; the PH- form is for the catalogue's own small integers, which the
+        // unit tests cover.
+        var resolved = await client.GetAsync("/barcodes/" + code);
+        resolved.EnsureSuccessStatusCode();
+        using var product = JsonDocument.Parse(await resolved.Content.ReadAsStringAsync());
+        Assert.Equal(productId, product.RootElement.GetProperty("id").GetGuid());
+    }
+
+    [Fact]
     public async Task A_printed_barcode_resolves_back_to_its_item()
     {
         using var client = await CreateSignedInClientAsync();
-        var productId = await FirstProductIdAsync(client);
+        var productId = await CreateProductAsync(client);
 
         var labels = await client.PostAsJsonAsync("/labels/products", new { productIds = new[] { productId } });
         labels.EnsureSuccessStatusCode();

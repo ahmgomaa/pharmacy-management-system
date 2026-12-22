@@ -108,7 +108,8 @@ public sealed class ApiClient(HttpClient httpClient, SessionStore sessionStore) 
                     ReadDecimal(element, "sellingPrice") ?? 0m,
                     ReadString(element, "barcode") ?? string.Empty,
                     ReadString(element, "barcodeType") ?? string.Empty,
-                    ReadBool(element, "isNew") ?? false));
+                    ReadBool(element, "isNew") ?? false,
+                    ReadString(element, "internalCode") ?? string.Empty));
             }
         }
 
@@ -1055,6 +1056,69 @@ public sealed class ApiClient(HttpClient httpClient, SessionStore sessionStore) 
         element.TryGetProperty("isActive", out var active) && active.ValueKind == JsonValueKind.True,
         (int)(ReadDecimal(element, "rowVersion") ?? 0m));
 
+
+    public async Task<ApiResult<ProductEditDto>> GetProductAsync(Guid id, CancellationToken cancellationToken)
+    {
+        var response = await SendAsync(HttpMethod.Get, $"/products/{id}", null, cancellationToken);
+        if (!response.IsSuccessStatusCode)
+        {
+            return ApiResult<ProductEditDto>.Fail(await ReadErrorAsync(response, cancellationToken), (int)response.StatusCode);
+        }
+
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
+        return ApiResult<ProductEditDto>.Ok(ReadProduct(document.RootElement), 200);
+    }
+
+    public async Task<ApiResult<ProductEditDto>> SaveProductAsync(ProductWrite product, CancellationToken cancellationToken)
+    {
+        var body = new
+        {
+            sku = product.Sku,
+            nameEn = product.NameEn,
+            nameAr = product.NameAr,
+            genericName = product.GenericName,
+            dosageForm = product.DosageForm,
+            unitsPerPack = product.UnitsPerPack,
+            sellingPrice = product.SellingPrice,
+            requiresRx = product.RequiresRx,
+            controlSchedule = product.ControlSchedule,
+            rowVersion = product.RowVersion,
+            priceChangeReason = product.PriceChangeReason,
+            defaultLocationCode = product.DefaultLocationCode
+        };
+
+        var isNew = product.Id is null;
+        var path = isNew ? "/products" : $"/products/{product.Id}";
+        var response = await SendAsync(isNew ? HttpMethod.Post : HttpMethod.Put, path, body, cancellationToken);
+        if (!response.IsSuccessStatusCode)
+        {
+            return ApiResult<ProductEditDto>.Fail(await ReadErrorAsync(response, cancellationToken), (int)response.StatusCode);
+        }
+
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
+        return ApiResult<ProductEditDto>.Ok(ReadProduct(document.RootElement), isNew ? 201 : 200);
+    }
+
+    private static ProductEditDto ReadProduct(JsonElement element) => new(
+        ReadGuid(element, "id") ?? Guid.Empty,
+        ReadString(element, "sku") ?? string.Empty,
+        ReadString(element, "nameEn") ?? string.Empty,
+        ReadString(element, "nameAr") ?? string.Empty,
+        ReadString(element, "genericName"),
+        ReadString(element, "dosageForm"),
+        ReadDecimal(element, "unitsPerPack") is { } pack ? (int)pack : null,
+        ReadDecimal(element, "sellingPrice") ?? 0m,
+        element.TryGetProperty("requiresRx", out var requiresRx) && requiresRx.ValueKind == JsonValueKind.True,
+        ReadString(element, "controlSchedule"),
+        !(element.TryGetProperty("isActive", out var isActive) && isActive.ValueKind == JsonValueKind.False),
+        ReadDecimal(element, "rowVersion") is { } version ? (int)version : 0,
+        null,
+        ReadDecimal(element, "lastPrice"),
+        ReadDecimal(element, "previousPrice"),
+        ReadString(element, "lastPriceReason"),
+        ReadDateTime(element, "lastPriceChangedAt"),
+        ReadString(element, "defaultLocationCode"));
+
     public async Task<ApiResult<IReadOnlyList<ConsumptionDto>>> GetConsumptionAsync(string? query, bool sortByConsumption,
         CancellationToken cancellationToken)
     {
@@ -1106,7 +1170,7 @@ public sealed class ApiClient(HttpClient httpClient, SessionStore sessionStore) 
         {
             scope,
             parentCountId,
-            lines = lines.Select(line => new { batchId = line.BatchId, countedQuantity = line.CountedQuantity })
+            lines = lines.Select(line => new { batchId = line.BatchId, countedQuantity = line.CountedQuantity, reason = line.Reason })
         };
 
         var response = await SendAsync(HttpMethod.Post, "/stock-counts", body, cancellationToken);
@@ -1156,6 +1220,65 @@ public sealed class ApiClient(HttpClient httpClient, SessionStore sessionStore) 
         return ApiResult<StockCountDetailDto>.Ok(ReadStockCount(document.RootElement), 200);
     }
 
+    public async Task<ApiResult<StockCountPage>> SearchStockCountsAsync(DateOnly? from, DateOnly? to, string? status,
+        string? scope, int page, int pageSize, CancellationToken cancellationToken)
+    {
+        var query = new List<string> { $"page={page}", $"pageSize={pageSize}" };
+        if (from is { } fromDate)
+        {
+            query.Add("from=" + FormatDate(fromDate));
+        }
+
+        if (to is { } toDate)
+        {
+            query.Add("to=" + FormatDate(toDate));
+        }
+
+        if (!string.IsNullOrWhiteSpace(status))
+        {
+            query.Add("status=" + Uri.EscapeDataString(status.Trim()));
+        }
+
+        if (!string.IsNullOrWhiteSpace(scope))
+        {
+            query.Add("scope=" + Uri.EscapeDataString(scope.Trim()));
+        }
+
+        var response = await SendAsync(HttpMethod.Get, "/stock-counts?" + string.Join("&", query), null, cancellationToken);
+        if (!response.IsSuccessStatusCode)
+        {
+            return ApiResult<StockCountPage>.Fail(await ReadErrorAsync(response, cancellationToken), (int)response.StatusCode);
+        }
+
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
+        var root = document.RootElement;
+        var items = new List<StockCountRowDto>();
+        if (TryGetProperty(root, "items") is { ValueKind: JsonValueKind.Array } rows)
+        {
+            foreach (var element in rows.EnumerateArray())
+            {
+                items.Add(new StockCountRowDto(
+                    ReadGuid(element, "id") ?? Guid.Empty,
+                    ReadString(element, "countNumber") ?? string.Empty,
+                    ReadString(element, "status") ?? string.Empty,
+                    ReadString(element, "scope"),
+                    ReadDateTime(element, "createdAt") ?? DateTimeOffset.MinValue,
+                    ReadDateTime(element, "approvedAt"),
+                    ReadString(element, "countedBy"),
+                    ReadString(element, "approvedBy"),
+                    ReadString(element, "parentCountNumber"),
+                    ReadInt(element, "lineCount") ?? 0,
+                    ReadInt(element, "varianceCount") ?? 0,
+                    ReadDecimal(element, "netDifference") ?? 0m));
+            }
+        }
+
+        var pageNumber = ReadInt(root, "page") ?? page;
+        var size = ReadInt(root, "pageSize") ?? pageSize;
+        var total = ReadInt(root, "totalCount") ?? items.Count;
+        return ApiResult<StockCountPage>.Ok(new StockCountPage(items, pageNumber, size, total), 200);
+    }
+
     /// <summary>
     /// RFC 9457 problem details carry the message in `detail`, not `message`, so the stock count calls
     /// read that too: the screen shows what the server said rather than the HTTP reason phrase.
@@ -1199,7 +1322,13 @@ public sealed class ApiClient(HttpClient httpClient, SessionStore sessionStore) 
                     ReadGuid(line, "batchId") ?? Guid.Empty,
                     systemQuantity,
                     counted,
-                    difference));
+                    difference,
+                    ReadString(line, "sku") ?? string.Empty,
+                    ReadString(line, "nameAr") ?? string.Empty,
+                    ReadString(line, "nameEn") ?? string.Empty,
+                    ReadString(line, "batchNumber") ?? string.Empty,
+                    ReadDate(line, "expiryDate") ?? DateOnly.MinValue,
+                    ReadString(line, "reason")));
             }
         }
 
@@ -1586,6 +1715,9 @@ public sealed class ApiClient(HttpClient httpClient, SessionStore sessionStore) 
         ReadDecimal(element, "prescribedQuantity"),
         ReadDecimal(element, "dispensedQuantity") ?? 0m,
         ReadString(element, "instructions"),
+        ReadString(element, "dose"),
+        ReadString(element, "frequency"),
+        ReadString(element, "duration"),
         ReadDecimal(element, "onHand") ?? 0m);
 
     private static ControlledRegisterEntryDto ReadRegisterEntry(JsonElement element) => new(
@@ -1828,7 +1960,8 @@ public sealed class ApiClient(HttpClient httpClient, SessionStore sessionStore) 
         ReadDecimal(element, "sellingPrice", "selling_price") ?? 0m,
         ReadBool(element, "requiresRx", "requires_rx", "prescriptionRequired", "prescription_required") ?? false,
         ReadString(element, "controlSchedule", "control_schedule", "controlledClass", "controlled_class") ?? "NONE",
-        ReadBool(element, "isActive", "is_active") ?? true);
+        ReadBool(element, "isActive", "is_active") ?? true,
+        ReadString(element, "defaultLocationCode", "default_location_code"));
 
     private static async Task<ApiErrorBody> ReadErrorAsync(HttpResponseMessage response, CancellationToken cancellationToken)
     {
@@ -1910,4 +2043,133 @@ public sealed class ApiClient(HttpClient httpClient, SessionStore sessionStore) 
         var text = ReadString(element, names);
         return Guid.TryParse(text, out var value) ? value : null;
     }
+    public async Task<ApiResult<IReadOnlyList<PatientSummaryDto>>> SearchPatientsAsync(string? query,
+        CancellationToken cancellationToken)
+    {
+        var path = "/patients?limit=100";
+        if (!string.IsNullOrWhiteSpace(query))
+        {
+            path += "&q=" + Uri.EscapeDataString(query.Trim());
+        }
+
+        var response = await SendAsync(HttpMethod.Get, path, null, cancellationToken);
+        if (!response.IsSuccessStatusCode)
+        {
+            return ApiResult<IReadOnlyList<PatientSummaryDto>>.Fail(await ReadErrorAsync(response, cancellationToken), (int)response.StatusCode);
+        }
+
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
+        var items = new List<PatientSummaryDto>();
+        if (TryGetProperty(document.RootElement, "items") is { ValueKind: JsonValueKind.Array } array)
+        {
+            foreach (var element in array.EnumerateArray())
+            {
+                items.Add(new PatientSummaryDto(
+                    ReadString(element, "key") ?? string.Empty,
+                    ReadString(element, "name") ?? string.Empty,
+                    ReadGuid(element, "customerId"),
+                    ReadString(element, "phone"),
+                    ReadString(element, "customerCode"),
+                    ReadInt(element, "prescriptionCount") ?? 0,
+                    ReadDate(element, "lastPrescription"),
+                    ReadString(element, "note")));
+            }
+        }
+
+        return ApiResult<IReadOnlyList<PatientSummaryDto>>.Ok(items, 200);
+    }
+
+    public async Task<ApiResult<PatientCardDto>> GetPatientCardAsync(string key, CancellationToken cancellationToken)
+    {
+        var response = await SendAsync(HttpMethod.Get, "/patients/" + Uri.EscapeDataString(key), null, cancellationToken);
+        if (!response.IsSuccessStatusCode)
+        {
+            return ApiResult<PatientCardDto>.Fail(await ReadErrorAsync(response, cancellationToken), (int)response.StatusCode);
+        }
+
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
+        var root = document.RootElement;
+        var patientNode = TryGetProperty(root, "patient");
+        var patientElement = patientNode is { } node ? node : root;
+
+        var patient = new PatientDetailDto(
+            ReadString(patientElement, "key") ?? key,
+            ReadString(patientElement, "name"),
+            ReadGuid(patientElement, "customerId"),
+            ReadString(patientElement, "phone"),
+            ReadString(patientElement, "customerCode"),
+            ReadString(patientElement, "address"),
+            ReadInt(patientElement, "prescriptionCount") ?? 0,
+            ReadDate(patientElement, "lastPrescription"),
+            ReadString(patientElement, "note"));
+
+        var prescriptions = new List<PatientPrescriptionDto>();
+        if (TryGetProperty(root, "prescriptions") is { ValueKind: JsonValueKind.Array } prescriptionArray)
+        {
+            foreach (var element in prescriptionArray.EnumerateArray())
+            {
+                prescriptions.Add(new PatientPrescriptionDto(
+                    ReadGuid(element, "id") ?? Guid.Empty,
+                    ReadString(element, "prescriptionNumber") ?? string.Empty,
+                    ReadDate(element, "issueDate") ?? default,
+                    ReadDate(element, "validUntil") ?? default,
+                    ReadString(element, "status") ?? "PENDING",
+                    ReadString(element, "prescriberName") ?? string.Empty,
+                    ReadString(element, "prescriberLicense"),
+                    ReadInt(element, "refillsAllowed") ?? 0,
+                    ReadInt(element, "refillsUsed") ?? 0,
+                    ReadInt(element, "itemCount") ?? 0));
+            }
+        }
+
+        var dispensed = new List<PatientDispensedDto>();
+        if (TryGetProperty(root, "dispensed") is { ValueKind: JsonValueKind.Array } dispensedArray)
+        {
+            foreach (var element in dispensedArray.EnumerateArray())
+            {
+                dispensed.Add(new PatientDispensedDto(
+                    ReadGuid(element, "saleId") ?? Guid.Empty,
+                    ReadString(element, "invoiceNumber") ?? string.Empty,
+                    ReadDateTime(element, "saleDate") ?? DateTimeOffset.UtcNow,
+                    ReadString(element, "prescriptionNumber") ?? string.Empty,
+                    ReadString(element, "sku") ?? string.Empty,
+                    ReadString(element, "nameAr") ?? string.Empty,
+                    ReadString(element, "nameEn") ?? string.Empty,
+                    ReadDecimal(element, "quantity") ?? 0m,
+                    ReadDecimal(element, "lineTotal") ?? 0m,
+                    ReadString(element, "prescriberName") ?? string.Empty));
+            }
+        }
+
+        var controlled = new List<PatientControlledDto>();
+        if (TryGetProperty(root, "controlled") is { ValueKind: JsonValueKind.Array } controlledArray)
+        {
+            foreach (var element in controlledArray.EnumerateArray())
+            {
+                controlled.Add(new PatientControlledDto(
+                    ReadGuid(element, "id") ?? Guid.Empty,
+                    (long)(ReadDecimal(element, "registerSeq") ?? 0m),
+                    ReadDateTime(element, "dispensedAt") ?? DateTimeOffset.UtcNow,
+                    ReadString(element, "controlledClass") ?? "NONE",
+                    ReadDecimal(element, "quantityDispensed") ?? 0m,
+                    ReadString(element, "nameAr") ?? string.Empty,
+                    ReadString(element, "nameEn") ?? string.Empty,
+                    ReadString(element, "batchNumber") ?? string.Empty,
+                    ReadString(element, "prescriptionNumber") ?? string.Empty,
+                    ReadString(element, "pharmacistName") ?? string.Empty));
+            }
+        }
+
+        return ApiResult<PatientCardDto>.Ok(new PatientCardDto(patient, prescriptions, dispensed, controlled), 200);
+    }
+
+    public async Task<ApiResult<bool>> SavePatientNoteAsync(string key, string? note, CancellationToken cancellationToken)
+    {
+        var response = await SendAsync(HttpMethod.Put, "/patients/" + Uri.EscapeDataString(key) + "/note",
+            new { note }, cancellationToken);
+        return response.IsSuccessStatusCode
+            ? ApiResult<bool>.Ok(true, 200)
+            : ApiResult<bool>.Fail(await ReadErrorAsync(response, cancellationToken), (int)response.StatusCode);
+    }
+
 }

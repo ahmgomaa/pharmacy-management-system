@@ -4,7 +4,7 @@ using Pharmacy.Desktop.Harness;
 
 namespace Pharmacy.Desktop;
 
-public partial class App : Application
+public partial class App : System.Windows.Application
 {
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -64,6 +64,15 @@ public partial class App : Application
         }
 
         watchdog.Stop();
+
+        // A screen that threw wrote a sidecar and drew a blank frame. That is a red run, not a picture.
+        if (ScreenshotHarness.Failures > 0)
+        {
+            Environment.ExitCode = 1;
+            Shutdown(1);
+            return;
+        }
+
         Shutdown();
     }
 

@@ -280,4 +280,65 @@ public sealed class PrescriptionsViewModelTests
         Assert.Equal("سلمى محمود", saved.PatientName);
         Assert.Equal("The prescription was saved.", editor.StatusMessage);
     }
+
+    [Fact]
+    public async Task A_controlled_line_without_the_prescriber_licence_is_refused_before_it_is_sent()
+    {
+        var editor = CreateEditor();
+        editor.PatientName = "سلمى محمود";
+        editor.PrescriberName = "Dr. Hany Farouk";
+        editor.MedicineQuery = "Tramal";
+        await editor.AddMedicineAsync();
+
+        Assert.False(await editor.SaveAsync());
+        Assert.Equal("A prescription that carries a controlled medicine needs the prescriber's licence number.",
+            editor.StatusMessage);
+    }
+
+    [Fact]
+    public async Task A_refill_count_above_the_range_is_refused()
+    {
+        var editor = CreateEditor();
+        editor.PatientName = "سلمى محمود";
+        editor.PrescriberName = "Dr. Hany Farouk";
+        editor.MedicineQuery = "Panadol";
+        await editor.AddMedicineAsync();
+        editor.RefillsAllowed = 100;
+
+        Assert.False(await editor.SaveAsync());
+        Assert.Equal("The refill count has to be between 0 and 99.", editor.StatusMessage);
+    }
+
+    [Fact]
+    public async Task The_line_carries_its_dose_the_frequency_and_the_duration()
+    {
+        var editor = CreateEditor();
+        editor.FixPatient("سلمى محمود", null);
+        editor.PrescriberName = "Dr. Hany Farouk";
+        editor.MedicineQuery = "Panadol";
+        await editor.AddMedicineAsync();
+
+        var line = Assert.Single(editor.Items);
+        line.Dose = "قرص";
+        line.Frequency = "كل 8 ساعات";
+        line.Duration = "5 أيام";
+
+        Assert.True(await editor.SaveAsync());
+        Assert.Equal("The prescription was saved.", editor.StatusMessage);
+    }
+
+    [Fact]
+    public async Task A_fixed_patient_cannot_be_typed_over_but_still_saves()
+    {
+        var editor = CreateEditor();
+        editor.FixPatient("سلمى محمود", null);
+        editor.PrescriberName = "Dr. Hany Farouk";
+        editor.MedicineQuery = "Panadol";
+        await editor.AddMedicineAsync();
+
+        Assert.True(editor.IsPatientFixed);
+        Assert.False(editor.IsPatientEditable);
+        Assert.Equal("سلمى محمود", editor.PatientName);
+        Assert.True(await editor.SaveAsync());
+    }
 }

@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
+using Pharmacy.Desktop.Core.Data;
 using Pharmacy.Desktop.Core.Infrastructure;
 using Pharmacy.Desktop.Core.Localization;
 using Pharmacy.Desktop.Core.Modules.Cash;
@@ -210,6 +211,8 @@ public sealed class ShiftViewModel : ObservableObject
             }
 
             Shift = opened.Value;
+            // The session carries the shift and the register so the till's own reads know where they are.
+            SessionBinder.ApplyShift(SessionContext.Current, opened.Value.Id, opened.Value.RegisterId);
             ClosingAmount = 0;
             StatusMessage = _loc["shift.opened"];
             return true;
