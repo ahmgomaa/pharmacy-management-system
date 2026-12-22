@@ -774,6 +774,7 @@ CREATE TABLE supplier_invoices (
     due_date DATE,
     subtotal NUMERIC(18,2) NOT NULL,
     discount_amount NUMERIC(18,2) NOT NULL DEFAULT 0,
+    discount_percent NUMERIC(7,4) NOT NULL DEFAULT 0,
     tax_amount NUMERIC(18,2) NOT NULL DEFAULT 0,
     total_amount NUMERIC(18,2) NOT NULL,
     attachment_id UUID REFERENCES attachments(id),
