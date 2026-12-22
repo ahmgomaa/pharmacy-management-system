@@ -16,6 +16,6 @@ public sealed class HealthEndpointTests(ApiFactory factory) : IClassFixture<ApiF
         using var payload = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
         Assert.Equal("ok", payload.RootElement.GetProperty("status").GetString());
         Assert.Equal("connected", payload.RootElement.GetProperty("database").GetString());
-        Assert.Equal(89, payload.RootElement.GetProperty("tables").GetInt32());
+        Assert.Equal(91, payload.RootElement.GetProperty("tables").GetInt32());
     }
 }
