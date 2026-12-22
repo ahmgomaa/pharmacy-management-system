@@ -159,6 +159,47 @@ public sealed class BarcodeLabelTests
     }
 
     [Fact]
+    public void A_long_item_name_wraps_onto_two_lines_and_each_line_fits_its_box()
+    {
+        var longName = Sample(name: "Augmentin 1g film coated tablets twenty one tablets per pack");
+        var layout = BarcodeLabelLayout.Build(longName, new LabelSpec());
+        var nameBox = layout.Boxes.Single(box => box.Field == LabelField.ItemName);
+
+        var nameLines = layout.Texts
+            .Where(text => text.YMm >= nameBox.Y - 0.0001 && text.YMm < nameBox.Y + nameBox.Height)
+            .Where(text => !string.Equals(text.Text, "MED-0001", StringComparison.Ordinal))
+            .ToList();
+
+        Assert.Equal(2, nameLines.Count);
+        Assert.All(nameLines, line => Assert.True(
+            BarcodeLabelLayout.EstimatedWidth(line.Text, line.FontSizeMm) <= nameBox.Width + 0.001,
+            $"{line.Text} is wider than the name band"));
+        Assert.All(nameLines, line => Assert.True(line.YMm + line.HeightMm <= nameBox.Y + nameBox.Height + 0.0001));
+
+        // Neither line breaks a word: every word of the name is present, whole.
+        var joined = string.Join(" ", nameLines.Select(line => line.Text));
+        foreach (var word in "Augmentin 1g film coated tablets twenty one tablets per pack".Split(' '))
+        {
+            Assert.Contains(word, joined);
+        }
+    }
+
+    [Fact]
+    public void A_two_line_name_is_still_larger_than_the_pharmacy_name()
+    {
+        var layout = BarcodeLabelLayout.Build(Sample(), new LabelSpec());
+        var company = layout.Texts.Single(text => text.Text == "Al Nour Pharmacy");
+        var nameBox = layout.Boxes.Single(box => box.Field == LabelField.ItemName);
+        var nameLines = layout.Texts
+            .Where(text => text.Bold && text.YMm >= nameBox.Y - 0.0001)
+            .ToList();
+
+        Assert.NotEmpty(nameLines);
+        Assert.All(nameLines, line => Assert.True(line.FontSizeMm > company.FontSizeMm,
+            $"{line.Text} at {line.FontSizeMm:0.00} mm is not larger than the pharmacy name at {company.FontSizeMm:0.00} mm"));
+    }
+
+    [Fact]
     public void Every_field_prints_what_it_is_named_for()
     {
         var layout = BarcodeLabelLayout.Build(Sample(), new LabelSpec());
@@ -172,7 +213,9 @@ public sealed class BarcodeLabelTests
 
         // The item name is the largest line on the label after the barcode, and the pharmacy name is
         // back to the size it had before the item name took the prominence.
-        var itemName = layout.Texts.Single(text => text.Text == "Panadol Extra 24 tabs");
+        var nameBand = layout.Boxes.Single(box => box.Field == LabelField.ItemName);
+        var itemName = layout.Texts.Where(text => text.Bold && text.YMm >= nameBand.Y - 0.0001)
+            .OrderByDescending(text => text.FontSizeMm).First();
         var company = layout.Texts.Single(text => text.Text == "Al Nour Pharmacy");
         var code = layout.Texts.Single(text => text.Text == "MED-0001");
         Assert.True(itemName.FontSizeMm > company.FontSizeMm, "the item name should be the larger line");

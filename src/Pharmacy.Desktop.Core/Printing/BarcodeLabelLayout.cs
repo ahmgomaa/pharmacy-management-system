@@ -49,6 +49,9 @@ public sealed record BarcodeLabelLayout(
 
     /// <summary>How much larger the item name stays than the pharmacy name, whatever the name's length.</summary>
     private const double ItemNameDominance = 1.18;
+
+    /// <summary>The item name takes two lines at most, so a long name stays readable.</summary>
+    public const int ItemNameLines = 2;
     private const double AverageGlyphWidth = 0.62;
     private const double BoldGlyphWidth = 0.72;
     private const double FitSafety = 0.94;
@@ -143,10 +146,23 @@ public sealed record BarcodeLabelLayout(
                     break;
 
                 case LabelField.ItemName:
-                    // The most prominent line on the label after the barcode.
-                    texts.Add(Fit(box.Field, label.Name, box, box.Y, box.Height,
-                        box.Height * ItemNameFontRatio, true, LabelAlign.Center));
+                {
+                    // The most prominent line on the label after the barcode: two lines at most, wrapped
+                    // on words, each line shrunk only if it still will not fit its half of the band.
+                    // A name that fits one line gets the whole band and is as large as the width allows;
+                    // only a name too long for that is wrapped onto two lines and takes half the band each.
+                    var wrapFont = box.Height * 0.55;
+                    var lines = WrapByWord(label.Name, box.Width, wrapFont, ItemNameLines);
+                    var lineHeight = lines.Count <= 1 ? box.Height : box.Height / 2;
+                    var startFont = lineHeight * ItemNameFontRatio;
+                    for (var line = 0; line < lines.Count; line++)
+                    {
+                        texts.Add(Fit(box.Field, lines[line], box, box.Y + (line * lineHeight), lineHeight,
+                            startFont, true, LabelAlign.Center));
+                    }
+
                     break;
+                }
             }
         }
 
@@ -155,7 +171,7 @@ public sealed record BarcodeLabelLayout(
         var itemNameText = texts.FirstOrDefault(text => text.Text.Length > 0 && IsItemName(text, boxes));
         if (itemNameText is not null)
         {
-            var ceiling = itemNameText.FontSizeMm * ItemNameDominance;
+            var ceiling = itemNameText.FontSizeMm / ItemNameDominance;
             for (var index = 0; index < texts.Count; index++)
             {
                 var text = texts[index];
@@ -192,6 +208,37 @@ public sealed record BarcodeLabelLayout(
         }
 
         return new LabelText(value, box.X, yMm, box.Width, heightMm, font, bold, align);
+    }
+
+    /// <summary>
+    /// Greedy word wrap for one field: words are added while the line still fits the box at the given
+    /// font, and a word is never split. The last allowed line takes whatever is left, so no word is lost
+    /// or repeated.
+    /// </summary>
+    public static IReadOnlyList<string> WrapByWord(string? text, double widthMm, double fontMm, int maxLines)
+    {
+        var words = (text ?? string.Empty).Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var lines = new List<string>();
+        var index = 0;
+
+        while (index < words.Length && lines.Count < maxLines)
+        {
+            var current = words[index++];
+            while (index < words.Length && EstimatedWidth(current + " " + words[index], fontMm) <= widthMm)
+            {
+                current = current + " " + words[index++];
+            }
+
+            if (lines.Count == maxLines - 1 && index < words.Length)
+            {
+                current = current + " " + string.Join(" ", words[index..]);
+                index = words.Length;
+            }
+
+            lines.Add(current);
+        }
+
+        return lines;
     }
 
     private static bool IsCompanyName(LabelText text, IReadOnlyList<LabelFieldBox> boxes) =>
