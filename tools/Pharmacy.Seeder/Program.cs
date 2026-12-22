@@ -8,10 +8,36 @@ using Pharmacy.Infrastructure.Persistence;
 using Pharmacy.Infrastructure.Security;
 
 const string AdminUsername = "admin";
-const string AdminPassword = "Admin#2026";
+const string CiAdminPassword = "Admin#2026";
 const string AdminRoleName = "System Administrator";
 const string BranchCode = "MAIN";
 const string DefaultRegisterCode = "POS-1";
+
+// The admin password. A fixed one is only acceptable where the database is thrown away at the end of the
+// run, so it comes from an argument or the environment, and only an explicit CI flag allows the fixed
+// value. Otherwise the seeder generates one and prints it once: a known admin password in a program a
+// pharmacy might actually install stops being a demo the first time somebody uses it for real.
+var ciMode = args.Any(argument => argument is "--ci" or "-ci")
+    || string.Equals(Environment.GetEnvironmentVariable("PMS_CI"), "1", StringComparison.Ordinal);
+
+var adminPassword = args
+        .FirstOrDefault(argument => argument.StartsWith("--admin-password=", StringComparison.Ordinal))?
+        .Split('=', 2)[1]
+    ?? Environment.GetEnvironmentVariable("PMS_ADMIN_PASSWORD");
+
+var adminPasswordWasGenerated = false;
+if (string.IsNullOrWhiteSpace(adminPassword))
+{
+    if (ciMode)
+    {
+        adminPassword = CiAdminPassword;
+    }
+    else
+    {
+        adminPassword = GeneratePassword();
+        adminPasswordWasGenerated = true;
+    }
+}
 
 var connectionString = Environment.GetEnvironmentVariable("ConnectionStrings__Pms")
     ?? "Host=localhost;Port=5432;Database=pms;Username=postgres;Password=postgres";
@@ -337,13 +363,24 @@ if (user is null)
     user = new User
     {
         Username = AdminUsername,
-        PasswordHash = hasher.Hash(AdminPassword),
+        PasswordHash = hasher.Hash(adminPassword),
         FullName = "System Administrator",
         IsActive = true,
-        MustChangePassword = false
+        // A password this program made up has to be replaced at first sign-in. A password a person typed,
+        // here or in the installer, is already theirs and is not forced.
+        MustChangePassword = adminPasswordWasGenerated
     };
     db.Users.Add(user);
     await db.SaveChangesAsync();
+
+    if (adminPasswordWasGenerated)
+    {
+        Console.WriteLine($"admin: generated password (shown once, change it at first sign-in): {adminPassword}");
+    }
+    else if (ciMode && adminPassword == CiAdminPassword)
+    {
+        Console.WriteLine("admin: CI database, fixed password Admin#2026. This database is disposable; do not install from it.");
+    }
 }
 
 if (!await db.UserRoles.AnyAsync(x => x.UserId == user.Id && x.RoleId == adminRole.Id))
@@ -410,3 +447,17 @@ Console.WriteLine($"medicine routes added: {addedRoutes}");
 Console.WriteLine($"expense categories added: {addedExpCats}");
 Console.WriteLine($"system settings added: {addedSettings}");
 Console.WriteLine($"user: {AdminUsername} ({user.Id})");
+
+/// <summary>
+/// A password nobody has to remember and nobody else can guess: four groups of four from an alphabet without
+/// the characters people mistype, with a symbol and a digit guaranteed so the program's own rules accept it.
+/// </summary>
+static string GeneratePassword()
+{
+    const string letters = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+    const string digits = "23456789";
+    const string symbols = "!@#$%^&*";
+    var random = System.Security.Cryptography.RandomNumberGenerator.GetItems<char>(letters + digits + symbols, 16);
+    var text = new string(random);
+    return $"{text[..4]}-{text[4..8]}-{text[8..12]}-{text[12..16]}{digits[Random.Shared.Next(digits.Length)]}{symbols[Random.Shared.Next(symbols.Length)]}";
+}

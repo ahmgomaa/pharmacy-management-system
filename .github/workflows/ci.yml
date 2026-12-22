@@ -95,7 +95,8 @@ jobs:
         run: dotnet build Pharmacy.sln -c Release --no-restore
 
       - name: Seed roles, branch and admin user
-        run: dotnet run --project tools/Pharmacy.Seeder -c Release --no-build
+        # --ci is the one place the fixed admin password is allowed: this database is thrown away with the run.
+        run: dotnet run --project tools/Pharmacy.Seeder -c Release --no-build -- --ci
 
       - name: Test
         run: dotnet test Pharmacy.sln -c Release --no-build
