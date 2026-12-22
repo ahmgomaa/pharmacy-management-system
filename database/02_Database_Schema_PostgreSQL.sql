@@ -1657,3 +1657,25 @@ INSERT INTO accounts (account_code, name_en, name_ar, account_type, is_system) V
 ON CONFLICT (account_code) DO NOTHING;
 
 COMMIT;
+
+-- ============================================================================
+-- 19. SUPPLIER ITEM CATALOGUE
+-- ============================================================================
+
+CREATE TABLE supplier_items (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    supplier_id UUID NOT NULL REFERENCES suppliers(id),
+    medicine_id UUID NOT NULL REFERENCES medicines(id),
+    supplier_code VARCHAR(80),
+    last_price NUMERIC(18,2) NOT NULL DEFAULT 0,
+    last_order_date DATE,
+    is_active BOOLEAN NOT NULL DEFAULT TRUE,
+    row_version INTEGER NOT NULL DEFAULT 1,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_by UUID REFERENCES users(id),
+    UNIQUE (supplier_id, medicine_id),
+    CHECK (last_price >= 0)
+);
+
+CREATE INDEX idx_supplier_items_medicine ON supplier_items (medicine_id);
