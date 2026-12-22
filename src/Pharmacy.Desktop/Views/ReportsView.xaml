@@ -240,11 +240,11 @@
                         </Grid.RowDefinitions>
                         <DataGrid Grid.Row="0" AutoGenerateColumns="False" IsReadOnly="True" ItemsSource="{Binding SalesInvoiceRows}">
                             <DataGrid.Columns>
-                                <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[sale.invoice]}" Binding="{Binding InvoiceNumber}" Width="150" MinWidth="150" ElementStyle="{StaticResource NameCell}" />
-                                <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.date]}" Binding="{Binding SoldAt, StringFormat={}{0:yyyy-MM-dd}}" Width="92" MinWidth="92" />
-                                <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.customer]}" Binding="{Binding Customer}" Width="*" MinWidth="130" ElementStyle="{StaticResource NameCell}" />
-                                <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.paymentMethod]}" Binding="{Binding PaymentMethod}" Width="84" MinWidth="84" />
-                                <DataGridTemplateColumn Width="44" MinWidth="44" CanUserSort="False" IsReadOnly="True">
+                                <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[sale.invoice]}" Binding="{Binding InvoiceNumber}" Width="122" MinWidth="122" ElementStyle="{StaticResource NameCell}" />
+                                <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.date]}" Binding="{Binding SoldAt, StringFormat={}{0:yyyy-MM-dd}}" Width="84" MinWidth="84" />
+                                <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.customer]}" Binding="{Binding Customer}" Width="*" MinWidth="108" ElementStyle="{StaticResource NameCell}" />
+                                <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.paymentMethod]}" Binding="{Binding PaymentMethod}" Width="74" MinWidth="74" />
+                                <DataGridTemplateColumn Width="40" MinWidth="40" CanUserSort="False" IsReadOnly="True">
                                     <DataGridTemplateColumn.CellTemplate>
                                         <DataTemplate>
                                             <Button ToolTip="{Binding Source={x:Static loc:Loc.Instance}, Path=[reports.editInvoiceHint]}"
@@ -266,10 +266,10 @@
                                         </DataTemplate>
                                     </DataGridTemplateColumn.CellTemplate>
                                 </DataGridTemplateColumn>
-                                <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.total]}" Binding="{Binding Total, Converter={StaticResource Money}}" Width="Auto" MinWidth="100" ElementStyle="{StaticResource NumCell}" />
-                                <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.paid]}" Binding="{Binding Paid, Converter={StaticResource Money}}" Width="Auto" MinWidth="100" ElementStyle="{StaticResource NumCell}" />
-                                <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.remaining]}" Binding="{Binding Remaining, Converter={StaticResource Money}}" Width="Auto" MinWidth="100" ElementStyle="{StaticResource NumCell}" />
-                                <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.status]}" Binding="{Binding Status}" Width="112" MinWidth="112" />
+                                <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.total]}" Binding="{Binding Total, Converter={StaticResource Money}}" Width="Auto" MinWidth="92" ElementStyle="{StaticResource NumCell}" />
+                                <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.paid]}" Binding="{Binding Paid, Converter={StaticResource Money}}" Width="Auto" MinWidth="92" ElementStyle="{StaticResource NumCell}" />
+                                <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.remaining]}" Binding="{Binding Remaining, Converter={StaticResource Money}}" Width="Auto" MinWidth="92" ElementStyle="{StaticResource NumCell}" />
+                                <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.status]}" Binding="{Binding Status}" Width="96" MinWidth="96" />
                             </DataGrid.Columns>
                         </DataGrid>
                         <Border Grid.Row="1" Style="{StaticResource GroupFrame}" Margin="0,4,0,0">
