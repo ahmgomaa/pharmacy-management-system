@@ -880,8 +880,29 @@ public static class ScreenshotHarness
         }
     }
 
+    /// <summary>One line per screen, so a run that approaches the step ceiling shows which screen took the time.</summary>
+    private static void RecordTiming(string path, TimeSpan elapsed)
+    {
+        try
+        {
+            var directory = Path.GetDirectoryName(path);
+            if (string.IsNullOrEmpty(directory))
+            {
+                return;
+            }
+
+            File.AppendAllText(Path.Combine(directory, "timings.txt"),
+                $"{Path.GetFileName(path)}\t{elapsed.TotalMilliseconds:0} ms{Environment.NewLine}");
+        }
+        catch (IOException)
+        {
+            // A missing timing line must never fail a capture.
+        }
+    }
+
     private static void RenderElement(FrameworkElement element, int width, int height, string path, Brush? background = null)
     {
+        var elapsed = System.Diagnostics.Stopwatch.StartNew();
         element.Width = double.NaN;
         element.Height = double.NaN;
         element.Measure(new Size(width, height));
@@ -914,5 +935,6 @@ public static class ScreenshotHarness
         }
 
         EnsureNotBlank(path);
+        RecordTiming(path, elapsed.Elapsed);
     }
 }
