@@ -214,25 +214,6 @@ public static class ScreenshotHarness
         var dialog = new CustomerDialog { DataContext = dialogEditor };
         Render(dialog, 640, 430, Path.Combine(directory, "10-customer-dialog-en.png"));
 
-        var productNavigation = new NavigationService();
-        ModuleRegistry.Register(productNavigation, apiClient, loc);
-        var productShellViewModel = new ShellViewModel(AppConfig.FromEnvironment(), session, productNavigation, loc, new DemoApiClient());
-        var productWindow = new ShellWindow { DataContext = productShellViewModel };
-
-        await RenderAsync(productWindow, 1280, 760, Path.Combine(directory, "11-products-en.png"), async () =>
-        {
-            productNavigation.Select("catalog.medicines");
-            if (productNavigation.CurrentContent is ProductsView { DataContext: ProductsViewModel products })
-            {
-                await products.LoadAsync();
-                products.SortCommand.Execute(null);
-                await Task.Delay(50);
-                products.Selected = products.Products.FirstOrDefault();
-                await products.LoadBatchesAsync();
-            }
-        });
-        productShellViewModel.Dispose();
-
         var ordersNavigation = new NavigationService();
         ModuleRegistry.Register(ordersNavigation, apiClient, loc);
         var ordersShellViewModel = new ShellViewModel(AppConfig.FromEnvironment(), session, ordersNavigation, loc, new DemoApiClient());
@@ -252,6 +233,25 @@ public static class ScreenshotHarness
             }
         });
         ordersShellViewModel.Dispose();
+
+        var productNavigation = new NavigationService();
+        ModuleRegistry.Register(productNavigation, apiClient, loc);
+        var productShellViewModel = new ShellViewModel(AppConfig.FromEnvironment(), session, productNavigation, loc, new DemoApiClient());
+        var productWindow = new ShellWindow { DataContext = productShellViewModel };
+
+        await RenderAsync(productWindow, 1280, 760, Path.Combine(directory, "11-products-en.png"), async () =>
+        {
+            productNavigation.Select("catalog.medicines");
+            if (productNavigation.CurrentContent is ProductsView { DataContext: ProductsViewModel products })
+            {
+                await products.LoadAsync();
+                products.SortCommand.Execute(null);
+                await Task.Delay(50);
+                products.Selected = products.Products.FirstOrDefault();
+                await products.LoadBatchesAsync();
+            }
+        });
+        productShellViewModel.Dispose();
 
         var englishNavigation = new NavigationService();
         ModuleRegistry.Register(englishNavigation, apiClient, loc);
