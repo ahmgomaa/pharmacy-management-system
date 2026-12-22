@@ -1,5 +1,6 @@
 using Pharmacy.Application.Abstractions;
 using Pharmacy.Desktop.Core.Infrastructure;
+using Pharmacy.Desktop.Core.Localization;
 using Pharmacy.Desktop.Core.Modules.Receiving;
 
 namespace Pharmacy.UnitTests;
@@ -44,6 +45,43 @@ public sealed class ReceivingUnitTests
         line.Quantity = 3m;
 
         Assert.Equal(3m, line.BaseQuantity);
+    }
+
+    [Fact]
+    public void The_unit_column_names_the_pack_the_line_was_counted_in()
+    {
+        Loc.Instance.SetLanguage(false);
+        var line = Line();
+        line.SetUnits([
+            new SaleUnit(Guid.NewGuid(), "Piece", "قطعة", 1m, true),
+            new SaleUnit(Guid.NewGuid(), "Box", "علبة", 20m, false)
+        ]);
+
+        Assert.Equal("Box", line.UnitLabel);
+
+        line.SelectedUnit = line.UnitOptions.First(unit => unit.NameEn == "Piece");
+
+        Assert.Equal("Piece", line.UnitLabel);
+    }
+
+    [Fact]
+    public void The_unit_column_speaks_arabic_when_the_screen_does()
+    {
+        Loc.Instance.SetLanguage(true);
+        try
+        {
+            var line = Line();
+            line.SetUnits([
+                new SaleUnit(Guid.NewGuid(), "Piece", "قطعة", 1m, true),
+                new SaleUnit(Guid.NewGuid(), "Box", "علبة", 20m, false)
+            ]);
+
+            Assert.Equal("علبة", line.UnitLabel);
+        }
+        finally
+        {
+            Loc.Instance.SetLanguage(false);
+        }
     }
 
     [Fact]
