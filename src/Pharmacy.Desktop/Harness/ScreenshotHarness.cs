@@ -1,4 +1,5 @@
 using System.IO;
+using Microsoft.EntityFrameworkCore;
 using System.Net.Http;
 using System.Windows;
 using System.Windows.Media;
@@ -72,6 +73,38 @@ public static class ScreenshotHarness
         }
     }
 
+
+    /// <summary>
+    /// The seeded admin and its branch, when the database answers; made-up values when it does not, which
+    /// is the case for the screenshots run that has no PostgreSQL behind it.
+    /// </summary>
+    private static async Task<(Guid UserId, Guid BranchId)> ResolveSessionIdentityAsync()
+    {
+        try
+        {
+            await using var db = AppHost.Database.CreateContext();
+            if (!await db.Database.CanConnectAsync())
+            {
+                return (Guid.NewGuid(), Guid.NewGuid());
+            }
+
+            var userId = await db.Database
+                .SqlQuery<Guid>($"SELECT id AS \"Value\" FROM users WHERE username = 'admin' LIMIT 1")
+                .FirstOrDefaultAsync();
+            var branchId = await db.Database
+                .SqlQuery<Guid>($"SELECT id AS \"Value\" FROM branches WHERE is_active ORDER BY name_en LIMIT 1")
+                .FirstOrDefaultAsync();
+
+            return userId == Guid.Empty || branchId == Guid.Empty
+                ? (Guid.NewGuid(), Guid.NewGuid())
+                : (userId, branchId);
+        }
+        catch (Exception)
+        {
+            return (Guid.NewGuid(), Guid.NewGuid());
+        }
+    }
+
     private static async Task CaptureAsync(string directory)
     {
         var loc = Loc.Instance;
@@ -86,14 +119,17 @@ public static class ScreenshotHarness
         var liveClient = await TryCreateLiveClientAsync();
         var apiClient = liveClient ?? (IApiClient)new DemoApiClient();
 
+        // The session names a real user and branch when the database answers: the till's own reads go
+        // to the database now, and a made-up branch would ask it about a branch that does not exist.
+        var (userId, branchId) = await ResolveSessionIdentityAsync();
         var session = new UserSession
         {
             Token = "demo-token",
-            UserId = Guid.NewGuid(),
+            UserId = userId,
             Username = "admin",
             FullName = "System Administrator",
             Permissions = ["users.manage", "medicines.view", "inventory.adjust", "purchases.create"],
-            DefaultBranchId = Guid.NewGuid(),
+            DefaultBranchId = branchId,
             ExpiresAt = DateTimeOffset.Now.AddHours(8)
         };
 
