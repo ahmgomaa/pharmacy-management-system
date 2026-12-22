@@ -112,7 +112,7 @@ jobs:
           ON CONFLICT (tax_code, effective_from) DO NOTHING;
 
           INSERT INTO medicines (sku, name_en, name_ar, units_per_pack, selling_price, tax_rate_id)
-          SELECT 'SEED-' || g, 'Panadol ' || g, 'بنادول ' || g, 20, 50 + g, t.id
+          SELECT 'SEED-' || g, 'Paracetamol ' || g, 'باراسيتامول ' || g, 20, 50 + g, t.id
           FROM generate_series(1, 12) AS g
           CROSS JOIN LATERAL (
               SELECT id FROM tax_rates WHERE tax_code = 'STD14' ORDER BY effective_from DESC LIMIT 1
