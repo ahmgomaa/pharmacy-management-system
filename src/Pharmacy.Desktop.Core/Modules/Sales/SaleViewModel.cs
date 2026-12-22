@@ -318,6 +318,11 @@ public sealed class SaleViewModel : ObservableObject
             return false;
         }
 
+        // The item's balance is the real on-hand across every sellable batch, not just the batch we sell from.
+        var onHandTotal = batches.Value
+            .Where(x => string.Equals(x.Status, "ACTIVE", StringComparison.OrdinalIgnoreCase))
+            .Sum(x => x.OnHand);
+
         var batch = batches.Value
             .Where(x => string.Equals(x.Status, "ACTIVE", StringComparison.OrdinalIgnoreCase) && x.OnHand > 0)
             .OrderBy(x => x.ExpiryDate)
@@ -340,7 +345,7 @@ public sealed class SaleViewModel : ObservableObject
         else
         {
             Cart.Add(new SaleLineItem(product.Id, product.NameAr, product.NameEn, batch.Id, batch.BatchNumber,
-                batch.ExpiryDate, unitPrice, 1, packSize) { OnHand = batch.OnHand, Sku = product.Sku });
+                batch.ExpiryDate, unitPrice, 1, packSize) { OnHand = onHandTotal, Sku = product.Sku });
             Renumber();
         }
 

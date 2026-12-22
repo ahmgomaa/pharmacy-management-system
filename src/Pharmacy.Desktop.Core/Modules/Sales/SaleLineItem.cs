@@ -57,4 +57,7 @@ public sealed class SaleLineItem(Guid productId, string nameAr, string nameEn, G
     public decimal BonusCostValue => 0m;
 
     public string MinimumStockLabel => string.Empty;
+
+    /// <summary>True when the item has nothing left on the shelf, so the grid can flag the line.</summary>
+    public bool IsOutOfStock => OnHand <= 0;
 }
