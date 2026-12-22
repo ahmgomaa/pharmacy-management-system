@@ -782,6 +782,7 @@ CREATE TABLE supplier_invoices (
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     UNIQUE (supplier_id, invoice_number),
     CHECK (subtotal >= 0 AND discount_amount >= 0 AND tax_amount >= 0 AND total_amount >= 0),
+    CHECK (discount_percent >= 0 AND discount_percent <= 100),
     CHECK (due_date IS NULL OR due_date >= invoice_date),
     CHECK (total_amount = subtotal - discount_amount + tax_amount),
     CHECK (status IN ('UNPAID','PARTIALLY_PAID','PAID','CANCELLED'))
@@ -874,6 +875,7 @@ CREATE TABLE sales (
     sale_date TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     subtotal NUMERIC(18,2) NOT NULL,          -- tax-exclusive sum
     discount_amount NUMERIC(18,2) NOT NULL DEFAULT 0, -- tax-exclusive sum
+    discount_percent NUMERIC(7,4) NOT NULL DEFAULT 0, -- invoice-level discount, applied to the subtotal
     discount_reason VARCHAR(200),
     discount_approved_by UUID REFERENCES users(id),
     tax_amount NUMERIC(18,2) NOT NULL DEFAULT 0,

@@ -123,7 +123,22 @@ public sealed class SalesController(PmsDbContext db, ICurrentRequestContext requ
 
         var subtotal = lines.Sum(x => x.NetAmount);
         var taxTotal = lines.Sum(x => x.TaxAmount);
-        var total = lines.Sum(x => x.LineTotal);
+
+        // The invoice-level discount is stored, and the total is recomputed from it here so the
+        // receipt, the drawer and the printed invoice always agree.
+        var discountPercent = request.DiscountPercent ?? 0m;
+        if (discountPercent < 0m || discountPercent > 100m)
+        {
+            return this.ProblemWithCode(StatusCodes.Status400BadRequest, "INVALID_REQUEST", "The discount percent must be between 0 and 100.");
+        }
+
+        var discountAmount = Math.Round(subtotal * discountPercent / 100m, 2, MidpointRounding.AwayFromZero);
+        if (discountAmount > subtotal)
+        {
+            return this.ProblemWithCode(StatusCodes.Status400BadRequest, "INVALID_REQUEST", "The discount cannot exceed the subtotal.");
+        }
+
+        var total = subtotal - discountAmount + taxTotal;
 
         var paid = request.Payments.Sum(x => x.Amount);
         if (paid < total)
@@ -153,10 +168,10 @@ public sealed class SalesController(PmsDbContext db, ICurrentRequestContext requ
 
         await db.Database.ExecuteSqlInterpolatedAsync($"""
             INSERT INTO sales (id, invoice_number, branch_id, register_id, cash_session_id, cashier_id,
-                               subtotal, discount_amount, tax_amount, rounding_amount, total_amount,
+                               subtotal, discount_amount, discount_percent, tax_amount, rounding_amount, total_amount,
                                amount_due, payment_status, status, posted_at)
             VALUES ({saleId}, {invoiceNumber}, {branchId}, {shift.RegisterId}, {shift.Id}, {requestContext.UserId.Value},
-                    {subtotal}, 0, {taxTotal}, 0, {total}, 0, 'PAID', 'COMPLETED', NOW())
+                    {subtotal}, {discountAmount}, {discountPercent}, {taxTotal}, 0, {total}, 0, 'PAID', 'COMPLETED', NOW())
             """, cancellationToken);
 
         foreach (var line in lines)
@@ -227,6 +242,8 @@ public sealed class SalesController(PmsDbContext db, ICurrentRequestContext requ
 
         var items = await db.Database.SqlQuery<SaleRow>($"""
             SELECT s.id AS "Id", s.invoice_number AS "InvoiceNumber", s.sale_date AS "SaleDate",
+                   s.subtotal AS "Subtotal", s.discount_percent AS "DiscountPercent",
+                   s.discount_amount AS "DiscountAmount",
                    s.total_amount AS "TotalAmount", s.payment_status AS "PaymentStatus", s.status AS "Status",
                    s.cash_session_id AS "ShiftId", s.register_id AS "RegisterId"
             FROM sales s
@@ -254,6 +271,8 @@ public sealed class SalesController(PmsDbContext db, ICurrentRequestContext requ
     {
         var sale = await db.Database.SqlQuery<SaleRow>($"""
             SELECT s.id AS "Id", s.invoice_number AS "InvoiceNumber", s.sale_date AS "SaleDate",
+                   s.subtotal AS "Subtotal", s.discount_percent AS "DiscountPercent",
+                   s.discount_amount AS "DiscountAmount",
                    s.total_amount AS "TotalAmount", s.payment_status AS "PaymentStatus", s.status AS "Status",
                    s.cash_session_id AS "ShiftId", s.register_id AS "RegisterId"
             FROM sales s WHERE s.id = {id}
@@ -274,8 +293,8 @@ public sealed class SalesController(PmsDbContext db, ICurrentRequestContext requ
             ORDER BY si.line_total DESC
             """).ToListAsync(cancellationToken);
 
-        return new SaleDetail(sale.Id, sale.InvoiceNumber, sale.SaleDate, sale.TotalAmount, sale.PaymentStatus,
-            sale.Status, sale.ShiftId, sale.RegisterId, lines);
+        return new SaleDetail(sale.Id, sale.InvoiceNumber, sale.SaleDate, sale.Subtotal, sale.DiscountPercent,
+            sale.DiscountAmount, sale.TotalAmount, sale.PaymentStatus, sale.Status, sale.ShiftId, sale.RegisterId, lines);
     }
 
     private sealed record PricedLine(Guid BatchId, Guid ProductId, Guid UnitId, decimal Units, decimal UnitPrice,
@@ -287,19 +306,22 @@ public sealed record SaleRequest(
     Guid ShiftId,
     IReadOnlyList<SaleLineRequest> Lines,
     IReadOnlyList<SalePaymentRequest> Payments,
-    Guid? PrescriptionId = null);
+    Guid? PrescriptionId = null,
+    decimal? DiscountPercent = null);
 
 public sealed record SaleLineRequest(Guid BatchId, decimal Units, string? Gtin = null, string? Serial = null);
 
 public sealed record SalePaymentRequest(string Method, decimal Amount);
 
-public sealed record SaleRow(Guid Id, string InvoiceNumber, DateTimeOffset SaleDate, decimal TotalAmount,
+public sealed record SaleRow(Guid Id, string InvoiceNumber, DateTimeOffset SaleDate, decimal Subtotal,
+    decimal DiscountPercent, decimal DiscountAmount, decimal TotalAmount,
     string PaymentStatus, string Status, Guid ShiftId, Guid RegisterId);
 
 public sealed record SaleLineRow(Guid Id, Guid ProductId, string NameAr, string NameEn, decimal Units,
     decimal UnitPrice, decimal TaxAmount, decimal LineTotal);
 
-public sealed record SaleDetail(Guid Id, string InvoiceNumber, DateTimeOffset SaleDate, decimal TotalAmount,
+public sealed record SaleDetail(Guid Id, string InvoiceNumber, DateTimeOffset SaleDate, decimal Subtotal,
+    decimal DiscountPercent, decimal DiscountAmount, decimal TotalAmount,
     string PaymentStatus, string Status, Guid ShiftId, Guid RegisterId, IReadOnlyList<SaleLineRow> Lines);
 
 internal sealed record ShiftState(Guid Id, Guid RegisterId, string Status);
