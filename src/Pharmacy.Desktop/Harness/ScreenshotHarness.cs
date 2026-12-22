@@ -80,39 +80,6 @@ public static class ScreenshotHarness
 
         AppHost.Sessions.Set(session);
 
-        // The queue and the administration screen are captured first: while the harness still
-        // wedges on a later screen, a capture at the end of the run is the one that never happens.
-        var integrationNavigation = new NavigationService();
-        ModuleRegistry.Register(integrationNavigation, apiClient, loc);
-        var integrationShell = new ShellViewModel(AppConfig.FromEnvironment(), session, integrationNavigation, loc, new DemoApiClient());
-        var integrationWindow = new ShellWindow { DataContext = integrationShell };
-
-        await RenderAsync(integrationWindow, 1280, 760, Path.Combine(directory, "12-integration-queue-en.png"), async () =>
-        {
-            integrationNavigation.Select("system.integration");
-            if (integrationNavigation.CurrentContent is IntegrationQueueView { DataContext: IntegrationQueueViewModel queue })
-            {
-                await queue.LoadAsync();
-                queue.Selected = queue.Messages.FirstOrDefault(row => row.Status is "REJECTED" or "DEAD_LETTER")
-                    ?? queue.Messages.FirstOrDefault();
-            }
-        });
-        integrationShell.Dispose();
-
-        var adminNavigation = new NavigationService();
-        ModuleRegistry.Register(adminNavigation, apiClient, loc);
-        var adminShell = new ShellViewModel(AppConfig.FromEnvironment(), session, adminNavigation, loc, new DemoApiClient());
-        var adminWindow = new ShellWindow { DataContext = adminShell };
-
-        await RenderAsync(adminWindow, 1280, 760, Path.Combine(directory, "13-admin-en.png"), async () =>
-        {
-            adminNavigation.Select("settings.general");
-            if (adminNavigation.CurrentContent is AdminView { DataContext: AdminViewModel admin })
-            {
-                await admin.LoadAsync();
-            }
-        });
-        adminShell.Dispose();
 
         var navigation = new NavigationService();
         ModuleRegistry.Register(navigation, apiClient, loc);
@@ -408,6 +375,38 @@ public static class ScreenshotHarness
 
         Render(englishWindow, 1280, 760, Path.Combine(directory, "03-shell-catalogue-en.png"));
         englishViewModel.Dispose();
+
+        var integrationNavigation = new NavigationService();
+        ModuleRegistry.Register(integrationNavigation, apiClient, loc);
+        var integrationShell = new ShellViewModel(AppConfig.FromEnvironment(), session, integrationNavigation, loc, new DemoApiClient());
+        var integrationWindow = new ShellWindow { DataContext = integrationShell };
+
+        await RenderAsync(integrationWindow, 1280, 760, Path.Combine(directory, "12-integration-queue-en.png"), async () =>
+        {
+            integrationNavigation.Select("system.integration");
+            if (integrationNavigation.CurrentContent is IntegrationQueueView { DataContext: IntegrationQueueViewModel queue })
+            {
+                await queue.LoadAsync();
+                queue.Selected = queue.Messages.FirstOrDefault(row => row.Status is "REJECTED" or "DEAD_LETTER")
+                    ?? queue.Messages.FirstOrDefault();
+            }
+        });
+        integrationShell.Dispose();
+
+        var adminNavigation = new NavigationService();
+        ModuleRegistry.Register(adminNavigation, apiClient, loc);
+        var adminShell = new ShellViewModel(AppConfig.FromEnvironment(), session, adminNavigation, loc, new DemoApiClient());
+        var adminWindow = new ShellWindow { DataContext = adminShell };
+
+        await RenderAsync(adminWindow, 1280, 760, Path.Combine(directory, "13-admin-en.png"), async () =>
+        {
+            adminNavigation.Select("settings.general");
+            if (adminNavigation.CurrentContent is AdminView { DataContext: AdminViewModel admin })
+            {
+                await admin.LoadAsync();
+            }
+        });
+        adminShell.Dispose();
 
     }
 
