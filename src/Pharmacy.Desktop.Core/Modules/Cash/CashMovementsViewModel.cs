@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
+using Pharmacy.Desktop.Core.Data;
 using Pharmacy.Desktop.Core.Infrastructure;
 using Pharmacy.Desktop.Core.Localization;
 
@@ -12,6 +13,7 @@ namespace Pharmacy.Desktop.Core.Modules.Cash;
 public sealed class CashMovementsViewModel : ObservableObject
 {
     private readonly IApiClient _apiClient;
+    private readonly ShiftGateway _gateway;
     private readonly Loc _loc;
     private ShiftDetailDto? _shift;
     private string _kind = "in";
@@ -20,9 +22,10 @@ public sealed class CashMovementsViewModel : ObservableObject
     private string? _statusMessage;
     private bool _isBusy;
 
-    public CashMovementsViewModel(IApiClient apiClient, Loc loc)
+    public CashMovementsViewModel(IApiClient apiClient, Loc loc, ShiftGateway? gateway = null)
     {
         _apiClient = apiClient;
+        _gateway = gateway ?? new ShiftGateway(apiClient, null, new SessionContext());
         _loc = loc;
 
         Movements = new ObservableCollection<MovementRow>();
@@ -122,10 +125,10 @@ public sealed class CashMovementsViewModel : ObservableObject
         IsBusy = true;
         try
         {
-            var current = await _apiClient.GetCurrentShiftDetailAsync(CancellationToken.None);
+            var current = await _gateway.GetCurrentShiftDetailAsync(CancellationToken.None);
             Shift = current.IsSuccess ? current.Value : null;
 
-            var movements = await _apiClient.GetCashMovementsAsync(Shift?.Id, CancellationToken.None);
+            var movements = await _gateway.GetCashMovementsAsync(Shift?.Id, CancellationToken.None);
             Movements.Clear();
             if (movements.IsSuccess && movements.Value is not null)
             {
@@ -165,7 +168,7 @@ public sealed class CashMovementsViewModel : ObservableObject
         IsBusy = true;
         try
         {
-            var movement = await _apiClient.AddCashMovementAsync(Kind, Amount, Reason.Trim(), Shift?.Id,
+            var movement = await _gateway.AddCashMovementAsync(Kind, Amount, Reason.Trim(), Shift?.Id,
                 CancellationToken.None);
 
             if (!movement.IsSuccess || movement.Value is null)

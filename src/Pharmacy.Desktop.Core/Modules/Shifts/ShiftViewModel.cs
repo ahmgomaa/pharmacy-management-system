@@ -15,6 +15,7 @@ namespace Pharmacy.Desktop.Core.Modules.Shifts;
 public sealed class ShiftViewModel : ObservableObject
 {
     private readonly IApiClient _apiClient;
+    private readonly ShiftGateway _gateway;
     private readonly Loc _loc;
     private ShiftDetailDto? _shift;
     private decimal _openingAmount = 200m;
@@ -25,9 +26,10 @@ public sealed class ShiftViewModel : ObservableObject
     private string? _statusMessage;
     private bool _isBusy;
 
-    public ShiftViewModel(IApiClient apiClient, Loc loc)
+    public ShiftViewModel(IApiClient apiClient, Loc loc, ShiftGateway? gateway = null)
     {
         _apiClient = apiClient;
+        _gateway = gateway ?? new ShiftGateway(apiClient, null, new SessionContext());
         _loc = loc;
 
         Movements = new ObservableCollection<MovementRow>();
@@ -166,10 +168,10 @@ public sealed class ShiftViewModel : ObservableObject
         IsBusy = true;
         try
         {
-            var current = await _apiClient.GetCurrentShiftDetailAsync(CancellationToken.None);
+            var current = await _gateway.GetCurrentShiftDetailAsync(CancellationToken.None);
             Shift = current.IsSuccess ? current.Value : null;
 
-            var movements = await _apiClient.GetCashMovementsAsync(Shift?.Id, CancellationToken.None);
+            var movements = await _gateway.GetCashMovementsAsync(Shift?.Id, CancellationToken.None);
             Movements.Clear();
             if (movements.IsSuccess && movements.Value is not null)
             {
@@ -203,7 +205,7 @@ public sealed class ShiftViewModel : ObservableObject
         IsBusy = true;
         try
         {
-            var opened = await _apiClient.OpenShiftDetailAsync(OpeningAmount, CancellationToken.None);
+            var opened = await _gateway.OpenShiftDetailAsync(OpeningAmount, CancellationToken.None);
             if (!opened.IsSuccess || opened.Value is null)
             {
                 StatusMessage = DescribeError(opened.Error, "shift.failed");
@@ -240,7 +242,7 @@ public sealed class ShiftViewModel : ObservableObject
         IsBusy = true;
         try
         {
-            var movement = await _apiClient.AddCashMovementAsync(MovementKind, MovementAmount, MovementReason.Trim(),
+            var movement = await _gateway.AddCashMovementAsync(MovementKind, MovementAmount, MovementReason.Trim(),
                 _shift?.Id, CancellationToken.None);
 
             if (!movement.IsSuccess || movement.Value is null)
@@ -279,7 +281,7 @@ public sealed class ShiftViewModel : ObservableObject
         IsBusy = true;
         try
         {
-            var closed = await _apiClient.CloseShiftAsync(_shift.Id, ClosingAmount, CancellationToken.None);
+            var closed = await _gateway.CloseShiftAsync(_shift.Id, ClosingAmount, CancellationToken.None);
             if (!closed.IsSuccess || closed.Value is null)
             {
                 StatusMessage = DescribeError(closed.Error, "shift.failed");

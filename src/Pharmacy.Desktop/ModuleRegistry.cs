@@ -32,6 +32,12 @@ public static class ModuleRegistry
 {
     public static void Register(NavigationService navigation, IApiClient apiClient, Loc loc)
     {
+        // The shift and cash screens read and write the drawer in process; the server stays only as the
+        // fallback while the rest of the screens move over.
+        Pharmacy.Desktop.Core.Data.ShiftGateway ShiftGateway() => new(apiClient,
+            () => new Pharmacy.Infrastructure.Persistence.EfShiftRepository(AppHost.Database.CreateContext()),
+            AppHost.Session);
+
         navigation.Register(new ScreenDefinition("catalog.medicines", "screen.medicines",
             () => new ProductsView
             {
@@ -55,7 +61,7 @@ public static class ModuleRegistry
             () => new ReturnsListView { DataContext = new ReturnsListViewModel(apiClient, loc) }));
 
         navigation.Register(new ScreenDefinition("sales.shift", "menu.shift",
-            () => new ShiftView { DataContext = new ShiftViewModel(apiClient, loc) }));
+            () => new ShiftView { DataContext = new ShiftViewModel(apiClient, loc, ShiftGateway()) }));
 
         navigation.Register(new ScreenDefinition("purchases.receiving", "menu.receiving",
             () => new ReceivingView
@@ -92,7 +98,7 @@ public static class ModuleRegistry
             () => new ControlledReportView { DataContext = new ControlledReportViewModel(apiClient, loc) }));
         navigation.Register(new ScreenDefinition("suppliers.master", "menu.suppliers", () => new PlaceholderView()));
         navigation.Register(new ScreenDefinition("finance.cash", "menu.cash",
-            () => new CashMovementsView { DataContext = new CashMovementsViewModel(apiClient, loc) }));
+            () => new CashMovementsView { DataContext = new CashMovementsViewModel(apiClient, loc, ShiftGateway()) }));
         navigation.Register(new ScreenDefinition("finance.expenses", "menu.expenses",
             () => new ExpensesView { DataContext = new ExpensesViewModel(apiClient, loc) }));
         navigation.Register(new ScreenDefinition("dashboard.home", "menu.dashboard",
