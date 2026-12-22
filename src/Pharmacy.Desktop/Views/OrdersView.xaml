@@ -483,7 +483,7 @@
                             </Grid>
                         </Grid>
 
-<Grid Visibility="{Binding IsTabReorder, Converter={StaticResource BoolToVisibility}}">
+<Grid Margin="0,0,2,0" Visibility="{Binding IsTabReorder, Converter={StaticResource BoolToVisibility}}">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="1*" MinWidth="260" />
                                 <ColumnDefinition Width="2.2*" />
@@ -519,21 +519,28 @@
                                         <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.itemName]}"
                                                             Binding="{Binding Name}" Width="*" MinWidth="120" IsReadOnly="True" />
                                         <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.onHand]}"
-                                                            Binding="{Binding Available, StringFormat={}{0:0.###}}" Width="52" MinWidth="52" IsReadOnly="True" />
+                                                            Binding="{Binding Available, StringFormat={}{0:0.###}}" Width="48" MinWidth="48" IsReadOnly="True" />
                                         <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.minimum]}"
-                                                            Binding="{Binding MinimumStock, StringFormat={}{0:0.###}}" Width="52" MinWidth="52" IsReadOnly="True" />
+                                                            Binding="{Binding MinimumStock, StringFormat={}{0:0.###}}" Width="40" MinWidth="40" IsReadOnly="True" />
                                         <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.perDay]}"
-                                                            Binding="{Binding DailyRate, StringFormat={}{0:0.###}}" Width="50" MinWidth="50" IsReadOnly="True" />
+                                                            Binding="{Binding DailyRate, StringFormat={}{0:0.###}}" Width="48" MinWidth="48" IsReadOnly="True" />
                                         <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.daysLeft]}"
-                                                            Binding="{Binding DaysLeftLabel}" Width="50" MinWidth="50" IsReadOnly="True" />
+                                                            Binding="{Binding DaysLeftLabel}" Width="40" MinWidth="40" IsReadOnly="True" />
                                         <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.suggested]}"
-                                                            Binding="{Binding Quantity, UpdateSourceTrigger=PropertyChanged, StringFormat={}{0:0.###}}" Width="56" MinWidth="56" />
+                                                            Binding="{Binding Quantity, UpdateSourceTrigger=PropertyChanged, StringFormat={}{0:0.###}}" Width="52" MinWidth="52" />
                                         <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.pack]}"
-                                                            Binding="{Binding PackSize}" Width="40" MinWidth="40" IsReadOnly="True" />
+                                                            Binding="{Binding PackSize}" Width="36" MinWidth="36" IsReadOnly="True" />
                                         <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.lastCost]}"
-                                                            Binding="{Binding LastCost, StringFormat={}{0:0.00}}" Width="56" MinWidth="56" IsReadOnly="True" />
+                                                            Binding="{Binding LastCost, StringFormat={}{0:0.00}}" Width="50" MinWidth="50" IsReadOnly="True" />
                                         <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.reason]}"
-                                                            Binding="{Binding Reason}" Width="*" MinWidth="140" IsReadOnly="True" />
+                                                            Binding="{Binding Reason}" Width="*" MinWidth="120" IsReadOnly="True">
+                                            <DataGridTextColumn.ElementStyle>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+                                                    <Setter Property="ToolTip" Value="{Binding Reason}" />
+                                                </Style>
+                                            </DataGridTextColumn.ElementStyle>
+                                        </DataGridTextColumn>
                                     </DataGrid.Columns>
                                 </DataGrid>
                             </Grid>
