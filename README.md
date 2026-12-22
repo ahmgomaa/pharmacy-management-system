@@ -47,6 +47,7 @@ The integration tests need a PostgreSQL database reachable through `ConnectionSt
 
 ## Docs
 
+- `docs/manual/` - the complete manual: the layers, the framework explained, every table, every screen, the money flows and their journal entries, the API, the three ways to run it, and an honest status list. Start at `docs/manual/README.md`.
 - `docs/api-reference.md` - every implemented endpoint with its permission, request, success shape and error codes, plus the deliberate deviations from the spec.
 - `docs/screens.md` - the fifteen screens and where each one stands.
 - `docs/phase-1.md`, `docs/phase-2-3.md` - the earlier phase notes.
