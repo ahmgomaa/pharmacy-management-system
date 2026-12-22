@@ -432,6 +432,7 @@ public sealed class Loc : ObservableObject
         ["stockcount.alreadyOnSheet"] = ("هذه الدفعة على كشف الجرد بالفعل.", "That batch is already on the count sheet."),
         ["stockcount.batchAdded"] = ("أضيفت الدفعة إلى كشف الجرد. عدّل الكمية المعدودة ثم ابدأ الجرد.", "The batch is on the count sheet. Set the counted quantity, then start the count."),
         ["stockcount.history"] = ("سجل الجرد", "History"),
+        ["stockcount.rail.history"] = ("السجل", "History"),
         ["stockcount.historyTitle"] = ("سجل الجرد", "Count history"),
         ["stockcount.historyFrom"] = ("من", "From"),
         ["stockcount.historyTo"] = ("إلى", "To"),
