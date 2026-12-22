@@ -471,6 +471,21 @@ public static class ScreenshotHarness
         var masterDialog = new MasterDialog { DataContext = companyEditor };
         Render(masterDialog, 460, 420, Path.Combine(directory, "24-basic-data-dialog-en.png"));
 
+        var rtlProbe = new Window { Background = Brushes.White };
+        var probePanel = new System.Windows.Controls.StackPanel { Margin = new Thickness(12) };
+        probePanel.Children.Add(new System.Windows.Controls.TextBox
+        {
+            Text = "النيل فارما", Height = 26, Margin = new Thickness(0, 0, 0, 6)
+        });
+        probePanel.Children.Add(new System.Windows.Controls.TextBox
+        {
+            Text = "النيل فارما", Height = 26,
+            FlowDirection = FlowDirection.RightToLeft, TextAlignment = TextAlignment.Right,
+            HorizontalContentAlignment = HorizontalAlignment.Stretch
+        });
+        rtlProbe.Content = probePanel;
+        Render(rtlProbe, 360, 110, Path.Combine(directory, "25-rtl-probe.png"));
+
         var englishNavigation = new NavigationService();
         ModuleRegistry.Register(englishNavigation, apiClient, loc);
         var englishViewModel = new ShellViewModel(AppConfig.FromEnvironment(), session, englishNavigation, loc, new DemoApiClient());
