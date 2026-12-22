@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using Pharmacy.Api.Authorization;
 using Pharmacy.Api.Problems;
 using Pharmacy.Application.Abstractions;
+using Pharmacy.Domain.Rules;
 using Pharmacy.Infrastructure.Persistence;
 
 namespace Pharmacy.Api.Controllers;
@@ -17,26 +18,34 @@ public sealed class CustomerCreditController(PmsDbContext db, ICurrentRequestCon
     public async Task<IActionResult> Statement(Guid id, [FromQuery] DateOnly? from = null,
         [FromQuery] DateOnly? to = null, CancellationToken cancellationToken = default)
     {
+        if (requestContext.BranchId is null)
+        {
+            return this.ProblemWithCode(StatusCodes.Status401Unauthorized, "NOT_ALLOWED", "A branch is required.");
+        }
+
+        var branchId = requestContext.BranchId.Value;
         var customer = await LoadCustomerAsync(id, cancellationToken);
         if (customer is null)
         {
             return this.ProblemWithCode(StatusCodes.Status404NotFound, "NOT_FOUND", "No customer exists with this identifier.");
         }
 
-        var start = from ?? DateOnly.FromDateTime(DateTime.UtcNow.AddDays(-30));
-        var end = to ?? DateOnly.FromDateTime(DateTime.UtcNow);
+        var start = from ?? CairoTime.Today.AddDays(-30);
+        var end = to ?? CairoTime.Today;
         if (end < start)
         {
             return this.ProblemWithCode(StatusCodes.Status400BadRequest, "INVALID_REQUEST", "The end of the range is before its start.");
         }
 
-        var startAt = new DateTimeOffset(start.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
-        var endAt = new DateTimeOffset(end.AddDays(1).ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
+        // A Cairo business day, not a UTC one, and this branch's ledger only: a branch user has no
+        // business reading another branch's customer account.
+        var startAt = CairoTime.StartOfDayUtc(start);
+        var endAt = CairoTime.StartOfDayUtc(end.AddDays(1));
 
         var opening = await db.Database.SqlQuery<decimal>($"""
             SELECT COALESCE(SUM(l.debit - l.credit), 0)::numeric AS "Value"
             FROM customer_ledger l
-            WHERE l.customer_id = {id} AND l.entry_date < {startAt}
+            WHERE l.customer_id = {id} AND l.branch_id = {branchId} AND l.entry_date < {startAt}
             """).SingleAsync(cancellationToken);
 
         var items = await db.Database.SqlQuery<StatementLine>($"""
@@ -45,7 +54,8 @@ public sealed class CustomerCreditController(PmsDbContext db, ICurrentRequestCon
                    l.debit AS "Debit", l.credit AS "Credit", l.balance_after AS "BalanceAfter"
             FROM customer_ledger l
             LEFT JOIN sales s ON s.id = l.document_id AND l.document_type = 'SALE'
-            WHERE l.customer_id = {id} AND l.entry_date >= {startAt} AND l.entry_date < {endAt}
+            WHERE l.customer_id = {id} AND l.branch_id = {branchId}
+              AND l.entry_date >= {startAt} AND l.entry_date < {endAt}
             ORDER BY l.entry_date, l.id
             """).ToListAsync(cancellationToken);
 
@@ -59,13 +69,19 @@ public sealed class CustomerCreditController(PmsDbContext db, ICurrentRequestCon
     [RequirePermission("customers.view")]
     public async Task<IActionResult> Receivables(CancellationToken cancellationToken)
     {
+        if (requestContext.BranchId is null)
+        {
+            return this.ProblemWithCode(StatusCodes.Status401Unauthorized, "NOT_ALLOWED", "A branch is required.");
+        }
+
+        var branchId = requestContext.BranchId.Value;
         var lines = await db.Database.SqlQuery<LedgerLine>($"""
             SELECT l.customer_id AS "CustomerId", c.customer_code AS "CustomerCode", c.full_name AS "FullName",
                    c.phone AS "Phone", c.credit_limit AS "CreditLimit", c.is_blacklisted AS "IsBlacklisted",
                    l.entry_date AS "EntryDate", l.debit AS "Debit", l.credit AS "Credit"
             FROM customer_ledger l
             JOIN customers c ON c.id = l.customer_id
-            WHERE c.deleted_at IS NULL
+            WHERE c.deleted_at IS NULL AND l.branch_id = {branchId}
             ORDER BY l.customer_id, l.entry_date, l.id
             """).ToListAsync(cancellationToken);
 
@@ -185,7 +201,7 @@ public sealed class CustomerCreditController(PmsDbContext db, ICurrentRequestCon
             shift = await db.Database.SqlQuery<ShiftCashState>($"""
                 SELECT s.id AS "Id", s.cash_container_id AS "ContainerId"
                 FROM cash_sessions s
-                WHERE s.branch_id = {branchId} AND s.status = 'OPEN'
+                WHERE s.branch_id = {branchId} AND s.status IN ('OPEN', 'REOPENED')
                 ORDER BY s.opened_at DESC
                 LIMIT 1
                 FOR UPDATE

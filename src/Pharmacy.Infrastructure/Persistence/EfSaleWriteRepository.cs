@@ -1,11 +1,12 @@
 using Microsoft.EntityFrameworkCore;
 using Pharmacy.Application.Abstractions;
+using Pharmacy.Domain.Rules;
 
 namespace Pharmacy.Infrastructure.Persistence;
 
 /// <summary>
-/// Posts a sale straight into the tables, in one transaction. The rules are the ones the API applied
-/// while it existed, kept in the same order so a refusal reads the same way to the cashier.
+/// Posts a sale straight into the tables, in one transaction. The API and the desktop till both call this
+/// class, so there is one arithmetic, one set of locks and one journal for both paths.
 /// </summary>
 public sealed class EfSaleWriteRepository(PmsDbContext db) : ISaleWriteRepository
 {
@@ -16,6 +17,12 @@ public sealed class EfSaleWriteRepository(PmsDbContext db) : ISaleWriteRepositor
         if (request.Lines.Count == 0)
         {
             return SaleWriteResult.Fail("INVALID_REQUEST", "A sale needs at least one line.");
+        }
+
+        var saleId = request.SaleId ?? Guid.NewGuid();
+        if (request.SaleId is not null && await ExistingSaleAsync(saleId, request.BranchId, cancellationToken) is { } already)
+        {
+            return already;
         }
 
         var shift = await db.Database.SqlQuery<ShiftState>($"""
@@ -29,11 +36,25 @@ public sealed class EfSaleWriteRepository(PmsDbContext db) : ISaleWriteRepositor
             return SaleWriteResult.Fail("NOT_FOUND", "No shift exists with this identifier for this branch.");
         }
 
-        if (shift.Status != "OPEN")
+        if (shift.Status is not ("OPEN" or "REOPENED"))
         {
             return SaleWriteResult.Fail("SHIFT_CLOSED", "The shift is not open.");
         }
 
+        if (request.PrescriptionId is { } prescriptionId)
+        {
+            var prescriptionExists = await db.Database.SqlQuery<int>($"""
+                SELECT count(*)::int AS "Value" FROM prescriptions
+                WHERE id = {prescriptionId} AND branch_id = {request.BranchId}
+                """).SingleAsync(cancellationToken);
+            if (prescriptionExists == 0)
+            {
+                return SaleWriteResult.Fail("NOT_FOUND",
+                    "No prescription exists with this identifier for this branch.");
+            }
+        }
+
+        var today = CairoTime.Today;
         var priced = new List<PricedLine>();
         foreach (var line in request.Lines)
         {
@@ -58,11 +79,8 @@ public sealed class EfSaleWriteRepository(PmsDbContext db) : ISaleWriteRepositor
                 return SaleWriteResult.Fail("BATCH_EXPIRED", "The batch is not sellable.");
             }
 
-            var sellableUntil = batch.ExpiryPrecision == "MONTH"
-                ? new DateOnly(batch.ExpiryDate.Year, batch.ExpiryDate.Month,
-                    DateTime.DaysInMonth(batch.ExpiryDate.Year, batch.ExpiryDate.Month))
-                : batch.ExpiryDate;
-            if (sellableUntil < DateOnly.FromDateTime(DateTime.UtcNow))
+            var sellableUntil = EffectiveExpiry(batch.ExpiryDate, batch.ExpiryPrecision);
+            if (sellableUntil < today)
             {
                 return SaleWriteResult.Fail("BATCH_EXPIRED", "The batch is past its expiry date.");
             }
@@ -120,20 +138,41 @@ public sealed class EfSaleWriteRepository(PmsDbContext db) : ISaleWriteRepositor
             var baseUnitPrice = Math.Round(product.SellingPrice / packSize, 2, MidpointRounding.AwayFromZero);
             var unitPrice = Math.Round(baseUnitPrice * saleUnit.Conversion, 2, MidpointRounding.AwayFromZero);
             var lineTotal = Math.Round(unitPrice * line.Units, 2, MidpointRounding.AwayFromZero);
-            var taxAmount = Math.Round(lineTotal - (lineTotal / (1 + product.TaxRate)), 2, MidpointRounding.AwayFromZero);
+
+            // Selling price is tax-inclusive. The line keeps its own tax share before the invoice-level
+            // discount; the header tax is computed on the discounted net below. Returns use the line's tax
+            // share and the header discount factor, so a discounted VAT sale refunds exactly what was paid.
+            var taxBeforeDiscount = product.TaxRate <= 0m
+                ? 0m
+                : Math.Round(lineTotal - (lineTotal / (1 + product.TaxRate)), 2, MidpointRounding.AwayFromZero);
+            var netAmount = lineTotal - taxBeforeDiscount;
+            var unitCost = Math.Round(batch.UnitCost, 2, MidpointRounding.AwayFromZero);
 
             priced.Add(new PricedLine(batch.Id, product.Id, product.NameAr, product.NameEn, saleUnit.Id, baseQuantity,
-                unitPrice, product.TaxRateId, product.TaxRate, lineTotal - taxAmount, taxAmount, lineTotal,
-                batch.UnitCost, saleUnit.IsBase ? null : saleUnit.Id, line.Units));
+                unitPrice, product.TaxRateId, product.TaxRate, netAmount, taxBeforeDiscount, lineTotal,
+                unitCost, saleUnit.IsBase ? null : saleUnit.Id, line.Units));
         }
 
         var subtotal = priced.Sum(line => line.NetAmount);
-        var taxTotal = priced.Sum(line => line.TaxAmount);
 
         var discountPercent = request.DiscountPercent ?? 0m;
         if (discountPercent < 0m || discountPercent > 100m)
         {
             return SaleWriteResult.Fail("INVALID_REQUEST", "The discount percent must be between 0 and 100.");
+        }
+
+        // A discount is money the owner gives away, so it is a permission, not a free text box. Up to the
+        // configured cashier cap anyone at the till may apply it; above the cap needs sales.discount.
+        if (discountPercent > 0m)
+        {
+            var cap = await DiscountCapAsync(request.BranchId, cancellationToken);
+            if (discountPercent > cap &&
+                !await InProcessPermissions.HasAsync(db, request.UserId, InProcessPermissions.SalesDiscount,
+                    cancellationToken))
+            {
+                return SaleWriteResult.Fail("FORBIDDEN",
+                    $"A discount above {cap:0.##}% needs the sales.discount permission.");
+            }
         }
 
         var discountAmount = Math.Round(subtotal * discountPercent / 100m, 2, MidpointRounding.AwayFromZero);
@@ -142,6 +181,11 @@ public sealed class EfSaleWriteRepository(PmsDbContext db) : ISaleWriteRepositor
             return SaleWriteResult.Fail("INVALID_REQUEST", "The discount cannot exceed the subtotal.");
         }
 
+        // The invoice discount lowers the taxable base too: VAT is charged on what the customer actually
+        // pays for the goods, not on the pre-discount shelf price.
+        var discountFactor = subtotal > 0m ? (subtotal - discountAmount) / subtotal : 1m;
+        var taxTotal = priced.Sum(line =>
+            Math.Round(line.TaxBeforeDiscount * discountFactor, 2, MidpointRounding.AwayFromZero));
         var total = subtotal - discountAmount + taxTotal;
 
         // Cash rounding, when the pharmacy has switched it on: the till cannot give a five-piaster coin, so the
@@ -150,7 +194,8 @@ public sealed class EfSaleWriteRepository(PmsDbContext db) : ISaleWriteRepositor
         var roundingAmount = 0m;
         var increment = await CashRoundingIncrementAsync(request.BranchId, cancellationToken);
         var paidInCash = request.Payments.Any(payment =>
-            string.Equals(payment.Method?.Trim(), "CASH", StringComparison.OrdinalIgnoreCase));
+            string.Equals(payment.Method?.Trim(), "CASH", StringComparison.OrdinalIgnoreCase)
+            && (payment.Amount > 0m || payment.TenderedAmount > 0m));
         if (increment > 0m && paidInCash)
         {
             var rounded = Math.Round(total / increment, MidpointRounding.AwayFromZero) * increment;
@@ -159,6 +204,11 @@ public sealed class EfSaleWriteRepository(PmsDbContext db) : ISaleWriteRepositor
             total = rounded;
         }
 
+        // Allocate each tender against what is still owed. Cash may be over-tendered (the excess is change);
+        // the other tenders are exact, and zero tenders never become a payment row because the schema refuses
+        // a zero payment.
+        var remaining = total;
+        var appliedPayments = new List<AppliedPayment>();
         foreach (var payment in request.Payments)
         {
             var method = payment.Method?.Trim().ToUpperInvariant() ?? string.Empty;
@@ -168,15 +218,112 @@ public sealed class EfSaleWriteRepository(PmsDbContext db) : ISaleWriteRepositor
                     $"{payment.Method} is not a tender this till accepts. Use cash, InstaPay, wallet or credit.");
             }
 
-            if (payment.Amount < 0)
+            if (payment.Amount < 0 || payment.TenderedAmount < 0 || payment.ChangeAmount < 0)
             {
                 return SaleWriteResult.Fail("INVALID_REQUEST", "A payment cannot be negative.");
             }
+
+            var requested = Math.Round(payment.Amount, 2, MidpointRounding.AwayFromZero);
+            if (requested == 0m && (payment.TenderedAmount ?? 0m) == 0m)
+            {
+                continue;
+            }
+
+            if (method == "CASH")
+            {
+                decimal applied;
+                decimal tendered;
+                if (payment.TenderedAmount is { } explicitTendered)
+                {
+                    applied = requested;
+                    tendered = Math.Round(explicitTendered, 2, MidpointRounding.AwayFromZero);
+                    if (applied <= 0m)
+                    {
+                        return SaleWriteResult.Fail("INVALID_REQUEST", "A payment must be greater than zero.");
+                    }
+
+                    if (tendered < applied)
+                    {
+                        return SaleWriteResult.Fail("INVALID_REQUEST",
+                            "The cash tendered cannot be less than the amount applied to the sale.");
+                    }
+
+                    if (applied > remaining)
+                    {
+                        return SaleWriteResult.Fail("INVALID_REQUEST", "The payments exceed the total due.");
+                    }
+                }
+                else
+                {
+                    tendered = requested;
+                    if (tendered <= 0m)
+                    {
+                        continue;
+                    }
+
+                    if (remaining <= 0m)
+                    {
+                        return SaleWriteResult.Fail("INVALID_REQUEST", "The payments exceed the total due.");
+                    }
+
+                    applied = Math.Min(tendered, remaining);
+                }
+
+                var change = Math.Round(tendered - applied, 2, MidpointRounding.AwayFromZero);
+                if (payment.ChangeAmount is { } declaredChange &&
+                    Math.Abs(declaredChange - change) > 0.005m)
+                {
+                    return SaleWriteResult.Fail("INVALID_REQUEST",
+                        "The change does not match the cash tendered and the amount applied.");
+                }
+
+                remaining -= applied;
+                appliedPayments.Add(new AppliedPayment(method, applied, tendered, change));
+            }
+            else
+            {
+                if (payment.TenderedAmount is { } tendered &&
+                    Math.Round(tendered, 2, MidpointRounding.AwayFromZero) != requested)
+                {
+                    return SaleWriteResult.Fail("INVALID_REQUEST", "Only a cash payment can be over-tendered.");
+                }
+
+                if (payment.ChangeAmount is > 0m)
+                {
+                    return SaleWriteResult.Fail("INVALID_REQUEST", "Only a cash payment can have change.");
+                }
+
+                var applied = requested;
+                if (applied <= 0m)
+                {
+                    continue;
+                }
+
+                if (applied > remaining)
+                {
+                    return SaleWriteResult.Fail("INVALID_REQUEST", "The payments exceed the total due.");
+                }
+
+                remaining -= applied;
+                appliedPayments.Add(new AppliedPayment(method, applied, applied, 0m));
+            }
         }
 
-        var creditAmount = request.Payments
-            .Where(payment => string.Equals(payment.Method, "CREDIT", StringComparison.OrdinalIgnoreCase))
-            .Sum(payment => payment.Amount);
+        var paid = appliedPayments.Sum(payment => payment.Applied);
+        if (paid < total)
+        {
+            return SaleWriteResult.Fail("INVALID_REQUEST",
+                $"The payments cover {paid:0.00} of the {total:0.00} total.");
+        }
+
+        var creditAmount = appliedPayments
+            .Where(payment => payment.Method == "CREDIT")
+            .Sum(payment => payment.Applied);
+        var nonCreditPaid = appliedPayments
+            .Where(payment => payment.Method != "CREDIT")
+            .Sum(payment => payment.Applied);
+        var amountDue = Math.Min(creditAmount, total);
+        var paymentStatus = amountDue <= 0m ? "PAID" : nonCreditPaid > 0m ? "PARTIALLY_PAID" : "UNPAID";
 
         if (creditAmount > 0m)
         {
@@ -187,7 +334,7 @@ public sealed class EfSaleWriteRepository(PmsDbContext db) : ISaleWriteRepositor
 
             var customer = await db.Database.SqlQuery<CustomerCreditState>($"""
                 SELECT c.id AS "Id", c.credit_limit AS "CreditLimit", c.is_blacklisted AS "IsBlacklisted"
-                FROM customers c WHERE c.id = {request.CustomerId.Value}
+                FROM customers c WHERE c.id = {request.CustomerId.Value} AND c.deleted_at IS NULL
                 """).FirstOrDefaultAsync(cancellationToken);
 
             if (customer is null)
@@ -210,26 +357,9 @@ public sealed class EfSaleWriteRepository(PmsDbContext db) : ISaleWriteRepositor
             }
         }
 
-        var paid = request.Payments.Sum(payment => payment.Amount);
-        if (paid < total)
-        {
-            return SaleWriteResult.Fail("INVALID_REQUEST",
-                $"The payments cover {paid:0.00} of the {total:0.00} total.");
-        }
-
-        // Safe to repeat. A client that presses Pay twice - or retries after a dropped connection - sends the
-        // same sale id, and the second call answers with the sale that is already there instead of posting a
-        // second invoice and taking the stock twice. This is the half that matters: a guard in the window
-        // cannot help the second request when the first one already committed.
-        var saleId = request.SaleId ?? Guid.NewGuid();
-        if (request.SaleId is not null && await ExistingSaleAsync(saleId, cancellationToken) is { } already)
-        {
-            return already;
-        }
-
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
 
-        var periodKey = DateTime.UtcNow.Year.ToString();
+        var periodKey = CairoTime.Now.Year.ToString();
         await db.Database.ExecuteSqlInterpolatedAsync($"""
             INSERT INTO number_sequences (document_type, branch_id, period_key, prefix, last_value)
             VALUES ('SALE', {request.BranchId}, {periodKey}, 'INV-', 1)
@@ -242,16 +372,24 @@ public sealed class EfSaleWriteRepository(PmsDbContext db) : ISaleWriteRepositor
             WHERE document_type = 'SALE' AND branch_id = {request.BranchId} AND period_key = {periodKey}
             """).SingleAsync(cancellationToken);
 
-        var invoiceNumber = $"INV-{DateTime.UtcNow.Year}-{sequence:D6}";
+        var invoiceNumber = $"INV-{CairoTime.Now.Year}-{sequence:D6}";
 
-        await db.Database.ExecuteSqlInterpolatedAsync($"""
+        var inserted = await db.Database.ExecuteSqlInterpolatedAsync($"""
             INSERT INTO sales (id, invoice_number, branch_id, register_id, cash_session_id, cashier_id, customer_id,
                                subtotal, discount_amount, discount_percent, tax_amount, rounding_amount, total_amount,
                                amount_due, payment_status, status, posted_at)
             VALUES ({saleId}, {invoiceNumber}, {request.BranchId}, {shift.RegisterId}, {shift.Id}, {request.UserId},
                     {request.CustomerId}, {subtotal}, {discountAmount}, {discountPercent}, {taxTotal},
-                    {roundingAmount}, {total}, 0, 'PAID', 'COMPLETED', NOW())
+                    {roundingAmount}, {total}, {amountDue}, {paymentStatus}, 'COMPLETED', NOW())
+            ON CONFLICT (id) DO NOTHING
             """, cancellationToken);
+
+        if (inserted == 0)
+        {
+            await transaction.RollbackAsync(cancellationToken);
+            return await ExistingSaleAsync(saleId, request.BranchId, cancellationToken)
+                   ?? SaleWriteResult.Fail("INVALID_REQUEST", "A sale with this identifier already exists.");
+        }
 
         var lineResults = new List<SaleWriteLineResult>();
         foreach (var line in priced)
@@ -261,7 +399,7 @@ public sealed class EfSaleWriteRepository(PmsDbContext db) : ISaleWriteRepositor
                 INSERT INTO sale_items (id, sale_id, medicine_id, unit_id, display_unit_id, display_quantity, quantity,
                                         unit_price, tax_rate_id, tax_rate, tax_amount, line_total)
                 VALUES ({itemId}, {saleId}, {line.ProductId}, {line.UnitId}, {line.DisplayUnitId}, {line.DisplayQuantity},
-                        {line.Quantity}, {line.UnitPrice}, {line.TaxRateId}, {line.TaxRate}, {line.TaxAmount},
+                        {line.Quantity}, {line.UnitPrice}, {line.TaxRateId}, {line.TaxRate}, {line.TaxBeforeDiscount},
                         {line.LineTotal})
                 """, cancellationToken);
 
@@ -272,7 +410,8 @@ public sealed class EfSaleWriteRepository(PmsDbContext db) : ISaleWriteRepositor
 
             var affected = await db.Database.ExecuteSqlInterpolatedAsync($"""
                 UPDATE stock_balances
-                SET on_hand = on_hand - {line.Quantity}, row_version = row_version + 1
+                SET on_hand = on_hand - {line.Quantity}, row_version = row_version + 1, updated_at = NOW(),
+                    updated_by = {request.UserId}
                 WHERE batch_id = {line.BatchId} AND branch_id = {request.BranchId} AND on_hand >= {line.Quantity}
                 """, cancellationToken);
 
@@ -293,11 +432,13 @@ public sealed class EfSaleWriteRepository(PmsDbContext db) : ISaleWriteRepositor
                 line.DisplayQuantity, line.UnitPrice, line.LineTotal));
         }
 
-        foreach (var payment in request.Payments)
+        foreach (var payment in appliedPayments)
         {
             await db.Database.ExecuteSqlInterpolatedAsync($"""
-                INSERT INTO sale_payments (sale_id, cash_session_id, payment_method, amount, received_by)
-                VALUES ({saleId}, {shift.Id}, {payment.Method.ToUpperInvariant()}, {payment.Amount}, {request.UserId})
+                INSERT INTO sale_payments (sale_id, cash_session_id, payment_method, amount, tendered_amount,
+                                           change_amount, received_by)
+                VALUES ({saleId}, {shift.Id}, {payment.Method}, {payment.Applied}, {payment.Tendered},
+                        {payment.Change}, {request.UserId})
                 """, cancellationToken);
         }
 
@@ -331,23 +472,12 @@ public sealed class EfSaleWriteRepository(PmsDbContext db) : ISaleWriteRepositor
         var journal = new JournalWriter(db);
         var cost = priced.Sum(line => line.UnitCost * line.Quantity);
 
-        // Each tender is its own account. Booking the whole total to whichever method came first is how a sale
-        // of a hundred with fifty cash and fifty on account debited the drawer for a hundred and left the
-        // customer owing nothing.
-        // Only the total stays with the till: a customer who hands over more gets change, and the books record
-        // what the sale was worth on each account, not the notes that crossed the counter.
+        // Each tender is its own account. Only what was applied to the sale is booked; the excess cash was
+        // change and belongs to the customer, not to the sale.
         var saleLines = new List<JournalLine>();
-        var unapplied = total;
-        foreach (var payment in request.Payments.Where(payment => payment.Amount > 0m))
+        foreach (var payment in appliedPayments.Where(payment => payment.Applied > 0m))
         {
-            var applied = Math.Min(payment.Amount, unapplied);
-            if (applied <= 0m)
-            {
-                continue;
-            }
-
-            saleLines.Add(new JournalLine(TenderAccount(payment.Method), applied, 0m, "Sale " + invoiceNumber));
-            unapplied -= applied;
+            saleLines.Add(new JournalLine(TenderAccount(payment.Method), payment.Applied, 0m, "Sale " + invoiceNumber));
         }
 
         saleLines.Add(new JournalLine(JournalWriter.SalesRevenue, 0m, subtotal - discountAmount, "Sale " + invoiceNumber));
@@ -371,13 +501,30 @@ public sealed class EfSaleWriteRepository(PmsDbContext db) : ISaleWriteRepositor
             saleLines.Add(new JournalLine(JournalWriter.Inventory, 0m, cost, "Cost of " + invoiceNumber));
         }
 
-        await journal.PostAsync(request.BranchId, request.UserId, "SALE", saleId, "Sale " + invoiceNumber,
-            saleLines, cancellationToken);
+        if (saleLines.Any(line => line.Debit != 0m || line.Credit != 0m))
+        {
+            await journal.PostAsync(request.BranchId, request.UserId, "SALE", saleId, "Sale " + invoiceNumber,
+                saleLines, cancellationToken);
+        }
+
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO audit_logs (branch_id, user_id, action, entity_name, entity_id, new_values, result)
+            VALUES ({request.BranchId}, {request.UserId}, 'SALE_POSTED', 'SALE', {saleId},
+                    jsonb_build_object('invoiceNumber', {invoiceNumber}, 'totalAmount', {total},
+                                       'paymentStatus', {paymentStatus}, 'amountDue', {amountDue}),
+                    'SUCCESS')
+            """, cancellationToken);
 
         await transaction.CommitAsync(cancellationToken);
 
         return new SaleWriteResult(true, saleId, invoiceNumber, subtotal, discountAmount, taxTotal, total, lineResults);
     }
+
+    private static DateOnly EffectiveExpiry(DateOnly expirationDate, string precision) =>
+        string.Equals(precision, ExpiryPrecision.Month, StringComparison.OrdinalIgnoreCase)
+            ? new DateOnly(expirationDate.Year, expirationDate.Month,
+                DateTime.DaysInMonth(expirationDate.Year, expirationDate.Month))
+            : expirationDate;
 
     /// <summary>The branch's cash rounding increment, or zero when rounding is off.</summary>
     private async Task<decimal> CashRoundingIncrementAsync(Guid branchId, CancellationToken cancellationToken)
@@ -399,6 +546,24 @@ public sealed class EfSaleWriteRepository(PmsDbContext db) : ISaleWriteRepositor
             : 0m;
     }
 
+    /// <summary>The branch's cashier discount cap, or zero when nothing above zero may be discounted.</summary>
+    private async Task<decimal> DiscountCapAsync(Guid branchId, CancellationToken cancellationToken)
+    {
+        var raw = await db.Database.SqlQueryRaw<string?>("""
+            SELECT coalesce(
+                     (SELECT setting_value #>> '{{}}' FROM system_settings
+                      WHERE setting_key = 'pos.max_cashier_discount_pct' AND branch_id = {0}),
+                     (SELECT setting_value #>> '{{}}' FROM system_settings
+                      WHERE setting_key = 'pos.max_cashier_discount_pct' AND branch_id IS NULL),
+                     '0') AS "Value"
+            """, branchId).SingleAsync(cancellationToken);
+
+        return decimal.TryParse(raw, System.Globalization.NumberStyles.Any,
+            System.Globalization.CultureInfo.InvariantCulture, out var cap) && cap > 0m
+            ? cap
+            : 0m;
+    }
+
     /// <summary>Where a tender lands in the books. A method with no account of its own is a till error, not cash.</summary>
     private static string TenderAccount(string? method) => (method ?? string.Empty).Trim().ToUpperInvariant() switch
     {
@@ -411,12 +576,12 @@ public sealed class EfSaleWriteRepository(PmsDbContext db) : ISaleWriteRepositor
     /// <summary>
     /// The sale a repeated request is asking about, read back as the answer it would have got the first time.
     /// </summary>
-    private async Task<SaleWriteResult?> ExistingSaleAsync(Guid saleId, CancellationToken cancellationToken)
+    private async Task<SaleWriteResult?> ExistingSaleAsync(Guid saleId, Guid branchId, CancellationToken cancellationToken)
     {
         var sale = await db.Database.SqlQuery<SaleReplay>($"""
             SELECT id AS "Id", invoice_number AS "InvoiceNumber", subtotal AS "Subtotal",
                    discount_amount AS "DiscountAmount", tax_amount AS "TaxAmount", total_amount AS "TotalAmount"
-            FROM sales WHERE id = {saleId}
+            FROM sales WHERE id = {saleId} AND branch_id = {branchId}
             """).FirstOrDefaultAsync(cancellationToken);
         if (sale is null)
         {
@@ -456,7 +621,9 @@ public sealed class EfSaleWriteRepository(PmsDbContext db) : ISaleWriteRepositor
 
     private sealed record CustomerCreditState(Guid Id, decimal CreditLimit, bool IsBlacklisted);
 
+    private sealed record AppliedPayment(string Method, decimal Applied, decimal Tendered, decimal Change);
+
     private sealed record PricedLine(Guid BatchId, Guid ProductId, string NameAr, string NameEn, Guid UnitId,
-        decimal Quantity, decimal UnitPrice, Guid TaxRateId, decimal TaxRate, decimal NetAmount, decimal TaxAmount,
-        decimal LineTotal, decimal UnitCost, Guid? DisplayUnitId, decimal DisplayQuantity);
+        decimal Quantity, decimal UnitPrice, Guid TaxRateId, decimal TaxRate, decimal NetAmount,
+        decimal TaxBeforeDiscount, decimal LineTotal, decimal UnitCost, Guid? DisplayUnitId, decimal DisplayQuantity);
 }

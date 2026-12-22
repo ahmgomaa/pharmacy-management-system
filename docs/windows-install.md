@@ -160,6 +160,7 @@ strength, pack_size, primary_barcode, price, cost, quantity, expiry, ingredients
 | اللي شوفته | معناه | تعمل إيه |
 | --- | --- | --- |
 | `STOPPED: ... did not answer on 127.0.0.1:5432` | قاعدة البيانات مش شغالة | `services.msc` ← `PharmacyPostgreSQL` ← Start، وشغّل السكربت تاني |
+| `could not create any TCP/IP sockets` أو البورت 5432 مشغول | في PostgreSQL تاني (أو برنامج تاني) شغال على نفس البورت | السكربت بقى بيدوّر على بورت فاضي لوحده ويكمّل. شغّل `install-pharmacy.cmd` تاني. ولو عايز البورت 5432، وقّف الخدمة التانية من `services.msc` الأول |
 | `STOPPED: ... psql failed` | ملف SQL فيه خطأ أو صلاحيات ناقصة | شغّل تاني كـ administrator، وابعت `logs\install.log` |
 | البرنامج بيفتح ومش لاقي قاعدة البيانات | إعدادات الجهاز مش موجودة أو الخدمة واقفة | شغّل `install-pharmacy.cmd` تاني (بيكتبها من غير ما يمسح حاجة) |
 | الدخول بيقول `Invalid username or password` | كلمة السر أو اسم المستخدم غلط | جرّب `admin` والكلمة اللي في الورقة. خمس محاولات غلط بتقفل الحساب ربع ساعة |
@@ -175,6 +176,7 @@ strength, pack_size, primary_barcode, price, cost, quantity, expiry, ingredients
 | إيه | فين |
 | --- | --- |
 | قاعدة البيانات نفسها | `C:\PharmacyManagementSystem\pgdata` |
+| البورت اللي قاعدة البيانات بتسمع عليه | `C:\PharmacyManagementSystem\pg-port.txt` — لو 5432 كان مشغول، التركيب بيختار بورت فاضي ويسجله هنا |
 | سجل التركيب (ابعه لو حصلت مشكلة) | `C:\PharmacyManagementSystem\logs\install.log` |
 | كلمة سر قاعدة البيانات (postgres) | `C:\PharmacyManagementSystem\pg-superuser.txt` — متبعتهاش لحد |
 | البرنامج | `C:\PharmacyManagementSystem\app` |

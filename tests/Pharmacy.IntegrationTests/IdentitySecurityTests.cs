@@ -5,6 +5,7 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
+using Pharmacy.Application.Abstractions;
 using Pharmacy.Contracts.V1.Auth;
 using Pharmacy.Contracts.V1.Settings;
 using Pharmacy.Contracts.V1.Users;
@@ -139,6 +140,11 @@ public sealed class IdentitySecurityTests(ApiFactory factory) : IClassFixture<Ap
             var cashierToken = (await loginRes.Content.ReadFromJsonAsync<LoginResponse>())!.Token;
             cashierClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", cashierToken);
 
+            // A temporary password has to be replaced before the account may do anything else.
+            var changed = await cashierClient.PostAsJsonAsync("/api/v1/auth/change-password",
+                new ChangePasswordRequest("Cashier#2026", "Cashier#2027"));
+            Assert.Equal(HttpStatusCode.NoContent, changed.StatusCode);
+
             // RBAC denial on users.manage must return 403 and persist DENIED audit_logs entry
             var denied = await cashierClient.GetAsync("/api/v1/users");
             Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
@@ -153,9 +159,15 @@ public sealed class IdentitySecurityTests(ApiFactory factory) : IClassFixture<Ap
                 "Stale Update", null, null, true, [cashierRoleId], [branchId], branchId, RowVersion: 99));
             Assert.Equal(HttpStatusCode.Conflict, stale.StatusCode);
 
-            // Disabling the user immediately revokes the cashier's active session
+            // Disabling the user immediately revokes the cashier's active session. The password
+            // change bumped the row version, so the admin reads the current one first.
+            var refreshed = await adminClient.GetAsync($"/api/v1/users/{created.Id}");
+            refreshed.EnsureSuccessStatusCode();
+            using var refreshedDoc = JsonDocument.Parse(await refreshed.Content.ReadAsStringAsync());
+            var currentVersion = refreshedDoc.RootElement.GetProperty("rowVersion").GetInt32();
+
             var disable = await adminClient.PutAsJsonAsync($"/api/v1/users/{created.Id}", new UpdateUserRequest(
-                "Test Cashier", null, null, false, [cashierRoleId], [branchId], branchId, RowVersion: created.RowVersion));
+                "Test Cashier", null, null, false, [cashierRoleId], [branchId], branchId, RowVersion: currentVersion));
             Assert.Equal(HttpStatusCode.OK, disable.StatusCode);
 
             var afterDisable = await cashierClient.GetAsync("/api/v1/auth/sessions");
@@ -201,6 +213,15 @@ public sealed class IdentitySecurityTests(ApiFactory factory) : IClassFixture<Ap
             var ownerToken = (await loginRes.Content.ReadFromJsonAsync<LoginResponse>())!.Token;
             ownerClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", ownerToken);
 
+            // The first sign-in replaces the temporary password; the owner is allowed exactly that.
+            var changed = await ownerClient.PostAsJsonAsync("/api/v1/auth/change-password",
+                new ChangePasswordRequest("Owner#2026", "Owner#2027"));
+            Assert.Equal(HttpStatusCode.NoContent, changed.StatusCode);
+
+            // The one route an owner token may open exists and answers.
+            var overview = await ownerClient.GetAsync("/api/v1/overview/summary");
+            Assert.Equal(HttpStatusCode.OK, overview.StatusCode);
+
             var blockedSettings = await ownerClient.GetAsync("/api/v1/settings");
             Assert.Equal(HttpStatusCode.Forbidden, blockedSettings.StatusCode);
             using var err = JsonDocument.Parse(await blockedSettings.Content.ReadAsStringAsync());
@@ -234,6 +255,27 @@ public sealed class IdentitySecurityTests(ApiFactory factory) : IClassFixture<Ap
             .SingleAsync();
 
         Assert.Equal(ArabicNormalizer.Normalize(sample), sqlResult);
+    }
+
+    [Fact]
+    public async Task A_long_entity_name_is_clamped_instead_of_failing_the_audit_write()
+    {
+        using var scope = factory.Services.CreateScope();
+        var auditWriter = scope.ServiceProvider.GetRequiredService<IAuditWriter>();
+        var db = scope.ServiceProvider.GetRequiredService<PmsDbContext>();
+
+        // audit_logs.entity_name is VARCHAR(80). A long request path used to make the save fail, which
+        // turned a refused request into a 500 and dropped the audit row.
+        var longName = "/reports/" + new string('x', 120);
+        await auditWriter.WriteAsync("PERMISSION_DENIED", longName, result: "DENIED");
+        await db.SaveChangesAsync(CancellationToken.None);
+
+        var stored = await db.Database.SqlQuery<string>($"""
+            SELECT entity_name AS "Value" FROM audit_logs
+            WHERE entity_name LIKE '/reports/xxxx%'
+            ORDER BY created_at DESC LIMIT 1
+            """).FirstAsync();
+        Assert.Equal(80, stored.Length);
     }
 
     [Fact]

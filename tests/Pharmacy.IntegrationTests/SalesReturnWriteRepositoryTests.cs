@@ -338,7 +338,14 @@ public sealed class SalesReturnWriteRepositoryTests(ApiFactory factory) : IClass
     private static async Task<SeededSale> SeedSaleAsync(PmsDbContext db, decimal invoiceDiscount = 0m,
         bool withCustomer = false)
     {
-        var branchId = await db.Database.SqlQuery<Guid>($"SELECT id AS \"Value\" FROM branches WHERE is_active ORDER BY name_en LIMIT 1").SingleAsync();
+        // A branch of this test's own, so its drawer movements cannot alter the shared API branch's
+        // expected cash or close its shift.
+        var branchId = Guid.NewGuid();
+        var branchTag = Guid.NewGuid().ToString("N")[..8].ToUpperInvariant();
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO branches (id, code, name_en, name_ar)
+            VALUES ({branchId}, {"RB-" + branchTag}, {"Return test " + branchTag}, {"فرع مرتجع " + branchTag})
+            """);
         var userId = await db.Database.SqlQuery<Guid>($"SELECT id AS \"Value\" FROM users ORDER BY id LIMIT 1").SingleAsync();
         // A return needs sales.refund at the write; the test grants it the way the program does.
         await PermissionGrants.GrantAsync(db, userId, "sales.refund", "sales.view", "sales.create");
@@ -348,8 +355,8 @@ public sealed class SalesReturnWriteRepositoryTests(ApiFactory factory) : IClass
         {
             registerId = Guid.NewGuid();
             await db.Database.ExecuteSqlInterpolatedAsync($"""
-                INSERT INTO registers (id, branch_id, register_code, name_en, name_ar, is_active)
-                VALUES ({registerId}, {branchId}, 'RET-REG', 'Return register', 'كاشير مرتجع', TRUE)
+                INSERT INTO registers (id, branch_id, register_code, register_name, is_active)
+                VALUES ({registerId}, {branchId}, 'RET-REG', 'Return register', TRUE)
                 """);
         }
 

@@ -3,6 +3,8 @@ using System.Text;
 using Pharmacy.Desktop.Core.Data;
 using Pharmacy.Desktop.Core.Infrastructure;
 using Pharmacy.Desktop.Core.Localization;
+using CairoTime = Pharmacy.Domain.Rules.CairoTime;
+using ExpiryDatePolicy = Pharmacy.Domain.Rules.ExpiryDatePolicy;
 
 namespace Pharmacy.Desktop.Core.Modules.Sales;
 
@@ -568,16 +570,23 @@ public sealed class SaleViewModel : ObservableObject
             return false;
         }
 
+        // Expired batches are not stock: the sale path refuses them, so offering them here only blocked the
+        // fresh batch behind them. MONTH batches stay sellable through the end of their month.
+        var today = CairoTime.Today;
+        var usable = batches.Value
+            .Where(x => string.Equals(x.Status, "ACTIVE", StringComparison.OrdinalIgnoreCase)
+                        && x.OnHand > 0
+                        && ExpiryDatePolicy.GetEffectiveLastSellableDay(x.ExpiryDate, x.ExpiryPrecision) >= today)
+            .ToList();
+
         // The item's balance is the real on-hand across every sellable batch, not just the batch we sell from.
-        var onHandTotal = batches.Value
-            .Where(x => string.Equals(x.Status, "ACTIVE", StringComparison.OrdinalIgnoreCase))
-            .Sum(x => x.OnHand);
+        var onHandTotal = usable.Sum(x => x.OnHand);
 
         var packSize = product.UnitsPerPack is > 0 ? product.UnitsPerPack.Value : 1;
         string? shortBatchNote = null;
-        var sellable = batches.Value
-            .Where(x => string.Equals(x.Status, "ACTIVE", StringComparison.OrdinalIgnoreCase) && x.OnHand > 0)
-            .OrderBy(x => x.ExpiryDate)
+        var sellable = usable
+            .OrderBy(x => ExpiryDatePolicy.GetEffectiveLastSellableDay(x.ExpiryDate, x.ExpiryPrecision))
+            .ThenBy(x => x.ExpiryDate)
             .ToList();
 
         // The earliest-expiring batch that can actually cover the pack being sold. Taking the earliest one
@@ -821,7 +830,7 @@ public sealed class SaleViewModel : ObservableObject
             // through, so a dropped connection or a second press cannot post the invoice twice.
             _attemptId ??= Guid.NewGuid();
             var result = await _gateway.CreateSaleAsync(_shift.Id, lines, payments, PrescriptionId, CustomerId,
-                CancellationToken.None, _attemptId);
+                CancellationToken.None, _attemptId, DiscountPercent);
             if (!result.IsSuccess || result.Value is null)
             {
                 StatusMessage = result.Error?.Code == "PRESCRIPTION_REQUIRED"
@@ -847,7 +856,7 @@ public sealed class SaleViewModel : ObservableObject
                 ClearPrescription();
             }
 
-            await RefreshBalancesAsync();
+            await RefreshBalancesAsync(snapshot);
             return true;
         }
         finally
@@ -857,9 +866,10 @@ public sealed class SaleViewModel : ObservableObject
     }
 
     /// <summary>After a sale posts, the balances on screen must match the shelf again.</summary>
-    private async Task RefreshBalancesAsync()
+    private async Task RefreshBalancesAsync(IReadOnlyList<SaleLineItem> sold)
     {
-        foreach (var line in Cart)
+        var today = CairoTime.Today;
+        foreach (var line in sold)
         {
             var batches = await _gateway.GetBatchesAsync(line.ProductId, CancellationToken.None);
             if (!batches.IsSuccess || batches.Value is null)
@@ -868,7 +878,8 @@ public sealed class SaleViewModel : ObservableObject
             }
 
             var onHand = batches.Value
-                .Where(batch => string.Equals(batch.Status, "ACTIVE", StringComparison.OrdinalIgnoreCase))
+                .Where(batch => string.Equals(batch.Status, "ACTIVE", StringComparison.OrdinalIgnoreCase)
+                                && ExpiryDatePolicy.GetEffectiveLastSellableDay(batch.ExpiryDate, batch.ExpiryPrecision) >= today)
                 .Sum(batch => batch.OnHand);
             line.SetOnHand(onHand);
         }
@@ -986,11 +997,12 @@ public sealed class SaleViewModel : ObservableObject
         }
 
         var found = await _gateway.GetPageAsync(code, 1, 5, CancellationToken.None);
+        // Exact code only. A prefix that happened to match some product used to add that product to the
+        // cart, so a mistyped code sold the wrong medicine.
         var product = found.IsSuccess && found.Value is not null
             ? found.Value.Items.FirstOrDefault(item =>
                 string.Equals(item.Sku, code, StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(item.Sku.Replace("MED-", string.Empty), code, StringComparison.OrdinalIgnoreCase))
-              ?? found.Value.Items.FirstOrDefault()
             : null;
 
         if (product is null)

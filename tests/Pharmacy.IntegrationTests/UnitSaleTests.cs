@@ -4,7 +4,7 @@ using System.Text.Json;
 
 namespace Pharmacy.IntegrationTests;
 
-[Collection("Shift")]
+[Collection(ShiftCollection.Name)]
 public sealed class UnitSaleTests(ApiFactory factory) : IClassFixture<ApiFactory>
 {
     private async Task<HttpClient> SignedInClientAsync()

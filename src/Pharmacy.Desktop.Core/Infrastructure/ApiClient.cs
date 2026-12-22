@@ -158,7 +158,8 @@ public sealed partial class ApiClient : IApiClient
                     ReadDate(element, "expiryDate") ?? DateOnly.MinValue,
                     ReadString(element, "status") ?? "ACTIVE",
                     ReadDecimal(element, "onHand") ?? 0m,
-                    ReadDecimal(element, "unitCost") ?? 0m));
+                    ReadDecimal(element, "unitCost") ?? 0m,
+                    ReadString(element, "expiryPrecision") ?? "MONTH"));
             }
         }
 
@@ -238,15 +239,20 @@ public sealed partial class ApiClient : IApiClient
 
     public async Task<ApiResult<SaleResultDto>> CreateSaleAsync(Guid shiftId, IReadOnlyList<SaleLineInput> lines,
         IReadOnlyList<SalePaymentInput> payments, Guid? prescriptionId, Guid? customerId,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, decimal? discountPercent = null, Guid? saleId = null)
     {
         var body = new
         {
             shiftId,
+            saleId,
             prescriptionId,
             customerId,
+            discountPercent,
             lines = lines.Select(line => new { batchId = line.BatchId, units = line.Units, unitId = line.UnitId }),
-            payments = payments.Select(payment => new { method = payment.Method, amount = payment.Amount })
+            payments = payments.Select(payment => new
+            {
+                method = payment.Method, amount = payment.Amount, tenderedAmount = payment.TenderedAmount
+            })
         };
 
         var response = await SendAsync(HttpMethod.Post, "/sales", body, cancellationToken);

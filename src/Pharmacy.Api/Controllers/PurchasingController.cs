@@ -162,7 +162,13 @@ public sealed class PurchasingController(PmsDbContext db, ICurrentRequestContext
 
         if (!request.Draft)
         {
-            await ApplyReturnMovementsAsync(returnId, branchId, returnType, request.Reason, requestContext.UserId.Value, prepared, cancellationToken);
+            if (!await ApplyReturnMovementsAsync(returnId, branchId, supplierId.Value, returnType, request.Reason,
+                    requestContext.UserId.Value, prepared, cancellationToken))
+            {
+                await transaction.RollbackAsync(cancellationToken);
+                return this.ProblemWithCode(StatusCodes.Status409Conflict, "OUT_OF_STOCK",
+                    "The shelf ran out while this return was being written.");
+            }
         }
 
         await transaction.CommitAsync(cancellationToken);
@@ -254,7 +260,13 @@ public sealed class PurchasingController(PmsDbContext db, ICurrentRequestContext
             }
         }
 
-        await ApplyReturnMovementsAsync(id, branchId, header.ReturnType, header.Reason, requestContext.UserId.Value, lines, cancellationToken);
+        if (!await ApplyReturnMovementsAsync(id, branchId, header.SupplierId, header.ReturnType, header.Reason,
+                requestContext.UserId.Value, lines, cancellationToken))
+        {
+            await transaction.RollbackAsync(cancellationToken);
+            return this.ProblemWithCode(StatusCodes.Status409Conflict, "OUT_OF_STOCK",
+                "The shelf ran out while this return was being posted.");
+        }
 
         await transaction.CommitAsync(cancellationToken);
 
@@ -404,23 +416,63 @@ public sealed class PurchasingController(PmsDbContext db, ICurrentRequestContext
         }
     }
 
-    private async Task ApplyReturnMovementsAsync(Guid returnId, Guid branchId, string returnType, string reason, Guid userId,
+    /// <summary>
+    /// Takes the returned units off the shelf, writes their movements, and books the credit the supplier
+    /// owes us: their balance goes down and the goods come out of inventory. Returns false when the shelf
+    /// no longer holds the units - the caller rolls the whole return back.
+    /// </summary>
+    private async Task<bool> ApplyReturnMovementsAsync(Guid returnId, Guid branchId, Guid supplierId,
+        string returnType, string reason, Guid userId,
         IReadOnlyList<(Guid BatchId, decimal Quantity, decimal Credit)> lines, CancellationToken cancellationToken)
     {
         foreach (var line in lines)
         {
-            await db.Database.ExecuteSqlInterpolatedAsync($"""
+            // The affected count is the answer: an update that matched nothing must not be followed by a
+            // movement, or the ledger says units left a shelf that never had them.
+            var moved = await db.Database.ExecuteSqlInterpolatedAsync($"""
                 UPDATE stock_balances SET on_hand = on_hand - {line.Quantity}, row_version = row_version + 1
                 WHERE batch_id = {line.BatchId} AND branch_id = {branchId} AND on_hand >= {line.Quantity}
                 """, cancellationToken);
 
+            if (moved == 0)
+            {
+                return false;
+            }
+
             await db.Database.ExecuteSqlInterpolatedAsync($"""
-                INSERT INTO stock_movements (branch_id, batch_id, movement_type, quantity_change, reference_type,
-                                             reference_id, reason, created_by)
+                INSERT INTO stock_movements (branch_id, batch_id, movement_type, quantity_change, unit_cost,
+                                             reference_type, reference_id, reason, created_by)
                 VALUES ({branchId}, {line.BatchId}, {(returnType == "EXPIRY" ? "EXPIRY_RETURN" : "PURCHASE_RETURN")},
-                        {-line.Quantity}, 'SUPPLIER_RETURN', {returnId}, {reason}, {userId})
+                        {-line.Quantity}, {Math.Round(line.Credit / line.Quantity, 4)}, 'SUPPLIER_RETURN',
+                        {returnId}, {reason}, {userId})
                 """, cancellationToken);
         }
+
+        var totalCredit = lines.Sum(line => line.Credit);
+        if (totalCredit > 0m)
+        {
+            var balance = await db.Database.SqlQuery<decimal>($"""
+                SELECT (coalesce(s.opening_balance, 0) + coalesce(sum(l.credit - l.debit), 0))::numeric AS "Value"
+                FROM suppliers s
+                LEFT JOIN supplier_ledger l ON l.supplier_id = s.id
+                WHERE s.id = {supplierId}
+                GROUP BY s.opening_balance
+                """).SingleAsync(cancellationToken);
+
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO supplier_ledger (supplier_id, branch_id, document_type, document_id, debit, credit, balance_after)
+                VALUES ({supplierId}, {branchId}, 'PURCHASE_RETURN', {returnId}, {totalCredit}, 0, {balance - totalCredit})
+                """, cancellationToken);
+
+            await new JournalWriter(db).PostAsync(branchId, userId, "SUPPLIER_RETURN", returnId,
+                "Supplier return " + returnType,
+                [
+                    new JournalLine(JournalWriter.AccountsPayable, totalCredit, 0m, "Owed to supplier reduced"),
+                    new JournalLine(JournalWriter.Inventory, 0m, totalCredit, "Goods returned")
+                ], cancellationToken);
+        }
+
+        return true;
     }
 
     private async Task<SupplierReturnHeader?> LoadDraftAsync(Guid id, Guid branchId, CancellationToken cancellationToken) =>

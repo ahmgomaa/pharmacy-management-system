@@ -35,7 +35,7 @@ public sealed class EfSaleRepository(PmsDbContext db) : ISaleRepository
             SELECT s.id AS "Id", s.register_id AS "RegisterId", s.branch_id AS "BranchId",
                    s.opening_amount AS "OpeningAmount", s.status AS "Status", s.opened_at AS "OpenedAt"
             FROM cash_sessions s
-            WHERE s.register_id = {register} AND s.status = 'OPEN'
+            WHERE s.register_id = {register} AND s.status IN ('OPEN', 'REOPENED')
             ORDER BY s.opened_at DESC
             LIMIT 1
             """).FirstOrDefaultAsync(cancellationToken);
@@ -78,7 +78,7 @@ public sealed class EfSaleRepository(PmsDbContext db) : ISaleRepository
                 SELECT s.id AS "Id", s.register_id AS "RegisterId", s.branch_id AS "BranchId",
                        s.opening_amount AS "OpeningAmount", s.status AS "Status", s.opened_at AS "OpenedAt"
                 FROM cash_sessions s
-                WHERE s.register_id = {register} AND s.status = 'OPEN'
+                WHERE s.register_id = {register} AND s.status IN ('OPEN', 'REOPENED')
                 ORDER BY s.opened_at DESC LIMIT 1
                 """).FirstOrDefaultAsync(cancellationToken);
 
@@ -130,8 +130,10 @@ public sealed class EfSaleRepository(PmsDbContext db) : ISaleRepository
             WHERE m.is_active
               AND (CAST({text} AS text) IS NULL
                    OR m.name_ar ILIKE '%' || CAST({text} AS text) || '%'
+                   OR m.name_ar_normalized LIKE '%' || pms_normalize_arabic(CAST({text} AS text)) || '%'
                    OR m.name_en ILIKE '%' || CAST({text} AS text) || '%'
-                   OR m.sku ILIKE '%' || CAST({text} AS text) || '%')
+                   OR m.sku ILIKE '%' || CAST({text} AS text) || '%'
+                   OR coalesce(m.generic_name, '') ILIKE '%' || CAST({text} AS text) || '%')
             ORDER BY m.name_en
             LIMIT {limit}
             """).ToListAsync(cancellationToken);
@@ -176,13 +178,13 @@ public sealed class EfSaleRepository(PmsDbContext db) : ISaleRepository
     {
         return await db.Database.SqlQuery<SaleBatch>($"""
             SELECT b.id AS "Id", b.medicine_id AS "ProductId", b.batch_number AS "BatchNumber",
-                   b.expiration_date AS "ExpiryDate", b.status AS "Status",
+                   b.expiration_date AS "ExpiryDate", b.expiry_precision AS "ExpiryPrecision", b.status AS "Status",
                    b.effective_unit_cost AS "UnitCost",
                    coalesce(sum(sb.on_hand), 0)::numeric AS "OnHand"
             FROM batches b
             LEFT JOIN stock_balances sb ON sb.batch_id = b.id AND sb.branch_id = {branchId}
             WHERE b.medicine_id = {productId}
-            GROUP BY b.id, b.medicine_id, b.batch_number, b.expiration_date, b.status, b.effective_unit_cost
+            GROUP BY b.id, b.medicine_id, b.batch_number, b.expiration_date, b.expiry_precision, b.status, b.effective_unit_cost
             HAVING coalesce(sum(sb.on_hand), 0) <> 0
             ORDER BY b.expiration_date, b.batch_number
             """).ToListAsync(cancellationToken);

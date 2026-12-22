@@ -55,9 +55,9 @@ public partial class SaleView : UserControl
                 DiscountBox.SelectAll();
                 break;
             case SaleKeyAction.Alternatives:
-                if (CartGrid.SelectedItem is SaleLineItem line)
+                if (CartGrid.SelectedItem is SaleEntryRow { Line: { } selectedForAlternatives })
                 {
-                    await viewModel.LoadAlternativesAsync(line);
+                    await viewModel.LoadAlternativesAsync(selectedForAlternatives);
                 }
 
                 break;
@@ -72,7 +72,7 @@ public partial class SaleView : UserControl
                 await PayAsync();
                 break;
             case SaleKeyAction.RemoveLine:
-                if (CartGrid.SelectedItem is SaleLineItem selected)
+                if (CartGrid.SelectedItem is SaleEntryRow { Line: { } selected })
                 {
                     viewModel.RemoveLine(selected);
                 }
@@ -260,7 +260,9 @@ public partial class SaleView : UserControl
     {
         if (ViewModel is { } viewModel)
         {
-            viewModel.SelectedLine = CartGrid.SelectedItem as SaleLineItem;
+            // The grid's items are SaleEntryRow, not SaleLineItem: the old cast was always null, so the
+            // selected line never reached the view model.
+            viewModel.SelectedLine = (CartGrid.SelectedItem as SaleEntryRow)?.Line;
         }
     }
 
