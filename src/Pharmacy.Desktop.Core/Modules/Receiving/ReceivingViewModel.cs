@@ -26,6 +26,7 @@ public sealed class ReceivingViewModel : ObservableObject
         Lines = new ObservableCollection<ReceivingLineItem>();
 
         SearchCommand = new AsyncRelayCommand(SearchAsync, () => !IsBusy);
+        QuickAddCommand = new AsyncRelayCommand(QuickAddAsync, () => !IsBusy);
         PostCommand = new AsyncRelayCommand(PostAsync, () => !IsBusy && Lines.Count > 0);
         RemoveLineCommand = new RelayCommand<ReceivingLineItem>(RemoveLine);
         ClearCommand = new RelayCommand(Clear, () => Lines.Count > 0);
@@ -113,9 +114,19 @@ public sealed class ReceivingViewModel : ObservableObject
     public ObservableCollection<ReceivingLineItem> Lines { get; }
 
     public AsyncRelayCommand SearchCommand { get; }
+    public AsyncRelayCommand QuickAddCommand { get; }
     public AsyncRelayCommand PostCommand { get; }
     public RelayCommand<ReceivingLineItem> RemoveLineCommand { get; }
     public RelayCommand ClearCommand { get; }
+
+    private string _quickAddText = string.Empty;
+
+    /// <summary>The quick-add box: a barcode or short code typed or scanned straight onto the delivery.</summary>
+    public string QuickAddText
+    {
+        get => _quickAddText;
+        set => SetProperty(ref _quickAddText, value);
+    }
 
     public string SearchText
     {
@@ -295,6 +306,55 @@ public sealed class ReceivingViewModel : ObservableObject
     }
 
     public void AddProduct(MedicineDto product) => _ = AddProductAsync(product);
+
+    /// <summary>
+    /// The quick-add box: the code is looked up in the catalogue and the item goes on the delivery without
+    /// opening the search. A code that sits on more than one item puts the matches in the results list instead
+    /// of picking one, because the delivery has to name the item that actually arrived.
+    /// </summary>
+    public async Task<bool> QuickAddAsync()
+    {
+        var code = QuickAddText?.Trim();
+        if (string.IsNullOrWhiteSpace(code))
+        {
+            return false;
+        }
+
+        var found = await _gateway.GetByBarcodeAsync(code, CancellationToken.None);
+        if (!found.IsSuccess || found.Value is null || found.Value.Count == 0)
+        {
+            // No barcode matched, so the same box takes a name or a code the way the search does.
+            SearchText = code;
+            await SearchAsync();
+            if (Results.Count == 1)
+            {
+                await AddProductAsync(Results[0]);
+                QuickAddText = string.Empty;
+                return true;
+            }
+
+            StatusMessage = found.IsSuccess ? _loc["receiving.quickAddNotFound"] : DescribeError(found.Error);
+            return false;
+        }
+
+        if (found.Value.Count > 1)
+        {
+            Results.Clear();
+            foreach (var match in found.Value)
+            {
+                Results.Add(match);
+            }
+
+            RaiseResults();
+            QuickAddText = string.Empty;
+            StatusMessage = _loc["receiving.quickAddSeveral"];
+            return false;
+        }
+
+        await AddProductAsync(found.Value[0]);
+        QuickAddText = string.Empty;
+        return true;
+    }
 
     /// <summary>
     /// Adds the item and waits for its units, so a caller that renders the line afterwards shows the unit

@@ -50,6 +50,20 @@ public partial class ReceivingView : UserControl
         }
     }
 
+    /// <summary>
+    /// Enter in the quick-add box: the code goes straight onto the delivery, which is how a delivery is booked
+    /// when the boxes are in front of the receiver and the mouse is nowhere near.
+    /// </summary>
+    private async void OnQuickAddKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter && ViewModel is { } viewModel)
+        {
+            e.Handled = true;
+            await viewModel.QuickAddAsync();
+            QuickAddBox.Focus();
+        }
+    }
+
     private async void OnSearchKeyDown(object sender, KeyEventArgs e)
     {
         if (e.Key == Key.Enter && ViewModel is { } viewModel)

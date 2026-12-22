@@ -187,6 +187,24 @@ public sealed class ReceivingViewModelTests
     }
 
     [Fact]
+    public async Task The_quick_add_box_puts_nothing_on_the_delivery_when_no_item_carries_the_code()
+    {
+        var loc = new Loc();
+        loc.SetLanguage(false);
+        var viewModel = new ReceivingViewModel(new DemoApiClient(), loc);
+
+        // An empty box is not a code, and a code nobody carries is a code nobody carries: neither may quietly
+        // add a line, because a line on a delivery is stock the pharmacy pays for.
+        Assert.False(await viewModel.QuickAddAsync());
+        Assert.Empty(viewModel.Lines);
+
+        viewModel.QuickAddText = "NO-SUCH-CODE-9931";
+        Assert.False(await viewModel.QuickAddAsync());
+        Assert.Empty(viewModel.Lines);
+        Assert.False(string.IsNullOrWhiteSpace(viewModel.StatusMessage));
+    }
+
+    [Fact]
     public async Task The_receiver_can_put_one_line_on_another_shelf()
     {
         var loc = new Loc();
