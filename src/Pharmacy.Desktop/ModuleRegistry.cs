@@ -1,5 +1,6 @@
 using Pharmacy.Desktop.Core.Infrastructure;
 using Pharmacy.Desktop.Core.Localization;
+using Pharmacy.Desktop.Core.Modules.BasicData;
 using Pharmacy.Desktop.Core.Modules.Catalog;
 using Pharmacy.Desktop.Core.Modules.Customers;
 using Pharmacy.Desktop.Core.Modules.Dashboard;
@@ -67,5 +68,19 @@ public static class ModuleRegistry
                     AppHost.Sessions.Current?.Permissions)
             }));
         navigation.Register(new ScreenDefinition("help.about", "menu.about", () => new PlaceholderView()));
+
+        var basicData = BasicDataGatewayFactory.Create(AppHost.Sessions);
+        navigation.Register(new ScreenDefinition("basicdata.companies", "menu.basicdata.companies",
+            () => new CompaniesView { DataContext = new CompaniesViewModel(basicData, loc) }));
+        navigation.Register(new ScreenDefinition("basicdata.categories", "menu.basicdata.categories",
+            () => new CategoriesView { DataContext = new CategoriesViewModel(basicData, loc) }));
+        navigation.Register(new ScreenDefinition("basicdata.locations", "menu.basicdata.locations",
+            () => new StorageLocationsView { DataContext = new StorageLocationsViewModel(basicData, loc) }));
+        navigation.Register(new ScreenDefinition("basicdata.doctors", "menu.basicdata.doctors",
+            () => new DoctorsView { DataContext = new DoctorsViewModel(basicData, loc) }));
+        navigation.Register(new ScreenDefinition("basicdata.couriers", "menu.basicdata.couriers",
+            () => new CouriersView { DataContext = new CouriersViewModel(basicData, loc) }));
+        navigation.Register(new ScreenDefinition("basicdata.accounts", "menu.basicdata.accounts",
+            () => new PaymentAccountsView { DataContext = new PaymentAccountsViewModel(basicData, loc) }));
     }
 }
