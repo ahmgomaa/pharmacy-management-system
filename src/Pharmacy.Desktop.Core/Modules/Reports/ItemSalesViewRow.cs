@@ -3,20 +3,22 @@ using Pharmacy.Desktop.Core.Infrastructure;
 
 namespace Pharmacy.Desktop.Core.Modules.Reports;
 
-/// <summary>One row of the item sales report, with its share of the range's value already worked out.</summary>
-public sealed class ItemSalesViewRow(ItemSalesRowDto row, decimal share)
+/// <summary>One row of the item sales report, by item or rolled up by category or supplier.</summary>
+public sealed class ItemSalesViewRow(ItemSalesRowDto? row, string label, Guid medicineId, decimal quantity, decimal value, decimal share)
 {
-    public Guid MedicineId { get; } = row.MedicineId;
+    public Guid MedicineId { get; } = medicineId;
 
-    public string Sku { get; } = row.Sku;
+    public string Sku { get; } = row?.Sku ?? string.Empty;
 
-    public string NameEn { get; } = row.NameEn;
+    public string Label { get; } = label;
 
-    public string NameAr { get; } = row.NameAr;
+    public string NameEn { get; } = label;
 
-    public decimal Quantity { get; } = row.Quantity;
+    public decimal Quantity { get; } = quantity;
 
-    public decimal Value { get; } = row.Value;
+    public decimal Value { get; } = value;
 
     public string ShareLabel { get; } = share.ToString("0.0", CultureInfo.InvariantCulture) + "%";
+
+    public bool IsItem { get; } = row is not null;
 }

@@ -23,6 +23,11 @@
             <Setter Property="FontSize" Value="11" />
             <Setter Property="FontWeight" Value="Medium" />
         </Style>
+        <Style x:Key="CalendarMoney" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="FlowDirection" Value="LeftToRight" />
+        </Style>
         <Style x:Key="CalendarFigures" TargetType="TextBlock">
             <Setter Property="FontSize" Value="11" />
             <Setter Property="Foreground" Value="{StaticResource OnSurfaceVariantBrush}" />
@@ -161,9 +166,12 @@
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" />
                     </Grid.RowDefinitions>
-                    <Grid Grid.Row="0" Margin="0,0,0,2">
+                    <TextBlock Grid.Row="0" Style="{StaticResource PanelTitle}"
+                               Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[dashboard.calendar.title]}" />
+                    <Grid Grid.Row="1" Margin="0,0,0,2">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="*" />
@@ -178,19 +186,21 @@
                                 Command="{Binding Calendar.NextMonthCommand}"
                                 ToolTip="{Binding Source={x:Static loc:Loc.Instance}, Path=[dashboard.calendar.next]}" />
                     </Grid>
-                    <ItemsControl Grid.Row="1" ItemsSource="{Binding Calendar.WeekdayLabels}">
+                    <Border Grid.Row="2" Background="{StaticResource SurfaceContainerBrush}" Padding="0,2">
+                        <ItemsControl ItemsSource="{Binding Calendar.WeekdayLabels}">
                         <ItemsControl.ItemsPanel>
                             <ItemsPanelTemplate>
                                 <UniformGrid Rows="1" Columns="7" />
                             </ItemsPanelTemplate>
                         </ItemsControl.ItemsPanel>
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                                <TextBlock Style="{StaticResource CalendarHeader}" Text="{Binding}" />
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                    <ItemsControl Grid.Row="2" ItemsSource="{Binding Calendar.Cells}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock Style="{StaticResource CalendarHeader}" Text="{Binding}" />
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </Border>
+                    <ItemsControl Grid.Row="3" ItemsSource="{Binding Calendar.Cells}">
                         <ItemsControl.ItemsPanel>
                             <ItemsPanelTemplate>
                                 <UniformGrid Rows="6" Columns="7" />
@@ -202,6 +212,7 @@
                                         Command="{Binding DataContext.Calendar.SelectDayCommand, RelativeSource={RelativeSource AncestorType=UserControl}}">
                                     <StackPanel>
                                         <TextBlock Style="{StaticResource CalendarDay}" Text="{Binding DayLabel}" />
+                                        <TextBlock Style="{StaticResource CalendarMoney}" Text="{Binding MoneyLabel}" />
                                         <TextBlock Style="{StaticResource CalendarFigures}" Text="{Binding FiguresLabel}" />
                                     </StackPanel>
                                 </Button>

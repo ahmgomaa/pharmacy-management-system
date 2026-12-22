@@ -54,7 +54,7 @@ public sealed class DashboardViewModelTests
         var todayRow = viewModel.Calendar.RowFor(Today);
         Assert.NotNull(todayRow);
         Assert.Equal(todayRow!.Receipts.ToString(CultureInfo.InvariantCulture), viewModel.TodayReceiptsLabel);
-        Assert.Equal("EGP " + todayRow.Total.ToString("0.00", CultureInfo.InvariantCulture), viewModel.TodayTotalLabel);
+        Assert.Equal("EGP " + todayRow.Total.ToString("#,##0.00", CultureInfo.InvariantCulture), viewModel.TodayTotalLabel);
     }
 
     [Fact]

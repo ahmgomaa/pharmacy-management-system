@@ -429,7 +429,9 @@ public class DemoApiClient : IApiClient
             .Select((product, index) => new ItemSalesRowDto(
                 product.Id, product.Sku, product.NameEn, product.NameAr,
                 Quantity: Math.Max(1m, 60m - (index * 3)),
-                Value: Math.Round(Math.Max(1m, 60m - (index * 3)) * product.SellingPrice, 2)))
+                Value: Math.Round(Math.Max(1m, 60m - (index * 3)) * product.SellingPrice, 2),
+                Category: index % 3 == 0 ? "Antibiotics" : index % 3 == 1 ? "Analgesics" : "Vitamins",
+                Supplier: index % 2 == 0 ? "Ibn Sina Pharma" : "Nahdet Misr Distribution"))
             .OrderByDescending(row => row.Quantity)
             .ToList();
 

@@ -177,15 +177,23 @@ public sealed class ReportsController(PmsDbContext db, ICurrentRequestContext re
                 var rows = await db.Database.SqlQuery<ItemSalesRow>($"""
                     SELECT m.id AS "MedicineId", m.sku AS "Sku", m.name_en AS "NameEn", m.name_ar AS "NameAr",
                            sum(si.quantity)::numeric AS "Quantity",
-                           sum(si.line_total)::numeric AS "Value"
+                           sum(si.line_total)::numeric AS "Value",
+                           coalesce(cat.name_en, 'Uncategorised') AS "Category",
+                           coalesce((SELECT sup.name
+                                     FROM batches b
+                                     JOIN suppliers sup ON sup.id = b.supplier_id
+                                     WHERE b.medicine_id = m.id
+                                     ORDER BY b.expiration_date
+                                     LIMIT 1), 'No supplier') AS "Supplier"
                     FROM sales s
                     JOIN sale_items si ON si.sale_id = s.id
                     JOIN medicines m ON m.id = si.medicine_id
+                    LEFT JOIN categories cat ON cat.id = m.category_id
                     WHERE s.branch_id = {branchId}
                       AND s.status = 'COMPLETED'
                       AND s.sale_date BETWEEN {start} AND {end}
-                    GROUP BY m.id, m.sku, m.name_en, m.name_ar
-                    ORDER BY 4 DESC
+                    GROUP BY m.id, m.sku, m.name_en, m.name_ar, cat.name_en
+                    ORDER BY 5 DESC
                     LIMIT 500
                     """).ToListAsync(cancellationToken);
 
@@ -339,7 +347,8 @@ public sealed record PurchaseInvoiceRow(string Supplier, string InvoiceNumber, D
 public sealed record StockMovementRow(string Sku, string NameEn, DateTimeOffset At, DateOnly Day, string DocumentType,
     string DocumentNumber, decimal In, decimal Out, decimal Balance);
 
-public sealed record ItemSalesRow(Guid MedicineId, string Sku, string NameEn, string NameAr, decimal Quantity, decimal Value);
+public sealed record ItemSalesRow(Guid MedicineId, string Sku, string NameEn, string NameAr, decimal Quantity, decimal Value,
+    string Category, string Supplier);
 
 public sealed record ItemSaleLineRow(DateOnly Day, string InvoiceNumber, decimal Quantity, decimal Value);
 

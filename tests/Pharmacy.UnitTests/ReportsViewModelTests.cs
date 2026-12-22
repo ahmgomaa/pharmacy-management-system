@@ -68,7 +68,7 @@ public sealed class ReportsViewModelTests
         Assert.Equal(revenue, cost + refunds + viewModel.ProfitRows.Sum(row => row.Profit));
         Assert.All(viewModel.ProfitRows,
             row => Assert.Equal(row.Revenue - row.Cost - row.Refunds, row.Profit));
-        Assert.Equal("EGP " + revenue.ToString("0.00", CultureInfo.InvariantCulture), viewModel.ProfitRevenueLabel);
+        Assert.Equal("EGP " + revenue.ToString("#,##0.00", CultureInfo.InvariantCulture), viewModel.ProfitRevenueLabel);
     }
 
     [Fact]

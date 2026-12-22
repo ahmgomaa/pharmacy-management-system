@@ -454,6 +454,12 @@ public sealed class Loc : ObservableObject
         ["reports.movement.balance"] = ("الرصيد", "Balance"),
         ["reports.movement.document"] = ("المستند", "Document"),
         ["reports.movement.type"] = ("نوع الحركة", "Movement"),
+        ["reports.items.summary"] = ("ملخص مبيعات الأصناف", "Summary sales by item"),
+        ["reports.items.distinct"] = ("أصناف مباعة", "Items sold"),
+        ["reports.items.byItem"] = ("بالصنف", "By item"),
+        ["reports.items.byCategory"] = ("بالفئة", "By category"),
+        ["reports.items.bySupplier"] = ("بالمورد", "By supplier"),
+        ["dashboard.calendar.title"] = ("التقويم", "Calendar"),
         ["reports.tab.salesInvoices"] = ("فواتير البيع", "Sales invoices"),
         ["reports.tab.purchaseInvoices"] = ("فواتير الشراء", "Purchase invoices"),
         ["column.customer"] = ("العميل", "Customer"),
@@ -738,5 +744,5 @@ public sealed class Loc : ObservableObject
 
     public string FormatDate(DateTime value) => value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
-    public string FormatMoney(decimal value) => "EGP " + value.ToString("0.00", CultureInfo.InvariantCulture);
+    public string FormatMoney(decimal value) => "EGP " + value.ToString("#,##0.00", CultureInfo.InvariantCulture);
 }

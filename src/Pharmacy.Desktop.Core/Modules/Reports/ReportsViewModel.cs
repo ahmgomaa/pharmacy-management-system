@@ -23,6 +23,8 @@ public sealed class ReportsViewModel : ObservableObject
     private ItemSalesViewRow? _selectedItem;
     private string _movementFilter = string.Empty;
     private decimal _openingBalance;
+    private string _itemGroupBy = "item";
+    private IReadOnlyList<ItemSalesRowDto> _itemSales = Array.Empty<ItemSalesRowDto>();
 
     public ReportsViewModel(IApiClient apiClient, Loc loc, Func<DateOnly>? today = null)
     {
@@ -44,6 +46,7 @@ public sealed class ReportsViewModel : ObservableObject
         SalesInvoiceRows = new ObservableCollection<SalesInvoiceRowDto>();
         PurchaseInvoiceRows = new ObservableCollection<PurchaseInvoiceRowDto>();
         SetRangeCommand = new AsyncRelayCommand<string>(range => { ApplyRange(range); return LoadAsync(); });
+        GroupByCommand = new RelayCommand<string>(mode => ItemGroupBy = string.IsNullOrWhiteSpace(mode) ? "item" : mode);
         MovementFilterCommand = new AsyncRelayCommand(LoadMovementsAsync, () => !IsBusy);
         RunCommand = new AsyncRelayCommand(LoadAsync, () => !IsBusy);
     }
@@ -72,7 +75,30 @@ public sealed class ReportsViewModel : ObservableObject
         }
     }
 
-    public string ItemCountLabel => ItemRows.Count.ToString(CultureInfo.InvariantCulture);
+    public string ItemGroupBy
+    {
+        get => _itemGroupBy;
+        set
+        {
+            if (SetProperty(ref _itemGroupBy, value))
+            {
+                RebuildItemRows();
+                OnPropertyChanged(nameof(IsGroupedByItem));
+                OnPropertyChanged(nameof(IsGroupedByCategory));
+                OnPropertyChanged(nameof(IsGroupedBySupplier));
+            }
+        }
+    }
+
+    public bool IsGroupedByItem => _itemGroupBy == "item";
+
+    public bool IsGroupedByCategory => _itemGroupBy == "category";
+
+    public bool IsGroupedBySupplier => _itemGroupBy == "supplier";
+
+    public RelayCommand<string> GroupByCommand { get; private set; } = default!;
+
+    public string ItemCountLabel => _itemSales.Count.ToString(CultureInfo.InvariantCulture);
 
     public string ItemQuantityLabel => ItemRows.Sum(row => row.Quantity).ToString("0.###", CultureInfo.InvariantCulture);
 
@@ -256,19 +282,13 @@ public sealed class ReportsViewModel : ObservableObject
             _selectedItem = null;
             OnPropertyChanged(nameof(SelectedItem));
             OnPropertyChanged(nameof(ItemLinesTitle));
-            if (items.IsSuccess && items.Value is not null)
-            {
-                var total = items.Value.Sum(row => row.Value);
-                foreach (var row in items.Value.OrderByDescending(row => row.Quantity).ThenBy(row => row.NameEn))
-                {
-                    var share = total <= 0m ? 0m : Math.Round(row.Value * 100m / total, 1, MidpointRounding.AwayFromZero);
-                    ItemRows.Add(new ItemSalesViewRow(row, share));
-                }
-            }
-            else
+            _itemSales = items.IsSuccess && items.Value is not null ? items.Value : Array.Empty<ItemSalesRowDto>();
+            if (!items.IsSuccess)
             {
                 failures++;
             }
+
+            RebuildItemRows();
 
             var salesInvoices = await _apiClient.GetSalesInvoicesAsync(from, to, CancellationToken.None);
             SalesInvoiceRows.Clear();
@@ -308,6 +328,40 @@ public sealed class ReportsViewModel : ObservableObject
         {
             IsBusy = false;
         }
+    }
+
+    private void RebuildItemRows()
+    {
+        ItemRows.Clear();
+        ItemLines.Clear();
+        _selectedItem = null;
+        OnPropertyChanged(nameof(SelectedItem));
+        OnPropertyChanged(nameof(ItemLinesTitle));
+
+        var total = _itemSales.Sum(row => row.Value);
+        decimal Share(decimal value) => total <= 0m ? 0m : Math.Round(value * 100m / total, 1, MidpointRounding.AwayFromZero);
+
+        if (_itemGroupBy == "item")
+        {
+            foreach (var row in _itemSales.OrderByDescending(row => row.Quantity).ThenBy(row => row.NameEn))
+            {
+                ItemRows.Add(new ItemSalesViewRow(row, row.NameEn, row.MedicineId, row.Quantity, row.Value, Share(row.Value)));
+            }
+        }
+        else
+        {
+            var keyed = _itemSales.GroupBy(row => _itemGroupBy == "category" ? row.Category : row.Supplier);
+            foreach (var group in keyed.OrderByDescending(group => group.Sum(row => row.Value)).ThenBy(group => group.Key))
+            {
+                var quantity = group.Sum(row => row.Quantity);
+                var value = group.Sum(row => row.Value);
+                ItemRows.Add(new ItemSalesViewRow(null, group.Key, Guid.Empty, quantity, value, Share(value)));
+            }
+        }
+
+        OnPropertyChanged(nameof(ItemCountLabel));
+        OnPropertyChanged(nameof(ItemQuantityLabel));
+        OnPropertyChanged(nameof(ItemValueLabel));
     }
 
     private void ApplyRange(string? range)
@@ -364,7 +418,7 @@ public sealed class ReportsViewModel : ObservableObject
     {
         ItemLines.Clear();
         OnPropertyChanged(nameof(ItemLinesTitle));
-        if (_selectedItem is null)
+        if (_selectedItem is null || _selectedItem.MedicineId == Guid.Empty)
         {
             OnPropertyChanged(nameof(ItemLinesTotalLabel));
             return;

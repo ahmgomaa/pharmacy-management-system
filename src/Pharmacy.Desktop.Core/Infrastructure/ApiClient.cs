@@ -863,7 +863,9 @@ public sealed class ApiClient(HttpClient httpClient, SessionStore sessionStore) 
                     ReadString(element, "nameEn") ?? string.Empty,
                     ReadString(element, "nameAr") ?? string.Empty,
                     ReadDecimal(element, "quantity") ?? 0m,
-                    ReadDecimal(element, "value") ?? 0m));
+                    ReadDecimal(element, "value") ?? 0m,
+                    ReadString(element, "category") ?? string.Empty,
+                    ReadString(element, "supplier") ?? string.Empty));
             }
         }
 

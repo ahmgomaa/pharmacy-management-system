@@ -10,15 +10,14 @@ public sealed class SalesCalendarCell : ObservableObject
 {
     private bool _isSelected;
 
-    public SalesCalendarCell(DateOnly date, SalesSummaryRowDto? row, DateOnly today)
+    public SalesCalendarCell(DateOnly date, SalesSummaryRowDto? row, DateOnly today, Func<decimal, string>? money = null)
     {
         Date = date;
         DayLabel = date.Day.ToString(CultureInfo.InvariantCulture);
         ReceiptsLabel = row is null ? string.Empty : row.Receipts.ToString(CultureInfo.InvariantCulture);
         TotalLabel = row is null ? string.Empty : row.Total.ToString("0.00", CultureInfo.InvariantCulture);
-        FiguresLabel = row is null
-            ? string.Empty
-            : row.Receipts.ToString(CultureInfo.InvariantCulture) + " · " + row.Total.ToString("0.00", CultureInfo.InvariantCulture);
+        FiguresLabel = row is null ? string.Empty : row.Receipts.ToString(CultureInfo.InvariantCulture);
+        MoneyLabel = row is null ? string.Empty : (money ?? (value => value.ToString("#,##0.00", CultureInfo.InvariantCulture)))(row.Total);
         HasSales = row is not null;
         IsToday = date == today;
         IsEmpty = false;
@@ -31,6 +30,7 @@ public sealed class SalesCalendarCell : ObservableObject
         ReceiptsLabel = string.Empty;
         TotalLabel = string.Empty;
         FiguresLabel = string.Empty;
+        MoneyLabel = string.Empty;
         HasSales = false;
         IsToday = false;
         IsEmpty = true;
@@ -45,6 +45,8 @@ public sealed class SalesCalendarCell : ObservableObject
     public string TotalLabel { get; }
 
     public string FiguresLabel { get; }
+
+    public string MoneyLabel { get; }
 
     public bool HasSales { get; }
 
@@ -222,7 +224,7 @@ public sealed class SalesCalendar : ObservableObject
 
         for (var day = _month; day <= LastDay; day = day.AddDays(1))
         {
-            Cells.Add(new SalesCalendarCell(day, rows.GetValueOrDefault(day), today));
+            Cells.Add(new SalesCalendarCell(day, rows.GetValueOrDefault(day), today, _loc.FormatMoney));
         }
 
         while (Cells.Count % 7 != 0)

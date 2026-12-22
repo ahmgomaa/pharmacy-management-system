@@ -42,7 +42,7 @@ public sealed class CustomersViewModelTests
         Assert.Equal(3, viewModel.ActiveCount);
         Assert.Equal("3", viewModel.ActiveLabel);
         Assert.Equal(2000m, viewModel.CreditTotal);
-        Assert.Equal("EGP 2000.00", viewModel.CreditTotalLabel);
+        Assert.Equal("EGP 2,000.00", viewModel.CreditTotalLabel);
     }
 
     [Fact]

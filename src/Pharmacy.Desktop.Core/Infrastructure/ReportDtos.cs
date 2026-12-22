@@ -20,7 +20,8 @@ public sealed record ProfitRowDto(DateOnly Day, int Receipts, decimal Revenue, d
 public sealed record ExpiryAlertDto(string Sku, string NameAr, string NameEn, string BatchNumber, DateOnly ExpiryDate, decimal OnHand);
 
 /// <summary>One item's sales over a range: units sold, what they were worth, and its share of the range.</summary>
-public sealed record ItemSalesRowDto(Guid MedicineId, string Sku, string NameEn, string NameAr, decimal Quantity, decimal Value);
+public sealed record ItemSalesRowDto(Guid MedicineId, string Sku, string NameEn, string NameAr, decimal Quantity, decimal Value,
+    string Category, string Supplier);
 
 /// <summary>One line of an item's own sales: which day, which receipt, how many and how much.</summary>
 public sealed record ItemSaleLineDto(DateOnly Day, string InvoiceNumber, decimal Quantity, decimal Value);
