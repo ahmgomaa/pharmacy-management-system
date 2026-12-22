@@ -169,9 +169,9 @@
                     <TextBlock Style="{StaticResource Caption}" Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[purchase.dueDate]}" />
                     <Border Style="{StaticResource StripCell}" Width="104" Margin="4,0,8,0"><DatePicker SelectedDate="{Binding DueDate}" /></Border>
                     <TextBlock Style="{StaticResource Caption}" Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[purchase.notes]}" />
-                    <Border Style="{StaticResource StripCell}" Width="170" Margin="4,0,8,0"><TextBox Text="{Binding Notes, UpdateSourceTrigger=PropertyChanged}" /></Border>
+                    <Border Style="{StaticResource StripCell}" Width="128" Margin="4,0,6,0"><TextBox Text="{Binding Notes, UpdateSourceTrigger=PropertyChanged}" /></Border>
                     <TextBlock Style="{StaticResource Caption}" Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[purchase.remaining]}" />
-                    <Border Style="{StaticResource StripCell}" Width="88"><TextBlock Style="{StaticResource StripValue}" Text="{Binding RemainingLabel}" /></Border>
+                    <Border Style="{StaticResource StripCell}" Width="76"><TextBlock Style="{StaticResource StripValue}" Text="{Binding RemainingLabel}" /></Border>
                 </StackPanel>
             </Border>
 
