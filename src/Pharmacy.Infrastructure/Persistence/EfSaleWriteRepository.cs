@@ -144,6 +144,21 @@ public sealed class EfSaleWriteRepository(PmsDbContext db) : ISaleWriteRepositor
 
         var total = subtotal - discountAmount + taxTotal;
 
+        // Cash rounding, when the pharmacy has switched it on: the till cannot give a five-piaster coin, so the
+        // total is rounded to the increment and the difference is a rounding amount. It has to be on the sale
+        // row and in the entry, or the entry stops balancing and the sale cannot be completed at all.
+        var roundingAmount = 0m;
+        var increment = await CashRoundingIncrementAsync(request.BranchId, cancellationToken);
+        var paidInCash = request.Payments.Any(payment =>
+            string.Equals(payment.Method?.Trim(), "CASH", StringComparison.OrdinalIgnoreCase));
+        if (increment > 0m && paidInCash)
+        {
+            var rounded = Math.Round(total / increment, MidpointRounding.AwayFromZero) * increment;
+            rounded = Math.Round(rounded, 2, MidpointRounding.AwayFromZero);
+            roundingAmount = Math.Round(rounded - total, 2, MidpointRounding.AwayFromZero);
+            total = rounded;
+        }
+
         foreach (var payment in request.Payments)
         {
             var method = payment.Method?.Trim().ToUpperInvariant() ?? string.Empty;
@@ -234,8 +249,8 @@ public sealed class EfSaleWriteRepository(PmsDbContext db) : ISaleWriteRepositor
                                subtotal, discount_amount, discount_percent, tax_amount, rounding_amount, total_amount,
                                amount_due, payment_status, status, posted_at)
             VALUES ({saleId}, {invoiceNumber}, {request.BranchId}, {shift.RegisterId}, {shift.Id}, {request.UserId},
-                    {request.CustomerId}, {subtotal}, {discountAmount}, {discountPercent}, {taxTotal}, 0, {total}, 0,
-                    'PAID', 'COMPLETED', NOW())
+                    {request.CustomerId}, {subtotal}, {discountAmount}, {discountPercent}, {taxTotal},
+                    {roundingAmount}, {total}, 0, 'PAID', 'COMPLETED', NOW())
             """, cancellationToken);
 
         var lineResults = new List<SaleWriteLineResult>();
@@ -362,6 +377,26 @@ public sealed class EfSaleWriteRepository(PmsDbContext db) : ISaleWriteRepositor
         await transaction.CommitAsync(cancellationToken);
 
         return new SaleWriteResult(true, saleId, invoiceNumber, subtotal, discountAmount, taxTotal, total, lineResults);
+    }
+
+    /// <summary>The branch's cash rounding increment, or zero when rounding is off.</summary>
+    private async Task<decimal> CashRoundingIncrementAsync(Guid branchId, CancellationToken cancellationToken)
+    {
+        // SqlQueryRaw formats its placeholders, so the JSON operator's braces are doubled: a single pair is a
+        // format hole and throws before the query ever reaches the database.
+        var raw = await db.Database.SqlQueryRaw<string?>("""
+            SELECT coalesce(
+                     (SELECT setting_value #>> '{{}}' FROM system_settings
+                      WHERE setting_key = 'pos.cash_rounding_increment' AND branch_id = {0}),
+                     (SELECT setting_value #>> '{{}}' FROM system_settings
+                      WHERE setting_key = 'pos.cash_rounding_increment' AND branch_id IS NULL),
+                     '0') AS "Value"
+            """, branchId).SingleAsync(cancellationToken);
+
+        return decimal.TryParse(raw, System.Globalization.NumberStyles.Any,
+            System.Globalization.CultureInfo.InvariantCulture, out var increment) && increment > 0m
+            ? increment
+            : 0m;
     }
 
     /// <summary>Where a tender lands in the books. A method with no account of its own is a till error, not cash.</summary>

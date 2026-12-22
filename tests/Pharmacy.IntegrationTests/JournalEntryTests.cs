@@ -52,6 +52,40 @@ public sealed class JournalEntryTests(ApiFactory factory) : IClassFixture<ApiFac
     }
 
     [Fact]
+    public async Task A_rounded_cash_sale_posts_the_rounding_and_still_balances()
+    {
+        await using var db = NewContext();
+        // A price that does not sit on the increment: 57.10 rounds to 57.00 at a quarter pound.
+        var seed = await SaleSeed.CreateAsync(db, sellingPrice: 57.10m);
+
+        // The pharmacy rounds cash to the nearest twenty-five piastres, and this sale comes to 57.10.
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO system_settings (setting_key, branch_id, setting_value, description)
+            VALUES ('pos.cash_rounding_increment', {seed.BranchId}, '0.25'::jsonb, 'cash rounding')
+            ON CONFLICT (setting_key) DO UPDATE SET setting_value = '0.25'::jsonb
+            """);
+
+        var repository = new EfSaleWriteRepository(db);
+        var sale = await repository.CreateAsync(new SaleWriteRequest(seed.ShiftId, seed.BranchId, seed.UserId,
+            [new SaleWriteLine(seed.BatchId, 1m, seed.UnitId)],
+            [new SaleWritePayment("CASH", 100m)]));
+
+        Assert.True(sale.Success, sale.ErrorMessage);
+
+        // The sale was worth 57.10 and the till takes 57.00: the ten piastres is the rounding.
+        Assert.Equal(57.00m, sale.TotalAmount);
+
+        var stored = await db.Database.SqlQuery<decimal>($"""
+            SELECT rounding_amount AS "Value" FROM sales WHERE id = {sale.SaleId}
+            """).SingleAsync();
+        Assert.Equal(-0.10m, stored);
+
+        var lines = await LinesAsync(db, "SALE", sale.SaleId);
+        Assert.Equal(lines.Sum(line => line.Debit), lines.Sum(line => line.Credit));
+        Assert.Contains(lines, line => line.AccountCode == JournalWriter.RoundingExpense && line.Debit == 0.10m);
+    }
+
+    [Fact]
     public async Task A_split_tender_is_booked_to_each_account_it_was_paid_with()
     {
         await using var db = NewContext();
