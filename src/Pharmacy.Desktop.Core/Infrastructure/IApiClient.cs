@@ -1,3 +1,6 @@
+using Pharmacy.Desktop.Core.Modules.Customers;
+using Pharmacy.Desktop.Core.Modules.Receivables;
+
 namespace Pharmacy.Desktop.Core.Infrastructure;
 
 public interface IApiClient : IMedicinesGateway

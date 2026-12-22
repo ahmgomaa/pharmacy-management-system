@@ -1,3 +1,6 @@
+using Pharmacy.Desktop.Core.Modules.Customers;
+using Pharmacy.Desktop.Core.Modules.Receivables;
+
 using System.Globalization;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
