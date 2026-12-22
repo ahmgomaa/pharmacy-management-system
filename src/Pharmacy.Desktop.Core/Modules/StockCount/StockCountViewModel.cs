@@ -202,7 +202,14 @@ public sealed class StockCountViewModel : ObservableObject
         }
     }
 
-    public string StatusLabel => Status.ToUpperInvariant() switch
+    /// <summary>
+    /// True once the sheet has something counted in it, before the server has a count. The header has to say
+    /// what the sheet is doing, not what the last server call said.
+    /// </summary>
+    public bool IsSheetCounting => !HasCount && Lines.Any(line =>
+        line.CountedQuantity != line.SystemQuantity || !string.IsNullOrWhiteSpace(line.Reason));
+
+    public string StatusLabel => IsSheetCounting ? _loc["stockcount.status.counting"] : Status.ToUpperInvariant() switch
     {
         "COUNTING" or "OPEN" => _loc["stockcount.status.counting"],
         "PENDING_APPROVAL" => _loc["stockcount.status.pending"],
@@ -211,7 +218,7 @@ public sealed class StockCountViewModel : ObservableObject
         _ => _loc["stockcount.status.none"]
     };
 
-    public string StatusTone => Status.ToUpperInvariant() switch
+    public string StatusTone => IsSheetCounting ? "counting" : Status.ToUpperInvariant() switch
     {
         "COUNTING" or "OPEN" => "counting",
         "PENDING_APPROVAL" => "pending",
@@ -238,6 +245,26 @@ public sealed class StockCountViewModel : ObservableObject
     }
 
     public bool HasStatus => !string.IsNullOrWhiteSpace(StatusMessage);
+
+    private string? _note;
+
+    /// <summary>
+    /// A line about the sheet itself rather than the last action: what a past count opened for reading can
+    /// and cannot still change. It sits in the status band where it cannot be missed, not in the error slot.
+    /// </summary>
+    public string? Note
+    {
+        get => _note;
+        private set
+        {
+            if (SetProperty(ref _note, value))
+            {
+                OnPropertyChanged(nameof(HasNote));
+            }
+        }
+    }
+
+    public bool HasNote => !string.IsNullOrWhiteSpace(Note);
 
     public bool IsBusy
     {
@@ -635,6 +662,7 @@ public sealed class StockCountViewModel : ObservableObject
         CountNumber = string.Empty;
         Status = string.Empty;
         StatusMessage = _loc["stockcount.recountReady"] + " " + parentNumber;
+        Note = null;
         RaiseTotals();
         RaiseCountState();
     }
@@ -793,7 +821,8 @@ public sealed class StockCountViewModel : ObservableObject
 
             Apply(result.Value);
             IsHistoryOpen = false;
-            StatusMessage = _loc["stockcount.historyOpened"] + " " + result.Value.CountNumber;
+            StatusMessage = null;
+            Note = _loc["stockcount.historyOpened"] + " " + result.Value.CountNumber;
             return true;
         }
         finally
@@ -912,9 +941,12 @@ public sealed class StockCountViewModel : ObservableObject
     {
         if (e.PropertyName is nameof(StockCountLine.CountedQuantity) or nameof(StockCountLine.Difference)
             or nameof(StockCountLine.DifferenceLabel) or nameof(StockCountLine.DifferenceSign)
-            or nameof(StockCountLine.SystemQuantity))
+            or nameof(StockCountLine.SystemQuantity) or nameof(StockCountLine.Reason))
         {
             RaiseTotals();
+            OnPropertyChanged(nameof(IsSheetCounting));
+            OnPropertyChanged(nameof(StatusLabel));
+            OnPropertyChanged(nameof(StatusTone));
         }
     }
 
@@ -939,6 +971,9 @@ public sealed class StockCountViewModel : ObservableObject
 
     private void RaiseTotals()
     {
+        OnPropertyChanged(nameof(IsSheetCounting));
+        OnPropertyChanged(nameof(StatusLabel));
+        OnPropertyChanged(nameof(StatusTone));
         OnPropertyChanged(nameof(LineCount));
         OnPropertyChanged(nameof(IsEmpty));
         OnPropertyChanged(nameof(CountLabel));

@@ -458,4 +458,34 @@ public sealed class StockCountViewModelTests
         Assert.Equal("Damaged box", viewModel.Lines[0].Reason);
         Assert.False(viewModel.Lines[0].NeedsReason);
     }
+
+    [Fact]
+    public async Task A_sheet_with_counted_lines_reads_as_counting_before_any_count_exists()
+    {
+        var viewModel = await WithPanadolAsync();
+        Assert.Equal("Not started", viewModel.StatusLabel);
+
+        viewModel.Lines[0].CountedQuantity = viewModel.Lines[0].SystemQuantity - 2;
+
+        Assert.True(viewModel.IsSheetCounting);
+        Assert.Equal("Counting", viewModel.StatusLabel);
+        Assert.Equal("counting", viewModel.StatusTone);
+    }
+
+    [Fact]
+    public async Task The_person_who_counted_cannot_approve_it_even_when_it_is_parked()
+    {
+        var client = new DemoApiClient();
+        var loc = new Loc();
+        loc.SetLanguage(false);
+        var counter = new StockCountViewModel(client, loc, Guid.Parse("77777777-7777-7777-7777-777777777701"));
+
+        await WithPostedCountAsync(counter);
+        await counter.SearchHistoryAsync();
+        counter.SelectedHistoryRow = counter.History[0];
+        await counter.OpenHistoryAsync();
+
+        Assert.True(counter.IsPendingApproval);
+        Assert.False(counter.CanApprove);
+    }
 }
