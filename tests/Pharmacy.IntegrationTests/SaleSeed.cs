@@ -63,7 +63,7 @@ internal static class SaleSeed
         var sku = "JE-" + Guid.NewGuid().ToString("N")[..8].ToUpperInvariant();
         await db.Database.ExecuteSqlInterpolatedAsync($"""
             INSERT INTO medicines (sku, name_en, name_ar, units_per_pack, selling_price, tax_rate_id)
-            VALUES ({sku}, 'Journal item', 'صنف', 1, 57, {taxRateId})
+            VALUES ({sku}, 'Journal item', 'صنف', 1, 57.10, {taxRateId})
             """);
         var productId = await db.Database.SqlQuery<Guid>(
             $"SELECT id AS \"Value\" FROM medicines WHERE sku = {sku}").SingleAsync();
