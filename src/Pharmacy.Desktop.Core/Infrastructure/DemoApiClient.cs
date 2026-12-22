@@ -169,7 +169,7 @@ public class DemoApiClient : IApiClient
         new(Guid.Parse("88888888-8888-8888-8888-888888888883"), "CUS-00003", "Mostafa Kamel", "01098765432", "Alexandria, Sidi Gaber", 1500m, true, 1)
     ];
 
-    public Task<ApiResult<IReadOnlyList<CustomerDto>>> GetCustomersAsync(string? query, CancellationToken cancellationToken)
+    public virtual Task<ApiResult<IReadOnlyList<CustomerDto>>> GetCustomersAsync(string? query, CancellationToken cancellationToken)
     {
         var matches = string.IsNullOrWhiteSpace(query)
             ? _customers
@@ -238,7 +238,7 @@ public class DemoApiClient : IApiClient
             : ApiResult<CustomerDto>.Ok(found, 200));
     }
 
-    public Task<ApiResult<CustomerDto>> SaveCustomerAsync(CustomerWrite customer, CancellationToken cancellationToken)
+    public virtual Task<ApiResult<CustomerDto>> SaveCustomerAsync(CustomerWrite customer, CancellationToken cancellationToken)
     {
         if (customer.Id is { } id)
         {

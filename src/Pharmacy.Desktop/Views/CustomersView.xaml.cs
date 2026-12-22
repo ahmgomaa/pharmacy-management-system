@@ -17,6 +17,24 @@ public partial class CustomersView : UserControl
                 await viewModel.LoadAsync();
             }
         };
+
+        // Nothing opened the editor: the view model raised EditRequested and no one listened, so New, Edit,
+        // Enter and double-click all did nothing. ModuleRegistry sets the DataContext after construction,
+        // so the subscription has to follow the DataContext rather than happen in the constructor.
+        DataContextChanged += (_, _) =>
+        {
+            if (DataContext is CustomersViewModel viewModel)
+            {
+                viewModel.EditRequested -= OnEditRequested;
+                viewModel.EditRequested += OnEditRequested;
+            }
+        };
+    }
+
+    private void OnEditRequested(CustomerEditViewModel editor)
+    {
+        var dialog = new CustomerDialog { DataContext = editor, Owner = Window.GetWindow(this) };
+        dialog.ShowDialog();
     }
 
     private CustomersViewModel? ViewModel => DataContext as CustomersViewModel;
@@ -47,7 +65,9 @@ public partial class CustomersView : UserControl
                 await viewModel.LoadAsync();
                 break;
             case Key.Enter:
-                if (!SearchBox.IsKeyboardFocusWithin)
+                // Only the grid turns Enter into Edit. A focused button or the search box keeps its own Enter,
+                // which is what a keyboard user expects when they tab onto Refresh.
+                if (CustomersGrid.IsKeyboardFocusWithin)
                 {
                     e.Handled = true;
                     viewModel.EditSelected();

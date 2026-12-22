@@ -316,6 +316,13 @@ public sealed class CustomerEditViewModel : ObservableObject
 
     public async Task<bool> SaveAsync()
     {
+        // F9 reaches SaveAsync directly, so the command's can-execute guard does not cover it: a second press
+        // (or key auto-repeat) while the first save is in flight would POST the same new customer twice.
+        if (IsBusy)
+        {
+            return false;
+        }
+
         if (string.IsNullOrWhiteSpace(Name))
         {
             NameError = _loc["customer.nameRequired"];
