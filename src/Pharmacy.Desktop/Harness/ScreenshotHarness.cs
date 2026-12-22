@@ -103,7 +103,7 @@ public static class ScreenshotHarness
     /// </summary>
     private static void CheckProofFrames(string directory)
     {
-        var required = new List<string> { "01-login-en.png", "04-sale-en.png" };
+        var required = new List<string> { "01-login-en.png", "04-sale-en.png", "21-shortages-en.png" };
         var importFile = Environment.GetEnvironmentVariable("PMS_IMPORT_FILE");
         if (!string.IsNullOrWhiteSpace(importFile) && File.Exists(importFile))
         {
@@ -893,6 +893,41 @@ public static class ScreenshotHarness
             }
         });
         reorderShellViewModel.Dispose();
+
+        // The shortage list from the menu: it is the reorder tab, opened on that tab, so the menu item leads to
+        // the suggestions and the quantities he can change rather than to a placeholder.
+        var shortageNavigation = new NavigationService();
+        ModuleRegistry.Register(shortageNavigation, apiClient, loc);
+        var shortageShell = new ShellViewModel(AppConfig.FromEnvironment(), session, shortageNavigation, loc, new DemoApiClient());
+        var shortageWindow = new ShellWindow { DataContext = shortageShell };
+
+        await RenderAsync(shortageWindow, 1280, 760, Path.Combine(directory, "21-shortages-en.png"), async () =>
+        {
+            shortageNavigation.Select("inventory.shortages");
+            if (shortageNavigation.CurrentContent is OrdersView { DataContext: OrdersViewModel shortages })
+            {
+                await shortages.LoadAsync();
+                await Task.Delay(100);
+
+                if (shortages.SelectedTab != 4)
+                {
+                    throw new InvalidOperationException(
+                        "The shortage list did not open on the reorder tab, so the menu item still shows the order list.");
+                }
+
+                if (shortages.ReorderGroups.Count == 0)
+                {
+                    throw new InvalidOperationException(
+                        "The shortage list has no shortage to show: the seed must leave an item below its minimum.");
+                }
+            }
+            else
+            {
+                throw new InvalidOperationException(
+                    "The shortage menu item did not open the orders screen, so it is still a placeholder.");
+            }
+        });
+        shortageShell.Dispose();
 
         var returnsNavigation = new NavigationService();
         ModuleRegistry.Register(returnsNavigation, apiClient, loc);
