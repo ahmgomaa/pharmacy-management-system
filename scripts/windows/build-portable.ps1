@@ -65,14 +65,40 @@ if (-not $PostgresSource) {
         Select-Object -First 1).FullName
 }
 
-if (-not $PostgresSource) {
-    Write-Host "no PostgreSQL on this machine; fetching $PostgresVersion"
+# The schema this program carries uses UNIQUE NULLS NOT DISTINCT, which PostgreSQL 15 introduced. An older
+# engine copies fine and then refuses the schema on the pharmacist's first run, so the version is checked here,
+# where the folder is made, rather than discovered there.
+function Get-PostgresMajor([string]$root) {
+    $exe = Join-Path $root 'bin\postgres.exe'
+    if (-not (Test-Path $exe)) { return 0 }
+    $text = & $exe --version 2>$null
+    if ($text -match '(\d+)\.') { return [int]$Matches[1] }
+    return 0
+}
+
+$major = if ($PostgresSource) { Get-PostgresMajor $PostgresSource } else { 0 }
+if (-not $PostgresSource -or $major -lt 15) {
+    if ($PostgresSource) {
+        Write-Host "the PostgreSQL at $PostgresSource is version $major, and the schema needs 15 or newer: fetching $PostgresVersion"
+    }
+    else {
+        Write-Host "no PostgreSQL on this machine; fetching $PostgresVersion"
+    }
+
     $zip = Join-Path $env:TEMP "postgresql-$PostgresVersion-windows-x64-binaries.zip"
     Invoke-WebRequest -Uri "https://get.enterprisedb.com/postgresql/postgresql-$PostgresVersion-windows-x64-binaries.zip" -OutFile $zip
     $staging = Join-Path $env:TEMP "pgsql-staging-$([guid]::NewGuid().ToString('N'))"
     Expand-Archive -Path $zip -DestinationPath $staging -Force
     $PostgresSource = (Get-ChildItem $staging -Directory | Select-Object -First 1).FullName
 }
+
+$major = Get-PostgresMajor $PostgresSource
+if ($major -lt 15) {
+    throw "the engine at $PostgresSource is version $major, and the schema this program carries needs 15 or newer"
+}
+
+Write-Host "the engine is PostgreSQL $major from $PostgresSource"
+
 
 if (-not (Test-Path (Join-Path $PostgresSource 'bin\initdb.exe'))) {
     throw "$PostgresSource has no bin\initdb.exe in it"
