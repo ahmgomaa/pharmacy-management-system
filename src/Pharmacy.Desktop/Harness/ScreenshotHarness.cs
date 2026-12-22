@@ -201,9 +201,9 @@ public static class ScreenshotHarness
             ModuleRegistry.Register(importNavigation, apiClient, loc);
             var importShellViewModel = new ShellViewModel(AppConfig.FromEnvironment(), session, importNavigation, loc,
                 new DemoApiClient());
-            var importWindow = new ShellWindow { DataContext = importShellViewModel };
+            var importShellWindow = new ShellWindow { DataContext = importShellViewModel };
 
-            await RenderAsync(importWindow, 1280, 760, Path.Combine(directory, "03-import-en.png"), async () =>
+            await RenderAsync(importShellWindow, 1280, 760, Path.Combine(directory, "03-import-en.png"), async () =>
             {
                 var label = loc["menu.importItems"];
                 if (!string.Equals(label, "Import items from a file", StringComparison.Ordinal))
