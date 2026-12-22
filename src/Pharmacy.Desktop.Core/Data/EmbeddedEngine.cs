@@ -138,6 +138,17 @@ public sealed class EmbeddedEngine
         SaveSettings();
     }
 
+    /// <summary>
+    /// Records that the first administrator exists, so the next launch goes straight to sign-in instead of
+    /// asking for a password that is already set.
+    /// </summary>
+    public void MarkAdministratorCreated()
+    {
+        Settings.AdministratorCreated = true;
+        Settings.Provisioned = true;
+        SaveSettings();
+    }
+
     /// <summary>Stops the engine this program started. A program that closes must not leave one behind.</summary>
     public async Task StopAsync(CancellationToken cancellationToken = default)
     {
