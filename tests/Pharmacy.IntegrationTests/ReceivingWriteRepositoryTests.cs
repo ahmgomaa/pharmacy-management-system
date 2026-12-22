@@ -23,6 +23,56 @@ public sealed class ReceivingWriteRepositoryTests(ApiFactory factory) : IClassFi
     }
 
     [Fact]
+    public async Task A_line_discount_reduces_the_payable_and_a_discount_that_leaves_nothing_to_pay_is_refused()
+    {
+        await using var db = NewContext();
+        var repository = new EfReceivingWriteRepository(db);
+
+        var productId = await CreateProductAsync(db);
+        var branchId = await db.Database.SqlQuery<Guid>($"""
+            SELECT id AS "Value" FROM branches WHERE is_active ORDER BY name_en LIMIT 1
+            """).FirstAsync();
+        var userId = await db.Database.SqlQuery<Guid>($"""
+            SELECT id AS "Value" FROM users ORDER BY id LIMIT 1
+            """).FirstAsync();
+        await PermissionGrants.GrantAsync(db, userId, "purchases.receive", "inventory.view");
+
+        // Ten units at five, with five taken off the line: the pharmacy owes forty-five, not fifty.
+        var discounted = "TEST-DISC-" + Guid.NewGuid().ToString("N")[..8].ToUpperInvariant();
+        var discountedResult = await repository.PostAsync(new GoodsReceiptWriteRequest(branchId, userId, null,
+            [new GoodsReceiptWriteLine(productId, discounted, new DateOnly(2030, 1, 1), 10m, 5m, "DAY",
+                DiscountAmount: 5m, TaxPercent: 14m)]));
+
+        Assert.True(discountedResult.Success, discountedResult.ErrorMessage);
+        Assert.Equal(10m, await OnHandAsync(db, branchId, productId, discounted));
+
+        var owed = await db.Database.SqlQuery<decimal>($"""
+            SELECT credit AS "Value" FROM supplier_ledger
+            WHERE document_id = {discountedResult.ReceiptId}
+            """).SingleAsync();
+        Assert.Equal(45m, owed);
+
+        // The line records the discount it was given, and the invoice carries it.
+        var lineDiscount = await db.Database.SqlQuery<decimal>($"""
+            SELECT discount_amount AS "Value" FROM goods_receipt_items
+            WHERE goods_receipt_id = {discountedResult.ReceiptId}
+            """).SingleAsync();
+        Assert.Equal(5m, lineDiscount);
+
+        // A discount that takes the whole line leaves nothing to pay, and a purchase that costs nothing is a
+        // typing mistake: it is refused, and nothing reaches the shelf.
+        var free = "TEST-FREE-" + Guid.NewGuid().ToString("N")[..8].ToUpperInvariant();
+        var refused = await repository.PostAsync(new GoodsReceiptWriteRequest(branchId, userId, null,
+            [new GoodsReceiptWriteLine(productId, free, new DateOnly(2030, 1, 1), 10m, 5m, "DAY",
+                DiscountAmount: 50m)]));
+
+        Assert.False(refused.Success);
+        Assert.Equal("ZERO_PAYABLE", refused.ErrorCode);
+        Assert.Equal(400, refused.StatusCode);
+        Assert.Equal(0m, await OnHandAsync(db, branchId, productId, free));
+    }
+
+    [Fact]
     public async Task A_delivery_booked_in_process_lands_on_the_shelf_with_its_movement()
     {
         await using var db = NewContext();

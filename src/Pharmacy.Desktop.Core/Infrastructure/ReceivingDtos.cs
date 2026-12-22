@@ -1,7 +1,8 @@
 namespace Pharmacy.Desktop.Core.Infrastructure;
 
 public sealed record GoodsReceiptLineInput(Guid ProductId, string BatchNumber, DateOnly ExpiryDate, decimal Quantity,
-    decimal UnitCost, decimal BonusQuantity = 0m, string? LocationCode = null);
+    decimal UnitCost, decimal BonusQuantity = 0m, string? LocationCode = null, decimal DiscountAmount = 0m,
+    decimal TaxPercent = 0m);
 
 /// <summary>One supplier the receipt can be booked to, with the balance the ledger shows.</summary>
 public sealed record SupplierDto(Guid Id, string SupplierCode, string Name, string? Phone, string? TaxRegNo,

@@ -66,6 +66,9 @@ public sealed class ReceivingViewModelTests
         var line = Assert.Single(viewModel.Lines);
         line.Bonus = 3m;
 
+        // A delivery is paid for: a line at no cost leaves nothing to pay, and that is refused before posting.
+        line.UnitCost = 20m;
+
         Assert.True(await viewModel.PostAsync(), viewModel.StatusMessage);
         Assert.Equal(viewModel.Suppliers[1].Id, client.LastReceiptSupplierId);
         Assert.Equal("INV-88213", client.LastReceiptInvoiceNumber);
@@ -197,6 +200,7 @@ public sealed class ReceivingViewModelTests
         viewModel.AddProduct(viewModel.Results[0]);
         var line = Assert.Single(viewModel.Lines);
         line.Shelf = "Z2-C09";
+        line.UnitCost = 20m;
 
         Assert.True(await viewModel.PostAsync(), viewModel.StatusMessage);
         Assert.Equal("Z2-C09", Assert.Single(client.LastReceiptLines).LocationCode);
