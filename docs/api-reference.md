@@ -61,6 +61,8 @@ Conventions:
 | POST | `/prescriptions/{id}/validate` | `prescriptions.validate` | Pre-check a cart against a prescription without writing anything | `{ lines: [{ medicineId, quantity }] }` | 200 with `{ ok, items[] }` | `INVALID_REQUEST`, `NOT_FOUND`, `PRESCRIPTION_MISMATCH`, `OVER_DISPENSED`, `PRESCRIPTION_EXPIRED`, `PRESCRIPTION_REJECTED`, `PRESCRIPTION_EXHAUSTED` |
 | POST | `/prescriptions/{id}/dispense` | `prescriptions.validate` | Dispense a receipt against a prescription: link the sale, move the dispensed quantities, write the controlled register entries. Idempotent on the sale | `{ saleId }` | 200 with `{ header, items }` | `NOT_FOUND`, `PRESCRIPTION_MISMATCH`, `OVER_DISPENSED`, `PRESCRIPTION_EXPIRED`, `PRESCRIPTION_REJECTED`, `PRESCRIPTION_EXHAUSTED` |
 | GET | `/controlled-register` | `clinical.view_controlled` | The append-only MED-014 register, filterable by text and date range | - | 200 with `{ items, page, pageSize, totalCount }` | `NOT_ALLOWED` |
+| GET | `/barcodes/{code}` | `medicines.view` | Resolve a barcode to its item, so a scanned label finds the same product its code does | - | 200 with the product row and its `barcode` | `INVALID_REQUEST`, `NOT_FOUND` |
+| POST | `/labels/products` | `medicines.edit` | What goes on each item's label. An item with no barcode gets an internal EAN-13 generated here and stored on the item, so the next call returns the same code | `{ productIds: [uuid] }` | 200 with `{ items: [{ productId, sku, nameEn, nameAr, sellingPrice, barcode, barcodeType, isNew }] }` | `INVALID_REQUEST`, `NOT_FOUND` |
 
 ## Traceability: batch quarantine
 

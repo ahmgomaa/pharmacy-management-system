@@ -1,3 +1,4 @@
+using Pharmacy.Desktop.Core.Modules.Admin;
 using Pharmacy.Desktop.Core.Modules.Customers;
 using Pharmacy.Desktop.Core.Modules.Receivables;
 
@@ -9,6 +10,13 @@ public interface IApiClient : IMedicinesGateway
 {
     Task<ApiResult<LoginResponseDto>> LoginAsync(string username, string password, CancellationToken cancellationToken);
     Task<bool> IsHealthyAsync(CancellationToken cancellationToken);
+
+    /// <summary>Resolves a typed or scanned barcode to its item.</summary>
+    Task<ApiResult<MedicineDto>> GetByBarcodeAsync(string code, CancellationToken cancellationToken);
+
+    /// <summary>What to print on each item's label, with an internal barcode generated for an item that has none.</summary>
+    Task<ApiResult<IReadOnlyList<LabelProductDto>>> GetLabelProductsAsync(IReadOnlyList<Guid> productIds,
+        CancellationToken cancellationToken);
 
     Task<ApiResult<IReadOnlyList<BatchDto>>> GetBatchesAsync(Guid productId, CancellationToken cancellationToken);
 
@@ -123,4 +131,13 @@ public interface IApiClient : IMedicinesGateway
 
     Task<ApiResult<IReadOnlyList<ControlledRegisterEntryDto>>> GetControlledRegisterAsync(string? query,
         DateOnly? from, DateOnly? to, CancellationToken cancellationToken);
+
+    Task<ApiResult<AdminUserPage>> GetUsersAsync(string? query, int page, int pageSize, CancellationToken cancellationToken);
+
+    Task<ApiResult<RoleCatalogDto>> GetRolesAsync(CancellationToken cancellationToken);
+
+    Task<ApiResult<IReadOnlyList<SystemSettingDto>>> GetSettingsAsync(CancellationToken cancellationToken);
+
+    Task<ApiResult<SystemSettingDto>> UpdateSettingAsync(string key, string valueJson, int rowVersion,
+        CancellationToken cancellationToken);
 }

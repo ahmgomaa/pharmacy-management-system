@@ -5,7 +5,9 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Pharmacy.Desktop.Core.Infrastructure;
 using Pharmacy.Desktop.Core.Localization;
+using Pharmacy.Desktop.Core.Modules.Admin;
 using Pharmacy.Desktop.Core.Modules.Catalog;
+using Pharmacy.Desktop.Core.Modules.Labels;
 using Pharmacy.Desktop.Core.Modules.Login;
 using Pharmacy.Desktop.Core.Modules.Customers;
 using Pharmacy.Desktop.Core.Modules.Dashboard;
@@ -20,7 +22,9 @@ using Pharmacy.Desktop.Core.Modules.Shifts;
 using Pharmacy.Desktop.Core.Modules.Expiry;
 using Pharmacy.Desktop.Core.Modules.StockCount;
 using Pharmacy.Desktop.Core.Modules.Shell;
+using Pharmacy.Desktop.Core.Printing;
 using Pharmacy.Desktop.Core.Navigation;
+using Pharmacy.Desktop.Printing;
 using Pharmacy.Desktop.Views;
 
 using Pharmacy.Desktop.Core.Modules.Delivery;
@@ -353,6 +357,25 @@ public static class ScreenshotHarness
         });
         productShellViewModel.Dispose();
 
+        // The label window, with three items from the catalogue and one of them on three copies.
+        // The preview draws the same layout the printer gets, on the terminal's stored field boxes.
+        BarcodeLabelWindow.PrintingEnabled = false;
+        var labelCatalogue = await new DemoApiClient().GetPageAsync(null, 1, 3, CancellationToken.None);
+        var labelDtos = (labelCatalogue.Value?.Items ?? [])
+            .Take(3)
+            .Select(product => new LabelProductDto(product.Id, product.Sku, product.NameEn, product.NameAr,
+                product.SellingPrice, DemoApiClient.DemoBarcode(product.Id), "INTERNAL", true))
+            .ToList();
+        var labelViewModel = new LabelPrintViewModel(
+            labelDtos.Select(dto => BarcodeLabelFactory.From(dto, loc, "2027-08-31", "010 1234 5678")),
+            new LabelSpec(), loc);
+        if (labelViewModel.Items.Count > 0)
+        {
+            labelViewModel.Items[0].Quantity = 3;
+        }
+
+        Render(new BarcodeLabelWindow(labelViewModel), 820, 560, Path.Combine(directory, "15-labels-en.png"));
+
         var stockNavigation = new NavigationService();
         ModuleRegistry.Register(stockNavigation, apiClient, loc);
         var stockShellViewModel = new ShellViewModel(AppConfig.FromEnvironment(), session, stockNavigation, loc, new DemoApiClient());
@@ -512,6 +535,48 @@ public static class ScreenshotHarness
 
         Render(englishWindow, 1280, 760, Path.Combine(directory, "03-shell-catalogue-en.png"));
         englishViewModel.Dispose();
+
+        var adminNavigation = new NavigationService();
+        ModuleRegistry.Register(adminNavigation, apiClient, loc);
+        var adminShell = new ShellViewModel(AppConfig.FromEnvironment(), session, adminNavigation, loc, new DemoApiClient());
+        var adminWindow = new ShellWindow { DataContext = adminShell };
+
+        await RenderAsync(adminWindow, 1280, 760, Path.Combine(directory, "17-admin-en.png"), async () =>
+        {
+            adminNavigation.Select("settings.general");
+            if (adminNavigation.CurrentContent is AdminView { DataContext: AdminViewModel admin })
+            {
+                await admin.LoadAsync();
+            }
+        });
+        adminShell.Dispose();
+
+        foreach (var (index, name) in new[] { (4, "18-admin-printers-en.png"), (5, "19-admin-updates-en.png") })
+        {
+            var tabNavigation = new NavigationService();
+            ModuleRegistry.Register(tabNavigation, apiClient, loc);
+            var tabShell = new ShellViewModel(AppConfig.FromEnvironment(), session, tabNavigation, loc, new DemoApiClient());
+            var tabWindow = new ShellWindow { DataContext = tabShell };
+
+            await RenderAsync(tabWindow, 1280, 760, Path.Combine(directory, name), async () =>
+            {
+                tabNavigation.Select("settings.general");
+                if (tabNavigation.CurrentContent is AdminView tabView && tabView.DataContext is AdminViewModel adminView)
+                {
+                    await adminView.LoadAsync();
+                    if (index == 4)
+                    {
+                        // A capture machine has no printers, so the tab is shown with the demo queue names
+                        // the rest of the harness uses, exactly as the demo API stands in for the server.
+                        adminView.SetPrinters(["Zebra ZD220", "Zebra ZD421", "HP LaserJet M404"]);
+                        adminView.LabelPrinterName = "Zebra ZD220";
+                    }
+
+                    tabView.ShowTab(index);
+                }
+            });
+            tabShell.Dispose();
+        }
     }
 
     private static void CaptureMenuBar(Loc loc, UserSession session, IApiClient apiClient, string directory)

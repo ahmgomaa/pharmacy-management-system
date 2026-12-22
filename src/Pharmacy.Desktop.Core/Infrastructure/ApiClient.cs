@@ -3,6 +3,7 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 
+using Pharmacy.Desktop.Core.Modules.Admin;
 using Pharmacy.Desktop.Core.Modules.Customers;
 using Pharmacy.Desktop.Core.Modules.Receivables;
 
@@ -69,6 +70,49 @@ public sealed class ApiClient(HttpClient httpClient, SessionStore sessionStore) 
 
         var body = await response.Content.ReadAsStringAsync(cancellationToken);
         return ApiResult<MedicinePage>.Ok(ParsePage(body, page, pageSize), 200);
+    }
+
+    public async Task<ApiResult<MedicineDto>> GetByBarcodeAsync(string code, CancellationToken cancellationToken)
+    {
+        var response = await SendAsync(HttpMethod.Get, "/barcodes/" + Uri.EscapeDataString(code.Trim()), null, cancellationToken);
+        if (!response.IsSuccessStatusCode)
+        {
+            return ApiResult<MedicineDto>.Fail(await ReadErrorAsync(response, cancellationToken), (int)response.StatusCode);
+        }
+
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
+        return ApiResult<MedicineDto>.Ok(ReadMedicine(document.RootElement), 200);
+    }
+
+    public async Task<ApiResult<IReadOnlyList<LabelProductDto>>> GetLabelProductsAsync(
+        IReadOnlyList<Guid> productIds, CancellationToken cancellationToken)
+    {
+        var response = await SendAsync(HttpMethod.Post, "/labels/products", new { productIds }, cancellationToken);
+        if (!response.IsSuccessStatusCode)
+        {
+            return ApiResult<IReadOnlyList<LabelProductDto>>.Fail(await ReadErrorAsync(response, cancellationToken),
+                (int)response.StatusCode);
+        }
+
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
+        var items = new List<LabelProductDto>();
+        if (TryGetProperty(document.RootElement, "items") is { ValueKind: JsonValueKind.Array } array)
+        {
+            foreach (var element in array.EnumerateArray())
+            {
+                items.Add(new LabelProductDto(
+                    ReadGuid(element, "productId") ?? Guid.Empty,
+                    ReadString(element, "sku") ?? string.Empty,
+                    ReadString(element, "nameEn") ?? string.Empty,
+                    ReadString(element, "nameAr") ?? string.Empty,
+                    ReadDecimal(element, "sellingPrice") ?? 0m,
+                    ReadString(element, "barcode") ?? string.Empty,
+                    ReadString(element, "barcodeType") ?? string.Empty,
+                    ReadBool(element, "isNew") ?? false));
+            }
+        }
+
+        return ApiResult<IReadOnlyList<LabelProductDto>>.Ok(items, 200);
     }
 
     public async Task<ApiResult<IReadOnlyList<BatchDto>>> GetBatchesAsync(Guid productId, CancellationToken cancellationToken)
@@ -1346,6 +1390,150 @@ public sealed class ApiClient(HttpClient httpClient, SessionStore sessionStore) 
         ReadString(element, "pharmacistName") ?? string.Empty,
         ReadString(element, "prescriptionNumber") ?? string.Empty,
         ReadString(element, "invoiceNumber") ?? string.Empty);
+
+    public async Task<ApiResult<AdminUserPage>> GetUsersAsync(string? query, int page, int pageSize, CancellationToken cancellationToken)
+    {
+        var path = $"/api/v1/users?page={page}&pageSize={pageSize}";
+        if (!string.IsNullOrWhiteSpace(query))
+        {
+            path += "&q=" + Uri.EscapeDataString(query.Trim());
+        }
+
+        var response = await SendAsync(HttpMethod.Get, path, null, cancellationToken);
+        if (!response.IsSuccessStatusCode)
+        {
+            return ApiResult<AdminUserPage>.Fail(await ReadErrorAsync(response, cancellationToken), (int)response.StatusCode);
+        }
+
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
+        var root = document.RootElement;
+        var items = new List<AdminUserDto>();
+        if (TryGetProperty(root, "items") is { ValueKind: JsonValueKind.Array } array)
+        {
+            foreach (var element in array.EnumerateArray())
+            {
+                items.Add(new AdminUserDto(
+                    ReadGuid(element, "id") ?? Guid.Empty,
+                    ReadString(element, "username") ?? string.Empty,
+                    ReadString(element, "fullName") ?? string.Empty,
+                    ReadString(element, "phone"),
+                    ReadString(element, "licenseNumber"),
+                    ReadBool(element, "isActive") ?? true,
+                    ReadBool(element, "mustChangePassword") ?? false,
+                    ReadDateTime(element, "lockedUntil"),
+                    ReadDateTime(element, "lastLoginAt"),
+                    ReadInt(element, "rowVersion") ?? 0,
+                    ReadStringArray(element, "roles")));
+            }
+        }
+
+        return ApiResult<AdminUserPage>.Ok(new AdminUserPage(
+            items,
+            ReadInt(root, "page") ?? page,
+            ReadInt(root, "pageSize") ?? pageSize,
+            ReadInt(root, "totalCount") ?? items.Count), 200);
+    }
+
+    public async Task<ApiResult<RoleCatalogDto>> GetRolesAsync(CancellationToken cancellationToken)
+    {
+        var response = await SendAsync(HttpMethod.Get, "/api/v1/roles", null, cancellationToken);
+        if (!response.IsSuccessStatusCode)
+        {
+            return ApiResult<RoleCatalogDto>.Fail(await ReadErrorAsync(response, cancellationToken), (int)response.StatusCode);
+        }
+
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
+        var root = document.RootElement;
+
+        var roles = new List<AdminRoleDto>();
+        if (TryGetProperty(root, "roles") is { ValueKind: JsonValueKind.Array } roleArray)
+        {
+            foreach (var element in roleArray.EnumerateArray())
+            {
+                roles.Add(new AdminRoleDto(
+                    ReadGuid(element, "id") ?? Guid.Empty,
+                    ReadString(element, "name") ?? string.Empty,
+                    ReadString(element, "description"),
+                    ReadBool(element, "isReadOnly") ?? false,
+                    ReadStringArray(element, "permissions")));
+            }
+        }
+
+        var permissions = new List<AdminPermissionDto>();
+        if (TryGetProperty(root, "permissions") is { ValueKind: JsonValueKind.Array } permissionArray)
+        {
+            foreach (var element in permissionArray.EnumerateArray())
+            {
+                permissions.Add(new AdminPermissionDto(
+                    ReadGuid(element, "id") ?? Guid.Empty,
+                    ReadString(element, "code") ?? string.Empty,
+                    ReadString(element, "module") ?? string.Empty,
+                    ReadString(element, "description")));
+            }
+        }
+
+        return ApiResult<RoleCatalogDto>.Ok(new RoleCatalogDto(roles, permissions), 200);
+    }
+
+    public async Task<ApiResult<IReadOnlyList<SystemSettingDto>>> GetSettingsAsync(CancellationToken cancellationToken)
+    {
+        var response = await SendAsync(HttpMethod.Get, "/api/v1/settings", null, cancellationToken);
+        if (!response.IsSuccessStatusCode)
+        {
+            return ApiResult<IReadOnlyList<SystemSettingDto>>.Fail(await ReadErrorAsync(response, cancellationToken), (int)response.StatusCode);
+        }
+
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
+        var root = document.RootElement;
+        var settings = new List<SystemSettingDto>();
+
+        // The settings controller answers with a bare array, so accept both shapes.
+        var rows = root.ValueKind == JsonValueKind.Array ? root : TryGetProperty(root, "items");
+        if (rows is { ValueKind: JsonValueKind.Array } array)
+        {
+            foreach (var element in array.EnumerateArray())
+            {
+                settings.Add(ReadSetting(element));
+            }
+        }
+
+        return ApiResult<IReadOnlyList<SystemSettingDto>>.Ok(settings, 200);
+    }
+
+    public async Task<ApiResult<SystemSettingDto>> UpdateSettingAsync(string key, string valueJson, int rowVersion,
+        CancellationToken cancellationToken)
+    {
+        var response = await SendAsync(HttpMethod.Put, $"/api/v1/settings/{Uri.EscapeDataString(key)}",
+            new { valueJson, rowVersion }, cancellationToken);
+        if (!response.IsSuccessStatusCode)
+        {
+            return ApiResult<SystemSettingDto>.Fail(await ReadErrorAsync(response, cancellationToken), (int)response.StatusCode);
+        }
+
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
+        return ApiResult<SystemSettingDto>.Ok(ReadSetting(document.RootElement), 200);
+    }
+
+    private static SystemSettingDto ReadSetting(JsonElement element) => new(
+        ReadString(element, "key") ?? string.Empty,
+        ReadGuid(element, "branchId"),
+        ReadString(element, "valueJson") ?? "null",
+        ReadString(element, "description"),
+        ReadInt(element, "rowVersion") ?? 0,
+        ReadDateTime(element, "updatedAt") ?? DateTimeOffset.MinValue);
+
+    private static IReadOnlyList<string> ReadStringArray(JsonElement element, params string[] names)
+    {
+        if (TryGetProperty(element, names) is not { ValueKind: JsonValueKind.Array } array)
+        {
+            return Array.Empty<string>();
+        }
+
+        return array.EnumerateArray()
+            .Where(value => value.ValueKind == JsonValueKind.String)
+            .Select(value => value.GetString()!)
+            .ToList();
+    }
 
     private async Task<HttpResponseMessage> SendAsync(HttpMethod method, string path, object? body, CancellationToken cancellationToken)
     {
