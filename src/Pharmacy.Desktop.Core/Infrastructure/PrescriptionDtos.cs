@@ -44,3 +44,9 @@ public sealed record ControlledRegisterEntryDto(Guid Id, long RegisterSeq, DateT
 
     public string LicenseLabel => string.IsNullOrWhiteSpace(PrescriberLicense) ? "—" : PrescriberLicense!;
 }
+
+/// <summary>One cart line as the pre-check reads it: a medicine and the units about to be sold.</summary>
+public sealed record PrescriptionCartLineInput(Guid MedicineId, decimal Quantity);
+
+/// <summary>The answer of the pre-check: the cart fits the prescription, with the patient it is for.</summary>
+public sealed record PrescriptionCheckDto(bool Ok, Guid PrescriptionId, string? PatientName, string? Status);

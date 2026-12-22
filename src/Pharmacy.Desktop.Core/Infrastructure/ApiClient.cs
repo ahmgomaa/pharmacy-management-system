@@ -140,11 +140,12 @@ public sealed class ApiClient(HttpClient httpClient, SessionStore sessionStore) 
     }
 
     public async Task<ApiResult<SaleResultDto>> CreateSaleAsync(Guid shiftId, IReadOnlyList<SaleLineInput> lines,
-        IReadOnlyList<SalePaymentInput> payments, CancellationToken cancellationToken)
+        IReadOnlyList<SalePaymentInput> payments, Guid? prescriptionId, CancellationToken cancellationToken)
     {
         var body = new
         {
             shiftId,
+            prescriptionId,
             lines = lines.Select(line => new { batchId = line.BatchId, units = line.Units }),
             payments = payments.Select(payment => new { method = payment.Method, amount = payment.Amount })
         };
@@ -861,6 +862,29 @@ public sealed class ApiClient(HttpClient httpClient, SessionStore sessionStore) 
 
         using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
         return ApiResult<PrescriptionDetailDto>.Ok(ReadPrescriptionDetail(document.RootElement), 200);
+    }
+
+    public async Task<ApiResult<PrescriptionCheckDto>> ValidatePrescriptionAsync(Guid prescriptionId,
+        IReadOnlyList<PrescriptionCartLineInput> lines, CancellationToken cancellationToken)
+    {
+        var body = new
+        {
+            lines = lines.Select(line => new { medicineId = line.MedicineId, quantity = line.Quantity }).ToArray()
+        };
+
+        var response = await SendAsync(HttpMethod.Post, $"/prescriptions/{prescriptionId}/validate", body, cancellationToken);
+        if (!response.IsSuccessStatusCode)
+        {
+            return ApiResult<PrescriptionCheckDto>.Fail(await ReadErrorAsync(response, cancellationToken), (int)response.StatusCode);
+        }
+
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
+        var root = document.RootElement;
+        return ApiResult<PrescriptionCheckDto>.Ok(new PrescriptionCheckDto(
+            true,
+            ReadGuid(root, "prescriptionId") ?? prescriptionId,
+            ReadString(root, "patientName"),
+            ReadString(root, "status")), 200);
     }
 
     public async Task<ApiResult<IReadOnlyList<ControlledRegisterEntryDto>>> GetControlledRegisterAsync(string? query,

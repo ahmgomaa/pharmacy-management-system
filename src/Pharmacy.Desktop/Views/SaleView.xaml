@@ -102,8 +102,17 @@
                             <TextBox x:Name="CustomerBox" Width="150" Text="{Binding CustomerName, UpdateSourceTrigger=PropertyChanged}" />
                         </StackPanel>
                         <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="0,0,10,0">
-                            <TextBlock Style="{StaticResource Caption}" Margin="0,0,3,0" Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[sale.supplier]}" />
-                            <TextBox Width="120" IsReadOnly="True" Text="{Binding SupplierLabel, Mode=OneWay}" />
+                            <TextBlock Style="{StaticResource Caption}" Margin="0,0,3,0" Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[sale.prescription]}" />
+                            <TextBox x:Name="PrescriptionBox" Width="120"
+                                     ToolTip="{Binding Source={x:Static loc:Loc.Instance}, Path=[sale.prescriptionHint]}"
+                                     Text="{Binding PrescriptionQuery, UpdateSourceTrigger=PropertyChanged}"
+                                     KeyDown="OnPrescriptionKeyDown" />
+                            <Button Width="26" Margin="2,0,0,0" Content="..."
+                                    ToolTip="{Binding Source={x:Static loc:Loc.Instance}, Path=[sale.prescriptionFind]}"
+                                    Command="{Binding FindPrescriptionCommand}" />
+                            <TextBlock Style="{StaticResource Caption}" Margin="4,0,0,0" VerticalAlignment="Center"
+                                       TextTrimming="CharacterEllipsis"
+                                       Text="{Binding PrescriptionLabel}" />
                         </StackPanel>
                         <StackPanel Grid.Column="2" Orientation="Horizontal" Margin="0,0,10,0">
                             <TextBlock Style="{StaticResource Caption}" Margin="0,0,3,0" Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[sale.user]}" />
