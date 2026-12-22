@@ -26,6 +26,9 @@ public sealed class EmbeddedEngine
 
     /// <summary>No tool this program starts may hold the setup open forever.</summary>
     private static readonly TimeSpan ToolTimeout = TimeSpan.FromMinutes(5);
+
+    /// <summary>How long to wait for a tool's output after the tool itself has gone.</summary>
+    private static readonly TimeSpan OutputGrace = TimeSpan.FromSeconds(5);
     private const int PortAttempts = 40;
 
     private readonly List<string> _transcript = new();
@@ -442,13 +445,13 @@ public sealed class EmbeddedEngine
                 throw;
             }
 
-            var stopped = ((await output) + (await error)).Trim();
+            var stopped = await CollectOutputAsync(output, error, cancellationToken);
             throw new InvalidOperationException(
                 $"{tool} was still running after {ToolTimeout.TotalMinutes:0} minutes and was stopped."
                 + Environment.NewLine + stopped + Environment.NewLine + ReadTail(Path.Combine(LogDir, "postgres.log")));
         }
 
-        var text = (await output + await error).Trim();
+        var text = await CollectOutputAsync(output, error, cancellationToken);
         var result = new ProcessResult(process.ExitCode, text);
 
         if (result.ExitCode != 0 && throwOnError)
@@ -457,6 +460,24 @@ public sealed class EmbeddedEngine
         }
 
         return result;
+    }
+
+    /// <summary>
+    /// What a tool printed, without waiting for the end of a pipe a child is still holding. pg_ctl starts the
+    /// server and leaves it running with the handles it was given, so waiting for its output to end waits
+    /// forever: that is the hang a first run showed, with the engine up and the setup window going nowhere.
+    /// </summary>
+    private static async Task<string> CollectOutputAsync(Task<string> output, Task<string> error,
+        CancellationToken cancellationToken)
+    {
+        var both = Task.WhenAll(output, error);
+        var finished = await Task.WhenAny(both, Task.Delay(OutputGrace, cancellationToken));
+        if (finished != both)
+        {
+            return "the tool left a process running, so the end of its output was not waited for";
+        }
+
+        return ((await output) + (await error)).Trim();
     }
 
     private static bool IsPortFree(int port)
