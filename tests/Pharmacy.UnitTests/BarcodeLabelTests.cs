@@ -65,8 +65,8 @@ public sealed class BarcodeLabelTests
     }
 
     private static BarcodeLabel Sample(string name = "Panadol Extra 24 tabs", string company = "Al Nour Pharmacy",
-        string expire = "2027-08-31") =>
-        new(Guid.NewGuid(), "MED-0001", name, 12.5m, "5901234123457", "EGP 12.50", company, expire);
+        string expire = "2027-08-31", string phone = "010 1234 5678") =>
+        new(Guid.NewGuid(), "MED-0001", name, 12.5m, "5901234123457", "EGP 12.50", company, expire, phone);
 
     [Fact]
     public void The_label_is_the_reference_layout()
@@ -76,17 +76,18 @@ public sealed class BarcodeLabelTests
         Assert.Equal(
             new[]
             {
-                LabelField.CompanyName, LabelField.Barcode, LabelField.ItemCode, LabelField.ExpireDate,
-                LabelField.Price, LabelField.ItemName
+                LabelField.CompanyName, LabelField.Phone, LabelField.Barcode, LabelField.ItemCode,
+                LabelField.ExpireDate, LabelField.Price, LabelField.ItemName
             },
             boxes.Select(box => box.Field));
 
-        Assert.Equal(new LabelFieldBox(LabelField.CompanyName, 60, 10, 3680, 200), boxes[0]);
-        Assert.Equal(new LabelFieldBox(LabelField.Barcode, 60, 220, 3680, 300), boxes[1]);
-        Assert.Equal(new LabelFieldBox(LabelField.ItemCode, 60, 540, 950, 240), boxes[2]);
-        Assert.Equal(new LabelFieldBox(LabelField.ExpireDate, 1050, 540, 1300, 240), boxes[3]);
-        Assert.Equal(new LabelFieldBox(LabelField.Price, 2400, 540, 1340, 240), boxes[4]);
-        Assert.Equal(new LabelFieldBox(LabelField.ItemName, 60, 800, 3680, 240), boxes[5]);
+        Assert.Equal(new LabelFieldBox(LabelField.CompanyName, 60, 10, 2600, 260), boxes[0]);
+        Assert.Equal(new LabelFieldBox(LabelField.Phone, 2700, 40, 1040, 200), boxes[1]);
+        Assert.Equal(new LabelFieldBox(LabelField.Barcode, 60, 290, 3680, 300), boxes[2]);
+        Assert.Equal(new LabelFieldBox(LabelField.ItemCode, 60, 620, 1300, 260), boxes[3]);
+        Assert.Equal(new LabelFieldBox(LabelField.ExpireDate, 1420, 620, 900, 260), boxes[4]);
+        Assert.Equal(new LabelFieldBox(LabelField.Price, 2400, 620, 1340, 260), boxes[5]);
+        Assert.Equal(new LabelFieldBox(LabelField.ItemName, 60, 900, 3680, 140), boxes[6]);
     }
 
     [Theory]
@@ -133,9 +134,10 @@ public sealed class BarcodeLabelTests
         Assert.True(layout.BarTopMm >= box.Y - 0.0001);
         Assert.True(layout.BarTopMm + layout.BarHeightMm <= box.Y + box.Height + 0.0001);
 
-        var digits = layout.Texts.Single(text => text.Text == "5901234123457");
-        Assert.True(digits.YMm >= box.Y);
-        Assert.True(digits.YMm + digits.HeightMm <= box.Y + box.Height + 0.0001);
+        // No human-readable digits under the bars: the barcode box carries the symbol only.
+        Assert.DoesNotContain(layout.Texts, text => text.Text == "5901234123457");
+        Assert.Equal(box.Y, layout.BarTopMm, 6);
+        Assert.Equal(box.Height, layout.BarHeightMm, 6);
     }
 
     [Fact]
@@ -162,11 +164,11 @@ public sealed class BarcodeLabelTests
         var layout = BarcodeLabelLayout.Build(Sample(), new LabelSpec());
 
         Assert.Contains(layout.Texts, text => text.Text == "Al Nour Pharmacy" && text.Bold);
-        Assert.Contains(layout.Texts, text => text.Text == "MED-0001");
-        Assert.Contains(layout.Texts, text => text.Text == "2027-08-31");
+        Assert.Contains(layout.Texts, text => text.Text == "010 1234 5678");
+        Assert.Contains(layout.Texts, text => text.Text == "MED-0001" && text.Bold);
+        Assert.Contains(layout.Texts, text => text.Text == "08/2027");
         Assert.Contains(layout.Texts, text => text.Text == "EGP 12.50" && text.Bold);
         Assert.Contains(layout.Texts, text => text.Text == "Panadol Extra 24 tabs");
-        Assert.Contains(layout.Texts, text => text.Text == "5901234123457");
     }
 
     [Fact]
@@ -178,7 +180,7 @@ public sealed class BarcodeLabelTests
         var layout = BarcodeLabelLayout.Build(label, new LabelSpec());
 
         Assert.Empty(layout.Bars);
-        Assert.Contains(layout.Texts, text => text.Text == "CODE128-ABC");
+        Assert.Contains(layout.Texts, text => text.Text == "MED-0004");
         Assert.Contains(layout.Texts, text => text.Text == "Zinc 50mg");
     }
 
@@ -193,7 +195,7 @@ public sealed class BarcodeLabelTests
         Assert.Equal("Panadol Extra", BarcodeLabelFactory.From(product, loc).Name);
         Assert.Equal("EGP 12.50", BarcodeLabelFactory.From(product, loc).PriceText);
         Assert.Equal("Al Nour Pharmacy", BarcodeLabelFactory.From(product, loc).CompanyName);
-        Assert.Equal("2027-08-31", BarcodeLabelFactory.From(product, loc, "2027-08-31").ExpireDate);
+        Assert.Equal("08/2027", BarcodeLabelFactory.From(product, loc, "2027-08-31").ExpireDate);
 
         loc.SetLanguage(true);
         Assert.Equal("بنادول إكسترا", BarcodeLabelFactory.From(product, loc).Name);

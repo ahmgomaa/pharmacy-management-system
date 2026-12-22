@@ -318,6 +318,7 @@ public static class ScreenshotHarness
         productShellViewModel.Dispose();
 
         // The label window, with three items from the catalogue and one of them on three copies.
+        // The preview draws the same layout the printer gets, on the terminal's stored field boxes.
         BarcodeLabelWindow.PrintingEnabled = false;
         var labelCatalogue = await new DemoApiClient().GetPageAsync(null, 1, 3, CancellationToken.None);
         var labelDtos = (labelCatalogue.Value?.Items ?? [])
@@ -325,7 +326,8 @@ public static class ScreenshotHarness
             .Select(product => new LabelProductDto(product.Id, product.Sku, product.NameEn, product.NameAr,
                 product.SellingPrice, DemoApiClient.DemoBarcode(product.Id), "INTERNAL", true))
             .ToList();
-        var labelViewModel = new LabelPrintViewModel(labelDtos.Select(dto => BarcodeLabelFactory.From(dto, loc)),
+        var labelViewModel = new LabelPrintViewModel(
+            labelDtos.Select(dto => BarcodeLabelFactory.From(dto, loc, "2027-08-31", "010 1234 5678")),
             new LabelSpec(), loc);
         if (labelViewModel.Items.Count > 0)
         {
