@@ -23,6 +23,82 @@ public sealed class SaleViewModelTests
         return viewModel;
     }
 
+    [Fact]
+    public async Task F7_is_the_prescription_key()
+    {
+        Assert.Equal(SaleKeyAction.Prescription, SaleKeyMap.Resolve("F7"));
+    }
+
+    [Fact]
+    public async Task An_attached_prescription_is_sent_with_the_sale_and_dispensed_after_it()
+    {
+        var (viewModel, client) = Create();
+        viewModel.SearchText = "Augmentin";
+        await viewModel.SearchAsync();
+        await viewModel.AddProductAsync(viewModel.Results[0]);
+
+        viewModel.PrescriptionQuery = "RX-2026-000014";
+        var attachedOk = await viewModel.FindPrescriptionAsync();
+        Assert.True(attachedOk, viewModel.StatusMessage);
+        var attached = viewModel.PrescriptionId;
+        Assert.NotNull(attached);
+        Assert.True(viewModel.HasPrescription);
+        Assert.Contains("RX-2026-000014", viewModel.PrescriptionLabel);
+
+        Assert.Single(viewModel.Cart);
+        var paid = await viewModel.PayAsync();
+        Assert.True(paid, viewModel.StatusMessage);
+        Assert.Equal(attached, client.LastSalePrescriptionId);
+        Assert.Equal(1, client.DispenseCallCount);
+        Assert.False(viewModel.HasPrescription);
+    }
+
+    [Fact]
+    public async Task An_expired_prescription_is_refused_and_never_attached()
+    {
+        var viewModel = await WithOneLineAsync();
+
+        viewModel.PrescriptionQuery = "RX-2026-000012";
+
+        Assert.False(await viewModel.FindPrescriptionAsync());
+        Assert.Null(viewModel.PrescriptionId);
+        Assert.Equal("No prescription", viewModel.PrescriptionLabel);
+        Assert.Equal("That prescription cannot be dispensed: it is expired, exhausted or rejected.",
+            viewModel.StatusMessage);
+    }
+
+    [Fact]
+    public async Task A_cart_that_is_not_on_the_prescription_is_refused_before_the_sale()
+    {
+        var (viewModel, client) = Create();
+        viewModel.SearchText = "Cataflam";
+        await viewModel.SearchAsync();
+        await viewModel.AddProductAsync(viewModel.Results[0]);
+
+        viewModel.PrescriptionQuery = "RX-2026-000014";
+        Assert.True(await viewModel.FindPrescriptionAsync());
+
+        Assert.False(await viewModel.PayAsync());
+        Assert.Null(client.LastSaleId);
+        Assert.Single(viewModel.Cart);
+        Assert.Equal(0, client.DispenseCallCount);
+    }
+
+    [Fact]
+    public async Task A_controlled_item_without_a_prescription_asks_for_one()
+    {
+        var (viewModel, client) = Create();
+        viewModel.SearchText = "Tramal";
+        await viewModel.SearchAsync();
+        Assert.NotEmpty(viewModel.Results);
+        await viewModel.AddProductAsync(viewModel.Results[0]);
+
+        Assert.False(await viewModel.PayAsync());
+        Assert.Null(client.LastSaleId);
+        Assert.Single(viewModel.Cart);
+        Assert.Equal("This item needs a prescription. Attach one (F7), then pay again.", viewModel.StatusMessage);
+    }
+
     [Theory]
     [InlineData("F2", SaleKeyAction.Search)]
     [InlineData("F3", SaleKeyAction.Customer)]
