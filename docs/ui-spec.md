@@ -118,8 +118,8 @@ Purpose: receive stock. Header: Serial, Invoice No, Store, Pharmacy, Supplier (d
 ### 7. Orders and suppliers: not built
 Purpose: purchase orders, supplier returns, balances. The APIs exist.
 
-### 8. Products and batches: partly built
-The catalogue grid lists products with prices and flags. Creating and editing products, the batch list and the consumption column are API-only today.
+### 8. Products and batches: built
+Purpose: find an item, see what it sells, read its batches and fix its details. Header block with the title and a search field (F2). Catalogue columns: code, English name, Arabic name, on hand, sold 30d, per day 30d, sold 90d, per day 90d, last sale, all read from the consumption route so the windows are computed from sale lines net of returns. The batch panel under it lists the selected item's batches with batch number, expiry, on hand, cost and status, plus the newest price change, a reason field and Quarantine (F7). Totals strip: items, on hand, sold 30d, sold 90d. Action row: Edit (F4), Sort (F3), Refresh (F5). Double click or Enter opens the edit dialog, which reads the server's copy, writes it back with the row version it opened with, and reports a stale version or a price change without a reason inline. A quarantined or recalled batch shows in error colour and cannot be blocked twice; release is not available yet, and the tooltip says so.
 
 ### 9. Stock count: not built
 Purpose: count and post differences. APIs exist.
