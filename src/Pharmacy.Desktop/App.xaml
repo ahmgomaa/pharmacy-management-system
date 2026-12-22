@@ -2,67 +2,17 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <Application.Resources>
-        <SolidColorBrush x:Key="HeaderBrush" Color="#1F2A44" />
-        <SolidColorBrush x:Key="TitleStripBrush" Color="#16203A" />
-        <SolidColorBrush x:Key="MenuBrush" Color="#FFFFFF" />
-        <SolidColorBrush x:Key="WorkspaceBrush" Color="#F6F7FB" />
-        <SolidColorBrush x:Key="StatusBrush" Color="#E8EDF6" />
-        <SolidColorBrush x:Key="AccentBrush" Color="#2F6FED" />
-        <SolidColorBrush x:Key="MutedTextBrush" Color="#6B7280" />
-        <SolidColorBrush x:Key="OnlineBrush" Color="#22A06B" />
-        <SolidColorBrush x:Key="ErrorBrush" Color="#C0392B" />
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="Themes/Classic.xaml" />
+            </ResourceDictionary.MergedDictionaries>
 
-        <Style x:Key="MenuButton" TargetType="Button">
-            <Setter Property="Background" Value="Transparent" />
-            <Setter Property="BorderThickness" Value="0" />
-            <Setter Property="Padding" Value="12,5" />
-            <Setter Property="FontSize" Value="13" />
-            <Setter Property="Foreground" Value="#1F2A44" />
-            <Setter Property="Cursor" Value="Hand" />
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
-                        </Border>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-            <Style.Triggers>
-                <Trigger Property="IsMouseOver" Value="True">
-                    <Setter Property="Background" Value="#EEF2FB" />
-                </Trigger>
-            </Style.Triggers>
-        </Style>
-
-        <Style x:Key="PrimaryButton" TargetType="Button">
-            <Setter Property="Background" Value="{StaticResource AccentBrush}" />
-            <Setter Property="Foreground" Value="White" />
-            <Setter Property="Padding" Value="18,8" />
-            <Setter Property="FontSize" Value="14" />
-            <Setter Property="BorderThickness" Value="0" />
-            <Setter Property="Cursor" Value="Hand" />
-        </Style>
-
-        <Style x:Key="FieldBox" TargetType="TextBox">
-            <Setter Property="Padding" Value="10,8" />
-            <Setter Property="FontSize" Value="14" />
-            <Setter Property="BorderBrush" Value="#CBD5E1" />
-            <Setter Property="BorderThickness" Value="1" />
-        </Style>
-
-        <Style TargetType="DataGridColumnHeader">
-            <Setter Property="Background" Value="#EDF1F8" />
-            <Setter Property="Foreground" Value="#33415C" />
-            <Setter Property="FontWeight" Value="SemiBold" />
-            <Setter Property="Padding" Value="8,6" />
-            <Setter Property="BorderBrush" Value="#D5DDEA" />
-            <Setter Property="BorderThickness" Value="0,0,1,1" />
-        </Style>
-
-        <Style TargetType="DataGridCell">
-            <Setter Property="BorderThickness" Value="0" />
-            <Setter Property="Padding" Value="8,0" />
-        </Style>
+            <!-- Aliases kept so screens written before the theme still resolve their keys. -->
+            <SolidColorBrush x:Key="HeaderBrush" Color="#D4D0C8" />
+            <SolidColorBrush x:Key="TitleStripBrush" Color="#D4D0C8" />
+            <SolidColorBrush x:Key="MenuBrush" Color="#D4D0C8" />
+            <SolidColorBrush x:Key="WorkspaceBrush" Color="#D4D0C8" />
+            <SolidColorBrush x:Key="StatusBrush" Color="#D4D0C8" />
+        </ResourceDictionary>
     </Application.Resources>
 </Application>

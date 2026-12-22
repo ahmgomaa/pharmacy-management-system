@@ -6,7 +6,7 @@
         Title="{Binding Source={x:Static loc:Loc.Instance}, Path=[app.title]}"
         Height="760" Width="1280"
         WindowStartupLocation="CenterScreen"
-        Background="#F6F7FB">
+        Background="{StaticResource AppBackgroundBrush}">
     <Window.Resources>
         <conv:BooleanToFlowDirectionConverter x:Key="Flow" />
     </Window.Resources>
@@ -20,17 +20,17 @@
         </Grid.RowDefinitions>
 
         <!-- Classic drop-down menu bar -->
-        <Border Grid.Row="0" Background="{StaticResource MenuBrush}" BorderBrush="#DDE3EE" BorderThickness="0,0,0,1">
+        <Border Grid.Row="0" Background="{StaticResource MenuBarBrush}" BorderBrush="{StaticResource BevelDarkBrush}" BorderThickness="0,0,0,1">
             <Menu x:Name="MainMenu"
                   Background="Transparent"
                   VerticalContentAlignment="Center"
                   ItemsSource="{Binding MenuGroups}">
                 <Menu.ItemTemplate>
                     <HierarchicalDataTemplate ItemsSource="{Binding Items}">
-                        <TextBlock Text="{Binding Header}" FontSize="13" Foreground="#1F2A44" Padding="4,2" />
+                        <TextBlock Text="{Binding Header}" FontSize="12" Foreground="{StaticResource TextBrush}" Padding="2,0" />
                         <HierarchicalDataTemplate.ItemTemplate>
                             <DataTemplate>
-                                <TextBlock Text="{Binding Title}" FontSize="13" Foreground="#1F2A44" Padding="4,2" />
+                                <TextBlock Text="{Binding Title}" FontSize="12" Foreground="{StaticResource TextBrush}" Padding="2,0" />
                             </DataTemplate>
                         </HierarchicalDataTemplate.ItemTemplate>
                     </HierarchicalDataTemplate>
@@ -47,7 +47,7 @@
         </Border>
 
         <!-- Status band: pharmacy, branch, register, user, shift, date, connection -->
-        <Border Grid.Row="1" Background="{StaticResource HeaderBrush}">
+        <Border Grid.Row="1" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource BevelLightBrush}" BorderThickness="0,0,0,1">
             <Grid Margin="18,0">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
@@ -58,34 +58,34 @@
                 </Grid.ColumnDefinitions>
 
                 <StackPanel Grid.Column="0" VerticalAlignment="Center">
-                    <TextBlock Foreground="White" FontSize="17" FontWeight="SemiBold" Text="{Binding PharmacyName}" />
+                    <TextBlock Foreground="{StaticResource TitleBrush}" FontSize="14" FontWeight="Bold" Text="{Binding PharmacyName}" />
                     <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
-                        <TextBlock Foreground="#9FB2D4" FontSize="11" Text="{Binding BranchLine}" />
-                        <TextBlock Foreground="#63799F" FontSize="11" Text="  |  " />
-                        <TextBlock Foreground="#9FB2D4" FontSize="11" Text="{Binding RegisterLine}" />
-                        <TextBlock Foreground="#63799F" FontSize="11" Text="  |  " />
-                        <TextBlock Foreground="#9FB2D4" FontSize="11" Text="{Binding VersionLine}" />
+                        <TextBlock Foreground="{StaticResource MutedTextBrush}" FontSize="11" Text="{Binding BranchLine}" />
+                        <TextBlock Foreground="{StaticResource BevelDarkBrush}" FontSize="11" Text="  |  " />
+                        <TextBlock Foreground="{StaticResource MutedTextBrush}" FontSize="11" Text="{Binding RegisterLine}" />
+                        <TextBlock Foreground="{StaticResource BevelDarkBrush}" FontSize="11" Text="  |  " />
+                        <TextBlock Foreground="{StaticResource MutedTextBrush}" FontSize="11" Text="{Binding VersionLine}" />
                     </StackPanel>
                 </StackPanel>
 
                 <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,24,0">
-                    <TextBlock Foreground="#9FB2D4" FontSize="11" Text="{Binding WorkingDate}" FlowDirection="LeftToRight" HorizontalAlignment="Right" />
-                    <TextBlock Foreground="White" FontSize="13" Text="{Binding Clock}" FlowDirection="LeftToRight" HorizontalAlignment="Right" />
+                    <TextBlock Foreground="{StaticResource MutedTextBrush}" FontSize="11" Text="{Binding WorkingDate}" FlowDirection="LeftToRight" HorizontalAlignment="Right" />
+                    <TextBlock Foreground="{StaticResource TextBrush}" FontSize="12" Text="{Binding Clock}" FlowDirection="LeftToRight" HorizontalAlignment="Right" />
                 </StackPanel>
 
                 <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="0,0,24,0">
-                    <TextBlock Foreground="#9FB2D4" FontSize="11" Text="{Binding UserLine}" />
-                    <TextBlock Foreground="#9FB2D4" FontSize="11" Text="{Binding ShiftLine}" />
+                    <TextBlock Foreground="{StaticResource MutedTextBrush}" FontSize="11" Text="{Binding UserLine}" />
+                    <TextBlock Foreground="{StaticResource MutedTextBrush}" FontSize="11" Text="{Binding ShiftLine}" />
                 </StackPanel>
 
-                <Border Grid.Column="3" Background="#22304F" CornerRadius="12" Padding="10,5" VerticalAlignment="Center" Margin="0,0,12,0">
+                <Border Grid.Column="3" Background="{StaticResource FieldBackgroundBrush}" BorderBrush="{StaticResource BevelDarkBrush}" BorderThickness="1" Padding="8,2" VerticalAlignment="Center" Margin="0,0,12,0">
                     <StackPanel Orientation="Horizontal">
-                        <Ellipse Width="8" Height="8" VerticalAlignment="Center" Fill="{StaticResource OnlineBrush}" />
-                        <TextBlock Margin="6,0,0,0" Foreground="White" FontSize="12" Text="{Binding ConnectionLabel}" />
+                        <Ellipse Width="7" Height="7" VerticalAlignment="Center" Fill="{StaticResource OnlineBrush}" />
+                        <TextBlock Margin="6,0,0,0" Foreground="{StaticResource TextBrush}" FontSize="11" Text="{Binding ConnectionLabel}" />
                     </StackPanel>
                 </Border>
 
-                <Button Grid.Column="4" Padding="12,4" Background="#2A3757" Foreground="White" BorderThickness="0" Cursor="Hand"
+                <Button Grid.Column="4" Padding="10,2" Cursor="Hand"
                         Click="OnToggleLanguage" Content="{Binding LanguageLabel}" VerticalAlignment="Center" />
             </Grid>
         </Border>
@@ -94,19 +94,19 @@
             <ContentControl Content="{Binding CurrentContent}" />
         </Border>
 
-        <Border Grid.Row="3" Background="{StaticResource StatusBrush}" BorderBrush="#DDE3EE" BorderThickness="0,1,0,0">
+        <Border Grid.Row="3" Background="{StaticResource StatusBandBrush}" BorderBrush="{StaticResource BevelLightBrush}" BorderThickness="0,1,0,0">
             <Grid Margin="14,0">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-                <TextBlock Grid.Column="0" VerticalAlignment="Center" FontSize="12" Foreground="#33415C" Text="{Binding StatusText}" />
+                <TextBlock Grid.Column="0" VerticalAlignment="Center" FontSize="11" Foreground="{StaticResource TextBrush}" Text="{Binding StatusText}" />
                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                    <TextBlock FontSize="12" Foreground="#33415C" Text="{Binding WorkingDate}" FlowDirection="LeftToRight" />
-                    <TextBlock Margin="10,0" FontSize="12" Foreground="#9AA4B2" Text="|" />
-                    <TextBlock FontSize="12" Foreground="#33415C" Text="{Binding Clock}" FlowDirection="LeftToRight" />
-                    <TextBlock Margin="10,0" FontSize="12" Foreground="#9AA4B2" Text="|" />
-                    <TextBlock FontSize="12" Foreground="#33415C" Text="{Binding LanguageLabel}" />
+                    <TextBlock FontSize="11" Foreground="{StaticResource TextBrush}" Text="{Binding WorkingDate}" FlowDirection="LeftToRight" />
+                    <TextBlock Margin="10,0" FontSize="11" Foreground="{StaticResource BevelDarkBrush}" Text="|" />
+                    <TextBlock FontSize="11" Foreground="{StaticResource TextBrush}" Text="{Binding Clock}" FlowDirection="LeftToRight" />
+                    <TextBlock Margin="10,0" FontSize="11" Foreground="{StaticResource BevelDarkBrush}" Text="|" />
+                    <TextBlock FontSize="11" Foreground="{StaticResource TextBrush}" Text="{Binding LanguageLabel}" />
                 </StackPanel>
             </Grid>
         </Border>
