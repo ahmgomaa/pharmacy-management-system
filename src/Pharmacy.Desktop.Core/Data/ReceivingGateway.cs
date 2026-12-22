@@ -73,6 +73,34 @@ public sealed class ReceivingGateway(
     /// yet the server still does, and a database that fails mid-write reports its own refusal rather than
     /// quietly retrying over HTTP, so a duplicate receipt cannot be created behind the operator's back.
     /// </summary>
+    /// <summary>The units an item can be received in, from the same catalogue the till sells from.</summary>
+    public async Task<ApiResult<IReadOnlyList<SaleUnit>>> GetUnitsAsync(Guid productId, CancellationToken cancellationToken)
+    {
+        if (saleRepositoryFactory is null)
+        {
+            var fromServer = await apiClient.GetUnitsAsync(productId, cancellationToken);
+            return fromServer.IsSuccess && fromServer.Value is { } unitsFromServer
+                ? ApiResult<IReadOnlyList<SaleUnit>>.Ok(unitsFromServer
+                    .Select(unit => new SaleUnit(unit.Id, unit.NameEn, unit.NameAr, unit.Conversion, unit.IsBaseUnit))
+                    .ToList(), 200)
+                : ApiResult<IReadOnlyList<SaleUnit>>.Fail(
+                    fromServer.Error ?? new ApiErrorBody("UNITS_FAILED", "The units could not be read.", null),
+                    fromServer.StatusCode);
+        }
+
+        try
+        {
+            var repository = saleRepositoryFactory();
+            var units = await repository.GetUnitsAsync(productId, cancellationToken);
+            return ApiResult<IReadOnlyList<SaleUnit>>.Ok(units, 200);
+        }
+        catch (Exception exception)
+        {
+            return ApiResult<IReadOnlyList<SaleUnit>>.Fail(
+                new ApiErrorBody("DATABASE_ERROR", exception.GetBaseException().Message, null), 503);
+        }
+    }
+
     public async Task<ApiResult<GoodsReceiptResultDto>> PostAsync(Guid? supplierId,
         IReadOnlyList<GoodsReceiptLineInput> lines, string? invoiceNumber, CancellationToken cancellationToken)
     {

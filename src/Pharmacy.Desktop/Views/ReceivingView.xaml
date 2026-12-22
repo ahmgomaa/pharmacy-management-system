@@ -172,6 +172,16 @@
                         <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.code]}" Binding="{Binding Sku}" Width="100" IsReadOnly="True" />
                         <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.itemName]}" Binding="{Binding NameEn}" Width="*" MinWidth="180" IsReadOnly="True" />
                         <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.unit]}" Binding="{Binding UnitLabel}" Width="64" IsReadOnly="True" />
+                        <!-- The unit the delivery was counted in: a box of twenty recorded as twenty pieces is a
+                             delivery twenty times short, and the till then refuses the sale that follows. -->
+                        <DataGridTemplateColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.unit]}" Width="84" MinWidth="84">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <ComboBox ItemsSource="{Binding UnitOptions}" SelectedItem="{Binding SelectedUnit, Mode=TwoWay}"
+                                              DisplayMemberPath="NameEn" Margin="0" Padding="4,0" Height="20" />
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
                         <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.quantity]}" Binding="{Binding Quantity, UpdateSourceTrigger=PropertyChanged, StringFormat={}{0:0.###}}" Width="70" />
                         <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.expiry]}" Binding="{Binding ExpiryDate, StringFormat={}{0:yyyy-MM-dd}}" Width="92" />
                         <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.batch]}" Binding="{Binding BatchNumber, UpdateSourceTrigger=PropertyChanged}" Width="90" />

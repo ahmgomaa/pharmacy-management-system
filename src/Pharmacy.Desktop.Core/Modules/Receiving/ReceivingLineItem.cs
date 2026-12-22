@@ -1,3 +1,5 @@
+using System.Collections.ObjectModel;
+using Pharmacy.Application.Abstractions;
 using Pharmacy.Desktop.Core.Infrastructure;
 
 namespace Pharmacy.Desktop.Core.Modules.Receiving;
@@ -10,6 +12,7 @@ public sealed class ReceivingLineItem(MedicineDto product) : ObservableObject
     private DateTime _expiryDate = DateTime.Today.AddYears(2);
     private decimal _quantity = 1;
     private decimal _unitCost;
+    private SaleUnit? _selectedUnit;
 
     public Guid ProductId => product.Id;
     public string NameAr => product.NameAr;
@@ -56,6 +59,45 @@ public sealed class ReceivingLineItem(MedicineDto product) : ObservableObject
     }
 
     public decimal LineCost => Math.Round(Quantity * UnitCost, 2, MidpointRounding.AwayFromZero);
+
+    /// <summary>
+    /// The units this item can be received in, the pack first: a delivery arrives in boxes, and typing 3 for
+    /// three boxes has to record three boxes, not three pieces. Empty until the screen has asked the catalogue.
+    /// </summary>
+    public ObservableCollection<SaleUnit> UnitOptions { get; } = [];
+
+    public SaleUnit? SelectedUnit
+    {
+        get => _selectedUnit;
+        set
+        {
+            if (SetProperty(ref _selectedUnit, value))
+            {
+                OnPropertyChanged(nameof(BaseQuantity));
+                OnPropertyChanged(nameof(BaseUnitCost));
+            }
+        }
+    }
+
+    /// <summary>How many base pieces the typed quantity means.</summary>
+    public decimal BaseQuantity => Math.Round(Quantity * (SelectedUnit?.Conversion ?? 1m), 3, MidpointRounding.AwayFromZero);
+
+    /// <summary>The cost of one base piece, from the cost typed for the unit received.</summary>
+    public decimal BaseUnitCost => SelectedUnit is { Conversion: > 0 } unit
+        ? Math.Round(UnitCost / unit.Conversion, 4, MidpointRounding.AwayFromZero)
+        : UnitCost;
+
+    /// <summary>Fills the unit list and starts on the pack, the way a delivery is counted.</summary>
+    public void SetUnits(IEnumerable<SaleUnit> units)
+    {
+        UnitOptions.Clear();
+        foreach (var unit in units.OrderByDescending(unit => unit.Conversion))
+        {
+            UnitOptions.Add(unit);
+        }
+
+        SelectedUnit = UnitOptions.FirstOrDefault();
+    }
 
     public DateOnly Expiry => DateOnly.FromDateTime(ExpiryDate);
 

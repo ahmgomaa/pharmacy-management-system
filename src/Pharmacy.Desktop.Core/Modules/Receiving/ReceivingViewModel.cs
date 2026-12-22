@@ -262,6 +262,7 @@ public sealed class ReceivingViewModel : ObservableObject
             }
 
             Lines.Add(line);
+            _ = FillUnitsAsync(line);
         }
 
         StatusMessage = null;
@@ -322,7 +323,7 @@ public sealed class ReceivingViewModel : ObservableObject
         var invoiceNumber = string.IsNullOrWhiteSpace(InvoiceNumber) ? null : InvoiceNumber.Trim();
         var lines = Lines
             .Select(line => new GoodsReceiptLineInput(line.ProductId, line.BatchNumber.Trim(), line.Expiry,
-                line.Quantity, line.UnitCost, line.Bonus, ShelfFor(line)))
+                line.BaseQuantity, line.BaseUnitCost, line.Bonus, ShelfFor(line)))
             .ToList();
 
         IsBusy = true;
@@ -372,5 +373,21 @@ public sealed class ReceivingViewModel : ObservableObject
         }
 
         return string.IsNullOrWhiteSpace(error.Message) ? _loc["receiving.failed"] : error.Message!;
+    }
+
+    /// <summary>
+    /// Fills a line's unit list from the catalogue, so a delivery typed in boxes is recorded in boxes. Until it
+    /// answers the line counts pieces, which is what it did before there was a choice at all.
+    /// </summary>
+    private async Task FillUnitsAsync(ReceivingLineItem line)
+    {
+        var units = await _gateway.GetUnitsAsync(line.ProductId, CancellationToken.None);
+        if (!units.IsSuccess || units.Value is null || units.Value.Count == 0)
+        {
+            return;
+        }
+
+        line.SetUnits(units.Value);
+        RaiseTotals();
     }
 }
