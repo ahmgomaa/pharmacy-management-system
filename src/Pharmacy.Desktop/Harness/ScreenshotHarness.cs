@@ -681,6 +681,27 @@ public static class ScreenshotHarness
             if (cashNavigation.CurrentContent is CashMovementsView { DataContext: CashMovementsViewModel cash })
             {
                 await cash.LoadAsync();
+                // A drawer that never moved money photographs as an empty grid and proves nothing: the
+                // in, the out and the net all sit at zero. One of each, so the frame shows the strip working.
+                if (cash.Movements.Count == 0)
+                {
+                    cash.Kind = "in";
+                    cash.Amount = 150m;
+                    cash.Reason = "Float top-up for the evening till";
+                    await cash.AddAsync();
+                    cash.Kind = "out";
+                    cash.Amount = 40m;
+                    cash.Reason = "Courier fare";
+                    await cash.AddAsync();
+                    await cash.LoadAsync();
+                }
+
+                if (cash.Movements.Count == 0)
+                {
+                    throw new InvalidOperationException(
+                        "The cash movements screen has no movement to show, so its grid and its in, out and net "
+                        + "strip are photographed empty.");
+                }
             }
 
             await Task.Delay(100);
@@ -862,6 +883,13 @@ public static class ScreenshotHarness
                 await orders.LoadReorderAsync();
                 orders.SelectedTab = 4;
                 await Task.Delay(100);
+
+                if (orders.ReorderGroups.Count == 0)
+                {
+                    throw new InvalidOperationException(
+                        "The reorder screen lists no item, so its suggestion columns are never proved: the seed "
+                        + "must leave one item below its minimum stock.");
+                }
             }
         });
         reorderShellViewModel.Dispose();
