@@ -214,6 +214,84 @@ public class DemoApiClient : IApiClient
     public Task<ApiResult<IReadOnlyList<CashMovementDto>>> GetCashMovementsAsync(CancellationToken cancellationToken) =>
         Task.FromResult(ApiResult<IReadOnlyList<CashMovementDto>>.Ok(_movements.ToList(), 200));
 
+    private static readonly List<CashContainerDto> _containers =
+    [
+        new(Guid.Parse("ccccccc1-0000-0000-0000-000000000001"), "Main Till Drawer", "درج الكاشير الرئيسي", "DRAWER"),
+        new(Guid.Parse("ccccccc1-0000-0000-0000-000000000002"), "Pharmacy Safe", "خزينة الصيدلية", "PHARMACY_SAFE"),
+        new(Guid.Parse("ccccccc1-0000-0000-0000-000000000003"), "Owner Safe", "خزينة المنزل", "OWNER_SAFE")
+    ];
+
+    private readonly List<SupplierBalanceDto> _supplierBalances =
+    [
+        new(Guid.Parse("44444444-4444-4444-4444-444444444401"), "SUP-001", "Ibn Sina Pharma", "02 2345 6789",
+            0m, 48250.75m, 21000.00m, 27250.75m),
+        new(Guid.Parse("44444444-4444-4444-4444-444444444402"), "SUP-002", "Nahdet Misr Distribution", "02 2765 4321",
+            -2300.00m, 18400.00m, 18400.00m, -2300.00m),
+        new(Guid.Parse("44444444-4444-4444-4444-444444444403"), "SUP-003", "Al Dawaa Medical Supply", "03 487 1122",
+            0m, 7600.00m, 3200.00m, 4400.00m)
+    ];
+
+    private readonly List<SupplierPaymentDto> _supplierPayments =
+    [
+        new(Guid.Parse("ddddddd1-0000-0000-0000-000000000001"), "PAY-20261222-000031",
+            Guid.Parse("44444444-4444-4444-4444-444444444401"), "Ibn Sina Pharma", DateTimeOffset.Now.AddDays(-1),
+            6000.00m, "CASH", "CHQ-8841", "Main Till Drawer", "System Administrator"),
+        new(Guid.Parse("ddddddd1-0000-0000-0000-000000000002"), "PAY-20261220-000030",
+            Guid.Parse("44444444-4444-4444-4444-444444444403"), "Al Dawaa Medical Supply", DateTimeOffset.Now.AddDays(-2),
+            3200.00m, "INSTAPAY", "TRX-90210", null, "Mona Adel")
+    ];
+
+    public Task<ApiResult<IReadOnlyList<CashContainerDto>>> GetCashContainersAsync(CancellationToken cancellationToken) =>
+        Task.FromResult(ApiResult<IReadOnlyList<CashContainerDto>>.Ok(_containers.ToList(), 200));
+
+    public Task<ApiResult<IReadOnlyList<SupplierBalanceDto>>> GetSupplierBalancesAsync(string? query,
+        CancellationToken cancellationToken)
+    {
+        var matches = string.IsNullOrWhiteSpace(query)
+            ? _supplierBalances.ToList()
+            : _supplierBalances.Where(row => row.Name.Contains(query.Trim(), StringComparison.OrdinalIgnoreCase)
+                                             || row.SupplierCode.Contains(query.Trim(), StringComparison.OrdinalIgnoreCase)).ToList();
+
+        return Task.FromResult(ApiResult<IReadOnlyList<SupplierBalanceDto>>.Ok(matches, 200));
+    }
+
+    public Task<ApiResult<IReadOnlyList<SupplierPaymentDto>>> GetSupplierPaymentsAsync(Guid? supplierId, DateOnly from,
+        DateOnly to, CancellationToken cancellationToken)
+    {
+        var matches = _supplierPayments
+            .Where(row => supplierId is null || row.SupplierId == supplierId)
+            .Where(row => DateOnly.FromDateTime(row.PaidAt.LocalDateTime) >= from
+                          && DateOnly.FromDateTime(row.PaidAt.LocalDateTime) <= to)
+            .ToList();
+
+        return Task.FromResult(ApiResult<IReadOnlyList<SupplierPaymentDto>>.Ok(matches, 200));
+    }
+
+    public Task<ApiResult<SupplierPaymentDto>> CreateSupplierPaymentAsync(SupplierPaymentInput input,
+        CancellationToken cancellationToken)
+    {
+        var supplier = _supplierBalances.First(row => row.Id == input.SupplierId);
+        var container = input.CashContainerId is { } containerId
+            ? _containers.FirstOrDefault(c => c.Id == containerId)?.NameEn
+            : null;
+
+        var payment = new SupplierPaymentDto(Guid.NewGuid(),
+            $"PAY-{DateTime.Now:yyyyMMdd}-{(_supplierPayments.Count + 32).ToString("000000")}",
+            supplier.Id, supplier.Name, DateTimeOffset.Now, input.Amount, input.PaymentMethod, input.Reference,
+            container, "System Administrator");
+
+        _supplierPayments.Insert(0, payment);
+
+        var index = _supplierBalances.IndexOf(supplier);
+        _supplierBalances[index] = supplier with
+        {
+            Paid = supplier.Paid + input.Amount,
+            Owed = supplier.Owed - input.Amount
+        };
+
+        return Task.FromResult(ApiResult<SupplierPaymentDto>.Ok(payment, 200));
+    }
+
     private static readonly List<SupplierDto> _suppliers =
     [
         new(Guid.Parse("44444444-4444-4444-4444-444444444401"), "SUP-001", "Ibn Sina Pharma", "02 2345 6789", "100-200-300", 12450.75m),

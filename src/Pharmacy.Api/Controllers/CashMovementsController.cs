@@ -74,6 +74,26 @@ public sealed class CashMovementsController(PmsDbContext db, ICurrentRequestCont
         });
     }
 
+    [HttpGet("/cash-containers")]
+    [RequirePermission("finance.view")]
+    public async Task<IActionResult> Containers(CancellationToken cancellationToken)
+    {
+        if (requestContext.BranchId is null)
+        {
+            return this.ProblemWithCode(StatusCodes.Status401Unauthorized, "NOT_ALLOWED", "A branch is required.");
+        }
+
+        var branchId = requestContext.BranchId.Value;
+        var items = await db.Database.SqlQuery<CashContainerRow>($"""
+            SELECT c.id AS "Id", c.name_en AS "NameEn", c.name_ar AS "NameAr", c.container_type AS "ContainerType"
+            FROM cash_containers c
+            WHERE c.branch_id = {branchId} AND c.is_active
+            ORDER BY CASE c.container_type WHEN 'DRAWER' THEN 0 WHEN 'PHARMACY_SAFE' THEN 1 ELSE 2 END, c.name_en
+            """).ToListAsync(cancellationToken);
+
+        return Ok(new { items });
+    }
+
     [HttpGet("/cash-movements")]
     [RequirePermission("finance.view")]
     public async Task<IActionResult> List([FromQuery] Guid? shiftId, CancellationToken cancellationToken)
@@ -101,5 +121,7 @@ public sealed class CashMovementsController(PmsDbContext db, ICurrentRequestCont
 }
 
 public sealed record CashMovementRequest(string? Kind, decimal Amount, string? Reason = null, Guid? ShiftId = null);
+
+public sealed record CashContainerRow(Guid Id, string NameEn, string NameAr, string ContainerType);
 
 public sealed record CashMovementRow(Guid Id, Guid? ShiftId, string MovementType, decimal Amount, string? Description, DateTimeOffset CreatedAt);

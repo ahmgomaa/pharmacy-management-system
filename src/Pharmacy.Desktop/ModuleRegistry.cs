@@ -15,6 +15,7 @@ using Pharmacy.Desktop.Core.Modules.Sales;
 using Pharmacy.Desktop.Core.Modules.Shifts;
 using Pharmacy.Desktop.Core.Modules.Expiry;
 using Pharmacy.Desktop.Core.Modules.StockCount;
+using Pharmacy.Desktop.Core.Modules.Suppliers;
 using Pharmacy.Desktop.Core.Navigation;
 using Pharmacy.Desktop.Views;
 
@@ -62,6 +63,8 @@ public static class ModuleRegistry
             {
                 DataContext = new OrdersViewModel(PurchasingGatewayFactory.Create(AppHost.Sessions, () => AppHost.Database.CreateContext(), AppHost.Session.BranchId), apiClient, loc)
             }));
+        navigation.Register(new ScreenDefinition("purchases.supplierPayments", "menu.supplierPayments",
+            () => new SupplierPaymentsView { DataContext = new SupplierPaymentsViewModel(apiClient, loc) }));
         navigation.Register(new ScreenDefinition("inventory.shortages", "menu.shortages", () => new PlaceholderView()));
         navigation.Register(new ScreenDefinition("customers.master", "menu.customers",
             () => new CustomersView { DataContext = new CustomersViewModel(apiClient, loc) }));
