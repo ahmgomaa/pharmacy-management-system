@@ -1,6 +1,7 @@
 using Pharmacy.Desktop.Core.Infrastructure;
 using Pharmacy.Desktop.Core.Localization;
 using Pharmacy.Desktop.Core.Modules.Admin;
+using Pharmacy.Desktop.Core.Printing;
 
 namespace Pharmacy.UnitTests;
 
@@ -260,7 +261,7 @@ public sealed class AdminViewModelTests
     {
         var path = TemporarySettingsPath();
         var viewModel = Create(path, out _);
-        var itemName = viewModel.LabelFields.Single(row => row.Name == "Item name");
+        var itemName = viewModel.LabelFields.Single(row => row.Field == LabelField.ItemName);
         itemName.X = "3000";
 
         viewModel.SaveClientSettings();
@@ -275,7 +276,7 @@ public sealed class AdminViewModelTests
     {
         var path = TemporarySettingsPath();
         var viewModel = Create(path, out _);
-        var price = viewModel.LabelFields.Single(row => row.Name == "Price");
+        var price = viewModel.LabelFields.Single(row => row.Field == LabelField.Price);
         price.X = "700";
 
         viewModel.SaveClientSettings();
@@ -291,14 +292,14 @@ public sealed class AdminViewModelTests
     {
         var path = TemporarySettingsPath();
         var viewModel = Create(path, out _);
-        viewModel.LabelFields.Single(row => row.Name == "Price").X = "2410";
+        viewModel.LabelFields.Single(row => row.Field == LabelField.Price).X = "2410";
 
         viewModel.SaveClientSettings();
 
         Assert.False(viewModel.HasError);
         var saved = new ClientSettingsStore(path).Load();
-        Assert.Equal(6, saved.LabelFields.Count);
-        Assert.Equal(2410, saved.LabelFields.Single(box => box.Field == Pharmacy.Desktop.Core.Printing.LabelField.Price).X);
+        Assert.Equal(LabelLayoutSettings.Defaults.Count, saved.LabelFields.Count);
+        Assert.Equal(2410, saved.LabelFields.Single(box => box.Field == LabelField.Price).X);
         File.Delete(path);
     }
 
