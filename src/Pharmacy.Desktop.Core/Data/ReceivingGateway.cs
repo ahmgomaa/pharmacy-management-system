@@ -69,6 +69,39 @@ public sealed class ReceivingGateway(
     }
 
     /// <summary>
+    /// The items carrying this barcode or short code, from the terminal's own catalogue. A code can sit on more
+    /// than one product, so this returns every match and the screen decides; it never picks one silently.
+    /// </summary>
+    public async Task<ApiResult<IReadOnlyList<MedicineDto>>> GetByBarcodeAsync(string code,
+        CancellationToken cancellationToken)
+    {
+        if (saleRepositoryFactory is null || session.BranchId is not { } branchId)
+        {
+            return await apiClient.GetPageAsync(code, 1, 5, cancellationToken) is { } page && page.IsSuccess
+                ? ApiResult<IReadOnlyList<MedicineDto>>.Ok(page.Value?.Items ?? [], page.StatusCode)
+                : ApiResult<IReadOnlyList<MedicineDto>>.Fail(
+                    new ApiErrorBody("NO_DATABASE", "This terminal has no catalogue to look the code up in.", null), 500);
+        }
+
+        try
+        {
+            var saleRepository = saleRepositoryFactory();
+            var items = await saleRepository.GetByBarcodeMatchesAsync(code, branchId, cancellationToken);
+            IReadOnlyList<MedicineDto> mapped = items
+                .Select(item => new MedicineDto(item.ProductId, item.Sku, item.NameAr, item.NameEn, null, null, null,
+                    null, item.SellingPrice, item.RequiresPrescription, string.Empty, true))
+                .ToList();
+            return ApiResult<IReadOnlyList<MedicineDto>>.Ok(mapped, 200);
+        }
+        catch (Exception exception)
+        {
+            UnavailableReason = exception.GetBaseException().Message;
+            return ApiResult<IReadOnlyList<MedicineDto>>.Fail(
+                new ApiErrorBody("DATABASE_ERROR", UnavailableReason, null), 503);
+        }
+    }
+
+    /// <summary>
     /// Books a delivery in. The database takes it in process when it answers; while a screen has not moved
     /// yet the server still does, and a database that fails mid-write reports its own refusal rather than
     /// quietly retrying over HTTP, so a duplicate receipt cannot be created behind the operator's back.

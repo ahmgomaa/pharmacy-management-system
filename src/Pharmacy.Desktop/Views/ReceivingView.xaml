@@ -119,6 +119,13 @@
                                      KeyDown="OnSearchKeyDown" />
                             <Button MinWidth="60" Margin="2,0,0,0" Command="{Binding SearchCommand}"
                                     Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[medicines.searchAction]}" />
+                            <TextBlock Style="{StaticResource Caption}" Margin="14,0,3,0"
+                                       Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[purchase.quickAdd]}" />
+                            <TextBox x:Name="QuickAddBox" Width="170"
+                                     ToolTip="{Binding Source={x:Static loc:Loc.Instance}, Path=[purchase.quickAddHint]}"
+                                     Text="{Binding QuickAddText, UpdateSourceTrigger=PropertyChanged}"
+                                     KeyDown="OnQuickAddKeyDown" />
+                            <Button MinWidth="44" Margin="2,0,0,0" Command="{Binding QuickAddCommand}" Content="+" />
                         </StackPanel>
                     </Grid>
                 </StackPanel>
