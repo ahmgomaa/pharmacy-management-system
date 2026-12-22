@@ -52,6 +52,57 @@ public sealed class ReceivingViewModel : ObservableObject
 
     public decimal TotalCost => Math.Round(Lines.Sum(line => line.LineCost), 2, MidpointRounding.AwayFromZero);
 
+    public string Serial => "1";
+
+    public string StoreLabel => _loc["purchase.storeValue"];
+
+    public string PharmacyLabel => _loc["sale.pharmacyValue"];
+
+    public string SupplierLabel => _loc["purchase.supplierValue"];
+
+    public string SupplierBalanceLabel => string.Empty;
+
+    public string InvoiceDateLabel => DateTime.Now.ToString("yyyy-MM-dd");
+
+    public string MachineLabel => Environment.MachineName;
+
+    public string ShiftDateLabel => DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
+
+    private decimal _discountValue;
+
+    public decimal DiscountValue
+    {
+        get => _discountValue;
+        set
+        {
+            var clamped = value < 0 ? 0 : value;
+            if (SetProperty(ref _discountValue, clamped))
+            {
+                RaiseTotals();
+            }
+        }
+    }
+
+    private decimal _extraTaxPercent;
+
+    public decimal ExtraTaxPercent
+    {
+        get => _extraTaxPercent;
+        set
+        {
+            var clamped = value < 0 ? 0 : value;
+            if (SetProperty(ref _extraTaxPercent, clamped))
+            {
+                RaiseTotals();
+            }
+        }
+    }
+
+    public decimal GrandTotal => Math.Round(
+        Math.Max(0, TotalCost - DiscountValue) * (1 + (ExtraTaxPercent / 100m)), 2, MidpointRounding.AwayFromZero);
+
+    public string GrandTotalLabel => _loc.FormatMoney(GrandTotal);
+
     public string TotalCostLabel => _loc.FormatMoney(TotalCost);
 
     public int TotalUnits => (int)Math.Round(Lines.Sum(line => line.Quantity), MidpointRounding.AwayFromZero);
@@ -216,6 +267,8 @@ public sealed class ReceivingViewModel : ObservableObject
 
     private void RaiseTotals()
     {
+        OnPropertyChanged(nameof(GrandTotal));
+        OnPropertyChanged(nameof(GrandTotalLabel));
         OnPropertyChanged(nameof(TotalCost));
         OnPropertyChanged(nameof(TotalCostLabel));
         OnPropertyChanged(nameof(TotalUnits));

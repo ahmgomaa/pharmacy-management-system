@@ -49,9 +49,39 @@ public partial class ReceivingView : UserControl
         }
     }
 
+    private async void OnSaveClick(object sender, System.Windows.RoutedEventArgs e)
+    {
+        if (ViewModel is { } viewModel)
+        {
+            await viewModel.PostAsync();
+        }
+    }
+
+    private void OnRailSearch(object sender, System.Windows.RoutedEventArgs e)
+    {
+        SearchBox.Focus();
+        SearchBox.SelectAll();
+    }
+
+    private void OnRailRemove(object sender, System.Windows.RoutedEventArgs e)
+    {
+        if (ViewModel is { } viewModel && LinesGrid.SelectedItem is ReceivingLineItem line)
+        {
+            viewModel.RemoveLine(line);
+        }
+    }
+
+    private void OnExitClick(object sender, System.Windows.RoutedEventArgs e)
+    {
+        if (System.Windows.Window.GetWindow(this) is { } window)
+        {
+            window.Close();
+        }
+    }
+
     private void OnResultDoubleClick(object sender, MouseButtonEventArgs e)
     {
-        if (ViewModel is { } viewModel && ResultsList.SelectedItem is MedicineDto product)
+        if (ViewModel is { } viewModel && ResultsGrid.SelectedItem is MedicineDto product)
         {
             viewModel.AddProduct(product);
         }

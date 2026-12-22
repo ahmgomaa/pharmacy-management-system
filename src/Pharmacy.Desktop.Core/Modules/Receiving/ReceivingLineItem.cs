@@ -56,4 +56,10 @@ public sealed class ReceivingLineItem(MedicineDto product) : ObservableObject
     public decimal LineCost => Math.Round(Quantity * UnitCost, 2, MidpointRounding.AwayFromZero);
 
     public DateOnly Expiry => DateOnly.FromDateTime(ExpiryDate);
+
+    public decimal Bonus => 0m;
+
+    public string UnitLabel => "Piece";
+
+    public string CurrentBalanceLabel => string.Empty;
 }
