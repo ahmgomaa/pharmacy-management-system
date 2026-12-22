@@ -23,7 +23,12 @@ public sealed class EfSalesReturnWriteRepository(PmsDbContext db) : ISalesReturn
         }
     }
 
-    private static readonly string[] RefundMethods = ["CASH", "INSTAPAY", "WALLET", "CREDIT"];
+    /// <summary>
+    /// The refund methods this till can account for. Cash moves the drawer, credit moves the customer's ledger,
+    /// and nothing else has a ledger yet - so a wallet or InstaPay refund is refused rather than booked as cash,
+    /// which is how a non-cash refund becomes a cash shortage the cashier cannot explain at close.
+    /// </summary>
+    private static readonly string[] RefundMethods = ["CASH", "CREDIT"];
 
     public async Task<SalesReturnWriteResult> CreateAsync(SalesReturnWriteRequest request,
         CancellationToken cancellationToken = default)
@@ -52,7 +57,7 @@ public sealed class EfSalesReturnWriteRepository(PmsDbContext db) : ISalesReturn
         if (!RefundMethods.Contains(refundMethod))
         {
             return SalesReturnWriteResult.Fail("INVALID_TENDER",
-                $"{request.RefundMethod} is not a refund method this till accepts. Use cash, InstaPay, wallet or credit.",
+                $"{request.RefundMethod} is not a refund method this till can account for. Use cash, or credit to the customer's account.",
                 400);
         }
 
@@ -188,20 +193,39 @@ public sealed class EfSalesReturnWriteRepository(PmsDbContext db) : ISalesReturn
                 """, cancellationToken);
         }
 
-        await db.Database.ExecuteSqlInterpolatedAsync($"""
-            INSERT INTO cash_movements (branch_id, cash_container_id, cash_session_id, movement_type, amount,
-                                        reference_type, reference_id, description, created_by)
-            VALUES ({branchId}, {openShift.ContainerId}, {openShift.Id}, 'CASH_REFUND', {-totalRefund},
-                    'SALES_RETURN', {returnId}, {request.Reason}, {request.UserId})
-            """, cancellationToken);
+        // Cash leaves the drawer; a credit refund is a reduction of what the customer owes, not money out of the
+        // till, so it must not write a cash movement at all.
+        if (refundMethod == "CASH")
+        {
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO cash_movements (branch_id, cash_container_id, cash_session_id, movement_type, amount,
+                                            reference_type, reference_id, description, created_by)
+                VALUES ({branchId}, {openShift.ContainerId}, {openShift.Id}, 'CASH_REFUND', {-totalRefund},
+                        'SALES_RETURN', {returnId}, {request.Reason}, {request.UserId})
+                """, cancellationToken);
+        }
 
-        // A credit sale gave the customer a receivable; the return has to take it back down.
+        // A credit sale gave the customer a receivable; the return has to take it back down. A refund paid to the
+        // customer's account does the same even when the original sale was cash.
         var creditPaid = await db.Database.SqlQuery<decimal>($"""
             SELECT coalesce(sum(amount), 0)::numeric AS "Value"
             FROM sale_payments WHERE sale_id = {request.SaleId} AND payment_method = 'CREDIT'
             """).SingleAsync(cancellationToken);
 
-        if (creditPaid > 0m)
+        if (refundMethod == "CREDIT")
+        {
+            var refundCustomer = await db.Database.SqlQuery<Guid>($"""
+                SELECT customer_id AS "Value" FROM sales WHERE id = {request.SaleId} AND customer_id IS NOT NULL
+                """).FirstOrDefaultAsync(cancellationToken);
+
+            if (refundCustomer == Guid.Empty)
+            {
+                return SalesReturnWriteResult.Fail("CUSTOMER_REQUIRED",
+                    "A refund to the customer's account needs a customer on the original sale.", 409);
+            }
+        }
+
+        if (creditPaid > 0m || refundMethod == "CREDIT")
         {
             var customerId = await db.Database.SqlQuery<Guid>($"""
                 SELECT customer_id AS "Value" FROM sales WHERE id = {request.SaleId} AND customer_id IS NOT NULL
@@ -220,7 +244,9 @@ public sealed class EfSalesReturnWriteRepository(PmsDbContext db) : ISalesReturn
                     FROM customer_ledger WHERE customer_id = {customerId}
                     """).SingleAsync(cancellationToken);
 
-                var creditBack = Math.Min(totalRefund, creditPaid);
+                // Money that came off the customer's account is what goes back onto it. A credit refund takes the
+                // whole refund; a cash refund against a credit sale only unwinds the part that was on account.
+                var creditBack = refundMethod == "CREDIT" ? totalRefund : Math.Min(totalRefund, creditPaid);
                 await db.Database.ExecuteSqlInterpolatedAsync($"""
                     INSERT INTO customer_ledger (customer_id, branch_id, document_type, document_id, debit, credit, balance_after)
                     VALUES ({customerId}, {branchId}, 'SALE_RETURN', {returnId}, 0, {creditBack}, {balanceNow - creditBack})

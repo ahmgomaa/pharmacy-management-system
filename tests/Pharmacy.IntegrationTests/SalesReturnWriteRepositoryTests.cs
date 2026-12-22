@@ -184,6 +184,59 @@ public sealed class SalesReturnWriteRepositoryTests(ApiFactory factory) : IClass
     }
 
     [Fact]
+    public async Task A_refund_that_is_not_cash_does_not_move_the_drawer()
+    {
+        await using var db = NewContext();
+        var repository = new EfSalesReturnWriteRepository(db);
+        var sale = await SeedSaleAsync(db);
+
+        // InstaPay is a refund the till has no ledger for. Booking it as cash is how the drawer ends up short
+        // at close by an amount the cashier never took out.
+        var instapay = await repository.CreateAsync(new SalesReturnWriteRequest(sale.BranchId, sale.UserId, sale.SaleId,
+            "paid by InstaPay", "INSTAPAY", [new SalesReturnWriteLine(sale.SaleItemId, 1m, true)]));
+        Assert.False(instapay.Success);
+        Assert.Equal("INVALID_TENDER", instapay.ErrorCode);
+
+        var wallet = await repository.CreateAsync(new SalesReturnWriteRequest(sale.BranchId, sale.UserId, sale.SaleId,
+            "paid by wallet", "WALLET", [new SalesReturnWriteLine(sale.SaleItemId, 1m, true)]));
+        Assert.False(wallet.Success);
+        Assert.Equal("INVALID_TENDER", wallet.ErrorCode);
+
+        // Nothing was written by either refusal.
+        Assert.Equal(0, await db.Database.SqlQuery<int>($"""
+            SELECT count(*)::int AS "Value" FROM sales_returns WHERE original_sale_id = {sale.SaleId}
+            """).SingleAsync());
+        Assert.Equal(5m, await db.Database.SqlQuery<decimal>($"""
+            SELECT on_hand AS "Value" FROM stock_balances WHERE batch_id = {sale.BatchId} AND branch_id = {sale.BranchId}
+            """).SingleAsync());
+    }
+
+    [Fact]
+    public async Task A_credit_refund_reduces_what_the_customer_owes_and_leaves_the_drawer_alone()
+    {
+        await using var db = NewContext();
+        var repository = new EfSalesReturnWriteRepository(db);
+        var sale = await SeedSaleAsync(db, withCustomer: true);
+
+        var result = await repository.CreateAsync(new SalesReturnWriteRequest(sale.BranchId, sale.UserId, sale.SaleId,
+            "refunded to his account", "CREDIT", [new SalesReturnWriteLine(sale.SaleItemId, 1m, true)]));
+
+        Assert.True(result.Success, result.ErrorMessage);
+
+        // The customer's account is credited the whole refund...
+        var credited = await db.Database.SqlQuery<decimal>($"""
+            SELECT coalesce(sum(credit), 0)::numeric AS "Value" FROM customer_ledger
+            WHERE document_id = {result.ReturnId}
+            """).SingleAsync();
+        Assert.Equal(50m, credited);
+
+        // ...and no cash left the till for it.
+        Assert.Equal(0, await db.Database.SqlQuery<int>($"""
+            SELECT count(*)::int AS "Value" FROM cash_movements WHERE reference_id = {result.ReturnId}
+            """).SingleAsync());
+    }
+
+    [Fact]
     public async Task A_discounted_invoice_refunds_what_was_paid_not_the_line_total()
     {
         await using var db = NewContext();
@@ -261,7 +314,8 @@ public sealed class SalesReturnWriteRepositoryTests(ApiFactory factory) : IClass
     /// A completed sale of one line: two pieces at 50, taken from a batch the test creates, so the arithmetic
     /// and the stock are the test's own rather than whatever other tests left behind.
     /// </summary>
-    private static async Task<SeededSale> SeedSaleAsync(PmsDbContext db, decimal invoiceDiscount = 0m)
+    private static async Task<SeededSale> SeedSaleAsync(PmsDbContext db, decimal invoiceDiscount = 0m,
+        bool withCustomer = false)
     {
         var branchId = await db.Database.SqlQuery<Guid>($"SELECT id AS \"Value\" FROM branches WHERE is_active ORDER BY name_en LIMIT 1").SingleAsync();
         var userId = await db.Database.SqlQuery<Guid>($"SELECT id AS \"Value\" FROM users ORDER BY id LIMIT 1").SingleAsync();
@@ -336,13 +390,23 @@ public sealed class SalesReturnWriteRepositoryTests(ApiFactory factory) : IClass
             VALUES ({branchId}, {batchId}, 'OPENING_BALANCE', {OpeningOnHand}, 'TEST', {batchId}, 'test opening', {userId})
             """);
 
+        Guid? customerId = null;
+        if (withCustomer)
+        {
+            customerId = Guid.NewGuid();
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO customers (id, customer_code, full_name, credit_limit)
+                VALUES ({customerId.Value}, {"RC-" + Guid.NewGuid().ToString("N")[..6]}, 'Return test customer', 500)
+                """);
+        }
+
         var saleId = Guid.NewGuid();
         var saleTotal = 100m - invoiceDiscount;
         await db.Database.ExecuteSqlInterpolatedAsync($"""
-            INSERT INTO sales (id, invoice_number, branch_id, register_id, cash_session_id, cashier_id, subtotal,
-                               discount_amount, total_amount, amount_due, payment_status, status)
+            INSERT INTO sales (id, invoice_number, branch_id, register_id, cash_session_id, cashier_id, customer_id,
+                               subtotal, discount_amount, total_amount, amount_due, payment_status, status)
             VALUES ({saleId}, {"TEST-RET-" + Guid.NewGuid().ToString("N")[..8]}, {branchId}, {registerId}, {shiftId},
-                    {userId}, 100, {invoiceDiscount}, {saleTotal}, 0, 'PAID', 'COMPLETED')
+                    {userId}, {customerId}, 100, {invoiceDiscount}, {saleTotal}, 0, 'PAID', 'COMPLETED')
             """);
 
         var saleItemId = Guid.NewGuid();
