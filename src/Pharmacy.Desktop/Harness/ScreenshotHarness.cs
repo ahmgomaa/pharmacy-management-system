@@ -7,6 +7,7 @@ using Pharmacy.Desktop.Core.Infrastructure;
 using Pharmacy.Desktop.Core.Localization;
 using Pharmacy.Desktop.Core.Modules.Catalog;
 using Pharmacy.Desktop.Core.Modules.Login;
+using Pharmacy.Desktop.Core.Modules.Receiving;
 using Pharmacy.Desktop.Core.Modules.Returns;
 using Pharmacy.Desktop.Core.Modules.Sales;
 using Pharmacy.Desktop.Core.Modules.Shifts;
@@ -147,6 +148,39 @@ public static class ScreenshotHarness
             }
         });
         shiftShellViewModel.Dispose();
+
+        var receivingNavigation = new NavigationService();
+        ModuleRegistry.Register(receivingNavigation, apiClient, loc);
+        var receivingShellViewModel = new ShellViewModel(AppConfig.FromEnvironment(), session, receivingNavigation, loc, new DemoApiClient());
+        var receivingWindow = new ShellWindow { DataContext = receivingShellViewModel };
+
+        await RenderAsync(receivingWindow, 1280, 760, Path.Combine(directory, "07-receiving-ar.png"), async () =>
+        {
+            receivingNavigation.Select("purchases.receiving");
+            if (receivingNavigation.CurrentContent is ReceivingView { DataContext: ReceivingViewModel receiving })
+            {
+                receiving.InvoiceNumber = "SUP-2026-118";
+                receiving.SearchText = "Panadol";
+                await receiving.SearchAsync();
+                foreach (var product in receiving.Results.Take(2).ToList())
+                {
+                    receiving.AddProduct(product);
+                }
+
+                if (receiving.Lines.Count > 0)
+                {
+                    receiving.Lines[0].Quantity = 24;
+                    receiving.Lines[0].UnitCost = 28.50m;
+                }
+
+                if (receiving.Lines.Count > 1)
+                {
+                    receiving.Lines[1].Quantity = 12;
+                    receiving.Lines[1].UnitCost = 24.00m;
+                }
+            }
+        });
+        receivingShellViewModel.Dispose();
 
         loc.SetLanguage(false);
         var englishNavigation = new NavigationService();

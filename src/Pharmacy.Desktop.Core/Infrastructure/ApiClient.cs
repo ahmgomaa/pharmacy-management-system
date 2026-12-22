@@ -380,6 +380,40 @@ public sealed class ApiClient(HttpClient httpClient, SessionStore sessionStore) 
         ReadDateTime(element, "closedAt"),
         ReadString(element, "status") ?? "OPEN");
 
+    public async Task<ApiResult<GoodsReceiptResultDto>> CreateGoodsReceiptAsync(Guid? supplierId,
+        IReadOnlyList<GoodsReceiptLineInput> lines, string? purchaseOrderNumber, CancellationToken cancellationToken)
+    {
+        var body = new
+        {
+            supplierId,
+            purchaseOrderNumber,
+            lines = lines.Select(line => new
+            {
+                productId = line.ProductId,
+                batchNumber = line.BatchNumber,
+                expiryDate = line.ExpiryDate.ToString("yyyy-MM-dd"),
+                quantity = line.Quantity,
+                unitCost = line.UnitCost
+            })
+        };
+
+        var response = await SendAsync(HttpMethod.Post, "/goods-receipts", body, cancellationToken);
+        if (!response.IsSuccessStatusCode)
+        {
+            return ApiResult<GoodsReceiptResultDto>.Fail(await ReadErrorAsync(response, cancellationToken), (int)response.StatusCode);
+        }
+
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
+        var root = document.RootElement;
+        var batchCount = TryGetProperty(root, "batches") is { ValueKind: JsonValueKind.Array } array ? array.GetArrayLength() : 0;
+
+        return ApiResult<GoodsReceiptResultDto>.Ok(new GoodsReceiptResultDto(
+            ReadGuid(root, "id") ?? Guid.Empty,
+            ReadString(root, "receiptNumber") ?? string.Empty,
+            ReadString(root, "status") ?? "POSTED",
+            batchCount), 200);
+    }
+
     private async Task<HttpResponseMessage> SendAsync(HttpMethod method, string path, object? body, CancellationToken cancellationToken)
     {
         var request = new HttpRequestMessage(method, path);

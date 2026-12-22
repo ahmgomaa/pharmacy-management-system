@@ -1,0 +1,101 @@
+using Pharmacy.Desktop.Core.Infrastructure;
+using Pharmacy.Desktop.Core.Localization;
+using Pharmacy.Desktop.Core.Modules.Receiving;
+
+namespace Pharmacy.UnitTests;
+
+public sealed class ReceivingViewModelTests
+{
+    private static ReceivingViewModel Create(bool arabic = false)
+    {
+        var loc = new Loc();
+        loc.SetLanguage(arabic);
+        return new ReceivingViewModel(new DemoApiClient(), loc);
+    }
+
+    private static async Task<ReceivingViewModel> WithOneLineAsync()
+    {
+        var viewModel = Create();
+        viewModel.SearchText = "Panadol";
+        await viewModel.SearchAsync();
+        viewModel.AddProduct(viewModel.Results[0]);
+        return viewModel;
+    }
+
+    [Fact]
+    public async Task Adding_a_product_creates_a_line_with_a_batch_and_an_expiry()
+    {
+        var viewModel = await WithOneLineAsync();
+
+        var line = Assert.Single(viewModel.Lines);
+        Assert.False(string.IsNullOrWhiteSpace(line.BatchNumber));
+        Assert.True(line.Expiry > DateOnly.FromDateTime(DateTime.Today));
+        Assert.Equal(1m, line.Quantity);
+    }
+
+    [Fact]
+    public async Task Adding_the_same_product_twice_raises_the_quantity_instead_of_duplicating_the_line()
+    {
+        var viewModel = await WithOneLineAsync();
+        viewModel.SearchText = "Panadol";
+        await viewModel.SearchAsync();
+        viewModel.AddProduct(viewModel.Results[0]);
+
+        var line = Assert.Single(viewModel.Lines);
+        Assert.Equal(2m, line.Quantity);
+    }
+
+    [Fact]
+    public async Task The_total_cost_follows_quantity_and_unit_cost()
+    {
+        var viewModel = await WithOneLineAsync();
+        viewModel.Lines[0].Quantity = 10;
+        viewModel.Lines[0].UnitCost = 2.5m;
+
+        Assert.Equal(25m, viewModel.TotalCost);
+        Assert.Contains("25", viewModel.TotalCostLabel);
+    }
+
+    [Fact]
+    public async Task A_line_without_a_batch_number_blocks_posting()
+    {
+        var viewModel = await WithOneLineAsync();
+        viewModel.Lines[0].BatchNumber = "   ";
+
+        Assert.False(await viewModel.PostAsync());
+        Assert.Equal("Every line needs a batch number.", viewModel.StatusMessage);
+        Assert.Single(viewModel.Lines);
+    }
+
+    [Fact]
+    public async Task A_line_with_no_quantity_blocks_posting()
+    {
+        var viewModel = await WithOneLineAsync();
+        viewModel.Lines[0].Quantity = 0;
+
+        Assert.False(await viewModel.PostAsync());
+        Assert.Equal("Every line needs a quantity above zero.", viewModel.StatusMessage);
+    }
+
+    [Fact]
+    public async Task Posting_saves_the_receipt_and_clears_the_lines()
+    {
+        var viewModel = await WithOneLineAsync();
+        viewModel.Lines[0].UnitCost = 3m;
+        viewModel.InvoiceNumber = "SUP-991";
+
+        Assert.True(await viewModel.PostAsync());
+        Assert.True(viewModel.HasReceipt);
+        Assert.Empty(viewModel.Lines);
+        Assert.Equal(string.Empty, viewModel.InvoiceNumber);
+    }
+
+    [Fact]
+    public async Task Posting_without_lines_does_nothing()
+    {
+        var viewModel = Create();
+
+        Assert.False(await viewModel.PostAsync());
+        Assert.False(viewModel.HasReceipt);
+    }
+}

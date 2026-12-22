@@ -13,6 +13,7 @@ public sealed class ShellViewModel : ObservableObject, IDisposable
         ("sales", "menu.sales", "sales.pos"),
         ("returns", "menu.returns", "sales.returns"),
         ("shift", "menu.shift", "sales.shift"),
+        ("receiving", "menu.receiving", "purchases.receiving"),
         ("purchases", "menu.purchases", "purchases.orders"),
         ("inventory", "menu.inventory", "catalog.medicines"),
         ("shortages", "menu.shortages", "inventory.shortages"),

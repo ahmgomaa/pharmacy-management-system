@@ -114,6 +114,12 @@ public class DemoApiClient : IApiClient
     public Task<ApiResult<IReadOnlyList<CashMovementDto>>> GetCashMovementsAsync(CancellationToken cancellationToken) =>
         Task.FromResult(ApiResult<IReadOnlyList<CashMovementDto>>.Ok(_movements.ToList(), 200));
 
+    public Task<ApiResult<GoodsReceiptResultDto>> CreateGoodsReceiptAsync(Guid? supplierId,
+        IReadOnlyList<GoodsReceiptLineInput> lines, string? purchaseOrderNumber, CancellationToken cancellationToken) =>
+        Task.FromResult(ApiResult<GoodsReceiptResultDto>.Ok(
+            new GoodsReceiptResultDto(Guid.NewGuid(), "GRN-" + DateTime.Now.ToString("yyyyMMdd") + "-DEMO01", "POSTED", lines.Count),
+            200));
+
     private static Guid StableId(Guid productId, byte suffix)
     {
         var bytes = productId.ToByteArray();
