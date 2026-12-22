@@ -123,7 +123,7 @@ public sealed class DeliveryOrdersViewModelTests
         Assert.True(await editor.SaveAsync());
 
         await viewModel.LoadAsync();
-        var dispatched = Assert.Single(viewModel.AllRows.Where(x => x.InvoiceNumber == "INV-2026-000101"));
+        var dispatched = Assert.Single(viewModel.AllRows, x => x.InvoiceNumber == "INV-2026-000101");
         Assert.Equal("OUT_FOR_DELIVERY", dispatched.Row.Status);
         Assert.Equal("Hassan Ali", dispatched.CourierLabel);
         Assert.Equal("0", viewModel.PendingLabel);
@@ -139,7 +139,7 @@ public sealed class DeliveryOrdersViewModelTests
         viewModel.Selected = viewModel.Orders[1];
         await viewModel.DeliverAsync();
 
-        var delivered = Assert.Single(viewModel.AllRows.Where(x => x.InvoiceNumber == "INV-2026-000102"));
+        var delivered = Assert.Single(viewModel.AllRows, x => x.InvoiceNumber == "INV-2026-000102");
         Assert.Equal("DELIVERED", delivered.Row.Status);
         Assert.Equal("2", viewModel.DeliveredLabel);
         Assert.Equal("0", viewModel.OutLabel);
