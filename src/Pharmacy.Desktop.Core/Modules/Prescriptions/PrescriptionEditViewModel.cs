@@ -25,6 +25,8 @@ public sealed class PrescriptionEditViewModel : ObservableObject
     private string? _statusMessage;
     private string _number = string.Empty;
     private PrescriptionLineEdit? _selectedLine;
+    private bool _isPatientFixed;
+    private Guid? _fixedCustomerId;
 
     public PrescriptionEditViewModel(IApiClient apiClient, Loc loc)
     {
@@ -44,6 +46,21 @@ public sealed class PrescriptionEditViewModel : ObservableObject
     public event Action<PrescriptionDto>? Saved;
 
     public event Action? Cancelled;
+
+    /// <summary>True when the card opened the dialog: the patient is the one the card shows.</summary>
+    public bool IsPatientFixed => _isPatientFixed;
+
+    public bool IsPatientEditable => !_isPatientFixed;
+
+    /// <summary>The patient card hands the dialog its patient, so nobody can type over it.</summary>
+    public void FixPatient(string patientName, Guid? customerId)
+    {
+        PatientName = patientName;
+        _fixedCustomerId = customerId;
+        _isPatientFixed = true;
+        OnPropertyChanged(nameof(IsPatientFixed));
+        OnPropertyChanged(nameof(IsPatientEditable));
+    }
 
     public ObservableCollection<CustomerDto> Customers { get; }
 
@@ -263,16 +280,29 @@ public sealed class PrescriptionEditViewModel : ObservableObject
             return false;
         }
 
+        if (RefillsAllowed is < 0 or > 99)
+        {
+            StatusMessage = _loc["prescription.refillRange"];
+            return false;
+        }
+
+        // The register row records the licence, so a controlled line needs one before it can be saved.
+        if (string.IsNullOrWhiteSpace(PrescriberLicense) && Items.Any(line => line.IsControlled))
+        {
+            StatusMessage = _loc["prescription.licenseRequired"];
+            return false;
+        }
+
         var write = new PrescriptionWrite(
-            SelectedCustomer?.Id,
+            SelectedCustomer?.Id ?? _fixedCustomerId,
             PatientName.Trim(),
             PrescriberName.Trim(),
             string.IsNullOrWhiteSpace(PrescriberLicense) ? null : PrescriberLicense.Trim(),
             issueDate,
             validUntil,
             RefillsAllowed,
-            Items.Select(line => new PrescriptionItemWrite(line.MedicineId, line.Quantity,
-                string.IsNullOrWhiteSpace(line.Instructions) ? null : line.Instructions)).ToList());
+            Items.Select(line => new PrescriptionItemWrite(line.MedicineId, line.Quantity, Blank(line.Instructions),
+                Blank(line.Dose), Blank(line.Frequency), Blank(line.Duration))).ToList());
 
         var result = await _apiClient.CreatePrescriptionAsync(write, CancellationToken.None);
         if (!result.IsSuccess || result.Value is null)
@@ -290,6 +320,8 @@ public sealed class PrescriptionEditViewModel : ObservableObject
     public void Cancel() => Cancelled?.Invoke();
 
     private void RaiseItemLabels() => OnPropertyChanged(nameof(ItemsLabel));
+
+    private static string? Blank(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
     private static bool TryParse(string text, out DateOnly date) =>
         DateOnly.TryParseExact(text?.Trim(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out date);
@@ -314,6 +346,9 @@ public sealed class PrescriptionLineEdit : ObservableObject
 {
     private decimal _quantity = 1m;
     private string? _instructions;
+    private string? _dose;
+    private string? _frequency;
+    private string? _duration;
 
     public PrescriptionLineEdit(Guid medicineId, string sku, string nameAr, string nameEn, string controlledClass,
         bool requiresPrescription)
@@ -354,5 +389,23 @@ public sealed class PrescriptionLineEdit : ObservableObject
     {
         get => _instructions;
         set => SetProperty(ref _instructions, value);
+    }
+
+    public string? Dose
+    {
+        get => _dose;
+        set => SetProperty(ref _dose, value);
+    }
+
+    public string? Frequency
+    {
+        get => _frequency;
+        set => SetProperty(ref _frequency, value);
+    }
+
+    public string? Duration
+    {
+        get => _duration;
+        set => SetProperty(ref _duration, value);
     }
 }

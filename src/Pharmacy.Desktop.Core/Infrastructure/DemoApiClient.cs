@@ -10,6 +10,7 @@ namespace Pharmacy.Desktop.Core.Infrastructure;
 public class DemoApiClient : IApiClient
 {
     private readonly HashSet<string> _quarantinedBatches = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<Guid> _quarantinedIds = new();
     private readonly Dictionary<Guid, string> _supplierReturnDrafts = new();
     private readonly Dictionary<Guid, string> _batchNumbersById = new()
     {
@@ -88,7 +89,7 @@ public class DemoApiClient : IApiClient
             }
 
             items.Add(new LabelProductDto(product.Id, product.Sku, product.NameEn, product.NameAr,
-                product.SellingPrice, DemoBarcode(product.Id), "INTERNAL", false));
+                product.SellingPrice, DemoBarcode(product.Id), "INTERNAL", false, DemoInternalCode(product.Id)));
         }
 
         return items.Count == 0
@@ -98,6 +99,10 @@ public class DemoApiClient : IApiClient
 
     /// <summary>A stable EAN-13 for a demo item, derived from its id so it never changes between runs.</summary>
     public static string DemoBarcode(Guid productId) => InternalBarcode.Create(productId);
+
+    /// <summary>The demo's own internal code: a small integer, the way the real catalogue numbers its items.</summary>
+    public static string DemoInternalCode(Guid productId) =>
+        ((int)(Math.Abs(productId.GetHashCode()) % 38728) + 1).ToString(System.Globalization.CultureInfo.InvariantCulture);
 
     public virtual Task<ApiResult<IReadOnlyList<BatchDto>>> GetBatchesAsync(Guid productId, CancellationToken cancellationToken)
     {
@@ -110,8 +115,17 @@ public class DemoApiClient : IApiClient
         // The demo keeps the balance it showed, so a count taken here snapshots what the sheet showed.
         foreach (var batch in batches)
         {
-            _batchOnHand[batch.Id] = batch.OnHand;
+            if (!_batchOnHand.ContainsKey(batch.Id))
+            {
+                _batchOnHand[batch.Id] = batch.OnHand;
+            }
         }
+
+        batches = batches
+            .Select(batch => _quarantinedIds.Contains(batch.Id) || _quarantinedBatches.Contains(batch.BatchNumber)
+                ? batch with { Status = "QUARANTINED", OnHand = 0m }
+                : batch with { OnHand = _batchOnHand[batch.Id] })
+            .ToList();
 
         return Task.FromResult(ApiResult<IReadOnlyList<BatchDto>>.Ok(batches, 200));
     }
@@ -497,6 +511,93 @@ public class DemoApiClient : IApiClient
         return Task.FromResult(ApiResult<CustomerDto>.Ok(created, 201));
     }
 
+    private readonly Dictionary<Guid, ProductEditDto> _products = new();
+
+    private Dictionary<Guid, ProductEditDto> ProductStore()
+    {
+        if (_products.Count == 0)
+        {
+            var catalogue = new DemoMedicinesGateway().GetPageAsync(null, 1, 50, CancellationToken.None).Result.Value!;
+            foreach (var medicine in catalogue.Items)
+            {
+                _products[medicine.Id] = new ProductEditDto(medicine.Id, medicine.Sku, medicine.NameEn, medicine.NameAr,
+                    medicine.GenericName, medicine.PharmaceuticalForm, medicine.UnitsPerPack, medicine.SellingPrice,
+                    medicine.PrescriptionRequired, medicine.ControlledClass, medicine.IsActive, 1);
+            }
+        }
+
+        return _products;
+    }
+
+    public Task<ApiResult<ProductEditDto>> GetProductAsync(Guid id, CancellationToken cancellationToken)
+    {
+        var store = ProductStore();
+        return Task.FromResult(store.TryGetValue(id, out var product)
+            ? ApiResult<ProductEditDto>.Ok(product, 200)
+            : ApiResult<ProductEditDto>.Fail(new ApiErrorBody("NOT_FOUND", "No product exists with this identifier.", null), 404));
+    }
+
+    /// <summary>The reason the last demo product save carried, so a test can see the dialog collected one.</summary>
+    public string? LastPriceChangeReason { get; private set; }
+
+    public Task<ApiResult<ProductEditDto>> SaveProductAsync(ProductWrite product, CancellationToken cancellationToken)
+    {
+        var store = ProductStore();
+        if (product.Id is not { } id)
+        {
+            var created = new ProductEditDto(Guid.NewGuid(), product.Sku, product.NameEn, product.NameAr,
+                product.GenericName, product.DosageForm, product.UnitsPerPack, product.SellingPrice,
+                product.RequiresRx, product.ControlSchedule, product.IsActive, 1);
+            store[created.Id] = created;
+            return Task.FromResult(ApiResult<ProductEditDto>.Ok(created, 201));
+        }
+
+        if (!store.TryGetValue(id, out var existing))
+        {
+            return Task.FromResult(ApiResult<ProductEditDto>.Fail(
+                new ApiErrorBody("NOT_FOUND", "No product exists with this identifier.", null), 404));
+        }
+
+        if (product.RowVersion != existing.RowVersion)
+        {
+            return Task.FromResult(ApiResult<ProductEditDto>.Fail(
+                new ApiErrorBody("ROW_VERSION_CONFLICT", "The product was changed by someone else.", null), 409));
+        }
+
+        // The demo applies the same rule as the server: a price that moves needs a reason.
+        if (product.SellingPrice != existing.SellingPrice && string.IsNullOrWhiteSpace(product.PriceChangeReason))
+        {
+            return Task.FromResult(ApiResult<ProductEditDto>.Fail(
+                new ApiErrorBody("PRICE_REASON_REQUIRED", "A price change needs a reason.", null), 400));
+        }
+
+        LastPriceChangeReason = product.PriceChangeReason;
+        var priceMoved = product.SellingPrice != existing.SellingPrice;
+
+        var updated = existing with
+        {
+            Sku = product.Sku,
+            NameEn = product.NameEn,
+            NameAr = product.NameAr,
+            GenericName = product.GenericName,
+            DosageForm = product.DosageForm,
+            UnitsPerPack = product.UnitsPerPack,
+            SellingPrice = product.SellingPrice,
+            RequiresRx = product.RequiresRx,
+            ControlSchedule = product.ControlSchedule,
+            IsActive = product.IsActive,
+            DefaultLocationCode = product.DefaultLocationCode,
+            RowVersion = existing.RowVersion + 1,
+            LastPrice = priceMoved ? product.SellingPrice : existing.LastPrice,
+            PreviousPrice = priceMoved ? existing.SellingPrice : existing.PreviousPrice,
+            LastPriceReason = priceMoved ? product.PriceChangeReason : existing.LastPriceReason,
+            LastPriceChangedAt = priceMoved ? DateTimeOffset.UtcNow : existing.LastPriceChangedAt
+        };
+
+        store[id] = updated;
+        return Task.FromResult(ApiResult<ProductEditDto>.Ok(updated, 200));
+    }
+
     public Task<ApiResult<IReadOnlyList<ConsumptionDto>>> GetConsumptionAsync(string? query, bool sortByConsumption,
         CancellationToken cancellationToken)
     {
@@ -516,6 +617,7 @@ public class DemoApiClient : IApiClient
     }
 
     private readonly Dictionary<Guid, decimal> _batchOnHand = new();
+    private readonly List<(StockCountDetailDto Count, string? ApprovedBy)> _counts = new();
     private StockCountDetailDto? _stockCount;
 
     public Task<ApiResult<StockCountDetailDto>> CreateStockCountAsync(IReadOnlyList<StockCountLineInput> lines,
@@ -531,12 +633,13 @@ public class DemoApiClient : IApiClient
         {
             var snapshot = _batchOnHand.TryGetValue(line.BatchId, out var onHand) ? onHand : line.CountedQuantity;
             return new StockCountLineDto(line.BatchId, snapshot, line.CountedQuantity,
-                Math.Round(line.CountedQuantity - snapshot, 3, MidpointRounding.AwayFromZero));
+                Math.Round(line.CountedQuantity - snapshot, 3, MidpointRounding.AwayFromZero),
+                Reason: line.Reason);
         }).ToList();
 
         _stockCount = new StockCountDetailDto(
-            Guid.Parse("99999999-9999-9999-9999-999999999991"),
-            "CNT-" + DateTime.Now.ToString("yyyyMMdd") + "-DEMO01",
+            Guid.NewGuid(),
+            "CNT-" + DateTime.Now.ToString("yyyyMMdd") + "-DEMO" + (_counts.Count + 1).ToString("00"),
             "COUNTING",
             scope,
             DateTimeOffset.Now,
@@ -545,6 +648,7 @@ public class DemoApiClient : IApiClient
             Guid.Parse("77777777-7777-7777-7777-777777777701"),
             rows);
 
+        Remember(_stockCount, null);
         return Task.FromResult(ApiResult<StockCountDetailDto>.Ok(_stockCount, 201));
     }
 
@@ -582,11 +686,58 @@ public class DemoApiClient : IApiClient
         if (_stockCount.Lines.Any(line => line.Difference != 0))
         {
             _stockCount = _stockCount with { Status = "PENDING_APPROVAL" };
+            Remember(_stockCount, null);
             return Task.FromResult(ApiResult<StockCountDetailDto>.Ok(_stockCount, 200));
         }
 
         _stockCount = _stockCount with { Status = "APPROVED" };
+        Remember(_stockCount, null);
         return Task.FromResult(ApiResult<StockCountDetailDto>.Ok(_stockCount, 200));
+    }
+
+    public Task<ApiResult<StockCountPage>> SearchStockCountsAsync(DateOnly? from, DateOnly? to, string? status,
+        string? scope, int page, int pageSize, CancellationToken cancellationToken)
+    {
+        var rows = _counts
+            .Select(entry => new StockCountRowDto(
+                entry.Count.Id,
+                entry.Count.CountNumber,
+                entry.Count.Status,
+                entry.Count.Scope,
+                entry.Count.CreatedAt,
+                string.Equals(entry.Count.Status, "APPROVED", StringComparison.OrdinalIgnoreCase) ? entry.Count.CreatedAt : null,
+                _approvers.FirstOrDefault(user => user.Id == entry.Count.CountedByUserId)?.FullName,
+                entry.ApprovedBy,
+                entry.Count.ParentCountNumber,
+                entry.Count.Lines.Count,
+                entry.Count.Lines.Count(line => line.Difference != 0),
+                entry.Count.Lines.Sum(line => line.Difference)))
+            .OrderByDescending(row => row.CreatedAt)
+            .AsEnumerable();
+
+        if (!string.IsNullOrWhiteSpace(status))
+        {
+            rows = rows.Where(row => string.Equals(row.Status, status, StringComparison.OrdinalIgnoreCase));
+        }
+
+        if (!string.IsNullOrWhiteSpace(scope))
+        {
+            rows = rows.Where(row => (row.Scope ?? string.Empty).Contains(scope, StringComparison.OrdinalIgnoreCase)
+                                     || row.CountNumber.Contains(scope, StringComparison.OrdinalIgnoreCase));
+        }
+
+        if (from is { } fromDate)
+        {
+            rows = rows.Where(row => DateOnly.FromDateTime(row.CreatedAt.LocalDateTime) >= fromDate);
+        }
+
+        if (to is { } toDate)
+        {
+            rows = rows.Where(row => DateOnly.FromDateTime(row.CreatedAt.LocalDateTime) <= toDate);
+        }
+
+        var items = rows.ToList();
+        return Task.FromResult(ApiResult<StockCountPage>.Ok(new StockCountPage(items, page, pageSize, items.Count), 200));
     }
 
     public Task<ApiResult<StockCountDetailDto>> ApproveStockCountAsync(Guid stockCountId, CancellationToken cancellationToken)
@@ -604,11 +755,36 @@ public class DemoApiClient : IApiClient
         }
 
         _stockCount = _stockCount with { Status = "APPROVED" };
+        var approver = _approvers.FirstOrDefault(candidate => candidate.Id == LastApproverId)?.FullName;
+        Remember(_stockCount, approver);
         return Task.FromResult(ApiResult<StockCountDetailDto>.Ok(_stockCount, 200));
+    }
+
+    /// <summary>
+    /// The demo client keeps the counts it was actually asked to create, so the history shows this session's
+    /// counts rather than rows invented for a screenshot.
+    /// </summary>
+    private void Remember(StockCountDetailDto count, string? approvedBy)
+    {
+        var index = _counts.FindIndex(entry => entry.Count.Id == count.Id);
+        if (index >= 0)
+        {
+            var keptApprover = approvedBy ?? _counts[index].ApprovedBy;
+            _counts[index] = (count, keptApprover);
+            return;
+        }
+
+        _counts.Add((count, approvedBy));
     }
 
     public Task<ApiResult<StockCountDetailDto>> GetStockCountAsync(Guid stockCountId, CancellationToken cancellationToken)
     {
+        var kept = _counts.FirstOrDefault(entry => entry.Count.Id == stockCountId).Count;
+        if (kept is not null)
+        {
+            return Task.FromResult(ApiResult<StockCountDetailDto>.Ok(kept, 200));
+        }
+
         if (_stockCount is null || _stockCount.Id != stockCountId)
         {
             return Task.FromResult(ApiResult<StockCountDetailDto>.Fail(
@@ -724,6 +900,9 @@ public class DemoApiClient : IApiClient
             _quarantinedBatches.Add(number);
         }
 
+        // The products screen quarantines a batch by the identifier its own grid carries, which is not one of
+        // the numbers above, so the identifier is remembered too.
+        _quarantinedIds.Add(batchId);
         return Task.FromResult(ApiResult<string>.Ok("Quarantined", 200));
     }
 
@@ -735,6 +914,7 @@ public class DemoApiClient : IApiClient
             _quarantinedBatches.Remove(number);
         }
 
+        _quarantinedIds.Remove(batchId);
         return Task.FromResult(ApiResult<string>.Ok("Released", 200));
     }
 
@@ -814,17 +994,17 @@ public class DemoApiClient : IApiClient
     private readonly List<PrescriptionItemDto> _prescriptionItems =
     [
         new(Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaa01"), PanadolId, "PND-024", "بنادول إكسترا 24 قرص",
-            "Panadol Extra 24 tabs", "NONE", false, 2m, 2m, "قرص كل 8 ساعات", 118m),
+            "Panadol Extra 24 tabs", "NONE", false, 2m, 2m, "قرص كل 8 ساعات", "قرص", "كل 8 ساعات", "5 أيام", 118m),
         new(Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaa02"), AugmentinId, "AUG-1G14", "أوجمنتين 1 جم 14 قرص",
-            "Augmentin 1g 14 tabs", "NONE", true, 1m, 0m, "قرص كل 12 ساعة لمدة أسبوع", 24m),
+            "Augmentin 1g 14 tabs", "NONE", true, 1m, 0m, "قرص كل 12 ساعة لمدة أسبوع", "قرص", "كل 12 ساعة", "7 أيام", 24m),
         new(Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaa03"), TramalId, "TRM-50", "ترامال 50 مجم 20 كبسولة",
-            "Tramal 50mg 20 caps", "SCHEDULE_2", true, 1m, 0m, "كبسولة عند اللزوم", 18m),
+            "Tramal 50mg 20 caps", "SCHEDULE_2", true, 1m, 0m, "كبسولة عند اللزوم", "كبسولة", "عند اللزوم", "5 أيام", 18m),
         new(Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaa04"), LyricaId, "LYR-75", "ليريكا 75 مجم 14 كبسولة",
-            "Lyrica 75mg 14 caps", "PSYCHOTROPIC", true, 2m, 0m, "كبسولة مساءً", 9m),
+            "Lyrica 75mg 14 caps", "PSYCHOTROPIC", true, 2m, 0m, "كبسولة مساءً", "كبسولة", "مرة يومياً", "30 يوم", 9m),
         new(Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaa05"), CataflamId, "CTF-50", "كاتافلام 50 مجم 20 قرص",
-            "Cataflam 50mg 20 tabs", "NONE", false, 1m, 0m, "قرص بعد الأكل", 31m),
+            "Cataflam 50mg 20 tabs", "NONE", false, 1m, 0m, "قرص بعد الأكل", "قرص", "مرتين يومياً", "5 أيام", 31m),
         new(Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaa06"), CongestalId, "CNG-20", "كونجستال 20 قرص",
-            "Congestal 20 tabs", "NONE", false, 1m, 1m, "قرص كل 8 ساعات", 56m)
+            "Congestal 20 tabs", "NONE", false, 1m, 1m, "قرص كل 8 ساعات", "قرص", "كل 8 ساعات", "3 أيام", 56m)
     ];
 
     private readonly List<ControlledRegisterEntryDto> _register =
@@ -879,7 +1059,7 @@ public class DemoApiClient : IApiClient
                 return new PrescriptionItemDto(Guid.NewGuid(), item.MedicineId, known?.Sku ?? "NEW",
                     known?.NameAr ?? "صنف جديد", known?.NameEn ?? "New item", known?.ControlledClass ?? "NONE",
                     known?.RequiresPrescription ?? false, item.PrescribedQuantity, 0m, item.Instructions,
-                    known?.OnHand ?? 0m);
+                    item.Dose, item.Frequency, item.Duration, known?.OnHand ?? 0m);
             })
             .ToList();
 
@@ -1085,6 +1265,113 @@ public class DemoApiClient : IApiClient
 
         return Task.FromResult(ApiResult<PrescriptionCheckDto>.Ok(
             new PrescriptionCheckDto(true, header.Id, header.PatientName, header.Status), 200));
+    }
+
+    private const string AhmedKey = "customer:88888888-8888-8888-8888-888888888881";
+    private const string HudaKey = "name:هدى سامي";
+
+    private readonly List<PatientSummaryDto> _patients =
+    [
+        new(AhmedKey, "Ahmed Gamal", Guid.Parse("88888888-8888-8888-8888-888888888881"), "01001234567", "CUS-00001",
+            2, new DateOnly(2026, 12, 18), "حساسية من البنسلين"),
+        new(HudaKey, "هدى سامي", null, null, null, 1, new DateOnly(2026, 11, 2), null),
+        new("customer:88888888-8888-8888-8888-888888888882", "Mona Salah",
+            Guid.Parse("88888888-8888-8888-8888-888888888882"), "01112223334", "CUS-00002", 0, null, null)
+    ];
+
+    public Task<ApiResult<IReadOnlyList<PatientSummaryDto>>> SearchPatientsAsync(string? query,
+        CancellationToken cancellationToken)
+    {
+        IEnumerable<PatientSummaryDto> matches = _patients;
+
+        if (!string.IsNullOrWhiteSpace(query))
+        {
+            var term = query.Trim();
+            matches = matches.Where(patient =>
+                patient.Name.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                (patient.Phone?.Contains(term, StringComparison.Ordinal) ?? false) ||
+                (patient.CustomerCode?.Contains(term, StringComparison.OrdinalIgnoreCase) ?? false));
+        }
+
+        return Task.FromResult(ApiResult<IReadOnlyList<PatientSummaryDto>>.Ok(matches.ToList(), 200));
+    }
+
+    public Task<ApiResult<PatientCardDto>> GetPatientCardAsync(string key, CancellationToken cancellationToken)
+    {
+        var summary = _patients.FirstOrDefault(patient => patient.Key == key);
+        if (summary is null)
+        {
+            return Task.FromResult(ApiResult<PatientCardDto>.Fail(
+                new ApiErrorBody("NOT_FOUND", "No patient matches this card.", null), 404));
+        }
+
+        var detail = new PatientDetailDto(summary.Key, summary.Name, summary.CustomerId, summary.Phone,
+            summary.CustomerCode, summary.CustomerId is null ? null : "Giza, Dokki", summary.PrescriptionCount,
+            summary.LastPrescription, summary.Note);
+
+        List<PatientPrescriptionDto> prescriptions;
+        if (key == AhmedKey)
+        {
+            prescriptions =
+            [
+                new PatientPrescriptionDto(Guid.Parse("99999999-9999-9999-9999-999999999901"), "RX-2026-000014",
+                    new DateOnly(2026, 12, 18), new DateOnly(2027, 1, 17), "VALIDATED", "Dr. Hany Farouk",
+                    "EG-PH-4471", 0, 0, 2),
+                new PatientPrescriptionDto(Guid.Parse("99999999-9999-9999-9999-999999999904"), "RX-2026-000011",
+                    new DateOnly(2026, 12, 9), new DateOnly(2027, 1, 8), "EXHAUSTED", "Dr. Hany Farouk",
+                    "EG-PH-4471", 0, 0, 1)
+            ];
+        }
+        else if (key == HudaKey)
+        {
+            prescriptions =
+            [
+                new PatientPrescriptionDto(Guid.Parse("99999999-9999-9999-9999-999999999903"), "RX-2026-000012",
+                    new DateOnly(2026, 11, 2), new DateOnly(2026, 12, 2), "EXPIRED", "Dr. Rania Adel",
+                    "EG-PH-8830", 0, 0, 1)
+            ];
+        }
+        else
+        {
+            prescriptions = new List<PatientPrescriptionDto>();
+        }
+
+        var dispensed = key == AhmedKey
+            ? new List<PatientDispensedDto>
+            {
+                new(Guid.Parse("22222222-2222-2222-2222-222222222222"), "INV-2026-000042", DateTimeOffset.Now.AddDays(-4),
+                    "RX-2026-000014", "PND-024", "بنادول إكسترا 24 قرص", "Panadol Extra 24 tabs", 2m, 85.00m,
+                    "Dr. Hany Farouk"),
+                new(Guid.Parse("22222222-2222-2222-2222-222222222223"), "INV-2026-000031", DateTimeOffset.Now.AddDays(-13),
+                    "RX-2026-000011", "TRM-50", "ترامال 50 مجم 20 كبسولة", "Tramal 50mg 20 caps", 1m, 60.00m,
+                    "Dr. Hany Farouk")
+            }
+            : new List<PatientDispensedDto>();
+
+        var controlled = key == AhmedKey
+            ? new List<PatientControlledDto>
+            {
+                new(Guid.Parse("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbb01"), 128, DateTimeOffset.Now.AddDays(-13),
+                    "SCHEDULE_2", 1m, "ترامال 50 مجم 20 كبسولة", "Tramal 50mg 20 caps", "B-TRM-2411",
+                    "RX-2026-000011", "Dr. Sherif Kamal")
+            }
+            : new List<PatientControlledDto>();
+
+        return Task.FromResult(ApiResult<PatientCardDto>.Ok(
+            new PatientCardDto(detail, prescriptions, dispensed, controlled), 200));
+    }
+
+    public Task<ApiResult<bool>> SavePatientNoteAsync(string key, string? note, CancellationToken cancellationToken)
+    {
+        var index = _patients.FindIndex(patient => patient.Key == key);
+        if (index < 0)
+        {
+            return Task.FromResult(ApiResult<bool>.Fail(
+                new ApiErrorBody("NOT_FOUND", "No patient matches this card.", null), 404));
+        }
+
+        _patients[index] = _patients[index] with { Note = note };
+        return Task.FromResult(ApiResult<bool>.Ok(true, 200));
     }
 
     /// <summary>

@@ -1,0 +1,90 @@
+using Pharmacy.Application.Abstractions;
+using Pharmacy.Desktop.Core.Data;
+using Pharmacy.Desktop.Core.Infrastructure;
+using Pharmacy.Desktop.Core.Localization;
+using Pharmacy.Desktop.Core.Modules.Sales;
+
+namespace Pharmacy.UnitTests;
+
+/// <summary>
+/// The tender is read before anything can repaint the screen. Setting IsBusy re-runs layout and the
+/// segmented control re-asserts Cash in that window, so a wallet or credit sale could post as cash -
+/// money, silent, and the worst defect this till could have. This test fails if the read moves back
+/// after the busy flag.
+/// </summary>
+public sealed class SaleTenderTests
+{
+    [Fact]
+    public async Task A_wallet_sale_posts_its_wallet_tender_and_not_cash()
+    {
+        var loc = new Loc();
+        loc.SetLanguage(false);
+        var session = new SessionContext { UserId = Guid.NewGuid(), BranchId = Guid.NewGuid() };
+        var writer = new RecordingWriteRepository();
+        var gateway = new SaleGateway(new DemoApiClient(), () => new StubSaleRepository(), session, () => writer);
+        var viewModel = new SaleViewModel(new DemoApiClient(), loc, "tester", gateway);
+
+        await viewModel.EnsureShiftAsync();
+        viewModel.SearchText = "Cataflam";
+        await viewModel.SearchAsync();
+        Assert.NotEmpty(viewModel.Results);
+        Assert.True(await viewModel.AddProductAsync(viewModel.Results[0]));
+
+        viewModel.PaymentMethod = "WALLET";
+        viewModel.Tendered = 1000m;
+        await viewModel.PayAsync();
+
+        Assert.NotNull(writer.Request);
+        Assert.Equal("WALLET", writer.Request!.Payments[0].Method);
+    }
+
+    private sealed class RecordingWriteRepository : ISaleWriteRepository
+    {
+        public SaleWriteRequest? Request { get; private set; }
+
+        public Task<SaleWriteResult> CreateAsync(SaleWriteRequest request, CancellationToken cancellationToken = default)
+        {
+            Request = request;
+            return Task.FromResult(new SaleWriteResult(true, Guid.NewGuid(), "INV-2026-000001", 100m, 0m, 10m, 110m,
+                [new SaleWriteLineResult(Guid.NewGuid(), request.Lines[0].BatchId, "صنف", "Item", 1m, 110m, 110m)]));
+        }
+    }
+
+    private sealed class StubSaleRepository : ISaleRepository
+    {
+        public string Target => "test:5432/pms";
+
+        public Task<bool> CanReadAsync(CancellationToken cancellationToken = default) => Task.FromResult(true);
+
+        public Task<SaleShift?> GetCurrentShiftAsync(Guid branchId, Guid? registerId, CancellationToken cancellationToken = default) =>
+            Task.FromResult<SaleShift?>(new SaleShift(Guid.NewGuid(), Guid.NewGuid(), branchId, 0m, "OPEN", DateTimeOffset.Now));
+
+        public Task<SaleShift> OpenShiftAsync(Guid branchId, Guid userId, decimal openingAmount, Guid? registerId,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(new SaleShift(Guid.NewGuid(), Guid.NewGuid(), branchId, openingAmount, "OPEN", DateTimeOffset.Now));
+
+        public Task<IReadOnlyList<SaleCatalogueItem>> SearchAsync(string? term, Guid branchId, int limit = 20,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<SaleCatalogueItem>>(
+            [
+                new SaleCatalogueItem(Guid.NewGuid(), "MED-0001", "Cataflam 50", "كاتافلام", 110m, 5m, false)
+            ]);
+
+        public Task<IReadOnlyList<SaleCatalogueItem>> GetByBarcodeMatchesAsync(string code, Guid branchId,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<SaleCatalogueItem>>([]);
+
+        public Task<SaleCatalogueItem?> GetByBarcodeAsync(string code, Guid branchId,
+            CancellationToken cancellationToken = default) => Task.FromResult<SaleCatalogueItem?>(null);
+
+        public Task<IReadOnlyList<SaleUnit>> GetUnitsAsync(Guid productId, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<SaleUnit>>([new SaleUnit(Guid.NewGuid(), "Piece", "قطعة", 1m, true)]);
+
+        public Task<IReadOnlyList<SaleBatch>> GetBatchesAsync(Guid productId, Guid branchId,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<SaleBatch>>(
+            [
+                new SaleBatch(Guid.NewGuid(), productId, "B1", new DateOnly(2030, 1, 1), 10m, 50m, "ACTIVE")
+            ]);
+    }
+}
