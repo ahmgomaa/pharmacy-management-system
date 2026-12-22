@@ -1,5 +1,6 @@
 using Pharmacy.Application.Abstractions;
 using Pharmacy.Desktop.Core.Infrastructure;
+using Pharmacy.Desktop.Core.Localization;
 using Pharmacy.Desktop.Core.Modules.Receiving;
 
 namespace Pharmacy.UnitTests;
@@ -44,6 +45,19 @@ public sealed class ReceivingUnitTests
         line.Quantity = 3m;
 
         Assert.Equal(3m, line.BaseQuantity);
+    }
+
+    [Fact]
+    public void A_catalogue_entry_with_no_units_still_offers_pieces()
+    {
+        Loc.Instance.SetLanguage(false);
+        var line = Line();
+
+        line.SetUnits([]);
+
+        Assert.Single(line.UnitOptions);
+        Assert.Equal("Piece", line.SelectedUnit?.NameEn);
+        Assert.Equal(1m, line.SelectedUnit?.Conversion);
     }
 
     [Fact]
