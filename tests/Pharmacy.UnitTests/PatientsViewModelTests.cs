@@ -61,9 +61,9 @@ public sealed class PatientsViewModelTests
         Assert.Equal("SCHEDULE_2", entry.ControlledClass);
         Assert.Equal(1m, entry.QuantityDispensed);
         Assert.Equal("حساسية من البنسلين", viewModel.Note);
-        Assert.Contains("2", viewModel.PrescriptionsLabel);
-        Assert.Contains("2", viewModel.DispensedLabel);
-        Assert.Contains("1", viewModel.ControlledLabel);
+        Assert.Equal("Prescriptions (2)", viewModel.PrescriptionsTabLabel);
+        Assert.Equal("Dispensed (2)", viewModel.DispensedTabLabel);
+        Assert.Equal("Controlled register (1)", viewModel.ControlledTabLabel);
     }
 
     [Fact]
@@ -145,8 +145,8 @@ public sealed class PatientsViewModelTests
 
         Assert.Equal(4, viewModel.Entries.Count);
         Assert.False(viewModel.StatusIsError);
-        Assert.Equal("7", viewModel.QuantityLabel);
-        Assert.Contains("4", viewModel.CountLabel);
+        Assert.Equal("7", viewModel.QuantityText);
+        Assert.Equal("4", viewModel.CountText);
         Assert.Equal(128, viewModel.Entries.Max(entry => entry.RegisterSeq));
     }
 

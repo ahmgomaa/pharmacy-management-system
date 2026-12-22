@@ -81,9 +81,9 @@ public sealed class ControlledReportViewModel : ObservableObject
         }
     }
 
-    public string CountLabel => Entries.Count + " " + _loc["report.count"];
+    public string CountText => Entries.Count.ToString(CultureInfo.InvariantCulture);
 
-    public string QuantityLabel => Entries.Sum(entry => entry.QuantityDispensed).ToString("0.###");
+    public string QuantityText => Entries.Sum(entry => entry.QuantityDispensed).ToString("0.###");
 
     public async Task LoadAsync()
     {
@@ -118,8 +118,8 @@ public sealed class ControlledReportViewModel : ObservableObject
                 Entries.Add(entry);
             }
 
-            OnPropertyChanged(nameof(CountLabel));
-            OnPropertyChanged(nameof(QuantityLabel));
+            OnPropertyChanged(nameof(CountText));
+            OnPropertyChanged(nameof(QuantityText));
             StatusMessage = Entries.Count == 0 ? _loc["report.empty"] : null;
             StatusIsError = false;
         }
@@ -150,7 +150,7 @@ public sealed class ControlledReportViewModel : ObservableObject
 
         builder.AppendLine(new string('-', 96));
         builder.AppendLine(_loc["report.count"] + ": " + Entries.Count + "    " + _loc["report.quantity"] + ": "
-                           + QuantityLabel);
+                           + QuantityText);
         return builder.ToString();
     }
 
@@ -164,7 +164,6 @@ public sealed class ControlledReportViewModel : ObservableObject
         if (e.PropertyName is nameof(Loc.IsArabic) or "Item[]")
         {
             OnPropertyChanged(nameof(Title));
-            OnPropertyChanged(nameof(CountLabel));
         }
     }
 

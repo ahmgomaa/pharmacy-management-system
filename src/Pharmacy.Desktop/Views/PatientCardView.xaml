@@ -43,7 +43,13 @@
                     <Button MinWidth="70" Margin="4,0,0,0" Command="{Binding SearchCommand}"
                             Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[medicines.searchAction]}" />
                     <ComboBox Width="240" Margin="10,0,0,0" ItemsSource="{Binding Patients}"
-                              SelectedItem="{Binding SelectedPatient}" DisplayMemberPath="Name" />
+                              SelectedItem="{Binding SelectedPatient}">
+                        <ComboBox.ItemTemplate>
+                            <DataTemplate>
+                                <TextBlock Text="{Binding Name}" />
+                            </DataTemplate>
+                        </ComboBox.ItemTemplate>
+                    </ComboBox>
                     <Button MinWidth="110" Margin="4,0,0,0" Command="{Binding OpenCommand}"
                             Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[patient.open]}" />
                 </StackPanel>
@@ -88,13 +94,7 @@
 
         <Border Grid.Row="2" Style="{StaticResource SunkenFrame}" Margin="0,0,0,4">
             <TabControl Background="{StaticResource PanelBrush}">
-                <TabItem>
-                    <TabItem.Header>
-                        <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[patient.tab.prescriptions]}" />
-                            <TextBlock Text="{Binding PrescriptionsLabel}" Margin="6,0,0,0" Foreground="{StaticResource MutedTextBrush}" />
-                        </StackPanel>
-                    </TabItem.Header>
+                <TabItem Header="{Binding PrescriptionsTabLabel}">
                     <DataGrid x:Name="PrescriptionsGrid" AutoGenerateColumns="False" IsReadOnly="True"
                               ItemsSource="{Binding Prescriptions}" SelectedItem="{Binding SelectedPrescription}">
                         <DataGrid.Columns>
@@ -122,13 +122,7 @@
                     </DataGrid>
                 </TabItem>
 
-                <TabItem>
-                    <TabItem.Header>
-                        <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[patient.tab.dispensed]}" />
-                            <TextBlock Text="{Binding DispensedLabel}" Margin="6,0,0,0" Foreground="{StaticResource MutedTextBrush}" />
-                        </StackPanel>
-                    </TabItem.Header>
+                <TabItem Header="{Binding DispensedTabLabel}">
                     <DataGrid AutoGenerateColumns="False" IsReadOnly="True" ItemsSource="{Binding Dispensed}">
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.dispensedOn]}"
@@ -151,13 +145,7 @@
                     </DataGrid>
                 </TabItem>
 
-                <TabItem>
-                    <TabItem.Header>
-                        <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[patient.tab.controlled]}" />
-                            <TextBlock Text="{Binding ControlledLabel}" Margin="6,0,0,0" Foreground="{StaticResource MutedTextBrush}" />
-                        </StackPanel>
-                    </TabItem.Header>
+                <TabItem Header="{Binding ControlledTabLabel}">
                     <DataGrid AutoGenerateColumns="False" IsReadOnly="True" ItemsSource="{Binding Controlled}">
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.regSeq]}"

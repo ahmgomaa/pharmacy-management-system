@@ -152,11 +152,11 @@ public sealed class PatientCardViewModel : ObservableObject
 
     public string AddressLabel => _patient?.AddressLabel ?? "—";
 
-    public string PrescriptionsLabel => Prescriptions.Count + " " + _loc["patient.prescriptionsUnit"];
+    public string PrescriptionsTabLabel => _loc["patient.tab.prescriptions"] + " (" + Prescriptions.Count + ")";
 
-    public string DispensedLabel => Dispensed.Count + " " + _loc["patient.dispensedUnit"];
+    public string DispensedTabLabel => _loc["patient.tab.dispensed"] + " (" + Dispensed.Count + ")";
 
-    public string ControlledLabel => Controlled.Count + " " + _loc["patient.controlledUnit"];
+    public string ControlledTabLabel => _loc["patient.tab.controlled"] + " (" + Controlled.Count + ")";
 
     public async Task SearchAsync()
     {
@@ -232,9 +232,9 @@ public sealed class PatientCardViewModel : ObservableObject
 
             SelectedPrescription = Prescriptions.FirstOrDefault();
             StatusMessage = null;
-            OnPropertyChanged(nameof(PrescriptionsLabel));
-            OnPropertyChanged(nameof(DispensedLabel));
-            OnPropertyChanged(nameof(ControlledLabel));
+            OnPropertyChanged(nameof(PrescriptionsTabLabel));
+            OnPropertyChanged(nameof(DispensedTabLabel));
+            OnPropertyChanged(nameof(ControlledTabLabel));
         }
         finally
         {
@@ -315,9 +315,9 @@ public sealed class PatientCardViewModel : ObservableObject
         {
             OnPropertyChanged(nameof(Title));
             OnPropertyChanged(nameof(PatientName));
-            OnPropertyChanged(nameof(PrescriptionsLabel));
-            OnPropertyChanged(nameof(DispensedLabel));
-            OnPropertyChanged(nameof(ControlledLabel));
+            OnPropertyChanged(nameof(PrescriptionsTabLabel));
+            OnPropertyChanged(nameof(DispensedTabLabel));
+            OnPropertyChanged(nameof(ControlledTabLabel));
         }
     }
 

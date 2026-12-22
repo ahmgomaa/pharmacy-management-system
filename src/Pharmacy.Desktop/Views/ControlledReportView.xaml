@@ -72,9 +72,9 @@
                         </DataGridTextColumn.ElementStyle>
                     </DataGridTextColumn>
                     <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.regDate]}"
-                                        Binding="{Binding DispensedAt, StringFormat={}{0:yyyy-MM-dd HH:mm}}" Width="120" />
+                                        Binding="{Binding DispensedAt, StringFormat={}{0:yyyy-MM-dd HH:mm}}" Width="110" />
                     <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.nameEn]}"
-                                        Binding="{Binding MedicineName}" Width="*" MinWidth="170" />
+                                        Binding="{Binding MedicineName}" Width="*" MinWidth="150" />
                     <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.rxClass]}"
                                         Binding="{Binding ControlledClass}" Width="110" />
                     <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.qty]}"
@@ -86,15 +86,15 @@
                     <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.regBatch]}"
                                         Binding="{Binding BatchNumber}" Width="100" />
                     <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.rxPatient]}"
-                                        Binding="{Binding PatientName}" Width="140" />
+                                        Binding="{Binding PatientName}" Width="120" />
                     <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.rxPrescriber]}"
-                                        Binding="{Binding PrescriberName}" Width="140" />
+                                        Binding="{Binding PrescriberName}" Width="120" />
                     <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.regPharmacist]}"
-                                        Binding="{Binding PharmacistName}" Width="130" />
+                                        Binding="{Binding PharmacistName}" Width="110" />
                     <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.regPrescription]}"
                                         Binding="{Binding PrescriptionNumber}" Width="110" />
                     <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.regInvoice]}"
-                                        Binding="{Binding InvoiceNumber}" Width="120" />
+                                        Binding="{Binding InvoiceNumber}" Width="100" />
                 </DataGrid.Columns>
             </DataGrid>
         </Border>
@@ -111,13 +111,13 @@
                     <TextBlock Style="{StaticResource Caption}" Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[report.count]}" />
                 </Border>
                 <Border Grid.Column="1" Style="{StaticResource StripCell}" Width="56">
-                    <TextBlock Style="{StaticResource StripValue}" Text="{Binding CountLabel}" />
+                    <TextBlock Style="{StaticResource StripValue}" Text="{Binding CountText}" />
                 </Border>
                 <Border Grid.Column="2" Style="{StaticResource StripCell}" Width="110">
                     <TextBlock Style="{StaticResource Caption}" Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[report.quantity]}" />
                 </Border>
                 <Border Grid.Column="3" Style="{StaticResource StripCell}" Width="70">
-                    <TextBlock Style="{StaticResource NetValue}" Text="{Binding QuantityLabel}" />
+                    <TextBlock Style="{StaticResource NetValue}" Text="{Binding QuantityText}" />
                 </Border>
             </Grid>
         </Border>
