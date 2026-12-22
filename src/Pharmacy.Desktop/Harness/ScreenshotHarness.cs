@@ -283,6 +283,29 @@ public static class ScreenshotHarness
         });
         reorderShellViewModel.Dispose();
 
+        var returnsNavigation = new NavigationService();
+        ModuleRegistry.Register(returnsNavigation, apiClient, loc);
+        var returnsShellViewModel = new ShellViewModel(AppConfig.FromEnvironment(), session, returnsNavigation, loc, new DemoApiClient());
+        var returnsWindow = new ShellWindow { DataContext = returnsShellViewModel };
+
+        await RenderAsync(returnsWindow, 1280, 760, Path.Combine(directory, "12-orders-returns-en.png"), async () =>
+        {
+            returnsNavigation.Select("purchases.orders");
+            if (returnsNavigation.CurrentContent is OrdersView { DataContext: OrdersViewModel orders })
+            {
+                await orders.LoadAsync();
+                orders.SelectedTab = 2;
+                orders.SelectedReturn = orders.Returns.FirstOrDefault(item => item.IsDraft) ?? orders.Returns.FirstOrDefault();
+                if (orders.SelectedReturn is { IsDraft: true })
+                {
+                    await orders.LoadReturnEditorAsync(orders.SelectedReturn);
+                }
+
+                await Task.Delay(120);
+            }
+        });
+        returnsShellViewModel.Dispose();
+
         var productNavigation = new NavigationService();
         ModuleRegistry.Register(productNavigation, apiClient, loc);
         var productShellViewModel = new ShellViewModel(AppConfig.FromEnvironment(), session, productNavigation, loc, new DemoApiClient());
