@@ -1,0 +1,84 @@
+diff --git a/src/Pharmacy.Desktop.Core/Modules/Login/LoginViewModel.cs b/src/Pharmacy.Desktop.Core/Modules/Login/LoginViewModel.cs
+index 353f4b5..3b48d2b 100644
+--- a/src/Pharmacy.Desktop.Core/Modules/Login/LoginViewModel.cs
++++ b/src/Pharmacy.Desktop.Core/Modules/Login/LoginViewModel.cs
+@@ -1,5 +1,4 @@
+ using Pharmacy.Application.Modules.Identity;
+-using Pharmacy.Contracts.V1.Auth;
+ using Pharmacy.Desktop.Core.Infrastructure;
+ using Pharmacy.Desktop.Core.Localization;
+ 
+@@ -99,21 +98,11 @@ public sealed class LoginViewModel : ObservableObject
+         IsBusy = true;
+         try
+         {
+-            var response = await ReadSignInAsync();
+-            if (response is null)
++            var session = await ReadSignInAsync();
++            if (session is null)
+             {
+                 return false;
+             }
+-            var session = new UserSession
+-            {
+-                Token = response.Token,
+-                UserId = response.User.Id,
+-                Username = response.User.Username,
+-                FullName = response.User.FullName,
+-                Permissions = response.Permissions,
+-                DefaultBranchId = response.DefaultBranchId,
+-                ExpiresAt = response.ExpiresAt
+-            };
+ 
+             _sessionStore.Set(session);
+             Password = string.Empty;
+@@ -136,7 +125,7 @@ public sealed class LoginViewModel : ObservableObject
+     /// A server that answers and refuses is believed; a server that cannot be reached is not, because that is
+     /// every machine installed from the guide.
+     /// </summary>
+-    private async Task<LoginResponse?> ReadSignInAsync()
++    private async Task<UserSession?> ReadSignInAsync()
+     {
+         ApiErrorBody? serverError = null;
+ 
+@@ -145,9 +134,18 @@ public sealed class LoginViewModel : ObservableObject
+             try
+             {
+                 var result = await _apiClient.LoginAsync(Username.Trim(), Password, CancellationToken.None);
+-                if (result.IsSuccess && result.Value is not null)
++                if (result.IsSuccess && result.Value is { } signedIn)
+                 {
+-                    return result.Value;
++                    return new UserSession
++                    {
++                        Token = signedIn.Token,
++                        UserId = signedIn.User.Id,
++                        Username = signedIn.User.Username,
++                        FullName = signedIn.User.FullName,
++                        Permissions = signedIn.Permissions,
++                        DefaultBranchId = signedIn.DefaultBranchId,
++                        ExpiresAt = signedIn.ExpiresAt
++                    };
+                 }
+ 
+                 if (result.StatusCode is >= 400 and < 500)
+@@ -179,8 +177,17 @@ public sealed class LoginViewModel : ObservableObject
+ 
+             switch (local.Status)
+             {
+-                case LoginStatus.Success when local.Response is not null:
+-                    return local.Response;
++                case LoginStatus.Success when local.Response is { } signedIn:
++                    return new UserSession
++                    {
++                        Token = signedIn.Token,
++                        UserId = signedIn.User.Id,
++                        Username = signedIn.User.Username,
++                        FullName = signedIn.User.FullName,
++                        Permissions = signedIn.Permissions,
++                        DefaultBranchId = signedIn.DefaultBranchId,
++                        ExpiresAt = signedIn.ExpiresAt
++                    };
+                 case LoginStatus.Locked:
+                     ErrorMessage = _loc["login.locked"];
+                     return null;
