@@ -208,6 +208,49 @@ public static class ScreenshotHarness
 
         saleShellViewModel.Dispose();
 
+        // A code two items share, scanned at the till: the till must list both and leave the cart empty.
+        // Its own window, because the frame is the proof and the cart behind it has to be visibly untouched.
+        var sharedBarcode = Environment.GetEnvironmentVariable("PMS_SHARED_BARCODE");
+        if (string.IsNullOrWhiteSpace(sharedBarcode))
+        {
+            File.AppendAllText(Path.Combine(directory, "timings.log"),
+                "04c-sale-shared-barcode-en.png\tskipped, no shared barcode configured in this mode" + Environment.NewLine);
+        }
+        else
+        {
+            var sharedNavigation = new NavigationService();
+            ModuleRegistry.Register(sharedNavigation, apiClient, loc);
+            var sharedShell = new ShellViewModel(AppConfig.FromEnvironment(), session, sharedNavigation, loc, new DemoApiClient());
+            var sharedWindow = new ShellWindow { DataContext = sharedShell };
+
+            await RenderAsync(sharedWindow, 1280, 760, Path.Combine(directory, "04c-sale-shared-barcode-en.png"), async () =>
+            {
+                sharedNavigation.Select("sales.pos");
+                if (sharedNavigation.CurrentContent is SaleView { DataContext: SaleViewModel sharedSale })
+                {
+                    await sharedSale.EnsureShiftAsync();
+                    if (sharedSale.Rows.FirstOrDefault(row => !row.IsEmpty) is { } scanRow)
+                    {
+                        scanRow.Code = sharedBarcode.Trim();
+                        await sharedSale.CommitRowAsync(scanRow);
+                    }
+
+                    if (sharedSale.Cart.Count != 0)
+                    {
+                        throw new InvalidOperationException(
+                            "A shared barcode added " + sharedSale.Cart.Count + " line(s) to the cart; it must add none.");
+                    }
+
+                    if (sharedSale.Results.Count < 2)
+                    {
+                        throw new InvalidOperationException(
+                            "A shared barcode listed " + sharedSale.Results.Count + " item(s); the seed puts it on two.");
+                    }
+                }
+            });
+            sharedShell.Dispose();
+        }
+
         // The till with a customer picked and a credit sale that would pass the limit. Its own window,
         // like every other screen, and the cart is built through the row the way a cashier builds it.
         // The frame needs something to sell and somebody to owe it. A mode without either says so in the
