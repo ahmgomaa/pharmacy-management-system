@@ -158,6 +158,22 @@ public sealed class SaleGateway(IApiClient apiClient, Func<ISaleRepository>? rep
         return matches.Select(Map).ToList();
     }
 
+    /// <summary>The units an item sells in. Without them the till sends a unit the database has never heard of.</summary>
+    public async Task<ApiResult<IReadOnlyList<MedicineUnitDto>>> GetUnitsAsync(Guid productId,
+        CancellationToken cancellationToken)
+    {
+        if (await OpenAsync(cancellationToken) is not { } repository)
+        {
+            return await apiClient.GetUnitsAsync(productId, cancellationToken);
+        }
+
+        var units = await repository.GetUnitsAsync(productId, cancellationToken);
+        IReadOnlyList<MedicineUnitDto> mapped = units
+            .Select(unit => new MedicineUnitDto(unit.Id, unit.NameEn, unit.NameAr, unit.Conversion, unit.IsBaseUnit))
+            .ToList();
+        return ApiResult<IReadOnlyList<MedicineUnitDto>>.Ok(mapped, 200);
+    }
+
     public async Task<ApiResult<IReadOnlyList<BatchDto>>> GetBatchesAsync(Guid productId,
         CancellationToken cancellationToken)
     {

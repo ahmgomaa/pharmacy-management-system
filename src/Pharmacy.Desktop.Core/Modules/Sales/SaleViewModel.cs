@@ -424,7 +424,7 @@ public sealed class SaleViewModel : ObservableObject
             var line = new SaleLineItem(product.Id, product.NameAr, product.NameEn, batch.Id, batch.BatchNumber,
                 batch.ExpiryDate, unitPrice, 1, packSize) { OnHand = onHandTotal, Sku = product.Sku };
 
-            var units = await _apiClient.GetUnitsAsync(product.Id, CancellationToken.None);
+            var units = await _gateway.GetUnitsAsync(product.Id, CancellationToken.None);
             if (units.IsSuccess && units.Value is { Count: > 0 })
             {
                 line.SetUnits(units.Value

@@ -143,6 +143,16 @@ public sealed class EfSaleRepository(PmsDbContext db) : ISaleRepository
             """).ToListAsync(cancellationToken);
     }
 
+    public async Task<IReadOnlyList<SaleUnit>> GetUnitsAsync(Guid productId,
+        CancellationToken cancellationToken = default) =>
+        await db.Database.SqlQuery<SaleUnit>($"""
+            SELECT id AS "Id", unit_name_en AS "NameEn", unit_name_ar AS "NameAr",
+                   conversion_to_base AS "Conversion", is_base_unit AS "IsBaseUnit"
+            FROM medicine_units
+            WHERE medicine_id = {productId}
+            ORDER BY conversion_to_base
+            """).ToListAsync(cancellationToken);
+
     public async Task<IReadOnlyList<SaleBatch>> GetBatchesAsync(Guid productId, Guid branchId,
         CancellationToken cancellationToken = default)
     {

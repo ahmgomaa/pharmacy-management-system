@@ -77,6 +77,9 @@ public sealed class SaleTenderTests
         public Task<SaleCatalogueItem?> GetByBarcodeAsync(string code, Guid branchId,
             CancellationToken cancellationToken = default) => Task.FromResult<SaleCatalogueItem?>(null);
 
+        public Task<IReadOnlyList<SaleUnit>> GetUnitsAsync(Guid productId, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<SaleUnit>>([new SaleUnit(Guid.NewGuid(), "Piece", "قطعة", 1m, true)]);
+
         public Task<IReadOnlyList<SaleBatch>> GetBatchesAsync(Guid productId, Guid branchId,
             CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<SaleBatch>>(

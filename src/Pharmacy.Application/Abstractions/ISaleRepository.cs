@@ -35,6 +35,9 @@ public interface ISaleRepository
     Task<SaleCatalogueItem?> GetByBarcodeAsync(string code, Guid branchId,
         CancellationToken cancellationToken = default);
 
+    /// <summary>The units an item can be sold in, base unit included.</summary>
+    Task<IReadOnlyList<SaleUnit>> GetUnitsAsync(Guid productId, CancellationToken cancellationToken = default);
+
     /// <summary>The batches an item can be sold from at this branch, earliest expiry first.</summary>
     Task<IReadOnlyList<SaleBatch>> GetBatchesAsync(Guid productId, Guid branchId,
         CancellationToken cancellationToken = default);
@@ -45,6 +48,8 @@ public sealed record SaleShift(Guid Id, Guid RegisterId, Guid BranchId, decimal 
 
 public sealed record SaleCatalogueItem(Guid ProductId, string Sku, string NameEn, string NameAr,
     decimal SellingPrice, decimal OnHand, bool RequiresPrescription);
+
+public sealed record SaleUnit(Guid Id, string NameEn, string? NameAr, decimal Conversion, bool IsBaseUnit);
 
 public sealed record SaleBatch(Guid Id, Guid ProductId, string BatchNumber, DateOnly ExpiryDate, decimal OnHand,
     decimal UnitCost, string Status);
