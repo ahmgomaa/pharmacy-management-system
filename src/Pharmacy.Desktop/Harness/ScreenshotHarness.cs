@@ -455,7 +455,8 @@ public static class ScreenshotHarness
 
             await Task.Delay(150);
         });
-        reportsShellViewModel.Dispose();        var prescriptionNavigation = new NavigationService();
+        reportsShellViewModel.Dispose();
+        var prescriptionNavigation = new NavigationService();
         ModuleRegistry.Register(prescriptionNavigation, apiClient, loc);
         var prescriptionShell = new ShellViewModel(AppConfig.FromEnvironment(), session, prescriptionNavigation, loc, new DemoApiClient());
         var prescriptionWindow = new ShellWindow { DataContext = prescriptionShell };
