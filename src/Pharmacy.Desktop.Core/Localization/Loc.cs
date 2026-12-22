@@ -507,6 +507,7 @@ public sealed class Loc : ObservableObject
         ["orders.title"] = ("أوامر الشراء والموردون", "Orders and suppliers"),
         ["orders.supplier"] = ("المورد", "Supplier"),
         ["orders.allSuppliers"] = ("كل الموردين", "All suppliers"),
+        ["orders.qtyHint"] = ("الكمية المطلوب استلامها من السطر", "How many of this line you are receiving"),
         ["orders.status"] = ("الحالة", "Status"),
         ["orders.status.all"] = ("الكل", "All"),
         ["orders.status.approved"] = ("معتمد", "Approved"),
