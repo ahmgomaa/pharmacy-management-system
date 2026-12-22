@@ -160,10 +160,20 @@
                                                         Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[supplier.payments.paid]}"
                                                         Binding="{Binding PaidLabel}"
                                                         ElementStyle="{StaticResource RightCell}" />
-                                    <DataGridTextColumn Width="130" MinWidth="110"
+                                    <DataGridTextColumn Width="150" MinWidth="130"
                                                         Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[supplier.payments.owed]}"
-                                                        Binding="{Binding OwedLabel}"
-                                                        ElementStyle="{StaticResource RightCell}" />
+                                                        Binding="{Binding OwedLabel}">
+                                        <DataGridTextColumn.ElementStyle>
+                                            <Style TargetType="TextBlock" BasedOn="{StaticResource RightCell}">
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding OwedIsCredit}" Value="True">
+                                                        <Setter Property="Foreground" Value="{StaticResource InfoBrush}" />
+                                                        <Setter Property="FontWeight" Value="Medium" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </DataGridTextColumn.ElementStyle>
+                                    </DataGridTextColumn>
                                 </DataGrid.Columns>
                             </DataGrid>
                             <TextBlock FontSize="{StaticResource LabelSmall}" IsHitTestVisible="False"
@@ -299,9 +309,7 @@
                     <StackPanel Grid.Column="1" Orientation="Horizontal">
                         <TextBlock VerticalAlignment="Center" Margin="0,0,8,0" FontSize="{StaticResource LabelSmall}"
                                    Foreground="{StaticResource OnSurfaceVariantBrush}" Text="{Binding Hint}" />
-                        <Button Command="{Binding PayCommand}"
-                                Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[supplier.payments.pay], StringFormat={}{0} (F9)}" />
-                        <Button Margin="4,0,0,0" Command="{Binding RefreshCommand}"
+                        <Button Command="{Binding RefreshCommand}"
                                 Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[medicines.refresh], StringFormat={}{0} (F5)}" />
                     </StackPanel>
                 </Grid>

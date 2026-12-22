@@ -95,7 +95,11 @@ public sealed class SupplierPaymentsViewModel : ObservableObject
 
     public string SelectedLabel => Selected is null ? _loc["supplier.payments.noSelection"] : Selected.Name;
 
-    public string OwedLabel => Selected is null ? _loc.FormatMoney(0) : _loc.FormatMoney(Selected.Owed);
+    public string OwedLabel => Selected is null
+        ? _loc.FormatMoney(0)
+        : Selected.Owed < 0m
+            ? _loc["supplier.payments.credit"] + " " + _loc.FormatMoney(Math.Abs(Selected.Owed))
+            : _loc.FormatMoney(Selected.Owed);
 
     public decimal Amount
     {
@@ -167,6 +171,8 @@ public sealed class SupplierPaymentsViewModel : ObservableObject
     public string PaidLabel => _loc.FormatMoney(Suppliers.Sum(row => row.Paid));
 
     public string TotalOwedLabel => _loc.FormatMoney(Suppliers.Sum(row => row.Owed));
+
+    public string CreditHint => _loc["supplier.payments.credit"];
 
     public string Hint => _loc["supplier.payments.hint"];
 
@@ -346,11 +352,16 @@ public sealed class SupplierBalanceRow(SupplierBalanceDto row, Loc loc)
 
     public decimal Owed { get; } = row.Owed;
 
+    /// <summary>A supplier owed less than nothing is in credit, and the row says so rather than showing a minus.</summary>
+    public bool OwedIsCredit { get; } = row.Owed < 0m;
+
     public string PurchasedLabel { get; } = loc.FormatMoney(row.Purchased);
 
     public string PaidLabel { get; } = loc.FormatMoney(row.Paid);
 
-    public string OwedLabel { get; } = loc.FormatMoney(row.Owed);
+    public string OwedLabel { get; } = row.Owed < 0m
+        ? loc["supplier.payments.credit"] + " " + loc.FormatMoney(Math.Abs(row.Owed))
+        : loc.FormatMoney(row.Owed);
 }
 
 /// <summary>One payment to a supplier, with where it came from and who recorded it.</summary>

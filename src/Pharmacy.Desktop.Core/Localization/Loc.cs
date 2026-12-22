@@ -398,6 +398,7 @@ public sealed class Loc : ObservableObject
         ["supplier.payments.purchased"] = ("المشتريات", "Purchased"),
         ["supplier.payments.paid"] = ("المدفوع", "Paid"),
         ["supplier.payments.owed"] = ("المستحق", "Owed"),
+        ["supplier.payments.credit"] = ("رصيد دائن", "Credit"),
         ["supplier.payments.totalOwed"] = ("إجمالي المستحق", "Total owed"),
         ["supplier.payments.suppliers"] = ("الموردون", "Suppliers"),
         ["supplier.payments.history"] = ("مدفوعات المورد", "Payments to this supplier"),
