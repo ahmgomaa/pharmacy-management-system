@@ -1,6 +1,6 @@
 # Screen status
 
-The fifteen screens of section 11 of the design document, and where each one stands. A screen is only marked built when it is wired into the shell and has a screenshot from the Windows run.
+The fifteen screens of section 11 of the design document, plus the expiry screen built on top of them, and where each one stands. A screen is only marked built when it is wired into the shell and has a screenshot from the Windows run.
 
 | # | Screen | Status | What it does |
 | --- | --- | --- | --- |
@@ -21,6 +21,7 @@ The fifteen screens of section 11 of the design document, and where each one sta
 | 15 | Admin | Not built | Users, counters, printers and backup. User, role and setting APIs exist from the previous phase. |
 | 16 | Patient card | Built | Opened from a prescription or by name, mobile or code (F2): the patient's details, the prescriptions with their dates and doctors, the medicines dispensed with quantities, the controlled register entries against them, and the note the pharmacy keeps, which is the only field the card writes. Read-only otherwise, and it carries two actions: New prescription, which opens the entry dialog with the patient fixed, and Dispense refill, which takes the receipt that sold the refill and lets the existing dispense path count it and write the controlled register row. F5 refreshes. |
 | 17 | Controlled register report | Built | `GET /controlled-register` over a date range: every entry with its sequence, date and time, medicine, class, quantity, batch, patient, prescriber, pharmacist, prescription and invoice, with the entry count and the total quantity. F5 runs it again. Reached from the Reports menu. |
+| 18 | Expiry management | Built | Three horizon cards, next 30, 31 to 60 and 61 to 90 days, each listing its batches sorted by days left with item, batch, expiry, days left, on hand, cost value and status, and each carrying its own total value at risk; the header carries the 90 day total. A row can be quarantined or released (inventory.adjust), written into a draft supplier return (purchases.create) that moves no stock until it is posted, or counted as that one batch, which puts the batch on the stock count sheet. Buttons a user's permissions do not cover are hidden, and the API refusal stays underneath. Batches already expired but still in stock sit in the 30 day card with negative days left. Reached from the Inventory menu. |
 
 Every screen is captured at the size the harness asks for, 1280x760 for the full screens, 520x640 for the login window and
 640x430 for the customer dialog, so a screen with many fixed columns is checked at the same width as the rest.
