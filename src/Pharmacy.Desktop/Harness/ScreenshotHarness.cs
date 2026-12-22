@@ -9,6 +9,7 @@ using Pharmacy.Desktop.Core.Modules.Catalog;
 using Pharmacy.Desktop.Core.Modules.Login;
 using Pharmacy.Desktop.Core.Modules.Customers;
 using Pharmacy.Desktop.Core.Modules.Products;
+using Pharmacy.Desktop.Core.Modules.Purchasing;
 using Pharmacy.Desktop.Core.Modules.Receiving;
 using Pharmacy.Desktop.Core.Modules.Returns;
 using Pharmacy.Desktop.Core.Modules.Sales;
@@ -231,6 +232,25 @@ public static class ScreenshotHarness
             }
         });
         productShellViewModel.Dispose();
+
+        var ordersNavigation = new NavigationService();
+        ModuleRegistry.Register(ordersNavigation, apiClient, loc);
+        var ordersShellViewModel = new ShellViewModel(AppConfig.FromEnvironment(), session, ordersNavigation, loc, new DemoApiClient());
+        var ordersWindow = new ShellWindow { DataContext = ordersShellViewModel };
+
+        await RenderAsync(ordersWindow, 1280, 760, Path.Combine(directory, "12-orders-en.png"), async () =>
+        {
+            ordersNavigation.Select("purchases.orders");
+            if (ordersNavigation.CurrentContent is OrdersView { DataContext: OrdersViewModel orders })
+            {
+                await orders.LoadAsync();
+                orders.SelectedOrder = orders.Orders.FirstOrDefault(order => order.Status == "PARTIALLY_RECEIVED")
+                                       ?? orders.Orders.FirstOrDefault();
+                await orders.LoadSelectedOrderAsync();
+                orders.SelectedTab = 1;
+            }
+        });
+        ordersShellViewModel.Dispose();
 
         var englishNavigation = new NavigationService();
         ModuleRegistry.Register(englishNavigation, apiClient, loc);

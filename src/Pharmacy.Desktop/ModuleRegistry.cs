@@ -3,6 +3,7 @@ using Pharmacy.Desktop.Core.Localization;
 using Pharmacy.Desktop.Core.Modules.Catalog;
 using Pharmacy.Desktop.Core.Modules.Customers;
 using Pharmacy.Desktop.Core.Modules.Products;
+using Pharmacy.Desktop.Core.Modules.Purchasing;
 using Pharmacy.Desktop.Core.Modules.Receiving;
 using Pharmacy.Desktop.Core.Modules.Returns;
 using Pharmacy.Desktop.Core.Modules.Sales;
@@ -30,7 +31,11 @@ public static class ModuleRegistry
         navigation.Register(new ScreenDefinition("purchases.receiving", "menu.receiving",
             () => new ReceivingView { DataContext = new ReceivingViewModel(apiClient, loc) }));
 
-        navigation.Register(new ScreenDefinition("purchases.orders", "menu.purchases", () => new PlaceholderView()));
+        navigation.Register(new ScreenDefinition("purchases.orders", "menu.purchases",
+            () => new OrdersView
+            {
+                DataContext = new OrdersViewModel(PurchasingGatewayFactory.Create(AppHost.Sessions), apiClient, loc)
+            }));
         navigation.Register(new ScreenDefinition("inventory.shortages", "menu.shortages", () => new PlaceholderView()));
         navigation.Register(new ScreenDefinition("customers.master", "menu.customers",
             () => new CustomersView { DataContext = new CustomersViewModel(apiClient, loc) }));
