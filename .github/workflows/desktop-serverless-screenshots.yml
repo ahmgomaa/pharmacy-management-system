@@ -131,6 +131,12 @@ jobs:
           FROM medicines m WHERE m.sku LIKE 'SEED-%'
           ON CONFLICT DO NOTHING;
 
+          -- One distributor code printed on two different items: the till has to list both and add neither.
+          INSERT INTO medicine_barcodes (id, medicine_id, barcode, barcode_type, source, is_primary)
+          SELECT gen_random_uuid(), m.id, '2000000000017', 'EAN13', 'TEST', FALSE
+          FROM medicines m WHERE m.sku IN ('SEED-1', 'SEED-2')
+          ON CONFLICT DO NOTHING;
+
           INSERT INTO batches (medicine_id, batch_number, expiration_date, expiry_precision, effective_unit_cost, status)
           SELECT m.id, 'SEED-1', DATE '2028-01-01', 'DAY', 10, 'ACTIVE'
           FROM medicines m WHERE m.sku LIKE 'SEED-%'
@@ -182,6 +188,8 @@ jobs:
           # Point the API address at a closed port on purpose: if a screen still needs the
           # server, it renders empty and the guard turns this run red instead of shipping it.
           PMS_API_URL: http://127.0.0.1:1/
+          # The code the seed puts on two items, so the capture can scan it and show the list.
+          PMS_SHARED_BARCODE: 2000000000017
         run: |
           $output = Join-Path $PWD "screenshots"
           New-Item -ItemType Directory -Force -Path $output | Out-Null

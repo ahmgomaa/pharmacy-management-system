@@ -31,10 +31,6 @@ public interface ISaleRepository
     Task<IReadOnlyList<SaleCatalogueItem>> GetByBarcodeMatchesAsync(string code, Guid branchId,
         CancellationToken cancellationToken = default);
 
-    /// <summary>The item a scanned label belongs to, or null when no active item carries the code.</summary>
-    Task<SaleCatalogueItem?> GetByBarcodeAsync(string code, Guid branchId,
-        CancellationToken cancellationToken = default);
-
     /// <summary>The units an item can be sold in, base unit included.</summary>
     Task<IReadOnlyList<SaleUnit>> GetUnitsAsync(Guid productId, CancellationToken cancellationToken = default);
 

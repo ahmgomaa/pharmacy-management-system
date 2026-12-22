@@ -316,16 +316,19 @@ public sealed class ReceivingViewModel : ObservableObject
             return false;
         }
 
+        // Pinned before the screen goes busy: the grid re-rendering under IsBusy must not change what the
+        // receipt carries after the operator has pressed post.
+        var supplierId = SelectedSupplier?.Id;
+        var invoiceNumber = string.IsNullOrWhiteSpace(InvoiceNumber) ? null : InvoiceNumber.Trim();
+        var lines = Lines
+            .Select(line => new GoodsReceiptLineInput(line.ProductId, line.BatchNumber.Trim(), line.Expiry,
+                line.Quantity, line.UnitCost, line.Bonus, ShelfFor(line)))
+            .ToList();
+
         IsBusy = true;
         try
         {
-            var lines = Lines
-                .Select(line => new GoodsReceiptLineInput(line.ProductId, line.BatchNumber.Trim(), line.Expiry,
-                    line.Quantity, line.UnitCost, line.Bonus, ShelfFor(line)))
-                .ToList();
-
-            var result = await _gateway.PostAsync(SelectedSupplier?.Id, lines,
-                string.IsNullOrWhiteSpace(InvoiceNumber) ? null : InvoiceNumber.Trim(), CancellationToken.None);
+            var result = await _gateway.PostAsync(supplierId, lines, invoiceNumber, CancellationToken.None);
             if (!result.IsSuccess || result.Value is null)
             {
                 StatusMessage = DescribeError(result.Error);

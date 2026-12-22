@@ -14,6 +14,7 @@ public sealed class ReturnViewModel : ObservableObject
     private bool _isBusy;
     private SaleDetailDto? _sale;
     private decimal _postedRefund;
+    private string _refundMethod = "CASH";
 
     public ReturnViewModel(IApiClient apiClient, Loc loc)
     {
@@ -53,6 +54,18 @@ public sealed class ReturnViewModel : ObservableObject
         get => _reason;
         set => SetProperty(ref _reason, value);
     }
+
+    /// <summary>
+    /// How the money goes back: cash, InstaPay, wallet, or onto the customer's account for a credit
+    /// sale. The till has no card or Visa refund, and the server refuses one.
+    /// </summary>
+    public string RefundMethod
+    {
+        get => _refundMethod;
+        set => SetProperty(ref _refundMethod, value);
+    }
+
+    public string RefundMethodLabel => TenderLabels.Label(_loc, RefundMethod);
 
     public string? StatusMessage
     {
@@ -207,7 +220,7 @@ public sealed class ReturnViewModel : ObservableObject
             }
 
             var result = await _apiClient.CreateSalesReturnAsync(_sale.Id, string.IsNullOrWhiteSpace(Reason) ? null : Reason,
-                lines, CancellationToken.None);
+                RefundMethod, lines, CancellationToken.None);
 
             if (!result.IsSuccess || result.Value is null)
             {
@@ -216,7 +229,8 @@ public sealed class ReturnViewModel : ObservableObject
             }
 
             PostedRefund = result.Value.TotalRefund;
-            StatusMessage = _loc["return.posted"] + " " + result.Value.TotalRefund.ToString("0.00") + " EGP";
+            StatusMessage = _loc["return.posted"] + " " + result.Value.TotalRefund.ToString("0.00") + " EGP — "
+                            + TenderLabels.Label(_loc, result.Value.RefundMethod ?? RefundMethod);
             return true;
         }
         finally

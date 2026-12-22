@@ -9,8 +9,9 @@ using Pharmacy.Infrastructure.Persistence;
 namespace Pharmacy.Api.Controllers;
 
 /// <summary>
-/// Resolves a barcode to its item. The till asks this when a code is typed or scanned, so a code that
-/// came off a label printed by this application finds the same item as its SKU does.
+/// Resolves a barcode to every item that carries it. Two products can share a supplier's barcode, so the
+/// answer is a list: the till adds the one match and lists the several. A route that picked one would
+/// hand the cashier the wrong pack and never say so.
 /// </summary>
 [ApiController]
 [Authorize]
@@ -31,25 +32,25 @@ public sealed class BarcodesController(PmsDbContext db) : ControllerBase
             return this.ProblemWithCode(StatusCodes.Status400BadRequest, "INVALID_REQUEST", "A barcode is at most 100 characters.");
         }
 
-        var product = await LookupAsync(value, cancellationToken);
+        var matches = await LookupAsync(value, cancellationToken);
 
         // An internal code prints with a prefix and leading zeros (PH-000001) while the row stores the
         // plain number, so the printed form is resolved back to the stored one before giving up.
-        if (product is null)
+        if (matches.Count == 0)
         {
             var stored = BarcodeFormats.ForLookup(value);
             if (stored is not null)
             {
-                product = await LookupAsync(stored, cancellationToken);
+                matches = await LookupAsync(stored, cancellationToken);
             }
         }
 
-        return product is null
+        return matches.Count == 0
             ? this.ProblemWithCode(StatusCodes.Status404NotFound, "NOT_FOUND", "No item carries this barcode.")
-            : Ok(product);
+            : Ok(new { matches, count = matches.Count });
     }
 
-    private Task<BarcodeProductRow?> LookupAsync(string value, CancellationToken cancellationToken) =>
+    private Task<List<BarcodeProductRow>> LookupAsync(string value, CancellationToken cancellationToken) =>
         db.Database.SqlQuery<BarcodeProductRow>($"""
             SELECT m.id AS "Id", m.sku AS "Sku", m.name_en AS "NameEn", m.name_ar AS "NameAr",
                    m.generic_name AS "GenericName", m.dosage AS "Dosage",
@@ -61,9 +62,9 @@ public sealed class BarcodesController(PmsDbContext db) : ControllerBase
             JOIN medicines m ON m.id = b.medicine_id
             WHERE b.barcode = {value}
               AND m.is_active
-            ORDER BY b.is_primary DESC, b.created_at
-            LIMIT 1
-            """).FirstOrDefaultAsync(cancellationToken);
+            ORDER BY b.is_primary DESC, m.name_en
+            LIMIT 20
+            """).ToListAsync(cancellationToken);
 }
 
 public sealed record BarcodeProductRow(

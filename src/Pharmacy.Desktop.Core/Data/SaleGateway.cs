@@ -92,19 +92,6 @@ public sealed class SaleGateway(IApiClient apiClient, Func<ISaleRepository>? rep
         return ApiResult<MedicinePage>.Ok(new MedicinePage(mapped, page, pageSize, mapped.Count), 200);
     }
 
-    public async Task<ApiResult<MedicineDto>> GetByBarcodeAsync(string code, CancellationToken cancellationToken)
-    {
-        if (await OpenAsync(cancellationToken) is not { } repository || session.BranchId is not { } branchId)
-        {
-            return await apiClient.GetByBarcodeAsync(code, cancellationToken);
-        }
-
-        var item = await repository.GetByBarcodeAsync(code, branchId, cancellationToken);
-        return item is null
-            ? ApiResult<MedicineDto>.Fail(new ApiErrorBody("NOT_FOUND", "No item carries this barcode.", null), 404)
-            : ApiResult<MedicineDto>.Ok(Map(item), 200);
-    }
-
     /// <summary>
     /// Posts the sale. In process when the database answers, on the server when it does not, so a terminal
     /// without one keeps working while the conversion is finished.
@@ -151,8 +138,8 @@ public sealed class SaleGateway(IApiClient apiClient, Func<ISaleRepository>? rep
     {
         if (await OpenAsync(cancellationToken) is not { } repository || session.BranchId is not { } branchId)
         {
-            var single = await apiClient.GetByBarcodeAsync(code, cancellationToken);
-            return single.IsSuccess && single.Value is not null ? [single.Value] : [];
+            var fromServer = await apiClient.GetByBarcodeMatchesAsync(code, cancellationToken);
+            return fromServer.IsSuccess && fromServer.Value is not null ? fromServer.Value : [];
         }
 
         var matches = await repository.GetByBarcodeMatchesAsync(code, branchId, cancellationToken);

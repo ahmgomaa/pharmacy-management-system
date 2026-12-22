@@ -397,14 +397,20 @@ CREATE TABLE medicine_barcodes (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     medicine_id UUID NOT NULL REFERENCES medicines(id),
     unit_id UUID,
-    barcode VARCHAR(100) UNIQUE NOT NULL,
+    -- One code can sit on two items: a distributor prints its own number on both pack sizes, and the
+    -- till's shared-barcode rule depends on both rows keeping it. Unique per item, not globally.
+    barcode VARCHAR(100) NOT NULL,
     barcode_type VARCHAR(30) NOT NULL DEFAULT 'EAN13',
     source VARCHAR(40) NOT NULL DEFAULT 'MANUAL',
     is_primary BOOLEAN NOT NULL DEFAULT FALSE,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     FOREIGN KEY (unit_id, medicine_id) REFERENCES medicine_units(id, medicine_id),
-    CHECK (barcode_type IN ('EAN13','EAN8','UPC_A','CODE128','GS1_DATAMATRIX','INTERNAL','OTHER'))
+    CHECK (barcode_type IN ('EAN13','EAN8','UPC_A','CODE128','GS1_DATAMATRIX','INTERNAL','OTHER')),
+    UNIQUE (medicine_id, barcode)
 );
+
+-- A scan looks a code up across every item, so the code itself is indexed without being unique.
+CREATE INDEX IF NOT EXISTS ix_medicine_barcodes_barcode ON medicine_barcodes (barcode);
 
 CREATE TABLE medicine_price_history (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),

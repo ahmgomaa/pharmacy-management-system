@@ -98,30 +98,6 @@ public sealed class EfSaleRepository(PmsDbContext db) : ISaleRepository
             """).ToListAsync(cancellationToken);
     }
 
-    public async Task<SaleCatalogueItem?> GetByBarcodeAsync(string code, Guid branchId,
-        CancellationToken cancellationToken = default)
-    {
-        var value = (code ?? string.Empty).Trim();
-        if (value.Length == 0)
-        {
-            return null;
-        }
-
-        return await db.Database.SqlQuery<SaleCatalogueItem>($"""
-            SELECT m.id AS "ProductId", m.sku AS "Sku", m.name_en AS "NameEn", m.name_ar AS "NameAr",
-                   m.selling_price AS "SellingPrice", m.prescription_required AS "RequiresPrescription",
-                   coalesce(m.units_per_pack, 1)::int AS "UnitsPerPack",
-                   coalesce((SELECT sum(sb.on_hand) FROM stock_balances sb
-                             JOIN batches b ON b.id = sb.batch_id
-                             WHERE b.medicine_id = m.id AND sb.branch_id = {branchId}), 0)::numeric AS "OnHand"
-            FROM medicine_barcodes bc
-            JOIN medicines m ON m.id = bc.medicine_id
-            WHERE bc.barcode = {value} AND m.is_active
-            ORDER BY bc.is_primary DESC, bc.created_at
-            LIMIT 1
-            """).FirstOrDefaultAsync(cancellationToken);
-    }
-
     public async Task<IReadOnlyList<SaleCatalogueItem>> GetByBarcodeMatchesAsync(string code, Guid branchId,
         CancellationToken cancellationToken = default)
     {
