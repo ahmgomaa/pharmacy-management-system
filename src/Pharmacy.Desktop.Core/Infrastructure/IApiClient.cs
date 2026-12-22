@@ -7,6 +7,13 @@ public interface IApiClient : IMedicinesGateway
     Task<ApiResult<LoginResponseDto>> LoginAsync(string username, string password, CancellationToken cancellationToken);
     Task<bool> IsHealthyAsync(CancellationToken cancellationToken);
 
+    /// <summary>Resolves a typed or scanned barcode to its item.</summary>
+    Task<ApiResult<MedicineDto>> GetByBarcodeAsync(string code, CancellationToken cancellationToken);
+
+    /// <summary>What to print on each item's label, with an internal barcode generated for an item that has none.</summary>
+    Task<ApiResult<IReadOnlyList<LabelProductDto>>> GetLabelProductsAsync(IReadOnlyList<Guid> productIds,
+        CancellationToken cancellationToken);
+
     Task<ApiResult<IReadOnlyList<BatchDto>>> GetBatchesAsync(Guid productId, CancellationToken cancellationToken);
 
     Task<ApiResult<IReadOnlyList<MedicineDto>>> GetAlternativesAsync(Guid productId, CancellationToken cancellationToken);

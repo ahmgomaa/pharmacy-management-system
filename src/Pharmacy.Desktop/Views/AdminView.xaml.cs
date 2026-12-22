@@ -187,8 +187,8 @@ public partial class AdminView : UserControl
     /// </summary>
     private static FlowDocument BuildSampleLabel(string printerName, AdminViewModel viewModel)
     {
-        var widthMm = double.TryParse(viewModel.LabelWidthMm, out var parsedWidth) && parsedWidth is >= 10 and <= 150 ? parsedWidth : 50;
-        var heightMm = double.TryParse(viewModel.LabelHeightMm, out var parsedHeight) && parsedHeight is >= 10 and <= 150 ? parsedHeight : 30;
+        var widthMm = double.TryParse(viewModel.LabelWidthMm, out var parsedWidth) && parsedWidth is >= 10 and <= 200 ? parsedWidth : 50;
+        var heightMm = double.TryParse(viewModel.LabelHeightMm, out var parsedHeight) && parsedHeight is >= 10 and <= 200 ? parsedHeight : 30;
 
         var document = new FlowDocument
         {

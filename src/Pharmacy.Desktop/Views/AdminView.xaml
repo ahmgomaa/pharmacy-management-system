@@ -311,6 +311,7 @@
                                     <RowDefinition Height="Auto" />
                                     <RowDefinition Height="Auto" />
                                     <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
                                 </Grid.RowDefinitions>
 
                                 <TextBlock Grid.Row="0" Grid.Column="0" Style="{StaticResource Caption}" Margin="0,0,8,8"
@@ -347,7 +348,75 @@
                                            Margin="0,0,8,8" TextWrapping="Wrap"
                                            Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[admin.printer.labelSizeHint]}" />
 
-                                <Button Grid.Row="3" Grid.Column="0" Grid.ColumnSpan="2" MinWidth="110"
+                                <!-- Where each field sits on the label. The printing side owns the rules;
+                                     this is only the four numbers per field and the save that checks them. -->
+                                <Border Grid.Row="3" Grid.Column="0" Grid.ColumnSpan="4" Margin="0,4,0,12"
+                                        Padding="12" BorderThickness="1" BorderBrush="{StaticResource OutlineBrush}"
+                                        CornerRadius="0">
+                                    <StackPanel>
+                                        <TextBlock Style="{StaticResource Caption}" Margin="0,0,0,2"
+                                                   Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[admin.printer.layout]}" />
+                                        <TextBlock Foreground="{StaticResource OnSurfaceVariantBrush}" Margin="0,0,0,8"
+                                                   TextWrapping="Wrap"
+                                                   Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[admin.printer.layoutHint]}" />
+
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="170" />
+                                                <ColumnDefinition Width="90" />
+                                                <ColumnDefinition Width="90" />
+                                                <ColumnDefinition Width="90" />
+                                                <ColumnDefinition Width="90" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <Grid.RowDefinitions>
+                                                <RowDefinition Height="Auto" />
+                                                <RowDefinition Height="Auto" />
+                                            </Grid.RowDefinitions>
+                                            <TextBlock Grid.Row="0" Grid.Column="1" Margin="0,0,8,4"
+                                                       Foreground="{StaticResource OnSurfaceVariantBrush}"
+                                                       Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[admin.printer.fieldX]}" />
+                                            <TextBlock Grid.Row="0" Grid.Column="2" Margin="0,0,8,4"
+                                                       Foreground="{StaticResource OnSurfaceVariantBrush}"
+                                                       Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[admin.printer.fieldY]}" />
+                                            <TextBlock Grid.Row="0" Grid.Column="3" Margin="0,0,8,4"
+                                                       Foreground="{StaticResource OnSurfaceVariantBrush}"
+                                                       Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[admin.printer.fieldW]}" />
+                                            <TextBlock Grid.Row="0" Grid.Column="4" Margin="0,0,8,4"
+                                                       Foreground="{StaticResource OnSurfaceVariantBrush}"
+                                                       Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[admin.printer.fieldH]}" />
+                                        </Grid>
+
+                                        <ItemsControl ItemsSource="{Binding LabelFields}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <Grid Margin="0,0,0,4">
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="170" />
+                                                            <ColumnDefinition Width="90" />
+                                                            <ColumnDefinition Width="90" />
+                                                            <ColumnDefinition Width="90" />
+                                                            <ColumnDefinition Width="90" />
+                                                            <ColumnDefinition Width="*" />
+                                                        </Grid.ColumnDefinitions>
+                                                        <TextBlock Grid.Column="0" VerticalAlignment="Center" Margin="0,0,8,0"
+                                                                   Text="{Binding Name}" />
+                                                        <TextBox Grid.Column="1" Margin="0,0,8,0" VerticalContentAlignment="Center"
+                                                                 Text="{Binding X, UpdateSourceTrigger=PropertyChanged}" />
+                                                        <TextBox Grid.Column="2" Margin="0,0,8,0" VerticalContentAlignment="Center"
+                                                                 Text="{Binding Y, UpdateSourceTrigger=PropertyChanged}" />
+                                                        <TextBox Grid.Column="3" Margin="0,0,8,0" VerticalContentAlignment="Center"
+                                                                 Text="{Binding Width, UpdateSourceTrigger=PropertyChanged}" />
+                                                        <TextBox Grid.Column="4" Margin="0,0,8,0" VerticalContentAlignment="Center"
+                                                                 Text="{Binding Height, UpdateSourceTrigger=PropertyChanged}" />
+                                                    </Grid>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </StackPanel>
+                                </Border>
+
+                                <Button Grid.Row="4" Grid.Column="0" Grid.ColumnSpan="2" MinWidth="110"
                                         HorizontalAlignment="Left" Style="{StaticResource PrimaryButton}"
                                         Command="{Binding SaveClientSettingsCommand}"
                                         Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[admin.save]}" />

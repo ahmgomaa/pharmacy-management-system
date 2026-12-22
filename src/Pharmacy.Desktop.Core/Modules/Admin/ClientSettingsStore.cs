@@ -21,6 +21,13 @@ public sealed record ClientSettings
 
     public double LabelHeightMm { get; init; } = 30;
 
+    /// <summary>
+    /// Where each field sits on the label, in the 3800 x 1040 design space. Edited on the Printers tab;
+    /// the label renders from these, so a moved field is what prints. The reference's numbers are the default.
+    /// </summary>
+    public IReadOnlyList<Pharmacy.Desktop.Core.Printing.LabelFieldBox> LabelFields { get; init; } =
+        Pharmacy.Desktop.Core.Printing.LabelLayoutSettings.Defaults;
+
     /// <summary>Off unless the owner turns it on. The only outbound call besides the update check.</summary>
     public bool TelemetryEnabled { get; init; }
 

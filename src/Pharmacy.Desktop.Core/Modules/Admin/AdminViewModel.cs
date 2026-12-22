@@ -3,6 +3,7 @@ using System.Net.Http;
 using System.Text.Json;
 using Pharmacy.Desktop.Core.Infrastructure;
 using Pharmacy.Desktop.Core.Localization;
+using Pharmacy.Desktop.Core.Printing;
 
 namespace Pharmacy.Desktop.Core.Modules.Admin;
 
@@ -20,6 +21,59 @@ public sealed class AdminUserRow(AdminUserDto user, Loc loc)
     public string MustChangeLabel => User.MustChangePassword ? loc["yes"] : loc["no"];
     public string LastLoginLabel => User.LastLoginAt is { } at ? at.ToLocalTime().ToString("yyyy-MM-dd HH:mm") : "—";
     public string LockedLabel => User.LockedUntil is { } until ? until.ToLocalTime().ToString("yyyy-MM-dd HH:mm") : "—";
+}
+
+/// <summary>
+/// One label field as the Printers tab edits it: its name and the four numbers of its box on the
+/// 3800 x 1040 label grid. The numbers stay as text so a half-typed value is not lost, and the
+/// printing side's own validator decides whether the set may be saved.
+/// </summary>
+public sealed class LabelFieldRow(LabelFieldBox box) : ObservableObject
+{
+    private string _x = box.X.ToString("0.#");
+    private string _y = box.Y.ToString("0.#");
+    private string _width = box.Width.ToString("0.#");
+    private string _height = box.Height.ToString("0.#");
+
+    public LabelField Field { get; } = box.Field;
+
+    public string Name => LabelLayoutSettings.Name(Field);
+
+    public string X
+    {
+        get => _x;
+        set => SetProperty(ref _x, value);
+    }
+
+    public string Y
+    {
+        get => _y;
+        set => SetProperty(ref _y, value);
+    }
+
+    public string Width
+    {
+        get => _width;
+        set => SetProperty(ref _width, value);
+    }
+
+    public string Height
+    {
+        get => _height;
+        set => SetProperty(ref _height, value);
+    }
+
+    /// <summary>The four numbers as a box, or null when one of them is not a number.</summary>
+    public LabelFieldBox? ToBox()
+    {
+        if (!double.TryParse(X, out var x) || !double.TryParse(Y, out var y) ||
+            !double.TryParse(Width, out var width) || !double.TryParse(Height, out var height))
+        {
+            return null;
+        }
+
+        return new LabelFieldBox(Field, x, y, width, height);
+    }
 }
 
 /// <summary>
@@ -75,6 +129,8 @@ public sealed class AdminViewModel : ObservableObject
         RolePermissions = new ObservableCollection<AdminPermissionDto>();
         Settings = new ObservableCollection<SystemSettingDto>();
         Printers = new ObservableCollection<string>();
+        LabelFields = new ObservableCollection<LabelFieldRow>();
+        SetLabelFields(_clientSettings.LabelFields);
 
         _apiBaseUrl = string.IsNullOrWhiteSpace(_clientSettings.ApiBaseUrl) ? apiBaseUrl : _clientSettings.ApiBaseUrl;
         _timeoutSeconds = _clientSettings.TimeoutSeconds.ToString();
@@ -109,6 +165,17 @@ public sealed class AdminViewModel : ObservableObject
 
     /// <summary>The printers Windows reports, handed in by the view because only it can ask.</summary>
     public ObservableCollection<string> Printers { get; }
+
+    /// <summary>The six label fields and where each sits on the label, edited here and validated by the printing side.</summary>
+    public ObservableCollection<LabelFieldRow> LabelFields { get; }
+
+    /// <summary>The layout in words, the way the printing side describes a box.</summary>
+    public string LabelLayoutSummary => string.Join("; ", LabelFields.Select(row => LabelLayoutSettings.Describe(
+        new LabelFieldBox(row.Field,
+            double.TryParse(row.X, out var x) ? x : 0,
+            double.TryParse(row.Y, out var y) ? y : 0,
+            double.TryParse(row.Width, out var width) ? width : 0,
+            double.TryParse(row.Height, out var height) ? height : 0))));
 
     public AsyncRelayCommand LoadCommand { get; }
     public AsyncRelayCommand RefreshCommand { get; }
@@ -528,13 +595,13 @@ public sealed class AdminViewModel : ObservableObject
             return;
         }
 
-        if (!double.TryParse(LabelWidthMm, out var labelWidth) || labelWidth < 10 || labelWidth > 150)
+        if (!double.TryParse(LabelWidthMm, out var labelWidth) || labelWidth < 10 || labelWidth > 200)
         {
             ErrorMessage = _loc["admin.printer.labelSizeRange"];
             return;
         }
 
-        if (!double.TryParse(LabelHeightMm, out var labelHeight) || labelHeight < 10 || labelHeight > 150)
+        if (!double.TryParse(LabelHeightMm, out var labelHeight) || labelHeight < 10 || labelHeight > 200)
         {
             ErrorMessage = _loc["admin.printer.labelSizeRange"];
             return;
@@ -546,6 +613,26 @@ public sealed class AdminViewModel : ObservableObject
             return;
         }
 
+        var boxes = new List<LabelFieldBox>();
+        foreach (var row in LabelFields)
+        {
+            if (row.ToBox() is not { } box)
+            {
+                ErrorMessage = _loc["admin.printer.layoutNumber"];
+                return;
+            }
+
+            boxes.Add(box);
+        }
+
+        // The printing side owns the rules: the same check decides here and at print time.
+        var layout = LabelLayoutSettings.Validate(boxes);
+        if (!layout.IsValid)
+        {
+            ErrorMessage = _loc["admin.printer.layoutInvalid"] + " " + layout.Message;
+            return;
+        }
+
         var settings = new ClientSettings
         {
             ApiBaseUrl = ApiBaseUrl.Trim(),
@@ -553,6 +640,7 @@ public sealed class AdminViewModel : ObservableObject
             LabelPrinterName = LabelPrinterName.Trim(),
             LabelWidthMm = labelWidth,
             LabelHeightMm = labelHeight,
+            LabelFields = boxes,
             UpdateFeedUrl = UpdateFeedUrl.Trim(),
             TelemetryEndpoint = _clientSettings.TelemetryEndpoint,
             TelemetryEnabled = TelemetryEnabled
@@ -595,6 +683,22 @@ public sealed class AdminViewModel : ObservableObject
     }
 
     public string PrinterCountLabel => Printers.Count + " " + _loc["admin.printer.installed"];
+
+    /// <summary>
+    /// Fills the six rows from a stored layout. A stored layout that does not carry all six fields is
+    /// replaced by the reference one, so the screen always edits a complete set.
+    /// </summary>
+    public void SetLabelFields(IReadOnlyList<LabelFieldBox>? boxes)
+    {
+        var source = boxes is { Count: > 0 } ? boxes : LabelLayoutSettings.Defaults;
+        LabelFields.Clear();
+        foreach (var reference in LabelLayoutSettings.Defaults)
+        {
+            LabelFields.Add(new LabelFieldRow(source.FirstOrDefault(box => box.Field == reference.Field) ?? reference));
+        }
+
+        OnPropertyChanged(nameof(LabelLayoutSummary));
+    }
 
     public async Task CheckUpdateAsync()
     {

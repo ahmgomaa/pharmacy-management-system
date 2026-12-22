@@ -254,4 +254,65 @@ public sealed class AdminViewModelTests
                 ? ApiResult<UpdateInfo>.Fail(new ApiErrorBody("UPDATE_UNAVAILABLE", "down", null), 0)
                 : ApiResult<UpdateInfo>.Ok(info, 200));
     }
+
+    [Fact]
+    public void A_layout_field_that_runs_off_the_label_is_refused_with_the_printing_sides_sentence()
+    {
+        var path = TemporarySettingsPath();
+        var viewModel = Create(path, out _);
+        var itemName = viewModel.LabelFields.Single(row => row.Name == "Item name");
+        itemName.X = "3000";
+
+        viewModel.SaveClientSettings();
+
+        Assert.True(viewModel.HasError);
+        Assert.Equal("The label layout is not printable: Item name runs off the label.", viewModel.ErrorMessage);
+        Assert.False(File.Exists(path));
+    }
+
+    [Fact]
+    public void A_layout_that_overlaps_is_refused_before_anything_is_written()
+    {
+        var path = TemporarySettingsPath();
+        var viewModel = Create(path, out _);
+        var price = viewModel.LabelFields.Single(row => row.Name == "Price");
+        price.X = "700";
+
+        viewModel.SaveClientSettings();
+
+        Assert.True(viewModel.HasError);
+        Assert.StartsWith("The label layout is not printable: ", viewModel.ErrorMessage);
+        Assert.Contains("overlaps", viewModel.ErrorMessage);
+        Assert.False(File.Exists(path));
+    }
+
+    [Fact]
+    public void A_printable_layout_is_saved_with_its_six_boxes()
+    {
+        var path = TemporarySettingsPath();
+        var viewModel = Create(path, out _);
+        viewModel.LabelFields.Single(row => row.Name == "Price").X = "2410";
+
+        viewModel.SaveClientSettings();
+
+        Assert.False(viewModel.HasError);
+        var saved = new ClientSettingsStore(path).Load();
+        Assert.Equal(6, saved.LabelFields.Count);
+        Assert.Equal(2410, saved.LabelFields.Single(box => box.Field == Pharmacy.Desktop.Core.Printing.LabelField.Price).X);
+        File.Delete(path);
+    }
+
+    [Fact]
+    public void A_layout_coordinate_that_is_not_a_number_is_refused()
+    {
+        var path = TemporarySettingsPath();
+        var viewModel = Create(path, out _);
+        viewModel.LabelFields[0].Y = "top";
+
+        viewModel.SaveClientSettings();
+
+        Assert.True(viewModel.HasError);
+        Assert.Equal("Every label coordinate must be a number.", viewModel.ErrorMessage);
+        Assert.False(File.Exists(path));
+    }
 }
