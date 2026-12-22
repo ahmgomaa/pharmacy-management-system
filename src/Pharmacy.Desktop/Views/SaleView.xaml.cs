@@ -153,6 +153,18 @@ public partial class SaleView : UserControl
         }
     }
 
+    /// <summary>
+    /// A grid whose SelectionUnit is Cell throws if anything sets SelectedItem, so the row is only
+    /// selected when the grid actually selects rows.
+    /// </summary>
+    private void SelectRow(SaleEntryRow row)
+    {
+        if (CartGrid.SelectionUnit != DataGridSelectionUnit.Cell)
+        {
+            CartGrid.SelectedItem = row;
+        }
+    }
+
     /// <summary>The screenshot harness uses this to show a cell the way the cashier sees it.</summary>
     public void FocusCell(int rowIndex, int columnIndex)
     {
@@ -164,7 +176,7 @@ public partial class SaleView : UserControl
 
         var row = viewModel.Rows[rowIndex];
         CartGrid.CurrentCell = new DataGridCellInfo(row, CartGrid.Columns[columnIndex]);
-        CartGrid.SelectedItem = row;
+        SelectRow(row);
         CartGrid.ScrollIntoView(row);
         CartGrid.BeginEdit();
     }
@@ -230,7 +242,7 @@ public partial class SaleView : UserControl
 
         var next = viewModel.Rows[targetRow];
         CartGrid.CurrentCell = new DataGridCellInfo(next, CartGrid.Columns[targetColumn]);
-        CartGrid.SelectedItem = next;
+        SelectRow(next);
         CartGrid.ScrollIntoView(next);
         CartGrid.BeginEdit();
     }
@@ -246,7 +258,7 @@ public partial class SaleView : UserControl
 
         var next = ViewModel!.Rows[index + 1];
         CartGrid.CurrentCell = new DataGridCellInfo(next, CartGrid.Columns[0]);
-        CartGrid.SelectedItem = next;
+        SelectRow(next);
         CartGrid.ScrollIntoView(next);
         CartGrid.BeginEdit();
     }
