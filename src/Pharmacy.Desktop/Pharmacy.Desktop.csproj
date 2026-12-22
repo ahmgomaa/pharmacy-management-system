@@ -9,4 +9,8 @@
   <ItemGroup>
     <ProjectReference Include="..\Pharmacy.Desktop.Core\Pharmacy.Desktop.Core.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <Resource Include="Assets\Fonts\GoogleSans.ttf" />
+  </ItemGroup>
+
 </Project>
