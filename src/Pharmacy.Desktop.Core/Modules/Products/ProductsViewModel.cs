@@ -210,6 +210,8 @@ public sealed class ProductsViewModel : ObservableObject
 
     public string QuarantineLabel => _loc["products.quarantine"] + " (F7)";
 
+    public string BatchHintKey => _loc["products.batchHint"];
+
     public string QuarantineHint => _loc["products.quarantineHint"];
 
     /// <summary>

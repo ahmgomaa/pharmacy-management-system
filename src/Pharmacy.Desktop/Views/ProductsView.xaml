@@ -225,9 +225,15 @@
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
                                 <TextBlock Grid.Column="0" Style="{StaticResource PanelTitle}" Text="{Binding SelectedTitle}" />
-                                <TextBlock Grid.Column="1" Style="{StaticResource PanelTitle}"
-                                           Foreground="{StaticResource OnSurfaceVariantBrush}"
-                                           Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[products.batches]}" />
+                                <StackPanel Grid.Column="1" Orientation="Horizontal">
+                                    <TextBlock Style="{StaticResource PanelTitle}" VerticalAlignment="Center"
+                                               Foreground="{StaticResource OnSurfaceVariantBrush}"
+                                               Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[products.batches]}" />
+                                    <TextBlock Style="{StaticResource PanelTitle}" VerticalAlignment="Center" Margin="10,0,0,0"
+                                               FontSize="{StaticResource LabelSmall}"
+                                               Foreground="{StaticResource OnSurfaceVariantBrush}"
+                                               Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[products.batchHintKey]}" />
+                                </StackPanel>
                             </Grid>
 
                             <Grid Grid.Row="1" Margin="0,2,0,4">
