@@ -42,3 +42,15 @@ agents forty minutes.
   the whole run dying at a round number.
 - A screen whose view model opens a dialog for the cashier needs a public step the harness can call
   directly (`ApplyCustomer`, for example). The cashier keeps the dialog; the capture takes the short path.
+
+## Differential tests while both paths exist
+
+The sale write is being ported from `SalesController.Create`, roughly four hundred lines written by
+someone else. The only reliable specification for what it does is what it currently does, so while
+both paths exist a test runs the same sale twice against two identical databases - once through the
+controller, once through the new repository - and compares the rows: stock per batch, payments, the
+cash session totals, the credit receivable, the prescription dispensing and the invoice number.
+Anything that differs is a defect in the port, and the test names the field.
+
+This is scaffolding. When the API is deleted these tests go with it; they are not a permanent part
+of the suite and nobody should wonder later why they exist.
