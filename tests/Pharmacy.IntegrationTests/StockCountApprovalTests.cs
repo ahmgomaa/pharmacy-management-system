@@ -236,10 +236,9 @@ public sealed class StockCountApprovalTests(ApiFactory factory) : IClassFixture<
     }
 
     /// <summary>
-    /// NOT EXECUTED YET: written while GitHub Actions was down for this account, so it has only been compiled,
-    /// never run against Postgres. Run it with the rest of the integration suite before this branch merges.
     /// An Inventory Manager can count but cannot approve, so a variance posted without an approver used to park
-    /// on the counter and could never be applied; it has to be refused at post time instead.
+    /// on the counter and could never be applied; it has to be refused at post time instead. Run green against
+    /// the local harness (pgserver) on 2026-12-22.
     /// </summary>
     [Fact]
     public async Task A_variance_posted_by_someone_else_still_has_to_name_an_approver()
