@@ -191,7 +191,7 @@ public static class ScreenshotHarness
                     }
                 }
             }
-        });
+        }, keepOpen: true);
         // Pay for the sale that is on screen, and keep the frame that comes back: with no server the
         // receipt number and the new balance are the proof that the till wrote to the database itself.
         await RenderAsync(saleWindow, 1280, 760, Path.Combine(directory, "04b-sale-posted-en.png"), async () =>
