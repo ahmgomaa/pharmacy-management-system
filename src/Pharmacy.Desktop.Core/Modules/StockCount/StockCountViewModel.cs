@@ -246,6 +246,26 @@ public sealed class StockCountViewModel : ObservableObject
 
     public bool HasStatus => !string.IsNullOrWhiteSpace(StatusMessage);
 
+    private string? _note;
+
+    /// <summary>
+    /// A line about the sheet itself rather than the last action: what a past count opened for reading can
+    /// and cannot still change. It sits in the status band where it cannot be missed, not in the error slot.
+    /// </summary>
+    public string? Note
+    {
+        get => _note;
+        private set
+        {
+            if (SetProperty(ref _note, value))
+            {
+                OnPropertyChanged(nameof(HasNote));
+            }
+        }
+    }
+
+    public bool HasNote => !string.IsNullOrWhiteSpace(Note);
+
     public bool IsBusy
     {
         get => _isBusy;
@@ -642,6 +662,7 @@ public sealed class StockCountViewModel : ObservableObject
         CountNumber = string.Empty;
         Status = string.Empty;
         StatusMessage = _loc["stockcount.recountReady"] + " " + parentNumber;
+        Note = null;
         RaiseTotals();
         RaiseCountState();
     }
@@ -796,7 +817,8 @@ public sealed class StockCountViewModel : ObservableObject
 
             Apply(result.Value);
             IsHistoryOpen = false;
-            StatusMessage = _loc["stockcount.historyOpened"] + " " + result.Value.CountNumber;
+            StatusMessage = null;
+            Note = _loc["stockcount.historyOpened"] + " " + result.Value.CountNumber;
             return true;
         }
         finally
