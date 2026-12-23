@@ -20,15 +20,16 @@ public sealed class SaleViewModelTests
     /// repositories, so a test that says "no sale was posted" is looking at the store and not at a client that
     /// only exists while the server does.
     /// </summary>
-    private static (SaleViewModel ViewModel, SaleWithoutServerTests.FakeSaleStore Store, DemoApiClient Client)
+    private static (SaleViewModel ViewModel, FakeTerminal Store, DemoApiClient Client)
         CreateWired(bool arabic = false)
     {
         var loc = new Loc();
         loc.SetLanguage(arabic);
         var client = new DemoApiClient();
         var session = new SessionContext { UserId = Guid.NewGuid(), BranchId = Guid.NewGuid() };
-        var store = new SaleWithoutServerTests.FakeSaleStore();
-        var gateway = new SaleGateway(client, () => new SaleTenderTests.StubSaleRepository(), session, () => store);
+        var store = FakeTerminal.WithOneProduct();
+        store.AddProduct("RX-1", "Tramal 50", 60m, requiresRx: true, controlledClass: "SCHEDULE_2");
+        var gateway = new SaleGateway(client, () => store, session, () => store);
         return (new SaleViewModel(client, loc, "tester", gateway), store, client);
     }
 
