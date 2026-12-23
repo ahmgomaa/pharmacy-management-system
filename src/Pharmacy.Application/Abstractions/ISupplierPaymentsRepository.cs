@@ -45,4 +45,31 @@ public interface ISupplierPaymentsRepository
         DateOnly to, int pageSize, CancellationToken cancellationToken);
 
     Task<IReadOnlyList<CashContainerSummary>> GetContainersAsync(Guid branchId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Books a payment to a supplier: the payment row, the drawer movement when it is cash, the credit on the
+    /// supplier's ledger and the entry in the books, in one transaction. It carries the rules the controller
+    /// carried, because a terminal with no server calls this one.
+    /// </summary>
+    Task<SupplierPaymentWriteResult> CreateAsync(SupplierPaymentWriteRequest request,
+        CancellationToken cancellationToken);
+}
+
+/// <summary>
+/// One payment on its way to the tables. The method decides where the money comes from: cash leaves a drawer
+/// that belongs to an open shift, InstaPay and wallet are labels with no container.
+/// </summary>
+public sealed record SupplierPaymentWriteRequest(Guid SupplierId, decimal Amount, string? PaymentMethod,
+    string? Reference, Guid? CashContainerId, string? Notes, Guid BranchId, Guid UserId);
+
+/// <summary>The payment as it was written, and what the supplier is owed once it landed.</summary>
+public sealed record SupplierPaymentWritten(SupplierPaymentSummary Payment, decimal Balance);
+
+public sealed record SupplierPaymentWriteResult(bool Success, SupplierPaymentWritten? Written,
+    string? ErrorCode = null, string? ErrorMessage = null, int StatusCode = 200)
+{
+    public static SupplierPaymentWriteResult Fail(string code, string message, int statusCode) =>
+        new(false, null, code, message, statusCode);
+
+    public static SupplierPaymentWriteResult Ok(SupplierPaymentWritten written) => new(true, written);
 }

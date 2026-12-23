@@ -177,7 +177,8 @@ public sealed class SupplierPaymentsController(PmsDbContext db, ICurrentRequestC
                 """, cancellationToken);
         }
 
-        // The ledger is append-only: a payment is a credit against what the supplier is owed.
+        // The ledger is append-only and its convention is set by the receipts: a delivery credits the supplier and
+        // raises what is owed, a return debits it and lowers it. A payment lowers it, so it is a debit.
         var balanceNow = await db.Database.SqlQuery<decimal>($"""
             SELECT (coalesce(s.opening_balance, 0) + coalesce(sum(l.credit - l.debit), 0))::numeric AS "Value"
             FROM suppliers s
@@ -188,7 +189,7 @@ public sealed class SupplierPaymentsController(PmsDbContext db, ICurrentRequestC
 
         await db.Database.ExecuteSqlInterpolatedAsync($"""
             INSERT INTO supplier_ledger (supplier_id, branch_id, document_type, document_id, debit, credit, balance_after)
-            VALUES ({request.SupplierId}, {branchId}, 'SUPPLIER_PAYMENT', {paymentId}, 0, {request.Amount},
+            VALUES ({request.SupplierId}, {branchId}, 'SUPPLIER_PAYMENT', {paymentId}, {request.Amount}, 0,
                     {balanceNow - request.Amount})
             """, cancellationToken);
 

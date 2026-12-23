@@ -312,6 +312,11 @@ public sealed class SupplierPaymentsViewModel : ObservableObject
         }
     }
 
+    /// <summary>The payment the terminal wrote, in the shape the screen lists.</summary>
+    private static SupplierPaymentDto ToDto(Pharmacy.Application.Abstractions.SupplierPaymentSummary payment) =>
+        new(payment.Id, payment.Number, payment.SupplierId, payment.SupplierName, payment.PaidAt, payment.Amount,
+            payment.PaymentMethod, payment.Reference, payment.ContainerName, payment.CreatedByName);
+
     public async Task<bool> PayAsync()
     {
         if (Selected is null)
@@ -340,18 +345,37 @@ public sealed class SupplierPaymentsViewModel : ObservableObject
                 string.IsNullOrWhiteSpace(Reference) ? null : Reference.Trim(),
                 Method == "CASH" ? Container?.Id : null);
 
-            var paid = await _apiClient.CreateSupplierPaymentAsync(input, CancellationToken.None);
-            if (!paid.IsSuccess || paid.Value is null)
+            // In process when the terminal has a database of its own: the payment, the drawer movement, the
+            // supplier's ledger and the books go in together, and a terminal without one refuses rather than
+            // posting money this shop cannot see leave.
+            if (_local is not null)
             {
-                StatusMessage = DescribeError(paid.Error, "supplier.payments.failed");
-                return false;
-            }
+                var written = await _local.PayAsync(input.SupplierId, input.Amount, input.PaymentMethod,
+                    input.Reference, input.CashContainerId, input.Notes, CancellationToken.None);
+                if (!written.Success || written.Written is null)
+                {
+                    StatusMessage = written.ErrorMessage ?? _loc["supplier.payments.failed"];
+                    StatusTone = StatusToneOf.Refused;
+                    return false;
+                }
 
-            recorded = paid.Value;
-            Payments.Insert(0, new SupplierPaymentRow(paid.Value, _loc));
+                recorded = ToDto(written.Written.Payment);
+            }
+            else
+            {
+                var paid = await _apiClient.CreateSupplierPaymentAsync(input, CancellationToken.None);
+                if (!paid.IsSuccess || paid.Value is null)
+                {
+                    StatusMessage = DescribeError(paid.Error, "supplier.payments.failed");
+                    return false;
+                }
+
+                recorded = paid.Value;
+            }
+            Payments.Insert(0, new SupplierPaymentRow(recorded, _loc));
             Amount = 0;
             Reference = string.Empty;
-            StatusMessage = _loc["supplier.payments.saved"] + " " + _loc.FormatMoney(paid.Value.Amount);
+            StatusMessage = _loc["supplier.payments.saved"] + " " + _loc.FormatMoney(recorded.Amount);
             StatusTone = StatusToneOf.Saved;
         }
         finally
