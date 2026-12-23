@@ -143,8 +143,9 @@ public sealed class PurchaseOrderWithoutServerTests
         private static ApiResult<T> Refuse<T>() =>
             ApiResult<T>.Fail(new ApiErrorBody("NO_SERVER", "This test has no server.", null), 503);
 
-        public Task<ApiResult<IReadOnlyList<SupplierDto>>> GetSuppliersAsync(string? query, CancellationToken cancellationToken) =>
-            Task.FromResult(Refuse<IReadOnlyList<SupplierDto>>());
+        public Task<ApiResult<IReadOnlyList<Pharmacy.Desktop.Core.Modules.Purchasing.SupplierDto>>> GetSuppliersAsync(
+            string? query, CancellationToken cancellationToken) =>
+            Task.FromResult(Refuse<IReadOnlyList<Pharmacy.Desktop.Core.Modules.Purchasing.SupplierDto>>());
 
         public Task<ApiResult<IReadOnlyList<PurchaseOrderDto>>> GetOrdersAsync(OrderFilter filter, CancellationToken cancellationToken) =>
             Task.FromResult(Refuse<IReadOnlyList<PurchaseOrderDto>>());
