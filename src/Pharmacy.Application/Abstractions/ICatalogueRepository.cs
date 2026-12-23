@@ -33,6 +33,13 @@ public interface ICatalogueRepository
     /// </summary>
     Task<MinimumStockResult> SetMinimumStockAsync(Guid productId, decimal minimum, Guid userId,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// This branch's credit ledger, line by line. The receivables screen ages it here so a terminal with no
+    /// server can still say who owes what.
+    /// </summary>
+    Task<IReadOnlyList<ReceivableLedgerLine>> GetReceivableLinesAsync(Guid branchId,
+        CancellationToken cancellationToken);
 }
 
 public sealed record MinimumStockResult(bool Success, decimal MinimumStock, int RowVersion, string? ErrorCode = null,

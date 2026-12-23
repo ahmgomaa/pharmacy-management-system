@@ -121,6 +121,18 @@ public sealed class EfCatalogueRepository(PmsDbContext db) : ICatalogueRepositor
             """).ToListAsync(cancellationToken);
     }
 
+    public async Task<IReadOnlyList<ReceivableLedgerLine>> GetReceivableLinesAsync(Guid branchId,
+        CancellationToken cancellationToken) =>
+        await db.Database.SqlQuery<ReceivableLedgerLine>($"""
+            SELECT l.customer_id AS "CustomerId", c.customer_code AS "CustomerCode", c.full_name AS "FullName",
+                   c.phone AS "Phone", c.credit_limit AS "CreditLimit", c.is_blacklisted AS "IsBlacklisted",
+                   l.entry_date AS "EntryDate", l.debit AS "Debit", l.credit AS "Credit"
+            FROM customer_ledger l
+            JOIN customers c ON c.id = l.customer_id
+            WHERE c.deleted_at IS NULL AND l.branch_id = {branchId}
+            ORDER BY l.customer_id, l.entry_date, l.id
+            """).ToListAsync(cancellationToken);
+
     public async Task<CatalogueProduct?> GetProductAsync(Guid productId, CancellationToken cancellationToken) =>
         await db.Database.SqlQuery<CatalogueProduct>($"""
             SELECT id AS "Id", sku AS "Sku", name_en AS "NameEn", name_ar AS "NameAr", generic_name AS "GenericName",
