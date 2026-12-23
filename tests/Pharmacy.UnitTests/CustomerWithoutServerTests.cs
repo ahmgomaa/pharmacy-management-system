@@ -19,13 +19,13 @@ namespace Pharmacy.UnitTests;
 public sealed class CustomerWithoutServerTests
 {
     private static (CustomerEditViewModel Editor, FakeCustomers Store) Editor(string name = "New Customer",
-        decimal creditLimit = 0m, CustomerDto? existing = null)
+        decimal creditLimit = 0m, CustomerDto? existing = null, FakeCustomers? store = null)
     {
         var loc = new Loc();
         loc.SetLanguage(false);
         var client = new DemoApiClient();
         var session = new SessionContext { UserId = Guid.NewGuid(), BranchId = Guid.NewGuid() };
-        var store = new FakeCustomers();
+        store ??= new FakeCustomers();
         var gateway = new CustomerGateway(client, () => store, session);
         var editor = new CustomerEditViewModel(client, loc, existing, null, gateway) { Name = name, CreditLimit = creditLimit };
         return (editor, store);
@@ -49,6 +49,7 @@ public sealed class CustomerWithoutServerTests
     {
         var (editor, store) = Editor("Second Mona");
         store.Seed("CUS-00001", "First Mona");
+        editor.Code = "CUS-00001";
 
         Assert.False(await editor.SaveAsync());
 
@@ -59,7 +60,7 @@ public sealed class CustomerWithoutServerTests
     [Fact]
     public async Task An_edit_only_lands_on_the_row_version_it_was_loaded_from()
     {
-        var (_, store) = Editor();
+        var store = new FakeCustomers();
         var seeded = store.Seed("CUS-00001", "Mona Adel");
         var loaded = new CustomerDto(seeded.Id, seeded.CustomerCode, seeded.FullName, null, null, 0m, true,
             seeded.RowVersion);
@@ -67,7 +68,7 @@ public sealed class CustomerWithoutServerTests
         // Somebody else saved the row between this screen's load and its save.
         store.SaveDirect(seeded.Id, "Mona Adel Hassan");
 
-        var (editor, _) = Editor(existing: loaded);
+        var (editor, _) = Editor(existing: loaded, store: store);
         editor.Name = "Mona A. Hassan";
 
         Assert.False(await editor.SaveAsync());
@@ -77,12 +78,12 @@ public sealed class CustomerWithoutServerTests
     [Fact]
     public async Task An_edit_that_matches_the_row_version_is_written_and_bumps_it()
     {
-        var (_, store) = Editor();
+        var store = new FakeCustomers();
         var seeded = store.Seed("CUS-00001", "Mona Adel");
         var loaded = new CustomerDto(seeded.Id, seeded.CustomerCode, seeded.FullName, null, null, 0m, true,
             seeded.RowVersion);
 
-        var (editor, _) = Editor(existing: loaded);
+        var (editor, _) = Editor(existing: loaded, store: store);
         editor.Name = "Mona Adel Hassan";
         editor.Phone = "01001234567";
 

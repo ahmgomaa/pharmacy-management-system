@@ -1,3 +1,4 @@
+using Pharmacy.Application.Abstractions;
 using Pharmacy.Desktop.Core.Infrastructure;
 using Pharmacy.Desktop.Core.Localization;
 using Pharmacy.Desktop.Core.Modules.Customers;
@@ -61,8 +62,11 @@ public sealed class CustomersViewModelTests
     {
         var loc = new Loc();
         loc.SetLanguage(false);
-        var client = new SlowSaveClient();
-        var editor = new CustomerEditViewModel(client, loc);
+        var client = new DemoApiClient();
+        var store = new SlowCustomerStore();
+        var gateway = new Pharmacy.Desktop.Core.Data.CustomerGateway(client, () => store,
+            new Pharmacy.Desktop.Core.Data.SessionContext { UserId = Guid.NewGuid(), BranchId = Guid.NewGuid() });
+        var editor = new CustomerEditViewModel(client, loc, null, null, gateway);
         editor.Name = "Mona Salah";
 
         var first = editor.SaveAsync();
@@ -70,9 +74,23 @@ public sealed class CustomersViewModelTests
 
         Assert.False(second);
 
-        client.Pending.SetResult(ApiResult<CustomerDto>.Ok(
-            new CustomerDto(Guid.NewGuid(), "CUS-001", "Mona Salah", "01000000000", null, 0m, true, 1), 201));
+        store.Pending.SetResult(CustomerSaveResult.Ok(
+            new CustomerSaved(Guid.NewGuid(), "CUS-001", "Mona Salah", "01000000000", null, 0m, true, 1, false)));
         Assert.True(await first, editor.StatusMessage);
+    }
+
+    /// <summary>A store whose save does not come back until the test says so.</summary>
+    private sealed class SlowCustomerStore : ICustomerWriteRepository
+    {
+        public TaskCompletionSource<CustomerSaveResult> Pending { get; } =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public Task<CustomerSaveResult> SaveAsync(CustomerSaveRequest request, Guid userId,
+            CancellationToken cancellationToken = default) => Pending.Task;
+
+        public Task<CustomerReceiptResult> TakePaymentAsync(CustomerReceiptRequest request,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(CustomerReceiptResult.Fail("NOT_USED", "Not used by this test.", 400));
     }
 
     [Fact]
