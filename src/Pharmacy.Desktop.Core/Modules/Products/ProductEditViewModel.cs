@@ -418,6 +418,8 @@ public sealed class ProductEditViewModel : ObservableObject
                     return false;
                 }
 
+                // status-tone: refusals only - every message this screen writes is a refusal or a warning, which is the
+                // tone these have always been drawn in; a save or a note must name its tone instead of relying on this.
                 StatusMessage = string.Equals(result.Error?.Code, "ROW_VERSION_CONFLICT", StringComparison.OrdinalIgnoreCase)
                     ? _loc["product.error.conflict"]
                     : result.Error?.Message ?? _loc["product.error.save"];

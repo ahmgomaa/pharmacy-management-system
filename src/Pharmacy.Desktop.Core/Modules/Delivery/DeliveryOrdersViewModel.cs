@@ -241,6 +241,8 @@ public sealed class DeliveryOrdersViewModel : ObservableObject
 
                 _counts = new DeliveryOrderCountsDto(localCounts.Pending, localCounts.OutForDelivery,
                     localCounts.Delivered);
+                // status-tone: refusals only - every message this screen writes is a refusal or a warning, which is the
+                // tone these have always been drawn in; a save or a note must name its tone instead of relying on this.
                 StatusMessage = null;
                 Selected = null;
                 OnPropertyChanged(nameof(PendingLabel));

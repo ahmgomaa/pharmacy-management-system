@@ -226,6 +226,7 @@ public sealed class DayCloseViewModel : ObservableObject
         try
         {
             var name = "day-close-" + _report.BusinessDate.ToString("yyyy-MM-dd") + ".csv";
+            StatusTone = StatusToneOf.Info;
             StatusMessage = await _output.ExportAsync(name, DayCloseWriter.Csv(_report), CancellationToken.None)
                 ? _loc["dayclose.exported"]
                 : _loc["dayclose.failed"];
@@ -247,6 +248,7 @@ public sealed class DayCloseViewModel : ObservableObject
         try
         {
             var name = _loc["dayclose.title"] + " " + _report.BusinessDate.ToString("yyyy-MM-dd");
+            StatusTone = StatusToneOf.Info;
             StatusMessage = await _output.PrintAsync(name, DayCloseWriter.Render(_report, _loc), CancellationToken.None)
                 ? _loc["dayclose.printed"]
                 : _loc["dayclose.failed"];

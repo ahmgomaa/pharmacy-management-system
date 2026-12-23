@@ -132,7 +132,7 @@
                 BorderBrush="{StaticResource OutlineVariantBrush}" BorderThickness="1"
                 Visibility="{Binding HasStatus, Converter={StaticResource BoolToVisibility}}">
             <TextBlock Text="{Binding StatusMessage}" TextWrapping="Wrap"
-                       Foreground="{StaticResource OnSurfaceBrush}" />
+                       Foreground="{Binding StatusTone, Converter={StaticResource StatusToneToBrush}}" />
         </Border>
     </Grid>
 </UserControl>

@@ -237,6 +237,8 @@ public sealed class ProductImportViewModel : ObservableObject
     }
 
     /// <summary>Lets the view report a file that was saved, or why it could not be.</summary>
+    // status-tone: refusals only - every message this screen writes is a refusal or a warning, which is the
+    // tone these have always been drawn in; a save or a note must name its tone instead of relying on this.
     public void SetStatus(string message) => StatusMessage = message;
 
     public void SetFile(string path)

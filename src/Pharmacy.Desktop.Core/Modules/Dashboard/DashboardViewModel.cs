@@ -178,6 +178,8 @@ public sealed class DashboardViewModel : ObservableObject
                 failures++;
             }
 
+            // status-tone: refusals only - every message this screen writes is a refusal or a warning, which is the
+            // tone these have always been drawn in; a save or a note must name its tone instead of relying on this.
             StatusMessage = failures > 0 ? _loc["dashboard.failedLoad"] : null;
             var now = DateTime.Now;
             UpdatedLabel = _loc.FormatDate(now) + " " + now.ToString("HH:mm", CultureInfo.InvariantCulture);

@@ -205,6 +205,7 @@ public sealed class ExpiryViewModel : ObservableObject
             return;
         }
 
+        StatusTone = StatusToneOf.Saved;
         StatusMessage = $"{_loc["expiry.quarantined"]} {row.ItemName} · {row.BatchNumber}";
         await LoadAsync();
     }
@@ -226,6 +227,7 @@ public sealed class ExpiryViewModel : ObservableObject
             return;
         }
 
+        StatusTone = StatusToneOf.Saved;
         StatusMessage = $"{_loc["expiry.released"]} {row.ItemName} · {row.BatchNumber}";
         await LoadAsync();
     }
@@ -251,6 +253,7 @@ public sealed class ExpiryViewModel : ObservableObject
             return;
         }
 
+        StatusTone = StatusToneOf.Saved;
         StatusMessage = $"{_loc["expiry.draftReturn"]} {result.Value.ReturnNumber} · {row.ItemName} · {row.BatchNumber} · {row.OnHand:0.###}. {_loc["expiry.draftReturnHint"]}";
     }
 
@@ -269,6 +272,7 @@ public sealed class ExpiryViewModel : ObservableObject
         var batch = new BatchDto(row.BatchId, row.ProductId, row.BatchNumber, row.ExpiryDate, row.Status, row.OnHand, row.UnitCost);
 
         StockCountHandoff.Pending = new PendingBatchCount(product, batch);
+        StatusTone = StatusToneOf.Info;
         StatusMessage = $"{_loc["expiry.countOpened"]} {row.ItemName} · {row.BatchNumber}";
         _navigate?.Invoke("inventory.count");
         return Task.CompletedTask;
