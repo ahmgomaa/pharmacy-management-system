@@ -954,24 +954,34 @@ public static class ScreenshotHarness
         var probeCatalogue = new Pharmacy.Desktop.Core.Data.CatalogueGateway(
             () => new Pharmacy.Infrastructure.Persistence.EfCatalogueRepository(AppHost.Database.CreateContext()),
             AppHost.Session);
-        var localProducts = await probeCatalogue.SearchProductsAsync("para", 5, CancellationToken.None);
-        var localCustomers = await probeCatalogue.SearchCustomersAsync(null, 200, CancellationToken.None);
+        // A database that answered is the answer, even when it answered with nothing: falling back to the
+        // server there would make the frame a reason for the program to reach for one, which is the thing this
+        // probe is meant to stop doing. Only a copy with no database at all asks a server.
+        var hasDatabase = probeCatalogue.HasDatabase;
+        var localProducts = hasDatabase
+            ? await probeCatalogue.SearchProductsAsync("para", 5, CancellationToken.None)
+            : null;
+        var localCustomers = hasDatabase
+            ? await probeCatalogue.SearchCustomersAsync(null, 200, CancellationToken.None)
+            : null;
         var hasSomethingToSell = localProducts is { Count: > 0 };
         var hasSomebodyToOwe = localCustomers is { Count: > 0 };
-        if (localProducts is null || localCustomers is null)
+        if (!hasDatabase)
         {
             var tillProbe = await apiClient.GetPageAsync("para", 1, 5, CancellationToken.None);
             var customerProbe = await apiClient.GetCustomersAsync(null, CancellationToken.None);
-            hasSomethingToSell = hasSomethingToSell || tillProbe.Value is { Items.Count: > 0 };
-            hasSomebodyToOwe = hasSomebodyToOwe || customerProbe.Value is { Count: > 0 };
+            hasSomethingToSell = tillProbe.Value is { Items.Count: > 0 };
+            hasSomebodyToOwe = customerProbe.Value is { Count: > 0 };
         }
 
         if (!hasSomethingToSell || !hasSomebodyToOwe)
         {
             File.AppendAllText(Path.Combine(directory, "timings.log"),
                 "04b-sale-credit-limit-en.png\tskipped, nothing to sell or nobody to owe it: products "
-                + (localProducts?.Count.ToString() ?? "no database") + ", customers "
-                + (localCustomers?.Count.ToString() ?? "no database") + Environment.NewLine);
+                + (localProducts?.Count.ToString() ?? probeCatalogue.UnavailableReason ?? "no database")
+                + ", customers "
+                + (localCustomers?.Count.ToString() ?? probeCatalogue.UnavailableReason ?? "no database")
+                + Environment.NewLine);
         }
         else
         {
@@ -1400,7 +1410,8 @@ public static class ScreenshotHarness
             : statementRows.Count > 0 ? ToCustomerDto(statementRows[0]) : null;
         if (statementCustomer is not null)
         {
-            var statementEditor = new CustomerEditViewModel(apiClient, loc, statementCustomer);
+            var statementEditor = new CustomerEditViewModel(apiClient, loc, statementCustomer,
+                statementCatalogue);
             statementEditor.TabIndex = 4;
             // Awaited, not blocked on: the statement reads the terminal's database, and waiting on that task
             // from the dispatcher thread deadlocks it. This line never ran before - the customer it needs was
