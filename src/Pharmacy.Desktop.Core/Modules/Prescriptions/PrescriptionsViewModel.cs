@@ -374,10 +374,19 @@ public sealed class PrescriptionsViewModel : ObservableObject
             return;
         }
 
-        var result = await _apiClient.DispensePrescriptionAsync(Selected.Id, receiptSales[0].Id, CancellationToken.None);
-        if (!result.IsSuccess || result.Value is null)
+        // The dispense itself runs in this terminal: the sale link, the quantities, the stock the lines came
+        // from, the refill counter and the controlled register all move in one transaction inside
+        // EfPrescriptionDispenseRepository, which is the same code the API runs. The screen used to post to the
+        // server, so an installed terminal could take a patient's money and then not dispense the prescription
+        // it had just been paid for.
+        var dispensed = _prescriptions is { } prescriptions
+            ? await prescriptions.DispenseAsync(Selected.Id, receiptSales[0].Id, CancellationToken.None)
+            : await _apiClient.DispensePrescriptionAsync(Selected.Id, receiptSales[0].Id, CancellationToken.None);
+        if (!dispensed.IsSuccess || dispensed.Value is null)
         {
-            SetError(DescribeError(result.Error));
+            // Loudly, and with the reason: "no in-process path" tells a pharmacist nothing they can act on.
+            SetError("This terminal could not dispense " + Selected.PrescriptionNumber + ": " +
+                DescribeError(dispensed.Error) + " Nothing was dispensed.");
             return;
         }
 

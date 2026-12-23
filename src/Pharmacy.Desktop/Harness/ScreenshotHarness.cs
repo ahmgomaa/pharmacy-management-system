@@ -2203,8 +2203,34 @@ public static class ScreenshotHarness
             dayWalk.Add($"shift\tstatus {shift.Status}, opening {shift.OpeningLabel}, opened by {shift.OpenedByLabel}");
         }, keepOpen: true);
 
+        // The day sells what the prescription says. A dispense is checked against the receipt it is paid on -
+        // every line on the cart must be on the prescription and nothing may exceed what was prescribed - so a
+        // till that sold some other item would be refused at the dispense, and rightly.
+        Guid? dayPrescriptionId = null;
+        var dayPrescriptionItems = new List<string>();
+
         await RenderAsync(dayWindow, 1280, 760, Path.Combine(directory, "51-day-2-sale-en.png"), async () =>
         {
+            dayNavigation.Select("clinical.prescriptions");
+            if (dayNavigation.CurrentContent is PrescriptionsView { DataContext: PrescriptionsViewModel rx })
+            {
+                await rx.LoadAsync();
+                var chosen = rx.Prescriptions.FirstOrDefault(row => row.IsDispensable);
+                if (chosen is not null)
+                {
+                    rx.Selected = chosen;
+                    await rx.LoadItemsAsync(force: true);
+                    dayPrescriptionId = chosen.Id;
+                    dayPrescriptionItems.AddRange(rx.Items.Select(item => item.Sku));
+                    dayWalk.Add($"prescription\t{chosen.PrescriptionNumber} ({chosen.Status}), " +
+                        $"{rx.Items.Count} item(s) on it: " + string.Join(", ", rx.Items.Select(item => item.Sku)));
+                }
+                else
+                {
+                    dayWalk.Add("prescription\tnone on this database is dispensable");
+                }
+            }
+
             dayNavigation.Select("sales.pos");
             if (dayNavigation.CurrentContent is not SaleView { DataContext: SaleViewModel sale })
             {
@@ -2213,16 +2239,27 @@ public static class ScreenshotHarness
             }
 
             await sale.EnsureShiftAsync();
-            sale.SearchText = "para";
-            await sale.SearchAsync();
-            var item = sale.Results.FirstOrDefault(row => row.Sku == "SEED-1") ?? sale.Results.FirstOrDefault();
-            if (item is null)
+            foreach (var sku in dayPrescriptionItems)
             {
-                dayWalk.Add("sale\tno catalogue item to sell");
+                sale.SearchText = sku;
+                await sale.SearchAsync();
+                var item = sale.Results.FirstOrDefault(row =>
+                    string.Equals(row.Sku, sku, StringComparison.OrdinalIgnoreCase));
+                if (item is null)
+                {
+                    dayWalk.Add($"sale\t{sku} is not in the till's catalogue");
+                    continue;
+                }
+
+                await sale.AddProductAsync(item);
+            }
+
+            if (sale.Cart.Count == 0)
+            {
+                dayWalk.Add("sale\tthe cart is empty, so there is nothing to pay for");
                 return;
             }
 
-            await sale.AddProductAsync(item);
             sale.PaymentMethod = "CASH";
             sale.Tendered = 500m;
             if (CaptureTrades)
@@ -2230,7 +2267,7 @@ public static class ScreenshotHarness
                 await ConfirmAndPayAsync(sale);
             }
 
-            dayWalk.Add($"sale\t{item.Sku} for cash, receipt {LastSavedInvoice ?? "(not posted)"}");
+            dayWalk.Add($"sale\t{sale.Cart.Count} line(s) for cash, receipt {LastSavedInvoice ?? "(not posted)"}");
         }, keepOpen: true);
 
         await RenderAsync(dayWindow, 1280, 760, Path.Combine(directory, "52-day-3-dispense-en.png"), async () =>
@@ -2243,7 +2280,8 @@ public static class ScreenshotHarness
             }
 
             await prescriptions.LoadAsync();
-            var dispensable = prescriptions.Prescriptions.FirstOrDefault(row => row.IsDispensable)
+            var dispensable = prescriptions.Prescriptions.FirstOrDefault(row => row.Id == dayPrescriptionId)
+                ?? prescriptions.Prescriptions.FirstOrDefault(row => row.IsDispensable)
                 ?? prescriptions.Prescriptions.FirstOrDefault();
             if (dispensable is null)
             {
