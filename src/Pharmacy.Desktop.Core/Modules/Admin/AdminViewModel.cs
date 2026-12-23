@@ -250,7 +250,8 @@ public sealed class AdminViewModel : ObservableObject
         }
     }
 
-    public string RolePermissionCountLabel => RolePermissions.Count + " " + _loc["admin.roles.permissionCount"];
+    public string RolePermissionCountLabel =>
+        _loc.Counted(RolePermissions.Count, "admin.roles.permissionCount", "admin.roles.permissionCountOne");
 
     public SystemSettingDto? SelectedSetting
     {
@@ -693,7 +694,8 @@ public sealed class AdminViewModel : ObservableObject
         OnPropertyChanged(nameof(PrinterCountLabel));
     }
 
-    public string PrinterCountLabel => Printers.Count + " " + _loc["admin.printer.installed"];
+    public string PrinterCountLabel =>
+        _loc.Counted(Printers.Count, "admin.printer.installed", "admin.printer.installedOne");
 
     /// <summary>
     /// Fills the six rows from a stored layout. A stored layout that does not carry all six fields is

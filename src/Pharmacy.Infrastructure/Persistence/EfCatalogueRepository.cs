@@ -236,6 +236,19 @@ public sealed class EfCatalogueRepository(PmsDbContext db) : ICatalogueRepositor
             ORDER BY b.expiration_date, b.batch_number
             """).ToListAsync(cancellationToken);
 
+    public async Task<IReadOnlyList<CatalogueMovement>> GetMovementsAsync(Guid productId, Guid branchId, int limit,
+        CancellationToken cancellationToken) =>
+        await db.Database.SqlQuery<CatalogueMovement>($"""
+            SELECT m.created_at AS "At", m.movement_type AS "MovementType",
+                   m.quantity_change::numeric AS "QuantityChange", b.batch_number AS "BatchNumber",
+                   m.reference_type AS "ReferenceType", m.reference_id AS "ReferenceId"
+            FROM stock_movements m
+            JOIN batches b ON b.id = m.batch_id
+            WHERE b.medicine_id = {productId} AND m.branch_id = {branchId}
+            ORDER BY m.created_at DESC, m.id DESC
+            LIMIT {Math.Clamp(limit, 1, 200)}
+            """).ToListAsync(cancellationToken);
+
     /// <summary>
     /// The highest numeric suffix on the codes with this prefix, not the last row inserted: an item
     /// added out of order must not hand out a code that is already printed on a label.

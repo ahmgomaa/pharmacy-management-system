@@ -6,6 +6,13 @@ namespace Pharmacy.Desktop.Core.Localization;
 
 public sealed class Loc : ObservableObject
 {
+    /// <summary>
+    /// "1 items" reads as a bug to the person looking at it, and it is one. A count of exactly one uses the
+    /// singular sentence; every other count uses the plural. Both languages, one place.
+    /// </summary>
+    public string Counted(int count, string pluralKey, string singularKey) =>
+        count == 1 ? "1 " + this[singularKey] : count.ToString(CultureInfo.InvariantCulture) + " " + this[pluralKey];
+
     public static Loc Instance { get; } = new();
 
     private static readonly Dictionary<string, (string Ar, string En)> Strings = new()
@@ -67,6 +74,7 @@ public sealed class Loc : ObservableObject
         ["backup.last"] = ("آخر نسخة", "Last backup"),
         ["backup.size"] = ("الحجم", "Size"),
         ["backup.copies"] = ("نسخة", "copies"),
+        ["backup.copiesOne"] = ("نسخة واحدة", "copy"),
         ["backup.refresh"] = ("تحديث F5", "Refresh F5"),
         ["backup.run"] = ("نسخ الآن F9", "Back up now F9"),
         ["backup.restore"] = ("استعادة F8", "Restore F8"),
@@ -110,6 +118,7 @@ public sealed class Loc : ObservableObject
         ["medicines.page"] = ("صفحة", "Page"),
         ["medicines.of"] = ("من", "of"),
         ["medicines.items"] = ("صنف", "items"),
+        ["medicines.itemsOne"] = ("صنف واحد", "item"),
         ["medicines.prev"] = ("السابق", "Previous"),
         ["medicines.next"] = ("التالي", "Next"),
         ["medicines.readonly"] = ("عرض فقط", "Read only"),
@@ -768,6 +777,13 @@ public sealed class Loc : ObservableObject
         ["supplier.payments.failed"] = ("تعذر تنفيذ العملية.", "The operation could not be completed."),
         ["supplier.payments.hint"] = ("F2 بحث · F5 تحديث · F9 تسجيل الدفعة", "F2 search · F5 refresh · F9 record payment"),
         ["column.movement"] = ("الحركة", "Movement"),
+        ["products.movements"] = ("حركة المخزون", "movements"),
+        ["products.movementsOne"] = ("حركة واحدة", "movement"),
+        ["column.movementWhen"] = ("التاريخ", "When"),
+        ["column.movementType"] = ("النوع", "Type"),
+        ["column.movementQty"] = ("الكمية", "Qty"),
+        ["column.movementBatch"] = ("الباتش", "Batch"),
+        ["column.movementReference"] = ("المرجع", "Reference"),
         ["column.amount"] = ("المبلغ", "Amount"),
         ["column.note"] = ("البيان", "Note"),
         ["column.time"] = ("الوقت", "Time"),
@@ -863,6 +879,7 @@ public sealed class Loc : ObservableObject
         ["stockcount.addItem"] = ("إضافة الصنف", "Add item"),
         ["stockcount.lines"] = ("أصناف الجرد", "Count lines"),
         ["stockcount.items"] = ("سطر", "lines"),
+        ["stockcount.itemsOne"] = ("سطر واحد", "line"),
         ["stockcount.systemTotal"] = ("رصيد النظام", "System total"),
         ["stockcount.countedTotal"] = ("إجمالي المعدود", "Counted total"),
         ["stockcount.differenceTotal"] = ("صافي الفرق", "Net difference"),
@@ -1138,7 +1155,9 @@ public sealed class Loc : ObservableObject
         ["prescription.refresh"] = ("تحديث F5", "Refresh F5"),
         ["prescription.none"] = ("لا توجد وصفة مختارة", "No prescription selected"),
         ["prescription.count"] = ("وصفة", "prescriptions"),
+        ["prescription.countOne"] = ("وصفة واحدة", "prescription"),
         ["prescription.itemsUnit"] = ("صنف", "items"),
+        ["prescription.itemsUnitOne"] = ("صنف واحد", "item"),
         ["prescription.hint"] = ("F2 بحث · F5 تحديث · F9 صرف الفاتورة على الوصفة",
                                   "F2 search · F5 refresh · F9 dispense the receipt against the prescription"),
         ["prescription.patient"] = ("المريض", "Patient"),
@@ -1191,6 +1210,7 @@ public sealed class Loc : ObservableObject
         ["prescription.register.from"] = ("من", "From"),
         ["prescription.register.to"] = ("إلى", "To"),
         ["prescription.register.count"] = ("قيد", "entries"),
+        ["prescription.register.countOne"] = ("قيد واحد", "entry"),
         ["prescription.register.quantity"] = ("إجمالي الكمية", "Total units"),
         ["prescription.register.empty"] = ("لا توجد قيود في هذا النطاق.", "No entries in this range."),
         ["prescription.register.hint"] = ("سجل غير قابل للتعديل أو الحذف", "The register cannot be edited or deleted"),
@@ -1382,6 +1402,7 @@ public sealed class Loc : ObservableObject
         ["admin.roles.readonly"] = ("الأدوار للعرض فقط: لا يوجد مسار للكتابة في الخادم.", "Roles are read only: the server has no write route for them."),
         ["admin.roles.permissions"] = ("صلاحيات الدور", "Role permissions"),
         ["admin.roles.permissionCount"] = ("صلاحية", "permissions"),
+        ["admin.roles.permissionCountOne"] = ("صلاحية واحدة", "permission"),
         ["admin.roles.column.name"] = ("الدور", "Role"),
         ["admin.roles.column.description"] = ("الوصف", "Description"),
         ["admin.roles.column.readOnly"] = ("ثابت", "Built in"),
@@ -1433,6 +1454,7 @@ public sealed class Loc : ObservableObject
         ["admin.tab.updates"] = ("التحديثات والخصوصية", "Updates and privacy"),
         ["admin.printer.label"] = ("طابعة الملصقات", "Label printer"),
         ["admin.printer.installed"] = ("طابعة مثبتة", "printers"),
+        ["admin.printer.installedOne"] = ("طابعة واحدة مثبتة", "printer installed"),
         ["admin.printer.choose"] = ("اختيار", "Choose"),
         ["admin.printer.refresh"] = ("تحديث القائمة", "Refresh list"),
         ["admin.printer.none"] = ("لم تُحدد", "Not set"),

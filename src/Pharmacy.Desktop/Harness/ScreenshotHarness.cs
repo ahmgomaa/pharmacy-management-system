@@ -2207,6 +2207,7 @@ public static class ScreenshotHarness
         // every line on the cart must be on the prescription and nothing may exceed what was prescribed - so a
         // till that sold some other item would be refused at the dispense, and rightly.
         Guid? dayPrescriptionId = null;
+        var daySaleId = Guid.Empty;
         var dayPrescriptionItems = new List<string>();
 
         await RenderAsync(dayWindow, 1280, 760, Path.Combine(directory, "51-day-2-sale-en.png"), async () =>
@@ -2313,11 +2314,105 @@ public static class ScreenshotHarness
             // A prescription is dispensed against the receipt the patient paid on: the sale above is that
             // receipt, and without one there is nothing to dispense against.
             prescriptions.ReceiptNo = LastSavedInvoice ?? string.Empty;
+
+            // What a step claims is not what a step did. The dispense is judged by the rows it changes in this
+            // database - the quantity on the prescription, the link to the sale - measured before and after,
+            // because a status line that is not flagged as an error once read "The receipt was dispensed
+            // again" while the frame showed a refusal, and the log called that a success.
+            async Task<(decimal Dispensed, int Links)> DispenseStateAsync(Guid prescriptionId, Guid saleId)
+            {
+                await using var stateDb = AppHost.Database.CreateContext();
+                var dispensed = await stateDb.Database.SqlQuery<decimal>($"""
+                    SELECT coalesce(sum(dispensed_quantity), 0)::numeric AS "Value"
+                    FROM prescription_items WHERE prescription_id = {prescriptionId}
+                    """).SingleAsync();
+                var links = await stateDb.Database.SqlQuery<int>($"""
+                    SELECT count(*)::int AS "Value" FROM sale_prescriptions
+                    WHERE prescription_id = {prescriptionId} AND sale_id = {saleId}
+                    """).SingleAsync();
+                return (dispensed, links);
+            }
+
+            var receiptSaleId = Guid.Empty;
+            await using (var saleDb = AppHost.Database.CreateContext())
+            {
+                receiptSaleId = await saleDb.Database
+                    .SqlQuery<Guid>($"SELECT id AS \"Value\" FROM sales WHERE invoice_number = {prescriptions.ReceiptNo}")
+                    .FirstOrDefaultAsync();
+            }
+
+            daySaleId = receiptSaleId;
+            var before = await DispenseStateAsync(dispensable.Id, receiptSaleId);
             await prescriptions.DispenseAsync();
-            dayWalk.Add($"dispense\t{prescriptions.Selected?.Status ?? "-"} against {LastSavedInvoice ?? "(no receipt)"}: " +
-                (prescriptions.StatusIsError
-                    ? "refused - " + prescriptions.StatusMessage
-                    : "dispensed"));
+            var after = await DispenseStateAsync(dispensable.Id, receiptSaleId);
+
+            var dispensedNow = after.Links > before.Links && after.Dispensed > before.Dispensed;
+            dayWalk.Add($"dispense\t{dispensable.PrescriptionNumber} against {prescriptions.ReceiptNo}: " +
+                $"dispensed {before.Dispensed:0.###} -> {after.Dispensed:0.###}, links {before.Links} -> {after.Links}, " +
+                (dispensedNow ? "DISPENSED" : "NOT DISPENSED") + " - screen says: " +
+                (prescriptions.StatusMessage ?? "(nothing)"));
+        }, keepOpen: true);
+
+        // The ledger behind the dispense: the movement the sale left on that item's batch, what took it, and
+        // the shelf it left. A dispense that completes and leaves the wrong movement is the failure that
+        // matters most here, so the frame shows the row rather than the pane's summary of it.
+        await RenderAsync(dayWindow, 1280, 760, Path.Combine(directory, "52b-day-3-dispense-ledger-en.png"), async () =>
+        {
+            var sku = dayPrescriptionItems.FirstOrDefault();
+            dayNavigation.Select("catalog.products");
+            if (dayNavigation.CurrentContent is not ProductsView { DataContext: ProductsViewModel ledger })
+            {
+                dayWalk.Add("ledger\tthe products screen did not open");
+                return;
+            }
+
+            ledger.SearchText = sku ?? string.Empty;
+            await ledger.LoadAsync();
+            var row = ledger.Products.FirstOrDefault(product =>
+                    string.Equals(product.Sku, sku, StringComparison.OrdinalIgnoreCase))
+                ?? ledger.Products.FirstOrDefault();
+            if (row is null)
+            {
+                dayWalk.Add($"ledger\t{sku} is not in the catalogue");
+                return;
+            }
+
+            ledger.Selected = row;
+            await ledger.LoadBatchesAsync();
+            dayWalk.Add($"ledger\t{row.Sku} on hand {row.OnHand:0.###}, {ledger.Movements.Count} movement(s): " +
+                string.Join("; ", ledger.Movements.Take(3).Select(movement =>
+                    $"{movement.MovementType} {movement.QuantityChange:0.###} {movement.BatchNumber}")));
+
+            // The sale wrote the movement and the dispense recorded the clinical fact. One movement per unit
+            // that leaves the shelf is the design, so the two have to agree: the quantity the sale took off the
+            // batch is the quantity the dispense recorded, on that batch. A dispense that completed against the
+            // wrong movement is the failure this frame exists to catch, so a disagreement fails the run.
+            if (dayPrescriptionId is { } prescriptionId && daySaleId != Guid.Empty)
+            {
+                await using var proofDb = AppHost.Database.CreateContext();
+                var moved = await proofDb.Database.SqlQuery<decimal>($"""
+                    SELECT coalesce(sum(-m.quantity_change), 0)::numeric AS "Value" FROM stock_movements m
+                    WHERE m.reference_type = 'SALE' AND m.reference_id = {daySaleId} AND m.movement_type = 'SALE'
+                    """).SingleAsync();
+                var recorded = await proofDb.Database.SqlQuery<decimal>($"""
+                    SELECT coalesce(sum(dispensed_quantity), 0)::numeric AS "Value" FROM prescription_items
+                    WHERE prescription_id = {prescriptionId}
+                    """).SingleAsync();
+                var batches = await proofDb.Database.SqlQuery<string>($"""
+                    SELECT DISTINCT b.batch_number AS "Value" FROM stock_movements m
+                    JOIN batches b ON b.id = m.batch_id
+                    WHERE m.reference_type = 'SALE' AND m.reference_id = {daySaleId}
+                    """).ToListAsync();
+                var agree = moved == recorded;
+                dayWalk.Add($"ledger\tmoved off the shelf {moved:0.###} on batch(es) {string.Join(", ", batches)}; " +
+                    $"the dispense recorded {recorded:0.###}: " + (agree ? "AGREE" : "DISAGREE"));
+                if (!agree)
+                {
+                    throw new InvalidOperationException(
+                        "The sale moved " + moved + " units off the shelf and the dispense recorded " + recorded +
+                        ": one movement per unit that leaves the shelf is the design, and these do not agree.");
+                }
+            }
         }, keepOpen: true);
 
         await RenderAsync(dayWindow, 1280, 760, Path.Combine(directory, "53-day-4-shift-close-en.png"), async () =>
@@ -2336,13 +2431,34 @@ public static class ScreenshotHarness
                 return;
             }
 
-            // The drawer is counted, not assumed: the count is what the shift expects, so a variance here is
-            // the program's own arithmetic disagreeing with itself and the frame says so.
-            var counted = shift.Shift.ExpectedClosingAmount ?? shift.Shift.ExpectedCash;
+            // The drawer is counted, not copied. The harness adds up what it can see itself - the float, the
+            // cash the shift took, the money the drawer paid out - and enters that. If the program's own
+            // expected figure disagrees, the frame shows a variance, which is a real result and not a failure
+            // to hide. Copying the expected amount would make a variance impossible.
+            decimal counted;
+            await using (var drawerDb = AppHost.Database.CreateContext())
+            {
+                var shiftId = shift.Shift.Id;
+                var cashTaken = await drawerDb.Database.SqlQuery<decimal>($"""
+                    SELECT coalesce(sum(amount), 0)::numeric AS "Value" FROM sale_payments
+                    WHERE cash_session_id = {shiftId} AND payment_method = 'CASH'
+                    """).SingleAsync();
+                var paidOut = await drawerDb.Database.SqlQuery<decimal>($"""
+                    SELECT coalesce(sum(CASE WHEN movement_type IN ('CUSTOMER_RECEIPT', 'ADJUSTMENT') THEN amount
+                                             WHEN movement_type IN ('CASH_REFUND', 'EXPENSE', 'SUPPLIER_PAYMENT') THEN -amount
+                                             ELSE 0 END), 0)::numeric AS "Value"
+                    FROM cash_movements WHERE cash_session_id = {shiftId}
+                    """).SingleAsync();
+                counted = shift.Shift.OpeningAmount + cashTaken + paidOut;
+                dayWalk.Add($"shift close\tcounted by the harness: float {shift.Shift.OpeningAmount:0.00} + " +
+                    $"cash taken {cashTaken:0.00} + movements {paidOut:0.00} = {counted:0.00}; " +
+                    $"the shift expected {shift.Shift.ExpectedClosingAmount ?? shift.Shift.ExpectedCash:0.00}");
+            }
+
             shift.ClosingAmount = counted;
             var closed = await shift.CloseAsync();
-            dayWalk.Add($"shift close\tcounted {counted:0.00}, closed: {closed}" +
-                (closed ? ", status " + shift.Status : " - " + shift.StatusMessage));
+            dayWalk.Add($"shift close\tclosed: {closed}" +
+                (closed ? ", status " + shift.Status + ", counted " + counted.ToString("0.00") : " - " + shift.StatusMessage));
             await shift.LoadAsync();
         }, keepOpen: true);
 

@@ -216,6 +216,26 @@ public sealed class CatalogueGateway(Func<ICatalogueRepository>? repositoryFacto
         }
     }
 
+    /// <summary>The ledger behind one item: what moved its stock, how much, and on which batch.</summary>
+    public async Task<IReadOnlyList<CatalogueMovement>?> GetMovementsAsync(Guid productId, Guid branchId, int limit,
+        CancellationToken cancellationToken)
+    {
+        if (repositoryFactory is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            return await repositoryFactory().GetMovementsAsync(productId, branchId, limit, cancellationToken);
+        }
+        catch (Exception exception)
+        {
+            UnavailableReason = exception.GetBaseException().Message;
+            return null;
+        }
+    }
+
     public async Task<IReadOnlyList<CatalogueBatch>?> GetBatchesAsync(Guid productId, Guid branchId,
         CancellationToken cancellationToken)
     {

@@ -179,7 +179,7 @@ public sealed class BackupViewModel : ObservableObject
         }
     }
 
-    public string CountLabel => Backups.Count + " " + _loc["backup.copies"];
+    public string CountLabel => _loc.Counted(Backups.Count, "backup.copies", "backup.copiesOne");
 
     public void Pick() 
     {

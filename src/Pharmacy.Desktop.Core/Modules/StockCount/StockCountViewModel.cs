@@ -308,7 +308,7 @@ public sealed class StockCountViewModel : ObservableObject
 
     public int VarianceCount => Lines.Count(line => line.Difference != 0);
 
-    public string CountLabel => LineCount + " " + _loc["stockcount.items"];
+    public string CountLabel => _loc.Counted(LineCount, "stockcount.items", "stockcount.itemsOne");
 
     public string SystemTotalLabel => FormatQuantity(SystemTotal);
 

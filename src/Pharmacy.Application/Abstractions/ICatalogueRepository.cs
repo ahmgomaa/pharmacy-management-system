@@ -27,6 +27,14 @@ public interface ICatalogueRepository
     Task<IReadOnlyList<CatalogueBatch>> GetBatchesAsync(Guid productId, Guid branchId, CancellationToken cancellationToken);
 
     /// <summary>
+    /// The stock movements behind one item on this branch, newest first: what took the stock or brought it,
+    /// how much, and which batch it moved on. The ledger is written by every write in the program and had no
+    /// screen that showed it, so a pharmacist could see a shelf change and never why.
+    /// </summary>
+    Task<IReadOnlyList<CatalogueMovement>> GetMovementsAsync(Guid productId, Guid branchId, int limit,
+        CancellationToken cancellationToken);
+
+    /// <summary>
     /// Items matching what was typed, for the screen that has to name a medicine before it can prescribe or
     /// receive one. The fields are the ones the prescription dialog reads: the code, both names, the price, and
     /// whether the medicine is prescription-only or controlled.
@@ -88,6 +96,9 @@ public sealed record CatalogueProduct(Guid Id, string Sku, string NameEn, string
 
 public sealed record CatalogueBatch(Guid Id, Guid ProductId, string BatchNumber, DateOnly ExpiryDate, string Status,
     decimal OnHand, decimal UnitCost);
+
+public sealed record CatalogueMovement(DateTimeOffset At, string MovementType, decimal QuantityChange,
+    string BatchNumber, string ReferenceType, Guid ReferenceId);
 
 public sealed record CatalogueConsumption(Guid ProductId, string Sku, string NameAr, string NameEn,
     decimal Units30, decimal Units90, decimal PerDay30, decimal PerDay90, DateTimeOffset? LastSaleDate,
