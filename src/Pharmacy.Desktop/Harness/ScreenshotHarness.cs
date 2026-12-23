@@ -2070,7 +2070,17 @@ public static class ScreenshotHarness
                 window.UpdateLayout();
             }
 
-            RenderElement((FrameworkElement)window.Content, width, height, path, window.Background);
+            // A window with no content is a shell that never built, and the null reference it used to throw
+            // said nothing about which screen or why. Name it.
+            if (window.Content is not FrameworkElement content)
+            {
+                throw new InvalidOperationException(
+                    $"The {window.GetType().Name} behind {screen} had no content, so the shell never built: the " +
+                    $"window was {(window.IsLoaded ? "loaded" : "never loaded")} and its data context was " +
+                    $"{(window.DataContext is null ? "null" : window.DataContext.GetType().Name)}.");
+            }
+
+            RenderElement(content, width, height, path, window.Background);
             if (!keepOpen)
             {
                 window.Close();
