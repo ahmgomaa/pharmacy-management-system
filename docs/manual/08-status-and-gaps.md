@@ -55,6 +55,14 @@ is never written, so no prescription or supplier invoice has a scanned copy.
 - **Insurance, loyalty, e-invoicing, serialised traceability, label templates, stock reservations, lost
   sales, drawer handovers, approval requests, notifications.** Tables exist, code does not.
 - **A second branch.** The schema supports it; nothing creates one.
+- **A dispense that moves stock by itself.** Stock leaves the shelf when the medicine is paid for, so the
+  sale writes the movement and the dispense records the clinical fact - the prescription, its lines, the
+  refill count, the batch on the sale line, and the register entry when the medicine is controlled. There is
+  exactly one movement per unit that leaves the shelf, and a second one from the dispense would double-count
+  every dispensed sale. The case this leaves open: a prescription dispensed with **no paid sale** - insurance,
+  a free clinic, a replacement - has no sale to take the stock, so that path would have to move it itself and
+  today nothing does. It is not built because no such path exists yet; when one is added it owns its own
+  movement, and `EfPrescriptionDispenseRepository` is where it belongs.
 - **A quick-PIN lock screen** (the login screen's lock is not built).
 - **The single-exe build** (7.3).
 - **A working management side on an installed machine** — the largest item, and the one a pharmacist

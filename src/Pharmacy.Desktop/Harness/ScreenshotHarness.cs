@@ -2179,6 +2179,7 @@ public static class ScreenshotHarness
         // every line on the cart must be on the prescription and nothing may exceed what was prescribed - so a
         // till that sold some other item would be refused at the dispense, and rightly.
         Guid? dayPrescriptionId = null;
+        var daySaleId = Guid.Empty;
         var dayPrescriptionItems = new List<string>();
 
         await RenderAsync(dayWindow, 1280, 760, Path.Combine(directory, "51-day-2-sale-en.png"), async () =>
@@ -2312,6 +2313,7 @@ public static class ScreenshotHarness
                     .FirstOrDefaultAsync();
             }
 
+            daySaleId = receiptSaleId;
             var before = await DispenseStateAsync(dispensable.Id, receiptSaleId);
             await prescriptions.DispenseAsync();
             var after = await DispenseStateAsync(dispensable.Id, receiptSaleId);
@@ -2352,6 +2354,37 @@ public static class ScreenshotHarness
             dayWalk.Add($"ledger\t{row.Sku} on hand {row.OnHand:0.###}, {ledger.Movements.Count} movement(s): " +
                 string.Join("; ", ledger.Movements.Take(3).Select(movement =>
                     $"{movement.MovementType} {movement.QuantityChange:0.###} {movement.BatchNumber}")));
+
+            // The sale wrote the movement and the dispense recorded the clinical fact. One movement per unit
+            // that leaves the shelf is the design, so the two have to agree: the quantity the sale took off the
+            // batch is the quantity the dispense recorded, on that batch. A dispense that completed against the
+            // wrong movement is the failure this frame exists to catch, so a disagreement fails the run.
+            if (dayPrescriptionId is { } prescriptionId && daySaleId != Guid.Empty)
+            {
+                await using var proofDb = AppHost.Database.CreateContext();
+                var moved = await proofDb.Database.SqlQuery<decimal>($"""
+                    SELECT coalesce(sum(-m.quantity_change), 0)::numeric AS "Value" FROM stock_movements m
+                    WHERE m.reference_type = 'SALE' AND m.reference_id = {daySaleId} AND m.movement_type = 'SALE'
+                    """).SingleAsync();
+                var recorded = await proofDb.Database.SqlQuery<decimal>($"""
+                    SELECT coalesce(sum(dispensed_quantity), 0)::numeric AS "Value" FROM prescription_items
+                    WHERE prescription_id = {prescriptionId}
+                    """).SingleAsync();
+                var batches = await proofDb.Database.SqlQuery<string>($"""
+                    SELECT DISTINCT b.batch_number AS "Value" FROM stock_movements m
+                    JOIN batches b ON b.id = m.batch_id
+                    WHERE m.reference_type = 'SALE' AND m.reference_id = {daySaleId}
+                    """).ToListAsync();
+                var agree = moved == recorded;
+                dayWalk.Add($"ledger\tmoved off the shelf {moved:0.###} on batch(es) {string.Join(", ", batches)}; " +
+                    $"the dispense recorded {recorded:0.###}: " + (agree ? "AGREE" : "DISAGREE"));
+                if (!agree)
+                {
+                    throw new InvalidOperationException(
+                        "The sale moved " + moved + " units off the shelf and the dispense recorded " + recorded +
+                        ": one movement per unit that leaves the shelf is the design, and these do not agree.");
+                }
+            }
         }, keepOpen: true);
 
         await RenderAsync(dayWindow, 1280, 760, Path.Combine(directory, "53-day-4-shift-close-en.png"), async () =>
