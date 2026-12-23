@@ -232,6 +232,10 @@ public sealed class Loc : ObservableObject
         ["import.held"] = ("محتجز حتى تؤكد", "Held until you confirm"),
         ["import.confirm"] = ("سيُضاف {1} صنفاً من {0}. الصفوف التي بها خطأ ({2}) لن تُضاف. هل تريد المتابعة؟",
                                    "This will add {1} items from {0}. Rows with errors ({2}) are not added. Continue?"),
+        // One row is a different sentence in both languages, and "This will add 1 items" reads as a bug to
+        // the person deciding whether to commit the import.
+        ["import.confirmOne"] = ("سيُضاف صنف واحد من {0}. الصفوف التي بها خطأ ({2}) لن تُضاف. هل تريد المتابعة؟",
+                                   "This will add 1 item from {0}. Rows with errors ({2}) are not added. Continue?"),
         ["import.confirmYes"] = ("نعم، استورد", "Yes, import"),
         ["column.company"] = ("الشركة", "Company"),
         ["column.row"] = ("الصف", "Row"),
