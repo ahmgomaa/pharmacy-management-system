@@ -106,8 +106,10 @@ public sealed class EfItemImportWriter(PmsDbContext db) : IItemImportWriter
             }
 
             // The row's own savepoint: the inserts inside it are all or nothing, and a failure rolls back to
-            // here rather than taking the batch with it.
-            var savepoint = $"import_row_{row.RowNumber}";
+            // here rather than taking the batch with it. PostgreSQL does not accept a parameter for an
+            // identifier, so the name is not built from anything in the file: it is the loop's own counter,
+            // checked against the shape a savepoint name may have before it reaches the statement.
+            var savepoint = SavepointName(index);
             await db.Database.ExecuteSqlRawAsync($"SAVEPOINT {savepoint}", cancellationToken);
             try
             {
@@ -137,6 +139,19 @@ public sealed class EfItemImportWriter(PmsDbContext db) : IItemImportWriter
         return new ItemImportBatch(from, inBatch, next, next < rows.Count, added, skipped, failed,
             failures.Take(200).ToList(), conflicts.Count, conflicts, withPackSize, needsPackSize, singleContainers,
             packRows.Take(200).ToList(), needsRows.Take(200).ToList());
+    }
+
+    /// <summary>
+    /// A savepoint name made only of the loop's own counter: letters, digits and underscores, never anything a
+    /// file could put there. PostgreSQL takes no parameter for an identifier, so this is the one place a name
+    /// has to be built into the statement - and it is built from a number the importer owns.
+    /// </summary>
+    private static string SavepointName(int index)
+    {
+        var name = "import_row_" + index.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        return name.All(character => char.IsAsciiLetterOrDigit(character) || character == '_')
+            ? name
+            : throw new InvalidOperationException("A savepoint name may only contain letters, digits and underscores.");
     }
 
     private async Task AddAsync(ImportRow row, Guid taxRateId, Guid branchId, Guid userId, CancellationToken cancellationToken)
