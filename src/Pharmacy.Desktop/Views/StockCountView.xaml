@@ -109,13 +109,13 @@
                                         <Style TargetType="TextBlock">
                                             <Setter Property="Foreground" Value="{StaticResource OnSurfaceVariantBrush}" />
                                             <Style.Triggers>
-                                                <DataTrigger Binding="{Binding StatusTone}" Value="counting">
+                                                <DataTrigger Binding="{Binding SheetStatusTone}" Value="counting">
                                                     <Setter Property="Foreground" Value="{StaticResource InfoBrush}" />
                                                 </DataTrigger>
-                                                <DataTrigger Binding="{Binding StatusTone}" Value="pending">
+                                                <DataTrigger Binding="{Binding SheetStatusTone}" Value="pending">
                                                     <Setter Property="Foreground" Value="{StaticResource StockLowBrush}" />
                                                 </DataTrigger>
-                                                <DataTrigger Binding="{Binding StatusTone}" Value="posted">
+                                                <DataTrigger Binding="{Binding SheetStatusTone}" Value="posted">
                                                     <Setter Property="Foreground" Value="{StaticResource StockOkBrush}" />
                                                 </DataTrigger>
                                             </Style.Triggers>

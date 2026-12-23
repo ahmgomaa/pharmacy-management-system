@@ -206,7 +206,7 @@ public sealed class StockCountViewModel : ObservableObject
             if (SetProperty(ref _status, value))
             {
                 OnPropertyChanged(nameof(StatusLabel));
-                OnPropertyChanged(nameof(StatusTone));
+                OnPropertyChanged(nameof(SheetStatusTone));
                 OnPropertyChanged(nameof(IsPosted));
                 OnPropertyChanged(nameof(IsPendingApproval));
                 OnPropertyChanged(nameof(CanApprove));
@@ -231,7 +231,12 @@ public sealed class StockCountViewModel : ObservableObject
         _ => _loc["stockcount.status.none"]
     };
 
-    public string StatusTone => IsSheetCounting ? "counting" : Status.ToUpperInvariant() switch
+    /// <summary>
+    /// The colour of the sheet's status badge. It used to be called StatusTone, which is the name the status
+    /// line's tone has on the base view model: the two are different things, and the message's tone could not
+    /// be set at all while this one held the name.
+    /// </summary>
+    public string SheetStatusTone => IsSheetCounting ? "counting" : Status.ToUpperInvariant() switch
     {
         "COUNTING" or "OPEN" => "counting",
         "PENDING_APPROVAL" => "pending",
@@ -982,7 +987,7 @@ public sealed class StockCountViewModel : ObservableObject
             RaiseTotals();
             OnPropertyChanged(nameof(IsSheetCounting));
             OnPropertyChanged(nameof(StatusLabel));
-            OnPropertyChanged(nameof(StatusTone));
+            OnPropertyChanged(nameof(SheetStatusTone));
         }
     }
 
@@ -1009,7 +1014,7 @@ public sealed class StockCountViewModel : ObservableObject
     {
         OnPropertyChanged(nameof(IsSheetCounting));
         OnPropertyChanged(nameof(StatusLabel));
-        OnPropertyChanged(nameof(StatusTone));
+        OnPropertyChanged(nameof(SheetStatusTone));
         OnPropertyChanged(nameof(LineCount));
         OnPropertyChanged(nameof(IsEmpty));
         OnPropertyChanged(nameof(CountLabel));
