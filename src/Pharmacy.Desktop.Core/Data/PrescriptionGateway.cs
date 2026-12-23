@@ -325,8 +325,14 @@ public sealed class PrescriptionGateway(IApiClient apiClient, Func<PmsDbContext>
         }
         catch (Exception exception)
         {
+            // The controlled register is the record the law asks for, and it is this terminal's. Answering it
+            // from a server copy when the local read failed is how a register comes back empty, or from
+            // another shop's database, while the screen looks like it worked.
             UnavailableReason = "the database did not answer: " + exception.GetBaseException().Message;
-            return await apiClient.GetControlledRegisterAsync(query, from, to, cancellationToken);
+            return ApiResult<IReadOnlyList<ControlledRegisterEntryDto>>.Fail(
+                new ApiErrorBody("READ_FAILED",
+                    Unavailable.Sentence(UnavailableReason)
+                    ?? "The controlled register could not be read.", null), 503);
         }
     }
 
@@ -470,8 +476,15 @@ public sealed class PrescriptionGateway(IApiClient apiClient, Func<PmsDbContext>
         }
         catch (Exception exception)
         {
+            // The prescription is written and committed before the read-back inside this try, so a failure
+            // here does not mean nothing was written - and retrying it against the server is how the same
+            // prescription gets written twice. Unknown is the honest answer, and the screen's job is to send
+            // the pharmacist to the patient's list rather than to the save button again.
             UnavailableReason = "the database did not answer: " + exception.GetBaseException().Message;
-            return AsDetail(await apiClient.CreatePrescriptionAsync(write, cancellationToken));
+            return ApiResult<PrescriptionDetailDto>.Fail(
+                new ApiErrorBody("OUTCOME_UNKNOWN",
+                    "The prescription may already be saved: the write reached the terminal's own database and "
+                    + "the answer was lost. Check the patient's prescriptions before saving it again.", null), 500);
         }
     }
 

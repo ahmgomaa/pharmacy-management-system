@@ -38,8 +38,13 @@ public static class NoServerAnswer
         var body = JsonSerializer.Serialize(new
         {
             code = Code,
-            message = "The program could not reach its server, and this screen has no in-process path yet: " + path,
-            messageAr = "البرنامج مش قادر يوصل للسيرفر، والشاشة دي لسه مالهاش طريق مباشر لقاعدة البيانات."
+            // What this actually knows: the server did not answer. It does not know that the screen has no
+            // in-process path - the settings screen had one and it threw on a column that does not exist, and
+            // this sentence told everyone the path was missing, which is why a wrong column survived an
+            // afternoon looking like a server problem.
+            message = "The program could not reach its server, and this request could not be answered from its own "
+                + "database either: " + path,
+            messageAr = "البرنامج مش قادر يوصل للسيرفر، والطلب ده متجاوبش من قاعدة البيانات بتاعته كمان."
         });
 
         return new HttpResponseMessage(HttpStatusCode.ServiceUnavailable)

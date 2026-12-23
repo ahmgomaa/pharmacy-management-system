@@ -185,6 +185,7 @@ public sealed class PrescriptionsViewModel : ObservableObject
 
     public string CountLabel => _loc.Counted(Prescriptions.Count, "prescription.count", "prescription.countOne");
 
+    /// <summary>One item is "1 item", not "1 items": the frame read "1 items" and nobody had to guess.</summary>
     public string ItemsLabel => _loc.Counted(Items.Count, "prescription.itemsUnit", "prescription.itemsUnitOne");
 
     public string DispensedLabel => Items.Count(item => item.DispensedQuantity > 0) + "/" + Items.Count;
