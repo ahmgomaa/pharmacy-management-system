@@ -127,6 +127,19 @@ public sealed class LocalBackupGateway(EmbeddedEngine engine) : IBackupGateway
         }
 
         var file = checkedFile.Value!;
+
+        // The restore replaces tables the program itself may still be holding open, and a restore that waits on
+        // a lock the pharmacist's own screen holds never finishes. Their connections are told to go first.
+        await engine.RunToolAsync("psql.exe",
+            new[]
+            {
+                "-w", "-h", "127.0.0.1", "-p", engine.Settings.Port.ToString(), "-U", "postgres", "-d", "postgres",
+                "-tAc",
+                "select count(pg_terminate_backend(pid)) from pg_stat_activity where datname = 'pms' " +
+                "and pid <> pg_backend_pid()"
+            },
+            cancellationToken);
+
         var restore = await engine.RunToolAsync(
             "pg_restore.exe",
             new[]
