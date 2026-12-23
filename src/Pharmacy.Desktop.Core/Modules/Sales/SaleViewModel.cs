@@ -267,6 +267,7 @@ public sealed class SaleViewModel : ObservableObject
             {
                 OnPropertyChanged(nameof(Change));
                 OnPropertyChanged(nameof(ChangeLabel));
+                OnPropertyChanged(nameof(ConfirmChangeLabel));
             }
         }
     }
@@ -772,7 +773,9 @@ public sealed class SaleViewModel : ObservableObject
 
     public string ConfirmTotalLabel => _loc.FormatMoney(Total);
 
-    public string ConfirmChangeLabel => _loc.FormatMoney(Math.Max(0m, Tendered - Total));
+    // The band and the strip must agree: a band that clamps a short tender to 0.00 tells the pharmacist
+    // the sale is settled when the drawer is still short.
+    public string ConfirmChangeLabel => _loc.FormatMoney(Change);
 
     /// <summary>
     /// F10 or Esc on a document saves it - but only after the OK. Called before the OK, it puts the total on the
@@ -1156,6 +1159,10 @@ public sealed class SaleViewModel : ObservableObject
         OnPropertyChanged(nameof(TotalLabel));
         OnPropertyChanged(nameof(Change));
         OnPropertyChanged(nameof(ChangeLabel));
+        // The band that asks for the OK shows the money too: a stale label there asks the pharmacist to
+        // confirm a number the cart no longer holds, which is the same lie as posting it.
+        OnPropertyChanged(nameof(ConfirmTotalLabel));
+        OnPropertyChanged(nameof(ConfirmChangeLabel));
         OnPropertyChanged(nameof(DiscPercentLabel));
         SyncPercentFromDiscount();
         OnPropertyChanged(nameof(TotalUnits));
