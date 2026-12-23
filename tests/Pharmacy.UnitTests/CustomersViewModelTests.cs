@@ -13,11 +13,17 @@ public sealed class CustomersViewModelTests
         return new CustomersViewModel(new DemoApiClient(), loc);
     }
 
-    private static CustomerEditViewModel CreateEditor(CustomerDto? customer = null)
+    /// <summary>
+    /// An editor wired the way the screen is: its save goes to the terminal's own store, not to a server.
+    /// </summary>
+    private static CustomerEditViewModel CreateEditor(CustomerDto? customer = null, FakeCustomers? store = null)
     {
         var loc = new Loc();
         loc.SetLanguage(false);
-        return new CustomerEditViewModel(new DemoApiClient(), loc, customer);
+        var client = new DemoApiClient();
+        var gateway = new Pharmacy.Desktop.Core.Data.CustomerGateway(client, () => store ?? new FakeCustomers(),
+            new Pharmacy.Desktop.Core.Data.SessionContext { UserId = Guid.NewGuid(), BranchId = Guid.NewGuid() });
+        return new CustomerEditViewModel(client, loc, customer, null, gateway);
     }
 
     /// <summary>A client that always fails, so a test can see what a failed load does to the screen.</summary>
@@ -259,16 +265,22 @@ public sealed class CustomersViewModelTests
         var loc = new Loc();
         loc.SetLanguage(false);
         var existing = (await client.GetCustomersAsync(null, CancellationToken.None)).Value![0];
-        var editor = new CustomerEditViewModel(client, loc, existing)
+        // The terminal holds the row the editor loaded, so the save lands on the version it was given.
+        var store = new FakeCustomers();
+        var row = store.Seed(existing.CustomerCode, existing.FullName);
+        var loaded = new CustomerDto(row.Id, row.CustomerCode, row.FullName, null, null, 0m, true, row.RowVersion);
+        var gateway = new Pharmacy.Desktop.Core.Data.CustomerGateway(client, () => store,
+            new Pharmacy.Desktop.Core.Data.SessionContext { UserId = Guid.NewGuid(), BranchId = Guid.NewGuid() });
+        var editor = new CustomerEditViewModel(client, loc, loaded, null, gateway)
         {
             Name = "New Name",
             CreditLimit = 900m
         };
 
         Assert.True(await editor.SaveAsync());
-        Assert.Equal(existing.CustomerCode, editor.Code);
+        Assert.Equal(loaded.CustomerCode, editor.Code);
         Assert.Equal("New Name", editor.Name);
-        Assert.Equal(existing.RowVersion + 1, editor.RowVersion);
+        Assert.Equal(loaded.RowVersion + 1, editor.RowVersion);
     }
 
     [Fact]

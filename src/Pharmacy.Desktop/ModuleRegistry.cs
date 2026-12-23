@@ -100,6 +100,13 @@ public static class ModuleRegistry
             {
                 DataContext = SaleScreen()
             }));
+        // The customers screen's writes: the same tables the API writes, in process, so a customer saved on
+        // this terminal is a customer the till can find at the counter.
+        Pharmacy.Desktop.Core.Data.CustomerGateway CustomerGatewayForScreen() =>
+            new(apiClient,
+                () => new Pharmacy.Infrastructure.Persistence.EfCustomerWriteRepository(AppHost.Database.CreateContext()),
+                AppHost.Session);
+
         Pharmacy.Desktop.Core.Data.PrescriptionGateway PrescriptionGateway() =>
             new(apiClient, () => AppHost.Database.CreateContext(), AppHost.Session);
 
@@ -171,10 +178,16 @@ public static class ModuleRegistry
         navigation.Register(new ScreenDefinition("inventory.consumption", "menu.shortageRates",
             () => new ConsumptionRatesView { DataContext = new ConsumptionRatesViewModel(apiClient, loc, CatalogueGateway()) }));
         navigation.Register(new ScreenDefinition("customers.master", "menu.customers",
-            () => new CustomersView { DataContext = new CustomersViewModel(apiClient, loc, CatalogueGateway()) }));
+            () => new CustomersView
+            {
+                DataContext = new CustomersViewModel(apiClient, loc, CatalogueGateway(), CustomerGatewayForScreen())
+            }));
 
         navigation.Register(new ScreenDefinition("customers.receivables", "menu.receivables",
-            () => new ReceivablesView { DataContext = new ReceivablesViewModel(apiClient, loc, CatalogueGateway()) }));
+            () => new ReceivablesView
+            {
+                DataContext = new ReceivablesViewModel(apiClient, loc, CatalogueGateway(), CustomerGatewayForScreen())
+            }));
 
         navigation.Register(new ScreenDefinition("delivery.orders", "menu.delivery",
             () => new DeliveryOrdersView

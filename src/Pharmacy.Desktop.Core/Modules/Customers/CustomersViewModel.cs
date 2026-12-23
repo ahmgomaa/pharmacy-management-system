@@ -10,6 +10,8 @@ public sealed class CustomersViewModel : ObservableObject, IDisposable
 {
     private readonly IApiClient _apiClient;
     private readonly Pharmacy.Desktop.Core.Data.CatalogueGateway? _catalogue;
+    // The customer's write, in process: a save that cannot be written here is refused.
+    private readonly Pharmacy.Desktop.Core.Data.CustomerGateway? _gateway;
     private readonly Loc _loc;
     private string _searchText = string.Empty;
     private string? _statusMessage;
@@ -17,11 +19,13 @@ public sealed class CustomersViewModel : ObservableObject, IDisposable
     private CustomerRow? _selected;
     private readonly PropertyChangedEventHandler _languageHandler;
 
-    public CustomersViewModel(IApiClient apiClient, Loc loc, Pharmacy.Desktop.Core.Data.CatalogueGateway? catalogue = null)
+    public CustomersViewModel(IApiClient apiClient, Loc loc, Pharmacy.Desktop.Core.Data.CatalogueGateway? catalogue = null,
+        Pharmacy.Desktop.Core.Data.CustomerGateway? gateway = null)
     {
         _apiClient = apiClient;
         _loc = loc;
         _catalogue = catalogue;
+        _gateway = gateway;
 
         Customers = new ObservableCollection<CustomerRow>();
         // The labels come out of Loc, so a language switch has to re-raise them; the rows carry their own.
@@ -184,7 +188,7 @@ public sealed class CustomersViewModel : ObservableObject, IDisposable
 
     public void NewCustomer()
     {
-        var editor = new CustomerEditViewModel(_apiClient, _loc, null, _catalogue);
+        var editor = new CustomerEditViewModel(_apiClient, _loc, null, _catalogue, _gateway);
         editor.Saved += saved => { _ = LoadAsync(); };
         EditRequested?.Invoke(editor);
     }
@@ -196,7 +200,7 @@ public sealed class CustomersViewModel : ObservableObject, IDisposable
             return;
         }
 
-        var editor = new CustomerEditViewModel(_apiClient, _loc, _selected.Customer, _catalogue);
+        var editor = new CustomerEditViewModel(_apiClient, _loc, _selected.Customer, _catalogue, _gateway);
         editor.Saved += saved => { _ = LoadAsync(); };
         EditRequested?.Invoke(editor);
     }

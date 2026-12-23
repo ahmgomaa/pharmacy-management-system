@@ -6,11 +6,14 @@ namespace Pharmacy.UnitTests;
 
 public sealed class ReceivablesViewModelTests
 {
-    private static ReceivablesViewModel Create(bool arabic = false)
+    private static ReceivablesViewModel Create(bool arabic = false, FakeCustomers? store = null)
     {
         var loc = new Loc();
         loc.SetLanguage(arabic);
-        return new ReceivablesViewModel(new DemoApiClient(), loc);
+        var client = new DemoApiClient();
+        var gateway = new Pharmacy.Desktop.Core.Data.CustomerGateway(client, () => store ?? new FakeCustomers(),
+            new Pharmacy.Desktop.Core.Data.SessionContext { UserId = Guid.NewGuid(), BranchId = Guid.NewGuid() });
+        return new ReceivablesViewModel(client, loc, null, gateway);
     }
 
     [Fact]
@@ -103,8 +106,14 @@ public sealed class ReceivablesViewModelTests
     [Fact]
     public async Task Taking_a_payment_reports_it_and_keeps_the_method()
     {
-        var viewModel = Create();
+        var store = new FakeCustomers();
+        var viewModel = Create(store: store);
         await viewModel.LoadAsync();
+
+        // The terminal holds the account the screen is showing, owing what the screen says it owes.
+        var shown = viewModel.Customers[0];
+        store.Seed(shown.Code, shown.Name, owes: shown.Balance, id: shown.CustomerId);
+
         CustomerPaymentViewModel? editor = null;
         viewModel.PaymentRequested += requested => editor = requested;
 
