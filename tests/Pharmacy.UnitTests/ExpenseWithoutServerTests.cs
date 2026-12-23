@@ -127,7 +127,7 @@ public sealed class FakeExpenses : IExpenseWriteRepository
 
     public sealed record Movement(Guid ExpenseId, decimal Amount, Guid ContainerId);
 
-    public Guid CategoryId { get; } = Guid.NewGuid();
+    public Guid CategoryId { get; set; } = Guid.NewGuid();
     public Guid? DrawerId { get; set; } = Guid.NewGuid();
     public Guid? OpenShiftId { get; set; } = Guid.NewGuid();
 
