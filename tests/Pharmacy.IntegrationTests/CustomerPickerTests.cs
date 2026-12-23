@@ -32,7 +32,9 @@ public sealed class CustomerPickerTests
     {
         var id = Guid.NewGuid();
         var code = "C" + Guid.NewGuid().ToString("N")[..10];
-        var name = "Picker Customer " + code[..4];
+        // The whole code: a four-character prefix collided with an earlier run's customer and the search
+        // returned two, which is a flaky test rather than a broken till.
+        var name = "Picker Customer " + code;
         await db.Database.ExecuteSqlInterpolatedAsync($"""
             INSERT INTO customers (id, customer_code, full_name, phone, credit_limit, is_active)
             VALUES ({id}, {code}, {name}, '0100000000', {creditLimit}, TRUE)

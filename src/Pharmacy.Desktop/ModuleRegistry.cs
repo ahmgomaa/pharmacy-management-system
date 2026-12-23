@@ -228,16 +228,16 @@ public static class ModuleRegistry
             }));
 
         navigation.Register(new ScreenDefinition("basicdata.companies", "menu.basicdata.companies",
-            () => new CompaniesView { DataContext = new CompaniesViewModel(apiClient, loc) }));
+            () => new CompaniesView { DataContext = new CompaniesViewModel(BasicDataGateway(), loc) }));
         navigation.Register(new ScreenDefinition("basicdata.categories", "menu.basicdata.categories",
             () => new CategoriesView { DataContext = new CategoriesViewModel(BasicDataGateway(), loc) }));
         navigation.Register(new ScreenDefinition("basicdata.locations", "menu.basicdata.locations",
-            () => new StorageLocationsView { DataContext = new StorageLocationsViewModel(apiClient, loc) }));
+            () => new StorageLocationsView { DataContext = new StorageLocationsViewModel(BasicDataGateway(), loc) }));
         navigation.Register(new ScreenDefinition("basicdata.doctors", "menu.basicdata.doctors",
-            () => new DoctorsView { DataContext = new DoctorsViewModel(apiClient, loc) }));
+            () => new DoctorsView { DataContext = new DoctorsViewModel(BasicDataGateway(), loc) }));
         navigation.Register(new ScreenDefinition("basicdata.couriers", "menu.basicdata.couriers",
-            () => new CouriersView { DataContext = new CouriersViewModel(apiClient, loc) }));
+            () => new CouriersView { DataContext = new CouriersViewModel(BasicDataGateway(), loc) }));
         navigation.Register(new ScreenDefinition("basicdata.accounts", "menu.basicdata.accounts",
-            () => new PaymentAccountsView { DataContext = new PaymentAccountsViewModel(apiClient, loc) }));
+            () => new PaymentAccountsView { DataContext = new PaymentAccountsViewModel(BasicDataGateway(), loc) }));
     }
 }
