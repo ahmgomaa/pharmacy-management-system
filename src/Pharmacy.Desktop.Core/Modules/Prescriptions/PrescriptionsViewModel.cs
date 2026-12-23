@@ -27,10 +27,14 @@ public sealed class PrescriptionsViewModel : ObservableObject
     private StatusOption? _selectedStatus;
     private Guid? _itemsFor;
 
-    public PrescriptionsViewModel(IApiClient apiClient, Loc loc)
+    private readonly Pharmacy.Desktop.Core.Data.PrescriptionGateway? _prescriptions;
+
+    public PrescriptionsViewModel(IApiClient apiClient, Loc loc,
+        Pharmacy.Desktop.Core.Data.PrescriptionGateway? prescriptions = null)
     {
         _apiClient = apiClient;
         _loc = loc;
+        _prescriptions = prescriptions;
 
         Prescriptions = new ObservableCollection<PrescriptionDto>();
         Items = new ObservableCollection<PrescriptionItemDto>();
@@ -193,7 +197,9 @@ public sealed class PrescriptionsViewModel : ObservableObject
         try
         {
             var keep = Selected?.Id;
-            var result = await _apiClient.GetPrescriptionsAsync(SearchText, StatusFilter, CancellationToken.None);
+            var result = _prescriptions is null
+                ? await _apiClient.GetPrescriptionsAsync(SearchText, StatusFilter, CancellationToken.None)
+                : await _prescriptions.SearchAsync(SearchText, StatusFilter, 100, CancellationToken.None);
             Prescriptions.Clear();
 
             if (!result.IsSuccess || result.Value is null)
@@ -241,7 +247,11 @@ public sealed class PrescriptionsViewModel : ObservableObject
             return;
         }
 
-        var result = await _apiClient.GetPrescriptionAsync(Selected.Id, CancellationToken.None);
+        // The terminal's own copy first: the pane under the list has to fill on an installed machine, where the
+        // prescription and its lines are in the database and there is no server to ask.
+        var result = _prescriptions is { } prescriptions
+            ? await prescriptions.GetDetailAsync(Selected.Id, CancellationToken.None)
+            : await _apiClient.GetPrescriptionAsync(Selected.Id, CancellationToken.None);
         Items.Clear();
 
         if (!result.IsSuccess || result.Value is null)

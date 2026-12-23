@@ -121,6 +121,49 @@ public sealed class BasicDataGatewayTests(ApiFactory factory) : IClassFixture<Ap
         Assert.Equal("ROW_VERSION_CONFLICT", stale.Error!.Code);
     }
 
+    [Fact]
+    public async Task The_six_basic_data_screens_read_their_lists_from_the_terminal()
+    {
+        // The five lists that were still reaching the API with an empty q= - companies, shelves, doctors,
+        // couriers and the pharmacy's accounts - are drawn by screens that hold the terminal's own gateway.
+        // This is the test that keeps them there: each screen loads with a gateway and no server in sight, and
+        // the rows it draws are the rows in the table.
+        await using var db = NewContext();
+        var branchId = await db.Database.SqlQuery<Guid>(
+            $"SELECT id AS \"Value\" FROM branches WHERE is_active ORDER BY created_at, id LIMIT 1").SingleAsync();
+
+        var managerId = await NewUserAsync(db, "Manager");
+        await PermissionGrants.GrantAsync(db, managerId, "basicdata.view", "basicdata.manage");
+        var session = new SessionContext { UserId = managerId, BranchId = branchId };
+        var gateway = new InProcessBasicDataGateway(NewContext, session);
+        var loc = new Pharmacy.Desktop.Core.Localization.Loc();
+        loc.SetLanguage(false);
+
+        var companies = new CompaniesViewModel(gateway, loc);
+        var shelves = new StorageLocationsViewModel(gateway, loc);
+        var doctors = new DoctorsViewModel(gateway, loc);
+        var couriers = new CouriersViewModel(gateway, loc);
+        var accounts = new PaymentAccountsViewModel(gateway, loc);
+
+        await companies.LoadAsync();
+        await shelves.LoadAsync();
+        await doctors.LoadAsync();
+        await couriers.LoadAsync();
+        await accounts.LoadAsync();
+
+        var manufacturers = await db.Database.SqlQuery<int>(
+            $"SELECT count(*)::int AS \"Value\" FROM manufacturers").SingleAsync();
+        var locations = await db.Database.SqlQuery<int>($"""
+            SELECT count(*)::int AS "Value" FROM storage_locations WHERE branch_id = {branchId}
+            """).SingleAsync();
+
+        Assert.Equal(manufacturers, companies.Rows.Count);
+        Assert.Equal(locations, shelves.Rows.Count);
+        Assert.True(doctors.Rows.Count > 0);
+        Assert.True(couriers.Rows.Count > 0);
+        Assert.True(accounts.Rows.Count > 0);
+    }
+
     private static async Task<Guid> NewUserAsync(PmsDbContext db, string fullName)
     {
         var id = Guid.NewGuid();

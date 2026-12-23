@@ -133,6 +133,55 @@ public sealed class SaleViewModel : ObservableObject
     /// <summary>The customer a credit sale is on; null until one is picked.</summary>
     public Guid? CustomerId { get; private set; }
 
+    /// <summary>
+    /// The customer search behind the name box. It reads the terminal's database, so the till can name the
+    /// customer a credit sale is on with no server - the box used to be free text that set no customer at all,
+    /// and a credit sale was refused for a customer the cashier could see on the screen.
+    /// </summary>
+    public CustomerPickerViewModel? CustomerPicker { get; private set; }
+
+    private Pharmacy.Desktop.Core.Data.PrescriptionGateway? _prescriptions;
+    private Pharmacy.Desktop.Core.Data.CatalogueGateway? _catalogue;
+
+    /// <summary>The catalogue the till reads in process, for the credit balance behind a credit sale.</summary>
+    public void AttachCatalogue(Pharmacy.Desktop.Core.Data.CatalogueGateway catalogue) => _catalogue = catalogue;
+
+    /// <summary>The prescription search reads the terminal's database: a pharmacy has to check a prescription
+    /// at the counter with no server.</summary>
+    public void AttachPrescriptionGateway(Pharmacy.Desktop.Core.Data.PrescriptionGateway gateway) =>
+        _prescriptions = gateway;
+
+    public void AttachCustomerPicker(CustomerPickerViewModel picker)
+    {
+        CustomerPicker = picker;
+        picker.RowsChanged += () =>
+        {
+            OnPropertyChanged(nameof(CustomerPicker));
+            OnPropertyChanged(nameof(HasCustomerMatches));
+        };
+    }
+
+    public bool HasCustomerMatches => CustomerPicker is { Rows.Count: > 0 };
+
+    /// <summary>Raised by the view after a search, because the rows are filled behind its back.</summary>
+    public void CustomerMatchesChanged()
+    {
+        OnPropertyChanged(nameof(CustomerPicker));
+        OnPropertyChanged(nameof(HasCustomerMatches));
+    }
+
+    /// <summary>Takes the customer the cashier picked from the matches under the name box.</summary>
+    public bool ApplyPickedCustomer(CustomerDto? customer)
+    {
+        if (customer is null)
+        {
+            return false;
+        }
+
+        ApplyCustomer(customer);
+        return true;
+    }
+
     /// <summary>The credit the picked customer has left: limit less what is outstanding.</summary>
     public decimal? CreditAvailable
     {
@@ -160,6 +209,19 @@ public sealed class SaleViewModel : ObservableObject
 
     private async Task RefreshCreditAsync(CustomerDto customer)
     {
+        // The terminal's own ledger answers this first: a credit sale that cannot work out the credit left is
+        // refused at the counter, in front of the customer.
+        if (_catalogue is { } catalogue
+            && await catalogue.GetCustomerBalanceAsync(customer.Id, CancellationToken.None) is { } owed)
+        {
+            if (CustomerId == customer.Id)
+            {
+                CreditAvailable = customer.CreditLimit - owed;
+            }
+
+            return;
+        }
+
         var to = DateOnly.FromDateTime(DateTime.Today);
         var statement = await _apiClient.GetCustomerStatementAsync(customer.Id, to.AddDays(-365), to, CancellationToken.None);
         if (statement.IsSuccess && statement.Value is { } value && CustomerId == customer.Id)
@@ -915,7 +977,9 @@ public sealed class SaleViewModel : ObservableObject
                     .GroupBy(line => line.ProductId)
                     .Select(group => new PrescriptionCartLineInput(group.Key, group.Sum(line => line.Units)))
                     .ToList();
-                var check = await _apiClient.ValidatePrescriptionAsync(attached.Id, cartLines, CancellationToken.None);
+                var check = _prescriptions is null
+                    ? await _apiClient.ValidatePrescriptionAsync(attached.Id, cartLines, CancellationToken.None)
+                    : await _prescriptions.ValidateAsync(attached.Id, cartLines, CancellationToken.None);
                 if (!check.IsSuccess)
                 {
                     StatusMessage = _loc["sale.prescriptionCheckFailed"] + " " + DescribeError(check.Error);
@@ -951,7 +1015,9 @@ public sealed class SaleViewModel : ObservableObject
 
             if (_prescription is { } dispensed)
             {
-                var dispense = await _apiClient.DispensePrescriptionAsync(dispensed.Id, result.Value.Id, CancellationToken.None);
+                var dispense = _prescriptions is null
+                    ? await _apiClient.DispensePrescriptionAsync(dispensed.Id, result.Value.Id, CancellationToken.None)
+                    : await _prescriptions.DispenseAsync(dispensed.Id, result.Value.Id, CancellationToken.None);
                 StatusMessage = dispense.IsSuccess
                     ? StatusMessage + " · " + _loc["sale.prescriptionAttached"] + " " + dispensed.PrescriptionNumber
                     : StatusMessage + " · " + _loc["sale.dispenseFailed"] + " " + DescribeError(dispense.Error);
@@ -1187,7 +1253,9 @@ public sealed class SaleViewModel : ObservableObject
             return false;
         }
 
-        var found = await _apiClient.GetPrescriptionsAsync(term, null, CancellationToken.None);
+        var found = _prescriptions is null
+            ? await _apiClient.GetPrescriptionsAsync(term, null, CancellationToken.None)
+            : await _prescriptions.SearchAsync(term, null, 20, CancellationToken.None);
         if (!found.IsSuccess || found.Value is null)
         {
             StatusMessage = DescribeError(found.Error);

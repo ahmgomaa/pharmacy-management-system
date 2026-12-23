@@ -1186,6 +1186,14 @@ public sealed partial class ApiClient : IApiClient
     public async Task<ApiResult<ImportPreviewDto>> ImportPreviewAsync(string filePath, string barcodePolicy,
         CancellationToken cancellationToken)
     {
+        // A path the pharmacist typed that is not there has to come back as a sentence on the screen. It used
+        // to throw out of the window and take the capture with it.
+        if (!File.Exists(filePath))
+        {
+            return ApiResult<ImportPreviewDto>.Fail(
+                new ApiErrorBody("FILE_NOT_FOUND", "The file was not found: " + filePath, null), 404);
+        }
+
         using var content = ImportForm(filePath, barcodePolicy);
         var response = await SendAsync(HttpMethod.Post, "/products/import/preview", content, cancellationToken);
         if (!response.IsSuccessStatusCode)
@@ -2128,7 +2136,7 @@ public sealed partial class ApiClient : IApiClient
     public static System.Collections.Concurrent.ConcurrentBag<string> UnreachableCalls { get; } = new();
 
     /// <summary>What a screen says when the program cannot reach its server at all.</summary>
-    public const string NoServerCode = "NO_SERVER";
+    public const string NoServerCode = NoServerAnswer.Code;
 
     private async Task<HttpResponseMessage> SendAsync(HttpMethod method, string path, object? body, CancellationToken cancellationToken)
     {
@@ -2148,33 +2156,7 @@ public sealed partial class ApiClient : IApiClient
             request.Content = JsonContent.Create(body, options: JsonOptions);
         }
 
-        try
-        {
-            return await httpClient.SendAsync(request, cancellationToken);
-        }
-        catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException)
-        {
-            // A machine with no server used to throw out of the screen and take the window with it. The call
-            // becomes an answer the screen already knows how to show, and the path is recorded so the capture
-            // can say which screens still need a server.
-            UnreachableCalls.Add(method + " " + path);
-            return NoServerResponse(path);
-        }
-    }
-
-    private static HttpResponseMessage NoServerResponse(string path)
-    {
-        var body = System.Text.Json.JsonSerializer.Serialize(new
-        {
-            code = NoServerCode,
-            message = "The program could not reach its server, and this screen has no in-process path yet: " + path,
-            messageAr = "البرنامج مش قادر يوصل للسيرفر، والشاشة دي لسه مالهاش طريق مباشر لقاعدة البيانات."
-        }, JsonOptions);
-
-        return new HttpResponseMessage(System.Net.HttpStatusCode.ServiceUnavailable)
-        {
-            Content = new StringContent(body, System.Text.Encoding.UTF8, "application/json")
-        };
+        return await NoServerAnswer.SendAsync(httpClient, request, method, path, cancellationToken);
     }
 
     private static ShiftDto ReadShift(JsonElement element) => new(

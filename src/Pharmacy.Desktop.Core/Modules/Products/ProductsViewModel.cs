@@ -119,6 +119,11 @@ public sealed class ProductsViewModel : ObservableObject
                     SelectedTitle = string.Empty;
                     SelectedPriceChange = string.Empty;
                     NotifyBatchHint();
+
+                    // Nothing is selected, so there is nothing to read. Starting a read here anyway raced the
+                    // one already in flight and dereferenced the cleared row: the products frame in the capture
+                    // threw and drew blank.
+                    return;
                 }
 
                 _ = LoadBatchesAsync();
@@ -142,6 +147,19 @@ public sealed class ProductsViewModel : ObservableObject
     private async Task LoadLastPriceChangeAsync(Guid productId)
     {
         SelectedPriceChange = string.Empty;
+
+        // The terminal's own history answers this. It is the line under the grid, and it used to be a server
+        // read on a screen that otherwise reads its database.
+        if (_catalogue is { } catalogue
+            && await catalogue.GetLastPriceChangeAsync(productId, CancellationToken.None) is { } change)
+        {
+            SelectedPriceChange = string.Format(_loc["products.lastPrice"], change.LastPrice.ToString("0.00"),
+                (change.PreviousPrice ?? change.LastPrice).ToString("0.00"),
+                change.ChangedAt?.ToLocalTime().ToString("yyyy-MM-dd") ?? "-",
+                change.Reason ?? "-");
+            return;
+        }
+
         var result = await _apiClient.GetProductAsync(productId, CancellationToken.None);
         if (!result.IsSuccess || result.Value is not { } product)
         {
@@ -403,7 +421,11 @@ public sealed class ProductsViewModel : ObservableObject
     public async Task LoadBatchesAsync()
     {
         Batches.Clear();
-        if (_selected is null)
+        // Held in a local for the whole read: the grid can clear the selection while the reads are in flight,
+        // and re-reading the field after an await dereferenced nothing - the products screen in the capture
+        // threw on this line and drew blank.
+        var selected = _selected;
+        if (selected is null)
         {
             SelectedTitle = string.Empty;
             SelectedPriceChange = string.Empty;
@@ -411,14 +433,14 @@ public sealed class ProductsViewModel : ObservableObject
             return;
         }
 
-        SelectedTitle = _selected.NameEn + " — " + _selected.Sku;
+        SelectedTitle = selected.NameEn + " — " + selected.Sku;
         NotifyBatchHint();
 
-        await LoadLastPriceChangeAsync(_selected.ProductId);
+        await LoadLastPriceChangeAsync(selected.ProductId);
 
         IReadOnlyList<BatchDto>? localBatches = null;
         if (_catalogue is { } catalogue && _catalogue.BranchId is { } branchId
-            && await catalogue.GetBatchesAsync(_selected.ProductId, branchId, CancellationToken.None) is { } rows)
+            && await catalogue.GetBatchesAsync(selected.ProductId, branchId, CancellationToken.None) is { } rows)
         {
             localBatches = rows.Select(row => new BatchDto(row.Id, row.ProductId, row.BatchNumber, row.ExpiryDate,
                 row.Status, row.OnHand, row.UnitCost)).ToList();
@@ -426,7 +448,7 @@ public sealed class ProductsViewModel : ObservableObject
 
         var result = localBatches is not null
             ? ApiResult<IReadOnlyList<BatchDto>>.Ok(localBatches, 200)
-            : await _apiClient.GetBatchesAsync(_selected.ProductId, CancellationToken.None);
+            : await _apiClient.GetBatchesAsync(selected.ProductId, CancellationToken.None);
         if (!result.IsSuccess || result.Value is null)
         {
             return;
@@ -476,7 +498,8 @@ public sealed class ProductsViewModel : ObservableObject
 
     public async Task EditSelectedAsync()
     {
-        if (_selected is null || IsBusy)
+        var selected = _selected;
+        if (selected is null || IsBusy)
         {
             return;
         }
@@ -488,7 +511,7 @@ public sealed class ProductsViewModel : ObservableObject
             // and an install with no server must still open it.
             ApiResult<ProductEditDto> result;
             if (_catalogue is { } catalogue
-                && await catalogue.GetProductAsync(_selected.ProductId, CancellationToken.None) is { } local)
+                && await catalogue.GetProductAsync(selected.ProductId, CancellationToken.None) is { } local)
             {
                 result = ApiResult<ProductEditDto>.Ok(new ProductEditDto(local.Id, local.Sku, local.NameEn,
                     local.NameAr, local.GenericName, local.DosageForm, local.UnitsPerPack, local.SellingPrice,
@@ -496,7 +519,7 @@ public sealed class ProductsViewModel : ObservableObject
             }
             else
             {
-                result = await _apiClient.GetProductAsync(_selected.ProductId, CancellationToken.None);
+                result = await _apiClient.GetProductAsync(selected.ProductId, CancellationToken.None);
             }
 
             if (!result.IsSuccess || result.Value is null)

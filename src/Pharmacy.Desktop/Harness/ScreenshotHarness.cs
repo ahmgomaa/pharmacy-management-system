@@ -489,6 +489,42 @@ public static class ScreenshotHarness
             }
         }, keepOpen: true);
 
+        // The till's two lookups, photographed: the customer search and the prescription search, both read from
+        // the terminal's own database. The frame fails by name if either finds nothing, because a conversion no
+        // frame exercises is a conversion the next person can undo without noticing.
+        var prescriptionNumber = await SeedPrescriptionAsync(
+            saleNavigation.CurrentContent is SaleView { DataContext: SaleViewModel till }
+                ? till.Cart.Select(line => (line.ProductId, line.Units)).ToList()
+                : []);
+
+        await RenderAsync(saleWindow, 1280, 760, Path.Combine(directory, "04f-sale-customer-and-prescription-en.png"), async () =>
+        {
+            if (saleNavigation.CurrentContent is SaleView { DataContext: SaleViewModel sale })
+            {
+                if (sale.CustomerPicker is { } picker)
+                {
+                    picker.SearchText = "Ahmed Gamal";
+                    await picker.SearchAsync();
+                    var picked = picker.Rows.FirstOrDefault()
+                        ?? throw new InvalidOperationException(
+                            "The till's customer search found nobody for Ahmed Gamal in its own database. The "
+                            + "capture catalogue seeds CUS-00001 for this frame; if it is missing, the seed did not run.");
+                    if (!sale.ApplyPickedCustomer(picked))
+                    {
+                        throw new InvalidOperationException("The till would not put the picked customer on the sale.");
+                    }
+                }
+
+                sale.PrescriptionQuery = prescriptionNumber;
+                if (!await sale.FindPrescriptionAsync())
+                {
+                    throw new InvalidOperationException(
+                        "The till could not attach the prescription " + prescriptionNumber + ": "
+                        + (sale.StatusMessage ?? "no reason given"));
+                }
+            }
+        }, keepOpen: true);
+
         // The OK covers the cart that was on the screen when it was pressed. This frame presses OK, scans one
         // more of the same item so the total moves, and presses save: nothing is written, and the band comes
         // back with the new total instead of the till posting a number nobody agreed to.
@@ -843,10 +879,17 @@ public static class ScreenshotHarness
                     creditRow.Quantity = 1m;
                 }
 
-                var picker = new CustomerPickerViewModel(apiClient, loc) { SearchText = "Ahmed" };
+                // The customer search reads the terminal's database, which is the path the till takes with no
+                // server. It names the screen when nobody is found rather than photographing an empty sale.
+                var picker = new CustomerPickerViewModel(apiClient, loc,
+                    new Pharmacy.Desktop.Core.Data.CatalogueGateway(
+                        () => new Pharmacy.Infrastructure.Persistence.EfCatalogueRepository(AppHost.Database.CreateContext()),
+                        AppHost.Session)) { SearchText = "Ahmed" };
                 await picker.SearchAsync();
                 var pickedCustomer = picker.Rows.FirstOrDefault()
-                    ?? throw new InvalidOperationException("The customer search for Ahmed returned nobody.");
+                    ?? throw new InvalidOperationException(
+                        "The till's customer search found nobody for Ahmed in its own database: "
+                        + (picker.UnavailableReason ?? "no reason given"));
                 creditSale.ApplyCustomer(pickedCustomer);
 
                 // How many units it takes to pass the limit comes from the limit, not from a constant, so the
@@ -912,11 +955,16 @@ public static class ScreenshotHarness
             {
                 returns.ReceiptNo = "INV-2026-000001";
                 await returns.FindAsync();
-                if (returns.Lines.Count > 0)
+
+                // An empty form photographs as a working screen. This one used to reach the server for the
+                // sale, so on a machine with no server it found nothing and the frame still went green.
+                if (returns.Lines.Count == 0)
                 {
-                    returns.Lines[0].Quantity = 1;
+                    throw new InvalidOperationException(
+                        "The return screen could not load a sale for INV-2026-000001: " + returns.StatusMessage);
                 }
 
+                returns.Lines[0].Quantity = 1;
                 returns.Reason = "Customer returned a sealed pack";
             }
         });
@@ -2272,6 +2320,43 @@ public static class ScreenshotHarness
         Console.Error.WriteLine(message);
         File.WriteAllLines(Path.Combine(directory, "server-still-needed.txt"), calls);
         RecordFailure(Path.Combine(directory, "server-calls.txt"), new InvalidOperationException(message));
+    }
+
+    /// <summary>
+    /// A prescription in the terminal's database for the items the cart holds, so the till's search and its
+    /// pre-check both have something real to find. Written for this frame and left behind like the catalogue.
+    /// </summary>
+    private static async Task<string> SeedPrescriptionAsync(IReadOnlyList<(Guid ProductId, decimal Units)> lines)
+    {
+        if (lines.Count == 0)
+        {
+            throw new InvalidOperationException(
+                "The till has no lines, so there is nothing for a prescription to cover.");
+        }
+
+        await using var db = AppHost.Database.CreateContext();
+        var branchId = AppHost.Session.BranchId
+            ?? throw new InvalidOperationException("The capture has no branch to write a prescription on.");
+        var number = "RX-CAP-" + Guid.NewGuid().ToString("N")[..8];
+
+        // The id is made here rather than returned by the insert: EF cannot compose a query over
+        // INSERT ... RETURNING, and the capture died on exactly that.
+        var id = Guid.NewGuid();
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO prescriptions (id, prescription_number, branch_id, patient_name, prescriber_name,
+                                       issue_date, valid_until, refills_allowed, refills_used, status)
+            VALUES ({id}, {number}, {branchId}, 'Capture patient', 'Dr Capture', CURRENT_DATE, CURRENT_DATE + 30, 1, 0, 'PENDING')
+            """, CancellationToken.None);
+
+        foreach (var (productId, units) in lines)
+        {
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO prescription_items (prescription_id, medicine_id, prescribed_quantity, dispensed_quantity)
+                VALUES ({id}, {productId}, {units + 5}, 0)
+                """);
+        }
+
+        return number;
     }
 
     /// <summary>
