@@ -29,6 +29,7 @@ using Pharmacy.Desktop.Core.Modules.Returns;
 using Pharmacy.Desktop.Core.Modules.Sales;
 using Pharmacy.Desktop.Core.Modules.Shifts;
 using Pharmacy.Desktop.Core.Modules.Expiry;
+using Pharmacy.Desktop.Core.Modules.Inventory;
 using Pharmacy.Desktop.Core.Modules.StockCount;
 using Pharmacy.Desktop.Core.Modules.Suppliers;
 using Pharmacy.Desktop.Core.Modules.Shell;
@@ -975,6 +976,41 @@ public static class ScreenshotHarness
             }
         });
         shortageShell.Dispose();
+
+        // How fast each item leaves the shelf: the rate the suggestion is built from, on its own screen so a
+        // pharmacist can see what is moving and what is sitting still before he decides what to buy.
+        var ratesNavigation = new NavigationService();
+        ModuleRegistry.Register(ratesNavigation, apiClient, loc);
+        var ratesShell = new ShellViewModel(AppConfig.FromEnvironment(), session, ratesNavigation, loc, new DemoApiClient());
+        var ratesWindow = new ShellWindow { DataContext = ratesShell };
+
+        await RenderAsync(ratesWindow, 1280, 760, Path.Combine(directory, "22-consumption-rates-en.png"), async () =>
+        {
+            ratesNavigation.Select("inventory.consumption");
+            if (ratesNavigation.CurrentContent is ConsumptionRatesView { DataContext: ConsumptionRatesViewModel rates })
+            {
+                await rates.LoadAsync();
+                await Task.Delay(100);
+
+                if (rates.Rows.Count == 0)
+                {
+                    if (CaptureCatalogueLoaded)
+                    {
+                        throw new InvalidOperationException(
+                            "The consumption rates screen lists no item, so its rate columns are never proved.");
+                    }
+
+                    Console.Error.WriteLine(
+                        "screenshot 22-consumption-rates-en.png skipped: this database has no item with sales to rate");
+                }
+            }
+            else
+            {
+                throw new InvalidOperationException(
+                    "The consumption rates menu item did not open the consumption screen.");
+            }
+        });
+        ratesShell.Dispose();
 
         var returnsNavigation = new NavigationService();
         ModuleRegistry.Register(returnsNavigation, apiClient, loc);

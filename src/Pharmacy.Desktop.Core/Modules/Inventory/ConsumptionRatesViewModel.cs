@@ -1,0 +1,154 @@
+using System.Collections.ObjectModel;
+using System.Globalization;
+using Pharmacy.Desktop.Core.Data;
+using Pharmacy.Desktop.Core.Infrastructure;
+using Pharmacy.Desktop.Core.Localization;
+
+namespace Pharmacy.Desktop.Core.Modules.Inventory;
+
+/// <summary>
+/// How fast each item leaves the shelf. The figure is computed from the sale lines every time it is read, so a
+/// rate here is the rate the reorder suggestion uses: units sold in the window, less the units returned against
+/// those sales, over the days in it.
+/// </summary>
+public sealed class ConsumptionRatesViewModel : ObservableObject
+{
+    private readonly IApiClient _apiClient;
+    private readonly Loc _loc;
+    private string _search = string.Empty;
+    private string? _statusMessage;
+    private bool _isBusy;
+
+    public ConsumptionRatesViewModel(IApiClient apiClient, Loc loc)
+    {
+        _apiClient = apiClient;
+        _loc = loc;
+        Rows = new ObservableCollection<ConsumptionRateRow>();
+        RefreshCommand = new AsyncRelayCommand(LoadAsync);
+    }
+
+    public ObservableCollection<ConsumptionRateRow> Rows { get; }
+
+    public AsyncRelayCommand RefreshCommand { get; }
+
+    public string Title => _loc["shortage.rates.title"];
+
+    public string Hint => _loc["shortage.rates.hint"];
+
+    public string Search
+    {
+        get => _search;
+        set => SetProperty(ref _search, value);
+    }
+
+    public string? StatusMessage
+    {
+        get => _statusMessage;
+        private set
+        {
+            if (SetProperty(ref _statusMessage, value))
+            {
+                OnPropertyChanged(nameof(HasStatus));
+            }
+        }
+    }
+
+    public bool HasStatus => !string.IsNullOrWhiteSpace(StatusMessage);
+
+    public bool IsBusy
+    {
+        get => _isBusy;
+        private set => SetProperty(ref _isBusy, value);
+    }
+
+    public bool IsEmpty => Rows.Count == 0;
+
+    public string EmptyText => _loc["shortage.rates.empty"];
+
+    public int ItemCount => Rows.Count;
+
+    public string ItemCountLabel => ItemCount.ToString(CultureInfo.InvariantCulture);
+
+    public string UnitsLabel => Rows.Sum(row => row.Units30).ToString("0.###", CultureInfo.InvariantCulture);
+
+    /// <summary>Items that sold nothing in thirty days: they take shelf space and never appear in a suggestion.</summary>
+    public int IdleCount => Rows.Count(row => row.Units30 <= 0);
+
+    public string IdleLabel => IdleCount.ToString(CultureInfo.InvariantCulture);
+
+    public async Task LoadAsync()
+    {
+        IsBusy = true;
+        try
+        {
+            var result = await _apiClient.GetConsumptionAsync(
+                string.IsNullOrWhiteSpace(Search) ? null : Search.Trim(), true, CancellationToken.None);
+
+            Rows.Clear();
+            if (!result.IsSuccess || result.Value is null)
+            {
+                StatusMessage = _loc["shortage.rates.failed"] +
+                    (result.Error?.Message is { Length: > 0 } message ? " " + message : string.Empty);
+            }
+            else
+            {
+                foreach (var item in result.Value)
+                {
+                    Rows.Add(new ConsumptionRateRow(item));
+                }
+
+                StatusMessage = null;
+            }
+
+            RaiseTotals();
+        }
+        catch (Exception exception)
+        {
+            // A read that throws leaves the screen usable and says why: an empty grid with no reason is worse.
+            Rows.Clear();
+            StatusMessage = _loc["shortage.rates.failed"] + " " + exception.GetBaseException().Message;
+            RaiseTotals();
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    private void RaiseTotals()
+    {
+        OnPropertyChanged(nameof(IsEmpty));
+        OnPropertyChanged(nameof(ItemCount));
+        OnPropertyChanged(nameof(ItemCountLabel));
+        OnPropertyChanged(nameof(UnitsLabel));
+        OnPropertyChanged(nameof(IdleCount));
+        OnPropertyChanged(nameof(IdleLabel));
+    }
+}
+
+/// <summary>One item's rate, the shelf behind it, and how long that shelf lasts at that rate.</summary>
+public sealed class ConsumptionRateRow(ConsumptionDto item)
+{
+    public Guid ProductId { get; } = item.ProductId;
+
+    public string Sku { get; } = item.Sku;
+
+    public string Name { get; } = string.IsNullOrWhiteSpace(item.NameEn) ? item.NameAr : item.NameEn;
+
+    public decimal OnHand { get; } = item.OnHand;
+
+    public decimal Units30 { get; } = item.Units30;
+
+    public decimal Units90 { get; } = item.Units90;
+
+    public decimal PerDay { get; } = item.PerDay30;
+
+    public string PerDayLabel => PerDay.ToString("0.###", CultureInfo.InvariantCulture);
+
+    /// <summary>How long the shelf lasts at the thirty day rate, or a dash when nothing has sold.</summary>
+    public string DaysLeftLabel => PerDay <= 0
+        ? "—"
+        : Math.Round(OnHand / PerDay, 1, MidpointRounding.AwayFromZero).ToString("0.#", CultureInfo.InvariantCulture);
+
+    public string LastSaleLabel => item.LastSaleDate is { } sold ? sold.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : "—";
+}
