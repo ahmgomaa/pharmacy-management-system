@@ -88,6 +88,9 @@ public sealed class CashMovementsViewModel : ObservableObject
         {
             if (SetProperty(ref _statusMessage, value))
             {
+                // A new line starts as a refusal again: a success followed by a refusal must not paint the
+                // refusal green.
+                StatusTone = StatusToneOf.Refused;
                 OnPropertyChanged(nameof(HasStatus));
             }
         }
@@ -181,6 +184,7 @@ public sealed class CashMovementsViewModel : ObservableObject
             Amount = 0;
             Reason = string.Empty;
             StatusMessage = _loc["cash.saved"];
+            StatusTone = StatusToneOf.Saved;
             RaiseTotals();
             return true;
         }
