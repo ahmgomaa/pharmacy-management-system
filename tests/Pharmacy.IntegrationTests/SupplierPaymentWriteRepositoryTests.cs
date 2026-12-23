@@ -63,14 +63,35 @@ public sealed class SupplierPaymentWriteRepositoryTests(ApiFactory factory) : IC
         Assert.Equal(-120m, movement.Amount);
         Assert.Equal(seed.ShiftId, movement.SessionId);
 
-        // The ledger took the credit and carries the balance after it.
+        // The ledger took the credit and carries the balance after it. That figure is the ledger's own running
+        // balance - the opening balance and every credit and debit on it - which is not the same measure as the
+        // balance the screen shows (what was bought less what was paid), so the two are asserted apart.
         var ledger = await db.Database.SqlQuery<LedgerRow>($"""
             SELECT credit AS "Credit", debit AS "Debit", balance_after AS "BalanceAfter"
             FROM supplier_ledger WHERE document_id = {payment.Id}
             """).SingleAsync();
         Assert.Equal(120m, ledger.Credit);
         Assert.Equal(0m, ledger.Debit);
-        Assert.Equal(result.Written.Balance, ledger.BalanceAfter);
+        var runningBalance = await db.Database.SqlQuery<decimal>($"""
+            SELECT (s.opening_balance + coalesce(sum(l.credit - l.debit), 0))::numeric AS "Value"
+            FROM suppliers s LEFT JOIN supplier_ledger l ON l.supplier_id = s.id
+            WHERE s.id = {supplierId}
+            GROUP BY s.opening_balance
+            """).SingleAsync();
+        Assert.Equal(runningBalance, ledger.BalanceAfter);
+
+        // What the screen shows: what this branch bought from the supplier, less what it has paid them.
+        var boughtLessPaid = await db.Database.SqlQuery<decimal>($"""
+            SELECT (coalesce((SELECT sum(gri.quantity_received * gri.unit_cost - gri.discount_amount)
+                              FROM goods_receipts gr
+                              JOIN goods_receipt_items gri ON gri.goods_receipt_id = gr.id
+                              WHERE gr.supplier_id = {supplierId} AND gr.branch_id = {seed.BranchId}
+                                AND gr.status = 'POSTED'), 0)
+                    - coalesce((SELECT sum(p.amount) FROM payments p
+                                WHERE p.supplier_id = {supplierId} AND p.branch_id = {seed.BranchId}
+                                  AND p.payment_direction = 'SUPPLIER_OUT'), 0))::numeric AS "Value"
+            """).SingleAsync();
+        Assert.Equal(boughtLessPaid, result.Written.Balance);
 
         // The books: what the supplier is owed went down, and the drawer paid for it.
         var lines = await db.Database.SqlQuery<LineRow>($"""
