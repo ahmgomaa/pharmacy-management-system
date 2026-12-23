@@ -26,9 +26,13 @@ public sealed class PatientCardViewModel : ObservableObject
     private bool _isBusy;
     private string _receiptNo = string.Empty;
 
-    public PatientCardViewModel(IApiClient apiClient, Loc loc, Pharmacy.Desktop.Core.Data.SaleGateway? sales = null)
+    private readonly Pharmacy.Desktop.Core.Data.PatientsGateway? _patients;
+
+    public PatientCardViewModel(IApiClient apiClient, Loc loc, Pharmacy.Desktop.Core.Data.SaleGateway? sales = null,
+        Pharmacy.Desktop.Core.Data.PatientsGateway? patients = null)
     {
         _apiClient = apiClient;
+        _patients = patients;
         _loc = loc;
         _sales = sales;
 
@@ -188,7 +192,10 @@ public sealed class PatientCardViewModel : ObservableObject
         IsBusy = true;
         try
         {
-            var result = await _apiClient.SearchPatientsAsync(SearchText, CancellationToken.None);
+            // The terminal's own people: customers and the patients prescriptions were written for.
+            var result = _patients is { } patients
+                ? await patients.SearchAsync(SearchText, 100, CancellationToken.None)
+                : await _apiClient.SearchPatientsAsync(SearchText, CancellationToken.None);
             Patients.Clear();
 
             if (!result.IsSuccess || result.Value is null)
