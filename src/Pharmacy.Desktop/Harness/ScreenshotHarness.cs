@@ -1657,10 +1657,13 @@ public static class ScreenshotHarness
         // run counts 35. A frame that dies here does not just lose its own picture, it hides every screen
         // after it from the burn-down list.
         var sampleImportFile = Path.Combine(directory, "import-sample.csv");
+        // The columns the classifier requires, not a shorter invented header: with "code,name,form" the
+        // preview refuses the whole file for a missing trade_name_en column and the frame draws an empty
+        // sheet with a red line, which is a picture of a bad file rather than of a preview.
         File.WriteAllText(sampleImportFile,
-            "code,name,form,price,pack\n" +
-            "IMP-0001,Paracetamol imported 500,Tablet,60.00,20\n" +
-            "IMP-0002,Import sample two,Box,40.00,10\n");
+            "product_id,trade_name_en,company,pack_size,primary_barcode,price\n" +
+            "IMP-0001,Paracetamol imported 500,Amoun,20 tabs,6221023090011,60.00\n" +
+            "IMP-0002,Import sample two,Nile Pharma,10 tabs,6221023090028,40.00\n");
         // The import screen previews in process on the same classifier the API uses, so the frame asks the
         // same way the menu's screen does. With the server gateway it drew nothing here and counted a call.
         var importViewModel = new ProductImportViewModel(apiClient, loc,
