@@ -25,7 +25,7 @@ public sealed class StatusToneToBrushConverter : IValueConverter
             _ => "ErrorBrush"
         };
 
-        return Application.Current?.TryFindResource(key) as Brush ?? Brushes.Black;
+        return System.Windows.Application.Current?.TryFindResource(key) as Brush ?? Brushes.Black;
     }
 
     public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>
