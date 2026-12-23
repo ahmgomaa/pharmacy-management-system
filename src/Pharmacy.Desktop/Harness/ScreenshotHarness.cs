@@ -2108,6 +2108,33 @@ public static class ScreenshotHarness
         // database, signed in as the seeded pharmacist and nobody else. Every step is written to a note beside
         // the frames, so a step that does not complete says so instead of leaving a picture that implies it did.
         var dayWalk = new List<string>();
+
+        // The frames before this walk opened a shift as the administrator and left it open, so the register
+        // already holds somebody else's float. The day closes that shift as the person who opened it - on its
+        // own expected drawer, so nothing is invented - and then the pharmacist opens their own.
+        AppHost.Sessions.Set(session);
+        var inheritedNavigation = new NavigationService();
+        ModuleRegistry.Register(inheritedNavigation, apiClient, loc);
+        var inheritedShell = new ShellViewModel(AppConfig.FromEnvironment(), session, inheritedNavigation, loc,
+            new DemoApiClient());
+        var inheritedWindow = new ShellWindow { DataContext = inheritedShell };
+        inheritedNavigation.Select("sales.shift");
+        if (inheritedNavigation.CurrentContent is ShiftView { DataContext: ShiftViewModel inherited })
+        {
+            await inherited.LoadAsync();
+            if (inherited.Shift is not null)
+            {
+                var inheritedFloat = inherited.Shift.OpeningAmount;
+                inherited.ClosingAmount = inherited.Shift.ExpectedClosingAmount ?? inherited.Shift.ExpectedCash;
+                var closedInherited = await inherited.CloseAsync();
+                dayWalk.Add("shift\tclosed the administrator's open shift before the day began (float " +
+                    $"{inheritedFloat:0.00}, counted {inherited.ClosingAmount:0.00}): {closedInherited}" +
+                    (closedInherited ? string.Empty : " - " + inherited.StatusMessage));
+            }
+        }
+
+        inheritedShell.Dispose();
+
         var dayPharmacist = await SignInAsStaffAsync("pharmacist", "PMS_PHARMACIST_PASSWORD", "Pharmacist#2026");
         if (dayPharmacist is null)
         {
@@ -2145,7 +2172,7 @@ public static class ScreenshotHarness
                 await shift.LoadAsync();
             }
 
-            dayWalk.Add($"shift\tstatus {shift.Status}, opening {shift.OpeningLabel}");
+            dayWalk.Add($"shift\tstatus {shift.Status}, opening {shift.OpeningLabel}, opened by {shift.OpenedByLabel}");
         }, keepOpen: true);
 
         await RenderAsync(dayWindow, 1280, 760, Path.Combine(directory, "51-day-2-sale-en.png"), async () =>
