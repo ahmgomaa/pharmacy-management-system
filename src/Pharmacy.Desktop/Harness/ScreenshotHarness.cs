@@ -1260,6 +1260,12 @@ public static class ScreenshotHarness
             {
                 await customers.LoadAsync();
 
+                // LoadAsync can return before the collection is filled - the directory is populated on a
+                // continuation - so judging it straight away is a race: the same frame drew 103 KB of customers
+                // in one workflow and a blank screen in the other on the same commit. Wait for the rows, then
+                // judge them.
+                await WaitForAsync(() => customers.Customers.Count > 0);
+
                 // A directory frame with no directory proves nothing: it passed for a while showing
                 // "No customers match this search" over an empty grid.
                 if (customers.Customers.Count == 0)
