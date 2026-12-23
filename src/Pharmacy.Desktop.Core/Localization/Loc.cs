@@ -234,8 +234,10 @@ public sealed class Loc : ObservableObject
                                    "This will add {1} items from {0}. Rows with errors ({2}) are not added. Continue?"),
         // One row is a different sentence in both languages, and "This will add 1 items" reads as a bug to
         // the person deciding whether to commit the import.
-        ["import.confirmOne"] = ("سيُضاف صنف واحد من {0}. الصفوف التي بها خطأ ({2}) لن تُضاف. هل تريد المتابعة؟",
-                                   "This will add 1 item from {0}. Rows with errors ({2}) are not added. Continue?"),
+        // One row is one item, so the singular sentence takes the file and the error count only - {1} here,
+        // where the plural sentence has the item count in the middle.
+        ["import.confirmOne"] = ("سيُضاف صنف واحد من {0}. الصفوف التي بها خطأ ({1}) لن تُضاف. هل تريد المتابعة؟",
+                                   "This will add 1 item from {0}. Rows with errors ({1}) are not added. Continue?"),
         ["import.confirmYes"] = ("نعم، استورد", "Yes, import"),
         ["column.company"] = ("الشركة", "Company"),
         ["column.row"] = ("الصف", "Row"),
