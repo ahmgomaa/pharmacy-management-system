@@ -1,3 +1,4 @@
+using Pharmacy.Application.Abstractions;
 using Pharmacy.Desktop.Core.Data;
 using Pharmacy.Desktop.Core.Infrastructure;
 using Pharmacy.Desktop.Core.Localization;
@@ -31,6 +32,29 @@ public sealed class SaleViewModelTests
         store.AddProduct("RX-1", "Tramal 50", 60m, requiresRx: true, controlledClass: "SCHEDULE_2");
         store.AddProduct("CATA-1", "Cataflam 50", 30m);
         var gateway = new SaleGateway(client, () => store, session, () => store);
+        return (new SaleViewModel(client, loc, "tester", gateway), store, client);
+    }
+
+    /// <summary>
+    /// The till with its own store behind it: the sale is read from the fake and written to it, so these tests
+    /// exercise the path the terminal uses once the server is gone. The API client is still there for the
+    /// prescription lookup and the dispense, which are not sales.
+    /// </summary>
+    private static (SaleViewModel ViewModel, FakeTerminal Store, DemoApiClient Client) Wired(bool arabic = false,
+        ISaleWriteRepository? write = null)
+    {
+        var loc = new Loc();
+        loc.SetLanguage(arabic);
+        var client = new DemoApiClient();
+        var session = new SessionContext { UserId = Guid.NewGuid(), BranchId = Guid.NewGuid() };
+        var store = FakeTerminal.WithOneProduct();
+        store.AddProduct("CATA-1", "Cataflam 50", 30m);
+        store.Products.Single(product => product.Sku == "CATA-1").NameAr = "كاتافلام 50 مجم 20 قرص";
+        // The demo prescription RX-2026-000014 covers the demo Augmentin, by product id: the fake carries that
+        // id so the till's "is this cart on the prescription" check is answered by the prescription itself.
+        store.AddProduct("AUG-1G14", "Augmentin 1g 14 tabs", 90m, requiresRx: true,
+            id: Guid.Parse("11111111-1111-1111-1111-111111111112"));
+        var gateway = new SaleGateway(client, () => store, session, () => write ?? store);
         return (new SaleViewModel(client, loc, "tester", gateway), store, client);
     }
 
@@ -81,7 +105,7 @@ public sealed class SaleViewModelTests
     [Fact]
     public async Task An_attached_prescription_is_sent_with_the_sale_and_dispensed_after_it()
     {
-        var (viewModel, client) = Create();
+        var (viewModel, store, client) = Wired();
         viewModel.SearchText = "Augmentin";
         await viewModel.SearchAsync();
         await viewModel.AddProductAsync(viewModel.Results[0]);
@@ -98,7 +122,7 @@ public sealed class SaleViewModelTests
         viewModel.Confirm();
         var paid = await viewModel.PayAsync();
         Assert.True(paid, viewModel.StatusMessage);
-        Assert.Equal(attached, client.LastSalePrescriptionId);
+        Assert.Equal(attached, Assert.Single(store.Sales).PrescriptionId);
         Assert.Equal(1, client.DispenseCallCount);
         Assert.False(viewModel.HasPrescription);
     }
@@ -318,8 +342,11 @@ public sealed class SaleViewModelTests
     [Fact]
     public async Task Paying_saves_the_sale_and_keeps_a_receipt()
     {
-        var viewModel = await WithOneLineAsync();
-        viewModel.Tendered = 20m;
+        var (viewModel, _, _) = Wired();
+        viewModel.SearchText = "Cataflam";
+        await viewModel.SearchAsync();
+        await viewModel.AddProductAsync(viewModel.Results[0]);
+        viewModel.Tendered = 5000m;
 
         viewModel.Confirm();
         var saved = await viewModel.PayAsync();
@@ -382,8 +409,7 @@ public sealed class SaleViewModelTests
         // message as a generic failure would leave him pressing Pay again, and the sale is never written.
         var loc = new Loc();
         loc.SetLanguage(false);
-        var client = new RefusedSaleApiClient();
-        var viewModel = new SaleViewModel(client, loc);
+        var (viewModel, _, client) = Wired(write: new RefusedSaleWriteRepository());
         viewModel.SearchText = "Cataflam";
         await viewModel.SearchAsync();
         await viewModel.AddProductAsync(viewModel.Results[0]);
@@ -401,8 +427,7 @@ public sealed class SaleViewModelTests
     {
         var loc = new Loc();
         loc.SetLanguage(true);
-        var client = new RefusedSaleApiClient();
-        var viewModel = new SaleViewModel(client, loc);
+        var (viewModel, _, client) = Wired(arabic: true, write: new RefusedSaleWriteRepository());
         viewModel.SearchText = "Cataflam";
         await viewModel.SearchAsync();
         await viewModel.AddProductAsync(viewModel.Results[0]);
@@ -416,6 +441,14 @@ public sealed class SaleViewModelTests
     }
 
     /// <summary>The write path when the account does not hold sales.create: the repository's own refusal.</summary>
+    /// <summary>The write path when the account does not hold sales.create: the repository's own refusal.</summary>
+    private sealed class RefusedSaleWriteRepository : ISaleWriteRepository
+    {
+        public Task<SaleWriteResult> CreateAsync(SaleWriteRequest request, CancellationToken cancellationToken = default) =>
+            Task.FromResult(SaleWriteResult.Fail("FORBIDDEN",
+                "Posting a sale needs the sales.create permission."));
+    }
+
     private sealed class RefusedSaleApiClient : DemoApiClient
     {
         public override Task<ApiResult<SaleResultDto>> CreateSaleAsync(Guid shiftId, IReadOnlyList<SaleLineInput> lines,
