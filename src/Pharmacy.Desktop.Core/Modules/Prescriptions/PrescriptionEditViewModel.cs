@@ -188,7 +188,7 @@ public sealed class PrescriptionEditViewModel : ObservableObject
         {
             result = ApiResult<IReadOnlyList<CustomerDto>>.Ok(found
                 .Select(row => new CustomerDto(row.Id, row.CustomerCode, row.FullName, row.Phone, row.Address,
-                    row.CreditLimit, row.IsActive, row.RowVersion))
+                    row.CreditLimit, row.IsActive, row.RowVersion, row.IsBlacklisted))
                 .ToList(), 200);
         }
         else

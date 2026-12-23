@@ -138,7 +138,7 @@ public sealed class EfCatalogueRepository(PmsDbContext db) : ICatalogueRepositor
         return await db.Database.SqlQuery<CustomerSummary>($"""
             SELECT id AS "Id", customer_code AS "CustomerCode", full_name AS "FullName", phone AS "Phone",
                    address AS "Address", credit_limit AS "CreditLimit", is_active AS "IsActive",
-                   row_version AS "RowVersion"
+                   row_version AS "RowVersion", is_blacklisted AS "IsBlacklisted"
             FROM customers
             WHERE deleted_at IS NULL
               AND (CAST({wanted} AS text) IS NULL

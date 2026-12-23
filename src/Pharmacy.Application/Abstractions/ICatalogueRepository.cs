@@ -94,7 +94,7 @@ public sealed record CatalogueConsumption(Guid ProductId, string Sku, string Nam
     decimal OnHand, decimal Sold30 = 0m, decimal Returned30 = 0m);
 
 public sealed record CustomerSummary(Guid Id, string CustomerCode, string FullName, string? Phone, string? Address,
-    decimal CreditLimit, bool IsActive, int RowVersion);
+    decimal CreditLimit, bool IsActive, int RowVersion, bool IsBlacklisted = false);
 
 /// <summary>One entry in a customer's account, as the statement prints it.</summary>
 public sealed record StatementLedgerLine(Guid Id, DateTimeOffset EntryDate, string DocumentType, Guid DocumentId,

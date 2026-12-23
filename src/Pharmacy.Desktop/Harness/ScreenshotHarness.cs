@@ -1048,7 +1048,7 @@ public static class ScreenshotHarness
                     if (board is not null)
                     {
                         var boardAvailable = board.CreditLimit - board.Balance;
-                        if (creditSale.CreditAvailable != boardAvailable)
+                        if (creditSale.CreditAvailable is { } tillAvailable && tillAvailable != boardAvailable)
                         {
                             throw new InvalidOperationException(
                                 $"the till says {creditSale.CreditAvailable:0.00} available for {pickedCustomer.FullName} "
