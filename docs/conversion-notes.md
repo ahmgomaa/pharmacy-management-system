@@ -143,3 +143,20 @@ Two tests walk the sources and fail the build rather than trusting a sweep:
 - `Every_view_that_shows_a_status_line_paints_it_by_its_tone` fails naming any XAML element bound to
   `StatusMessage` whose `Foreground` is not `StatusToneToBrush`, including a hardcoded hex colour, which is
   what four views had.
+
+## What changed when the supplier payment moved
+
+Paying a supplier is now booked in process, in `EfSupplierPaymentsRepository.CreateAsync`, and the screen no
+longer asks a server for it. The rules came across from `SupplierPaymentsController.Create` unchanged: a
+signed-in user and a branch, `finance.manage_payments` asked of the roles table at the moment of the write,
+cash, InstaPay or wallet and nothing else, an amount above zero, a supplier that exists, and for cash a drawer
+that belongs to the branch and an open shift - a cash payment with no open shift is refused with
+`NO_OPEN_SHIFT`, because a drawer nobody counted cannot reconcile.
+
+What it writes, in one transaction: the payment row, the drawer movement for cash (which belongs to the shift
+so the close counts it), a credit on the supplier's ledger with the balance after it, the entry in the books
+(accounts payable debited, the drawer or the bank credited) and an audit line. It answers with the payment and
+what the supplier is owed afterwards, which is the same figure the balances list shows.
+
+A terminal with no database of its own refuses with `NO_DATABASE` rather than posting the payment to a server:
+money that leaves a drawer this shop cannot read cannot be counted at closing.
