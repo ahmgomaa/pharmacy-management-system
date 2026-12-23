@@ -74,7 +74,7 @@ public sealed class PurchaseOrderWriteRepositoryTests(ApiFactory factory) : ICla
             """).SingleAsync();
         Assert.Equal(0, entries);
         var receipts = await db.Database.SqlQuery<int>($"""
-            SELECT count(*)::int AS "Value" FROM goods_receipts WHERE purchase_order_number = {result.Order.Number}
+            SELECT count(*)::int AS "Value" FROM goods_receipts WHERE purchase_order_id = {result.Order.Id}
             """).SingleAsync();
         Assert.Equal(0, receipts);
     }
