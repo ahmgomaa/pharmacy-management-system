@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.Globalization;
 using Pharmacy.Desktop.Core.Infrastructure;
 using Pharmacy.Desktop.Core.Localization;
+using Pharmacy.Domain.Rules;
 
 namespace Pharmacy.Desktop.Core.Modules.Suppliers;
 
@@ -379,6 +380,16 @@ public sealed class SupplierPaymentsViewModel : ObservableObject
         finally
         {
             IsBusy = false;
+        }
+
+        // The window is read when the screen opens. A payment booked after midnight - the till is open at
+        // midnight - falls outside it, and the list would reload without the row the terminal just wrote. The
+        // end of the window moves to the day the payment was booked.
+        if (recorded is not null
+            && DateOnly.TryParseExact(ToText.Trim(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None,
+                out var windowEnd) && CairoTime.Today > windowEnd)
+        {
+            ToText = FormatDate(CairoTime.Today);
         }
 
         // Reload outside the busy guard so the balances come back with the payment in, and reload the payments
