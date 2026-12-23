@@ -1394,7 +1394,7 @@ public static class ScreenshotHarness
                 throw new InvalidOperationException(
                     "Three boxes of twenty came to " + line.BaseQuantity + " pieces, not 60.");
             }
-        });
+        }, keepOpen: true);
 
         // The picture that follows the form is the shelf, not the form: a frame of "Receipt posted" over an
         // empty grid shows that something was typed, not that sixty pieces arrived.
@@ -1408,6 +1408,25 @@ public static class ScreenshotHarness
 
             var pending = boxes.Lines.FirstOrDefault(item => item.ProductId == boxProductId)
                 ?? throw new InvalidOperationException("The boxed line was gone before the receipt could be posted.");
+
+            // The shelf before the delivery: the frame above shows prices, not stock, so this is where the
+            // arithmetic is checked. An item with stock already on it would make sixty the wrong expectation,
+            // and a frame that passed on that coincidence would be worse than no frame.
+            await using (var beforeDb = AppHost.Database.CreateContext())
+            {
+                var before = await beforeDb.Database.SqlQuery<decimal>($"""
+                    SELECT coalesce(sum(sb.on_hand), 0)::numeric AS "Value"
+                    FROM batches b
+                    JOIN stock_balances sb ON sb.batch_id = b.id
+                    WHERE b.medicine_id = {boxProductId}
+                    """).SingleAsync();
+                if (before != 0m)
+                {
+                    throw new InvalidOperationException(
+                        "The boxed item already holds " + before + " pieces before the delivery, so three boxes of twenty would not make sixty.");
+                }
+            }
+
             if (!await boxes.PostAsync())
             {
                 throw new InvalidOperationException("The boxed delivery was not posted: " + boxes.StatusMessage);
