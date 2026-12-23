@@ -125,6 +125,8 @@ public sealed class ControlledReportViewModel : ObservableObject
 
             OnPropertyChanged(nameof(CountText));
             OnPropertyChanged(nameof(QuantityText));
+            // status-tone: refusals only - every message this screen writes is a refusal or a warning, which is the
+            // tone these have always been drawn in; a save or a note must name its tone instead of relying on this.
             StatusMessage = Entries.Count == 0 ? _loc["report.empty"] : null;
             StatusIsError = false;
         }

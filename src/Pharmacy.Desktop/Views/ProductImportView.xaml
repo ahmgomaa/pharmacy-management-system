@@ -268,7 +268,7 @@
                     </Border>
                     <StackPanel Grid.Row="1" Grid.Column="0" Orientation="Horizontal">
                         <TextBlock VerticalAlignment="Center" FontSize="{StaticResource LabelSmall}"
-                                   Foreground="{StaticResource ErrorBrush}" TextTrimming="CharacterEllipsis"
+                                   Foreground="{Binding StatusTone, Converter={StaticResource StatusToneToBrush}}" TextTrimming="CharacterEllipsis"
                                    Text="{Binding StatusMessage}"
                                    Visibility="{Binding HasStatus, Converter={StaticResource BoolToVisibility}}" />
                         <TextBlock VerticalAlignment="Center" Margin="12,0,0,0" FontSize="{StaticResource LabelSmall}"

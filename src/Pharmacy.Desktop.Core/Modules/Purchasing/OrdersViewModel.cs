@@ -838,6 +838,7 @@ public sealed class OrdersViewModel : ObservableObject
             Orders.Insert(0, created);
             OnPropertyChanged(nameof(VisibleOrders));
             SelectedTab = 1;
+            StatusTone = StatusToneOf.Saved;
             StatusMessage = _loc["orders.created"] + " " + created.Number;
             ClearDraft();
             SelectedOrder = created;
@@ -926,6 +927,7 @@ public sealed class OrdersViewModel : ObservableObject
             await ReloadOrderAsync(order.Id);
 
             await LoadSelectedOrderAsync();
+            StatusTone = StatusToneOf.Saved;
             StatusMessage = _loc["orders.receivedMessage"] + " " + result.Value.ReceiptNumber;
             SupplierInvoiceNumber = string.Empty;
             SupplierInvoiceDateText = string.Empty;
@@ -981,6 +983,7 @@ public sealed class OrdersViewModel : ObservableObject
                 var postedRow = ComposeCreatedReturn(posted.Value, new SupplierReturnInput(
                     _selectedReturnSupplier?.Id, ReturnReason.Trim(), _returnType, [])) with { Status = "POSTED" };
                 ReplaceReturn(postedRow);
+                StatusTone = StatusToneOf.Saved;
                 StatusMessage = _loc["orders.returned"] + " " + postedRow.Number + " · " + _loc.FormatMoney(postedRow.TotalCredit);
                 ClearReturnEditor();
                 return true;
@@ -1008,6 +1011,7 @@ public sealed class OrdersViewModel : ObservableObject
             var created = ComposeCreatedReturn(result.Value, input);
             _loadedReturns.Insert(0, created);
             Returns.Insert(0, created);
+            StatusTone = StatusToneOf.Saved;
             StatusMessage = _loc["orders.returned"] + " " + created.Number + " · " + _loc.FormatMoney(created.TotalCredit);
             ReturnLines.Clear();
             ReturnReason = string.Empty;
@@ -1089,6 +1093,7 @@ public sealed class OrdersViewModel : ObservableObject
                 }
 
                 ReplaceReturn(updated.Value);
+                StatusTone = StatusToneOf.Saved;
                 StatusMessage = _loc["orders.draftSaved"] + " " + updated.Value.Number;
                 return true;
             }
@@ -1111,6 +1116,7 @@ public sealed class OrdersViewModel : ObservableObject
             OnPropertyChanged(nameof(ReturnEditorTitle));
             OnPropertyChanged(nameof(ReturnEditorHint));
             DeleteDraftCommand.RaiseCanExecuteChanged();
+            StatusTone = StatusToneOf.Saved;
             StatusMessage = _loc["orders.draftSaved"] + " " + created.Number;
             RaiseTotals();
             return true;
@@ -1148,6 +1154,7 @@ public sealed class OrdersViewModel : ObservableObject
             }
 
             ClearReturnEditor();
+            StatusTone = StatusToneOf.Saved;
             StatusMessage = _loc["orders.draftDeleted"] + " " + (removed?.Number ?? string.Empty);
             RaiseTotals();
             return true;
@@ -1349,6 +1356,7 @@ public sealed class OrdersViewModel : ObservableObject
             // The suggestion list is re-read before the confirmation is written, so the buyer sees the order
             // number and the group he just ordered is gone from the list instead of inviting a second order.
             await FetchReorderAsync();
+            StatusTone = StatusToneOf.Saved;
             StatusMessage = _loc["orders.created"] + " " + created.Number;
             SelectedTab = 1;
             SelectedOrder = created;

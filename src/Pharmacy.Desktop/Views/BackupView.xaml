@@ -123,7 +123,7 @@
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
 
-                <TextBlock Grid.Column="0" VerticalAlignment="Center" Foreground="#BA1A1A" TextWrapping="Wrap"
+                <TextBlock Grid.Column="0" VerticalAlignment="Center" Foreground="{Binding StatusTone, Converter={StaticResource StatusToneToBrush}}" TextWrapping="Wrap"
                            Text="{Binding StatusMessage}"
                            Visibility="{Binding HasStatus, Converter={StaticResource BoolToVisibility}}" />
 

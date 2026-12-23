@@ -264,6 +264,7 @@ public sealed class ReturnViewModel : ObservableObject
             }
 
             PostedRefund = result.Value.TotalRefund;
+            StatusTone = StatusToneOf.Saved;
             StatusMessage = _loc["return.posted"] + " " + result.Value.TotalRefund.ToString("0.00") + " EGP — "
                             + TenderLabels.Label(_loc, result.Value.RefundMethod ?? refundMethod);
             return true;

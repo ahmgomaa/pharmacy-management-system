@@ -133,7 +133,7 @@
                 <Button Grid.Column="0" MinWidth="110" Command="{Binding LoadCommand}"
                         Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[report.refresh]}" />
                 <TextBlock Grid.Column="2" Style="{StaticResource InlineMessage}" Margin="10,0,10,0"
-                           Text="{Binding StatusMessage}"
+                           Foreground="{Binding StatusTone, Converter={StaticResource StatusToneToBrush}}" Text="{Binding StatusMessage}"
                            Visibility="{Binding HasStatus, Converter={StaticResource BoolToVisibility}}" />
                 <TextBlock Grid.Column="3" VerticalAlignment="Center" Margin="0,0,8,0" Foreground="{StaticResource MutedTextBrush}"
                            Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[report.hint]}" />

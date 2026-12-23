@@ -135,6 +135,6 @@
         </Border>
 
         <TextBlock Grid.Row="4" Margin="0,8,0,0" FontSize="{StaticResource BodySmall}"
-                   Foreground="{StaticResource OnSurfaceVariantBrush}" Text="{Binding StatusMessage}" />
+                   Foreground="{Binding StatusTone, Converter={StaticResource StatusToneToBrush}}" Text="{Binding StatusMessage}" />
     </Grid>
 </UserControl>

@@ -315,6 +315,7 @@ public sealed class PrescriptionsViewModel : ObservableObject
         var editor = new PrescriptionEditViewModel(_apiClient, _loc, _prescriptions, _catalogue);
         editor.Saved += saved =>
         {
+            StatusTone = StatusToneOf.Saved;
             StatusMessage = _loc["prescription.savedNumber"] + " " + saved.PrescriptionNumber;
             StatusIsError = false;
             _ = ReloadAndSelectAsync(saved.Id);
@@ -392,6 +393,7 @@ public sealed class PrescriptionsViewModel : ObservableObject
         }
 
         ReceiptNo = string.Empty;
+        StatusTone = StatusToneOf.Saved;
         StatusMessage = _loc["prescription.dispensed"];
         StatusIsError = false;
         await LoadAsync();

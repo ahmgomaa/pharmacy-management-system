@@ -93,7 +93,7 @@
                     </Border>
                 </StackPanel>
 
-                <TextBlock HorizontalAlignment="Right" VerticalAlignment="Center" Foreground="{StaticResource StockOutBrush}"
+                <TextBlock HorizontalAlignment="Right" VerticalAlignment="Center" Foreground="{Binding StatusTone, Converter={StaticResource StatusToneToBrush}}"
                            Text="{Binding StatusMessage}"
                            Visibility="{Binding HasStatus, Converter={StaticResource BoolToVisibility}}" />
             </Grid>

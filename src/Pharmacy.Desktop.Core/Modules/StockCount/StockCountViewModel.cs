@@ -206,7 +206,7 @@ public sealed class StockCountViewModel : ObservableObject
             if (SetProperty(ref _status, value))
             {
                 OnPropertyChanged(nameof(StatusLabel));
-                OnPropertyChanged(nameof(StatusTone));
+                OnPropertyChanged(nameof(SheetStatusTone));
                 OnPropertyChanged(nameof(IsPosted));
                 OnPropertyChanged(nameof(IsPendingApproval));
                 OnPropertyChanged(nameof(CanApprove));
@@ -231,7 +231,12 @@ public sealed class StockCountViewModel : ObservableObject
         _ => _loc["stockcount.status.none"]
     };
 
-    public string StatusTone => IsSheetCounting ? "counting" : Status.ToUpperInvariant() switch
+    /// <summary>
+    /// The colour of the sheet's status badge. It used to be called StatusTone, which is the name the status
+    /// line's tone has on the base view model: the two are different things, and the message's tone could not
+    /// be set at all while this one held the name.
+    /// </summary>
+    public string SheetStatusTone => IsSheetCounting ? "counting" : Status.ToUpperInvariant() switch
     {
         "COUNTING" or "OPEN" => "counting",
         "PENDING_APPROVAL" => "pending",
@@ -394,6 +399,7 @@ public sealed class StockCountViewModel : ObservableObject
 
         var line = new StockCountLine(pending.Product, pending.Batch);
         Lines.Add(line);
+        StatusTone = StatusToneOf.Saved;
         StatusMessage = _loc["stockcount.batchAdded"];
         return true;
     }
@@ -549,6 +555,7 @@ public sealed class StockCountViewModel : ObservableObject
             }
 
             Apply(result.Value);
+            StatusTone = StatusToneOf.Saved;
             StatusMessage = _loc["stockcount.started"] + " " + CountNumber;
             return true;
         }
@@ -608,6 +615,7 @@ public sealed class StockCountViewModel : ObservableObject
             }
 
             Apply(result.Value);
+            StatusTone = StatusToneOf.Saved;
             StatusMessage = IsPendingApproval
                 ? _loc["stockcount.waitingApproval"] + " " + ApproverLabel
                 : _loc["stockcount.posted"] + " " + CountNumber;
@@ -647,6 +655,7 @@ public sealed class StockCountViewModel : ObservableObject
             }
 
             Apply(result.Value);
+            StatusTone = StatusToneOf.Saved;
             StatusMessage = _loc["stockcount.approved"] + " " + CountNumber;
             return true;
         }
@@ -682,6 +691,7 @@ public sealed class StockCountViewModel : ObservableObject
         CountId = null;
         CountNumber = string.Empty;
         Status = string.Empty;
+        StatusTone = StatusToneOf.Saved;
         StatusMessage = _loc["stockcount.recountReady"] + " " + parentNumber;
         Note = null;
         RaiseTotals();
@@ -977,7 +987,7 @@ public sealed class StockCountViewModel : ObservableObject
             RaiseTotals();
             OnPropertyChanged(nameof(IsSheetCounting));
             OnPropertyChanged(nameof(StatusLabel));
-            OnPropertyChanged(nameof(StatusTone));
+            OnPropertyChanged(nameof(SheetStatusTone));
         }
     }
 
@@ -1004,7 +1014,7 @@ public sealed class StockCountViewModel : ObservableObject
     {
         OnPropertyChanged(nameof(IsSheetCounting));
         OnPropertyChanged(nameof(StatusLabel));
-        OnPropertyChanged(nameof(StatusTone));
+        OnPropertyChanged(nameof(SheetStatusTone));
         OnPropertyChanged(nameof(LineCount));
         OnPropertyChanged(nameof(IsEmpty));
         OnPropertyChanged(nameof(CountLabel));
