@@ -64,6 +64,86 @@ public sealed class SaleWriteRepositoryTests(ApiFactory factory) : IClassFixture
         return (batchId, productId);
     }
 
+    [Fact]
+    public async Task A_line_of_twenty_is_covered_by_two_batches_of_ten_and_the_earliest_expiry_goes_first()
+    {
+        // A shelf with ten in one batch and ten in another holds twenty, so a line of twenty is a sale the
+        // pharmacy can make. Refusing it here turned a customer away over a number that is not the shelf's.
+        await using var db = NewContext();
+        var branchId = await BranchIdAsync(db);
+        var userId = await AdminIdAsync(db);
+        var shift = await new EfSaleRepository(db).GetCurrentShiftAsync(branchId, null)
+                    ?? await new EfSaleRepository(db).OpenShiftAsync(branchId, userId, 0m, null);
+
+        var productId = Guid.NewGuid();
+        var sku = "F" + Guid.NewGuid().ToString("N")[..10];
+        var later = Guid.NewGuid();
+        var earliest = Guid.NewGuid();
+
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO medicines (id, sku, name_en, name_ar, units_per_pack, selling_price, tax_rate_id)
+            SELECT {productId}, {sku}, 'Split batch item', 'صنف اختبار', 10, 100,
+                   (SELECT id FROM tax_rates ORDER BY effective_from DESC LIMIT 1)
+            """);
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO medicine_units (medicine_id, unit_name_en, unit_name_ar, conversion_to_base, is_base_unit, is_default_sale_unit)
+            VALUES ({productId}, 'Piece', 'قطعة', 1, TRUE, TRUE)
+            """);
+
+        // The batch the cashier scanned expires later; the one that expires first is the other one, so a
+        // first-expiry-first-out sale has to draw from it even though nobody scanned it.
+        foreach (var (batchId, expiry) in new[] { (later, "2030-06-01"), (earliest, "2029-01-01") })
+        {
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO batches (id, medicine_id, batch_number, expiration_date, expiry_precision, effective_unit_cost, status)
+                VALUES ({batchId}, {productId}, {sku + batchId.ToString("N")[..4]}, {DateOnly.Parse(expiry)}, 'DAY', 50, 'ACTIVE')
+                """);
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO stock_balances (branch_id, batch_id, on_hand, reserved) VALUES ({branchId}, {batchId}, 10, 0)
+                """);
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO stock_movements (branch_id, batch_id, movement_type, quantity_change, unit_cost,
+                                             reference_type, reference_id, created_by)
+                VALUES ({branchId}, {batchId}, 'OPENING_BALANCE', 10, 50, 'TEST', {batchId}, {userId})
+                """);
+        }
+
+        var repository = new EfSaleWriteRepository(db);
+        var result = await repository.CreateAsync(new SaleWriteRequest(shift.Id, branchId, userId,
+            [new SaleWriteLine(later, 20)],
+            // InstaPay, not cash: this test is about which batches give the units, and a cash sale would move
+            // the drawer the supplier-payment tests read while they run beside it.
+            [new SaleWritePayment("INSTAPAY", 200m)]));
+
+        Assert.True(result.Success, result.ErrorMessage);
+        Assert.Equal(0m, await OnHandAsync(db, branchId, earliest));
+        Assert.Equal(0m, await OnHandAsync(db, branchId, later));
+
+        // The line is one line on the invoice and two batches underneath it, each holding the units it gave.
+        var slices = await db.Database.SqlQuery<SliceRow>($"""
+            SELECT sib.batch_id AS "BatchId", sib.quantity AS "Quantity"
+            FROM sale_item_batches sib
+            JOIN sale_items si ON si.id = sib.sale_item_id
+            WHERE si.sale_id = {result.SaleId}
+            ORDER BY sib.batch_id
+            """).ToListAsync();
+        Assert.Equal(2, slices.Count);
+        Assert.Equal(10m, slices.Single(slice => slice.BatchId == earliest).Quantity);
+        Assert.Equal(10m, slices.Single(slice => slice.BatchId == later).Quantity);
+
+        // Each batch has its own movement, so the ledger says where the units came from.
+        var movements = await db.Database.SqlQuery<SliceRow>($"""
+            SELECT batch_id AS "BatchId", quantity_change AS "Quantity"
+            FROM stock_movements
+            WHERE reference_type = 'SALE' AND reference_id = {result.SaleId}
+            ORDER BY batch_id
+            """).ToListAsync();
+        Assert.Equal(2, movements.Count);
+        Assert.All(movements, movement => Assert.Equal(-10m, movement.Quantity));
+    }
+
+    private sealed record SliceRow(Guid BatchId, decimal Quantity);
+
     private static Task<decimal> OnHandAsync(PmsDbContext db, Guid branchId, Guid batchId) =>
         db.Database.SqlQuery<decimal>($"""
             SELECT coalesce(sum(on_hand), 0)::numeric AS "Value"

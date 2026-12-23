@@ -131,15 +131,48 @@ public sealed class EfSaleWriteRepository(PmsDbContext db) : ISaleWriteRepositor
             }
 
             var baseQuantity = Math.Round(line.Units * saleUnit.Conversion, 3, MidpointRounding.AwayFromZero);
-            var onHand = await db.Database.SqlQuery<decimal>($"""
-                SELECT coalesce(sum(on_hand), 0)::numeric AS "Value"
-                FROM stock_balances WHERE batch_id = {batch.Id} AND branch_id = {request.BranchId}
-                """).SingleAsync(cancellationToken);
 
-            if (onHand < baseQuantity)
+            // A shelf is not one batch. Twenty units asked for and ten in each of two batches is a sale the
+            // pharmacy can make, so the line is covered from the batches the product actually has, earliest
+            // expiry first: what the first expiring batch holds, the rest carried to the next. The scanned
+            // batch only names the product; it is not the one batch the whole line has to come from.
+            var shelf = (await db.Database.SqlQuery<BatchSliceState>($"""
+                SELECT b.id AS "BatchId", b.expiration_date AS "ExpiryDate", b.expiry_precision AS "ExpiryPrecision",
+                       b.effective_unit_cost AS "UnitCost", coalesce(sb.on_hand, 0)::numeric AS "OnHand"
+                FROM batches b
+                JOIN stock_balances sb ON sb.batch_id = b.id AND sb.branch_id = {request.BranchId}
+                WHERE b.medicine_id = {product.Id} AND b.status = 'ACTIVE' AND sb.on_hand > 0
+                """).ToListAsync(cancellationToken))
+                .Where(candidate => EffectiveExpiry(candidate.ExpiryDate, candidate.ExpiryPrecision) >= today)
+                .OrderBy(candidate => EffectiveExpiry(candidate.ExpiryDate, candidate.ExpiryPrecision))
+                .ThenBy(candidate => candidate.BatchId)
+                .ToList();
+
+            var allocations = new List<BatchSlice>();
+            var stillNeeded = baseQuantity;
+            foreach (var candidate in shelf)
             {
+                if (stillNeeded <= 0m)
+                {
+                    break;
+                }
+
+                var take = Math.Min(stillNeeded, candidate.OnHand);
+                if (take <= 0m)
+                {
+                    continue;
+                }
+
+                allocations.Add(new BatchSlice(candidate.BatchId, take,
+                    Math.Round(candidate.UnitCost, 2, MidpointRounding.AwayFromZero)));
+                stillNeeded -= take;
+            }
+
+            if (stillNeeded > 0m)
+            {
+                var onShelf = shelf.Sum(candidate => candidate.OnHand);
                 return SaleWriteResult.Fail("OUT_OF_STOCK",
-                    $"The batch holds {onHand:0.###} base units and the line needs {baseQuantity:0.###}.");
+                    $"The shelf holds {onShelf:0.###} sellable base units and the line needs {baseQuantity:0.###}.");
             }
 
             var packSize = product.UnitsPerPack is > 0 ? product.UnitsPerPack.Value : 1;
@@ -154,11 +187,10 @@ public sealed class EfSaleWriteRepository(PmsDbContext db) : ISaleWriteRepositor
                 ? 0m
                 : Math.Round(lineTotal - (lineTotal / (1 + product.TaxRate)), 2, MidpointRounding.AwayFromZero);
             var netAmount = lineTotal - taxBeforeDiscount;
-            var unitCost = Math.Round(batch.UnitCost, 2, MidpointRounding.AwayFromZero);
 
-            priced.Add(new PricedLine(batch.Id, product.Id, product.NameAr, product.NameEn, saleUnit.Id, baseQuantity,
+            priced.Add(new PricedLine(allocations, product.Id, product.NameAr, product.NameEn, saleUnit.Id, baseQuantity,
                 unitPrice, product.TaxRateId, product.TaxRate, netAmount, taxBeforeDiscount, lineTotal,
-                unitCost, saleUnit.IsBase ? null : saleUnit.Id, line.Units));
+                saleUnit.IsBase ? null : saleUnit.Id, line.Units));
         }
 
         var subtotal = priced.Sum(line => line.NetAmount);
@@ -415,30 +447,35 @@ public sealed class EfSaleWriteRepository(PmsDbContext db) : ISaleWriteRepositor
                         {line.LineTotal})
                 """, cancellationToken);
 
-            await db.Database.ExecuteSqlInterpolatedAsync($"""
-                INSERT INTO sale_item_batches (sale_item_id, batch_id, quantity, unit_cost)
-                VALUES ({itemId}, {line.BatchId}, {line.Quantity}, {line.UnitCost})
-                """, cancellationToken);
-
-            var affected = await db.Database.ExecuteSqlInterpolatedAsync($"""
-                UPDATE stock_balances
-                SET on_hand = on_hand - {line.Quantity}, row_version = row_version + 1, updated_at = NOW(),
-                    updated_by = {request.UserId}
-                WHERE batch_id = {line.BatchId} AND branch_id = {request.BranchId} AND on_hand >= {line.Quantity}
-                """, cancellationToken);
-
-            if (affected == 0)
+            // Each slice is a real movement: the batch it came from, the units it gave, and the cost that was
+            // on that batch. A return reads these rows to put each unit back where it came from.
+            foreach (var slice in line.Slices)
             {
-                await transaction.RollbackAsync(cancellationToken);
-                return SaleWriteResult.Fail("OUT_OF_STOCK", "The stock changed while the sale was being saved.");
-            }
+                await db.Database.ExecuteSqlInterpolatedAsync($"""
+                    INSERT INTO sale_item_batches (sale_item_id, batch_id, quantity, unit_cost)
+                    VALUES ({itemId}, {slice.BatchId}, {slice.Quantity}, {slice.UnitCost})
+                    """, cancellationToken);
 
-            await db.Database.ExecuteSqlInterpolatedAsync($"""
-                INSERT INTO stock_movements (branch_id, batch_id, movement_type, quantity_change, unit_cost,
-                                             reference_type, reference_id, created_by)
-                VALUES ({request.BranchId}, {line.BatchId}, 'SALE', {-line.Quantity}, {line.UnitCost}, 'SALE',
-                        {saleId}, {request.UserId})
-                """, cancellationToken);
+                var affected = await db.Database.ExecuteSqlInterpolatedAsync($"""
+                    UPDATE stock_balances
+                    SET on_hand = on_hand - {slice.Quantity}, row_version = row_version + 1, updated_at = NOW(),
+                        updated_by = {request.UserId}
+                    WHERE batch_id = {slice.BatchId} AND branch_id = {request.BranchId} AND on_hand >= {slice.Quantity}
+                    """, cancellationToken);
+
+                if (affected == 0)
+                {
+                    await transaction.RollbackAsync(cancellationToken);
+                    return SaleWriteResult.Fail("OUT_OF_STOCK", "The stock changed while the sale was being saved.");
+                }
+
+                await db.Database.ExecuteSqlInterpolatedAsync($"""
+                    INSERT INTO stock_movements (branch_id, batch_id, movement_type, quantity_change, unit_cost,
+                                                 reference_type, reference_id, created_by)
+                    VALUES ({request.BranchId}, {slice.BatchId}, 'SALE', {-slice.Quantity}, {slice.UnitCost}, 'SALE',
+                            {saleId}, {request.UserId})
+                    """, cancellationToken);
+            }
 
             lineResults.Add(new SaleWriteLineResult(itemId, line.ProductId, line.NameAr, line.NameEn,
                 line.DisplayQuantity, line.UnitPrice, line.LineTotal));
@@ -482,7 +519,8 @@ public sealed class EfSaleWriteRepository(PmsDbContext db) : ISaleWriteRepositor
         // The books, in the same transaction as the sale. A sale that commits and leaves no entry is a till that
         // is busy all day and a set of accounts that says nothing happened.
         var journal = new JournalWriter(db);
-        var cost = priced.Sum(line => line.UnitCost * line.Quantity);
+        // Cost follows the split: each slice carries the cost that sat on the batch it came from.
+        var cost = priced.Sum(line => line.Slices.Sum(slice => slice.UnitCost * slice.Quantity));
 
         // Each tender is its own account. Only what was applied to the sale is booked; the excess cash was
         // change and belongs to the customer, not to the sale.
@@ -635,7 +673,13 @@ public sealed class EfSaleWriteRepository(PmsDbContext db) : ISaleWriteRepositor
 
     private sealed record AppliedPayment(string Method, decimal Applied, decimal Tendered, decimal Change);
 
-    private sealed record PricedLine(Guid BatchId, Guid ProductId, string NameAr, string NameEn, Guid UnitId,
-        decimal Quantity, decimal UnitPrice, Guid TaxRateId, decimal TaxRate, decimal NetAmount,
-        decimal TaxBeforeDiscount, decimal LineTotal, decimal UnitCost, Guid? DisplayUnitId, decimal DisplayQuantity);
+    private sealed record PricedLine(IReadOnlyList<BatchSlice> Slices, Guid ProductId, string NameAr, string NameEn,
+        Guid UnitId, decimal Quantity, decimal UnitPrice, Guid TaxRateId, decimal TaxRate, decimal NetAmount,
+        decimal TaxBeforeDiscount, decimal LineTotal, Guid? DisplayUnitId, decimal DisplayQuantity);
+
+    /// <summary>What one batch gave to a line: the units, and the cost that sat on that batch.</summary>
+    private sealed record BatchSlice(Guid BatchId, decimal Quantity, decimal UnitCost);
+
+    private sealed record BatchSliceState(Guid BatchId, DateOnly ExpiryDate, string ExpiryPrecision, decimal UnitCost,
+        decimal OnHand);
 }
