@@ -10,6 +10,13 @@ public interface IExpiryRepository
 {
     Task<bool> CanReadAsync(CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Whether this database knows the branch the session carries. An empty expiry list from a branch that is
+    /// not in this database means the terminal is pointed at the wrong one; an empty list from a branch that is
+    /// here means an empty shelf, and there is nothing to ask a server about.
+    /// </summary>
+    Task<bool> BranchExistsAsync(Guid branchId, CancellationToken cancellationToken = default);
+
     Task<IReadOnlyList<ExpiryBatch>> GetAlertsAsync(Guid branchId, int days, CancellationToken cancellationToken = default);
 
     Task<ExpiryActionResult> QuarantineAsync(Guid batchId, Guid userId, Guid branchId, string? reason,
