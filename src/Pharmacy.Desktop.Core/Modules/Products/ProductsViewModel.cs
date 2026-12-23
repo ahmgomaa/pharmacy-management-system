@@ -430,8 +430,17 @@ public sealed class ProductsViewModel : ObservableObject
         }
     }
 
+    /// <summary>
+    /// Which batch load owns the grid. Selecting a product starts one from the selection itself and a screen
+    /// may ask for another; when two run at once, both clear the grid and both fill it, and the slower one can
+    /// leave it empty - the ledger frame photographed a product with stock and no batches at all. The load that
+    /// started last owns the grid; an older one that finishes late writes nothing.
+    /// </summary>
+    private int _batchLoadGeneration;
+
     public async Task LoadBatchesAsync()
     {
+        var generation = Interlocked.Increment(ref _batchLoadGeneration);
         Batches.Clear();
         // Held in a local for the whole read: the grid can clear the selection while the reads are in flight,
         // and re-reading the field after an await dereferenced nothing - the products screen in the capture
@@ -458,10 +467,20 @@ public sealed class ProductsViewModel : ObservableObject
                 row.Status, row.OnHand, row.UnitCost)).ToList();
         }
 
+        if (generation != Volatile.Read(ref _batchLoadGeneration))
+        {
+            return;
+        }
+
         var result = localBatches is not null
             ? ApiResult<IReadOnlyList<BatchDto>>.Ok(localBatches, 200)
             : await _apiClient.GetBatchesAsync(selected.ProductId, CancellationToken.None);
         if (!result.IsSuccess || result.Value is null)
+        {
+            return;
+        }
+
+        if (generation != Volatile.Read(ref _batchLoadGeneration))
         {
             return;
         }
