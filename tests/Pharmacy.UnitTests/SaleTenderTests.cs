@@ -131,6 +131,9 @@ public sealed class SaleTenderTests
         public Task<IReadOnlyList<ReceivableLedgerLine>> GetReceivableLinesAsync(Guid branchId,
             CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<ReceivableLedgerLine>>([]);
+
+        public Task<IReadOnlyList<CatalogueMovement>> GetMovementsAsync(Guid productId, Guid branchId, int limit,
+            CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<CatalogueMovement>>([]);
     }
 
     /// <summary>
