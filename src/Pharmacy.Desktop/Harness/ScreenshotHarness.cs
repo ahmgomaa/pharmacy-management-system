@@ -67,7 +67,14 @@ public static class ScreenshotHarness
         ["20-shelves-en.png"] = 3,
         ["21-doctors-en.png"] = 2,
         ["22-couriers-en.png"] = 2,
-        ["23-banks-en.png"] = 2
+        ["23-banks-en.png"] = 2,
+
+        // The till frames on the shared sale window. One line each: the line 04-sale puts on the till and every
+        // frame after it carries. An invoice with no lines would photograph as a working sale, which is the
+        // worst thing a green frame can do.
+        ["04d-sale-discount-amount-en.png"] = 1,
+        ["04e-sale-confirm-changed-en.png"] = 1,
+        ["04f-sale-customer-and-prescription-en.png"] = 1
     };
 
     /// <summary>
@@ -563,6 +570,7 @@ public static class ScreenshotHarness
             if (saleNavigation.CurrentContent is SaleView { DataContext: SaleViewModel sale })
             {
                 sale.Discount = 4.50m;
+                AssertRowFloor("04d-sale-discount-amount-en.png", "sales.pos", sale.Cart.Count);
             }
         }, keepOpen: true);
 
@@ -599,6 +607,8 @@ public static class ScreenshotHarness
                         "The till could not attach the prescription " + prescriptionNumber + ": "
                         + (sale.StatusMessage ?? "no reason given"));
                 }
+
+                AssertRowFloor("04f-sale-customer-and-prescription-en.png", "sales.pos", sale.Cart.Count);
             }
         }, keepOpen: true);
 
@@ -643,6 +653,8 @@ public static class ScreenshotHarness
                         "The confirm band reads " + sale.ConfirmTotalLabel + " / " + sale.ConfirmChangeLabel
                         + " while the cart reads " + sale.TotalLabel + " / " + sale.ChangeLabel + ".");
                 }
+
+                AssertRowFloor("04e-sale-confirm-changed-en.png", "sales.pos", sale.Cart.Count);
             }
         }, keepOpen: true);
 
@@ -1247,6 +1259,12 @@ public static class ScreenshotHarness
             if (customerNavigation.CurrentContent is CustomersView { DataContext: CustomersViewModel customers })
             {
                 await customers.LoadAsync();
+
+                // LoadAsync can return before the collection is filled - the directory is populated on a
+                // continuation - so judging it straight away is a race: the same frame drew 103 KB of customers
+                // in one workflow and a blank screen in the other on the same commit. Wait for the rows, then
+                // judge them.
+                await WaitForAsync(() => customers.Customers.Count > 0);
 
                 // A directory frame with no directory proves nothing: it passed for a while showing
                 // "No customers match this search" over an empty grid.
