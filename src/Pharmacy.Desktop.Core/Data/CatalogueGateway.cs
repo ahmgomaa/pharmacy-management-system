@@ -40,7 +40,7 @@ public sealed class CatalogueGateway(Func<ICatalogueRepository>? repositoryFacto
     }
 
     /// <summary>The last price change of an item, from the terminal's own history. Null when there is no database.</summary>
-    public async Task<CataloguePriceChange?> GetLastPriceChangeAsync(Guid productId, CancellationToken cancellationToken)
+    public async Task<CataloguePriceHistory?> GetLastPriceChangeAsync(Guid productId, CancellationToken cancellationToken)
     {
         if (repositoryFactory is null)
         {
