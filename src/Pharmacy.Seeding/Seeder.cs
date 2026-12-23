@@ -140,9 +140,13 @@ public static class Seeder
             "prescriptions.view", "prescriptions.manage", "prescriptions.validate",
             "clinical.override_interaction", "clinical.view_controlled", "approvals.view"
         ],
+        // The counter submits counts and never approves one; the pharmacist approves and never counts. The two
+        // roles are the two halves of the four-eyes rule, so an installed program with these two accounts can
+        // finish a count that found a difference - and neither account can finish it alone.
         ["Cashier"] =
         [
-            "sales.view", "sales.create", "medicines.view", "inventory.view", "customers.view"
+            "sales.view", "sales.create", "medicines.view", "inventory.view", "inventory.adjust",
+            "customers.view"
         ],
         ["Inventory Manager"] =
         [

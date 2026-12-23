@@ -45,6 +45,81 @@ public sealed class DayCloseViewModel : ObservableObject
     public DateOnly BusinessDate { get; }
 
     public DayCloseReport? Report => _report;
+    // ---- the screen's own figures, all read from the same report the printed sheet renders ----
+
+    public string BranchName => _report?.BranchName ?? string.Empty;
+
+    public string TakenLabel => Money(_report?.SalesTotal ?? 0m);
+
+    public string PaidOutLabel => Money((_report?.Refunds ?? 0m) + (_report?.Expenses ?? 0m)
+        + (_report?.CashOut ?? 0m));
+
+    public string ExpectedLabel => Money(_report?.ExpectedDrawer ?? 0m);
+
+    public string VarianceLabel => _report is null ? string.Empty : Money(_report.Variance);
+
+    public bool HasVariance => _report is { IsBalanced: false };
+
+    public bool DrawerBalances => _report is { IsBalanced: true };
+
+    public string VarianceCaption => DrawerBalances ? _loc["dayclose.balanced"] : _loc["dayclose.notBalanced"];
+
+    public string ReceiptsLabel => (_report?.Receipts ?? 0).ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+    /// <summary>The tenders as rows: a method and its amount, right-aligned the way a till lists money.</summary>
+    public IReadOnlyList<DayCloseLine> Tenders => _report is null
+        ? []
+        :
+        [
+            new(_loc["dayclose.cash"], Money(_report.CashSales), true),
+            new(_loc["dayclose.instapay"], Money(_report.InstapaySales), false),
+            new(_loc["dayclose.wallet"], Money(_report.WalletSales), false),
+            new(_loc["dayclose.credit"], Money(_report.CreditSales), false)
+        ];
+
+    /// <summary>The drawer's movements as rows, newest last, each with the reason typed at the till.</summary>
+    public IReadOnlyList<DayCloseLine> Movements => _report is null
+        ? []
+        : _report.Movements.Select(movement => new DayCloseLine(
+            MovementLabel(movement.Kind) + (string.IsNullOrWhiteSpace(movement.Reason) ? string.Empty
+                : " - " + movement.Reason),
+            Money(movement.Amount), movement.Amount < 0m)).ToList();
+
+    public bool HasMovements => Movements.Count > 0;
+
+    /// <summary>The three figures across the top: what came in, what went out, what the drawer should hold.</summary>
+    public IReadOnlyList<DayCloseFigure> Figures => _report is null
+        ? []
+        :
+        [
+            new(_loc["dayclose.taken"], TakenLabel),
+            new(_loc["dayclose.paidOut"], PaidOutLabel),
+            new(_loc["dayclose.expected"], ExpectedLabel)
+        ];
+
+    /// <summary>The drawer's own arithmetic under the tables: float, expected, counted, difference.</summary>
+    public IReadOnlyList<DayCloseLine> DrawerLines => _report is null
+        ? []
+        :
+        [
+            new(_loc["dayclose.openingFloat"], Money(_report.OpeningFloat), false),
+            new(_loc["dayclose.expected"], ExpectedLabel, false),
+            new(_loc["dayclose.counted"], Money(_report.CountedDrawer), false),
+            new(_loc["dayclose.variance"], VarianceLabel, !_report.IsBalanced)
+        ];
+
+    private string MovementLabel(string kind) => kind switch
+    {
+        "ADJUSTMENT" => _loc["dayclose.adjustment"],
+        "EXPENSE" => _loc["dayclose.expenses"],
+        "CASH_REFUND" => _loc["dayclose.refunds"],
+        "CASH_SALE" => _loc["dayclose.cash"],
+        "OPENING" => _loc["dayclose.openingFloat"],
+        _ => kind
+    };
+
+    private string Money(decimal amount) => _loc.FormatMoney(amount);
+
 
     public bool HasReport => _report is not null;
 
@@ -104,6 +179,7 @@ public sealed class DayCloseViewModel : ObservableObject
             OnPropertyChanged(nameof(Report));
             OnPropertyChanged(nameof(HasReport));
             OnPropertyChanged(nameof(Sheet));
+            RaiseFigures();
         }
         catch (Exception exception)
         {
@@ -117,6 +193,20 @@ public sealed class DayCloseViewModel : ObservableObject
 
     /// <summary>The branch the sheet is for. Set by the screen from the session before the first load.</summary>
     public Guid BranchId { get; set; }
+
+    private void RaiseFigures()
+    {
+        foreach (var name in new[]
+                 {
+                     nameof(BranchName), nameof(TakenLabel), nameof(PaidOutLabel), nameof(ExpectedLabel),
+                     nameof(VarianceLabel), nameof(HasVariance), nameof(DrawerBalances), nameof(VarianceCaption),
+                     nameof(ReceiptsLabel), nameof(Tenders), nameof(Movements), nameof(HasMovements),
+                     nameof(Figures), nameof(DrawerLines)
+                 })
+        {
+            OnPropertyChanged(name);
+        }
+    }
 
     public async Task ExportAsync()
     {
@@ -161,3 +251,9 @@ public sealed class DayCloseViewModel : ObservableObject
     }
 
 }
+
+/// <summary>One line of the sheet's small tables: a label, its amount, and whether it is money out.</summary>
+public sealed record DayCloseLine(string Label, string Amount, bool IsOut);
+
+/// <summary>One of the three figures across the top of the sheet: its caption and its amount.</summary>
+public sealed record DayCloseFigure(string Caption, string Amount);
