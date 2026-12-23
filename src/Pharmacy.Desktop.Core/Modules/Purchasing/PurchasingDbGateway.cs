@@ -5,15 +5,16 @@ using Pharmacy.Infrastructure.Persistence;
 namespace Pharmacy.Desktop.Core.Modules.Purchasing;
 
 /// <summary>
-/// The orders screen's adapter. Its reads come from the database in process, and so does raising an order.
-/// The writes that move stock and money - posting a receipt or a supplier return - still go to the gateway
-/// this one wraps, because they have not been converted yet; raising an order only commits the pharmacy to
-/// buy, so it is written in process and a terminal with no database refuses it rather than posting it to a
-/// server the shop cannot read.
+/// The orders screen's adapter. Its reads come from the database in process, and so are the two writes the
+/// screen makes that create a document: raising an order, which commits the pharmacy to buy, and writing a
+/// supplier return, which takes units off the shelf and lowers what the supplier is owed. A terminal with no
+/// database refuses both rather than posting them to a server the shop cannot read. Booking a delivery is
+/// still the server's, because it has not been converted yet.
 /// </summary>
 public sealed class PurchasingDbGateway(Func<PmsDbContext> contextFactory, Guid? branchId,
     IPurchasingGateway fallback, Func<IPurchaseOrderWriteRepository>? writeRepositoryFactory = null,
-    Pharmacy.Desktop.Core.Data.SessionContext? session = null)
+    Pharmacy.Desktop.Core.Data.SessionContext? session = null,
+    Func<ISupplierReturnWriteRepository>? returnWriteRepositoryFactory = null)
     : IPurchasingGateway
 {
     public string? UnavailableReason { get; private set; }
@@ -126,8 +127,36 @@ public sealed class PurchasingDbGateway(Func<PmsDbContext> contextFactory, Guid?
         return ApiResult<IReadOnlyList<SupplierReturnDto>>.Ok(returns, 200);
     }
 
-    public Task<ApiResult<SupplierReturnDto>> CreateReturnAsync(SupplierReturnInput input,
-        CancellationToken cancellationToken) => fallback.CreateReturnAsync(input, cancellationToken);
+    public async Task<ApiResult<SupplierReturnDto>> CreateReturnAsync(SupplierReturnInput input,
+        CancellationToken cancellationToken)
+    {
+        if (returnWriteRepositoryFactory is null || branchId is not { } branch
+            || (session ?? Pharmacy.Desktop.Core.Data.SessionContext.Current).UserId is not { } userId)
+        {
+            return ApiResult<SupplierReturnDto>.Fail(
+                new ApiErrorBody("NO_DATABASE",
+                    "This terminal has no database of its own, so the return was not written. Nothing was written.",
+                    null), 503);
+        }
+
+        var repository = returnWriteRepositoryFactory();
+        var result = await repository.CreateAsync(new SupplierReturnWriteRequest(input.SupplierId, input.Reason,
+            input.ReturnType, input.Draft,
+            input.Lines.Select(line => new SupplierReturnWriteLine(line.BatchId, line.Quantity)).ToList(), branch,
+            userId), cancellationToken);
+
+        if (!result.Success || result.Return is not { } created)
+        {
+            return ApiResult<SupplierReturnDto>.Fail(
+                new ApiErrorBody(result.ErrorCode, result.ErrorMessage, null), result.StatusCode);
+        }
+
+        var written = new SupplierReturnDto(created.Id, created.Number, created.ReturnType, created.SupplierId,
+            created.SupplierName, created.ReturnDate, created.Status, created.TotalCredit,
+            created.Lines.Select(line => new SupplierReturnLineDto(line.Id, line.BatchId, line.BatchNumber,
+                line.ProductName, line.Quantity, line.Credit)).ToList());
+        return ApiResult<SupplierReturnDto>.Ok(written, 200);
+    }
 
     public Task<ApiResult<SupplierReturnDto>> GetReturnAsync(Guid id, CancellationToken cancellationToken) =>
         fallback.GetReturnAsync(id, cancellationToken);
