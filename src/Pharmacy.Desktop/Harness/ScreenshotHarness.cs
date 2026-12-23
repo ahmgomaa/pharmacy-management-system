@@ -1894,8 +1894,29 @@ public static class ScreenshotHarness
             }
         }, keepOpen: true);
 
+        // ---- The two-person count, walked by the two people -------------------------------------------
+        // The cashier counts and posts; the pharmacist, a different person with their own sign-in, approves.
+        // Each step is written to a sidecar beside the frames: a sign-in that quietly failed would otherwise
+        // leave a frame that looks like a refusal the program never made.
+        var countWalk = new List<string>();
+        var postedCountNumber = string.Empty;
+
         await RenderAsync(journeyWindow, 1280, 760, Path.Combine(directory, "42-journey-3-count-posted-en.png"), async () =>
         {
+            var cashier = await SignInAsStaffAsync("cashier", "PMS_CASHIER_PASSWORD", "Cashier#2026");
+            if (cashier is null)
+            {
+                countWalk.Add("cashier\tsign-in FAILED - the count in this frame is not the cashier's");
+                return;
+            }
+
+            // The session changes before the screen is built, so the count sheet belongs to the cashier and
+            // not to whoever signed in at the top of the capture.
+            AppHost.Sessions.Set(cashier);
+            countWalk.Add($"cashier\tsigned in as {cashier.Username} ({cashier.UserId}), " +
+                $"{cashier.Permissions.Count} permissions, may approve: " +
+                $"{cashier.Permissions.Contains("inventory.approve_adjustment")}");
+
             journeyNavigation.Select("inventory.count");
             if (journeyNavigation.CurrentContent is StockCountView { DataContext: StockCountViewModel stock })
             {
@@ -1918,31 +1939,80 @@ public static class ScreenshotHarness
 
                 await stock.StartAsync();
                 await stock.LoadApproversAsync();
-                stock.SelectedApprover = stock.Approvers.FirstOrDefault(approver => approver.Username != "admin")
+                stock.SelectedApprover = stock.Approvers.FirstOrDefault(approver => approver.Username != cashier.Username)
                     ?? stock.Approvers.FirstOrDefault();
                 await stock.PostAsync();
+
+                postedCountNumber = stock.CountNumber;
+                countWalk.Add($"cashier\tcount {stock.CountNumber}: {stock.Lines.Count} line(s), difference " +
+                    $"{stock.Lines.Sum(line => line.Difference)}, posted as {stock.Status}");
             }
         }, keepOpen: true);
 
-        await RenderAsync(journeyWindow, 1280, 760, Path.Combine(directory, "43-journey-4-count-approved-en.png"), async () =>
+        // The person who counted tries to sign it off themselves, on their own screen.
+        if (journeyNavigation.CurrentContent is StockCountView { DataContext: StockCountViewModel cashierSheet })
         {
-            // The second pair of eyes is a second person, signed in as themselves: the schema refuses a count
-            // approved by the person who counted it, so the capture changes user the way a pharmacy does.
-            var approver = await SignInAsStaffAsync("pharmacist", "PMS_PHARMACIST_PASSWORD", "Pharmacist#2026");
-            if (approver is not null)
-            {
-                AppHost.Sessions.Set(approver);
-            }
+            var counterSignedIt = await cashierSheet.ApproveAsync();
+            countWalk.Add("cashier\tapproving their own count: " + (counterSignedIt
+                ? "ACCEPTED - the four-eyes rule did not hold"
+                : "refused - " + (cashierSheet.StatusMessage ?? "no message")));
+        }
 
-            if (journeyNavigation.CurrentContent is StockCountView { DataContext: StockCountViewModel stock })
+        var pharmacist = await SignInAsStaffAsync("pharmacist", "PMS_PHARMACIST_PASSWORD", "Pharmacist#2026");
+        if (pharmacist is null)
+        {
+            countWalk.Add("pharmacist\tsign-in FAILED - nothing in this frame was approved by a pharmacist");
+        }
+        else
+        {
+            AppHost.Sessions.Set(pharmacist);
+            countWalk.Add($"pharmacist\tsigned in as {pharmacist.Username} ({pharmacist.UserId}), may approve: " +
+                $"{pharmacist.Permissions.Contains("inventory.approve_adjustment")}");
+        }
+
+        // A second person at a terminal gets a second screen: the pharmacist's own shell, built on their
+        // session, and the parked count opened from the history the way they would find it.
+        var pharmacistNavigation = new NavigationService();
+        ModuleRegistry.Register(pharmacistNavigation, apiClient, loc);
+        var pharmacistShell = new ShellViewModel(AppConfig.FromEnvironment(), pharmacist ?? session,
+            pharmacistNavigation, loc, new DemoApiClient());
+        var pharmacistWindow = new ShellWindow { DataContext = pharmacistShell };
+        pharmacistNavigation.Select("inventory.count");
+
+        if (pharmacistNavigation.CurrentContent is StockCountView { DataContext: StockCountViewModel pharmacistSheet })
+        {
+            await pharmacistSheet.OpenHistoryPanelAsync();
+            var parked = pharmacistSheet.History.FirstOrDefault(candidate => candidate.CountNumber == postedCountNumber)
+                ?? pharmacistSheet.History.FirstOrDefault(candidate =>
+                    string.Equals(candidate.Status, "PENDING_APPROVAL", StringComparison.OrdinalIgnoreCase));
+            pharmacistSheet.SelectedHistoryRow = parked;
+            var opened = parked is not null && await pharmacistSheet.OpenHistoryAsync();
+            countWalk.Add($"pharmacist\tfound {parked?.CountNumber ?? "(no parked count in the history)"} " +
+                $"in the history ({parked?.Status ?? "-"}), opened: {opened}");
+        }
+
+        await RenderAsync(pharmacistWindow, 1280, 760, Path.Combine(directory, "43-journey-4-count-approved-en.png"), async () =>
+        {
+            if (pharmacistNavigation.CurrentContent is StockCountView { DataContext: StockCountViewModel sheet })
             {
-                await stock.ApproveAsync();
-                await stock.ToggleHistoryAsync();
+                var approved = await sheet.ApproveAsync();
+                countWalk.Add("pharmacist\tapprove: " + (approved
+                    ? "APPROVED " + sheet.CountNumber
+                    : "refused - " + (sheet.StatusMessage ?? "no message")));
+                await sheet.ToggleHistoryAsync();
             }
         }, keepOpen: true);
+
+        pharmacistShell.Dispose();
+
+        File.WriteAllText(Path.Combine(directory, "43-journey-4-count-approved-en.txt"),
+            "Two-person count, walked by the two people: frame 42 posted by the cashier, frame 43 approved by "
+            + "the pharmacist." + Environment.NewLine + string.Join(Environment.NewLine, countWalk) + Environment.NewLine);
 
         await RenderAsync(journeyWindow, 1280, 760, Path.Combine(directory, "44-journey-5-sale-after-count-en.png"), async () =>
         {
+            // The journey continues as the session it started with, so the frames after this one are unchanged.
+            AppHost.Sessions.Set(session);
             journeyNavigation.Select("sales.pos");
             if (journeyNavigation.CurrentContent is SaleView { DataContext: SaleViewModel sale })
             {
