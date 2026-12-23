@@ -10,7 +10,15 @@ public sealed class CatalogueGateway(Func<ICatalogueRepository>? repositoryFacto
     SessionContext? session = null)
 {
     /// <summary>Why the code could not be read, when it could not.</summary>
+    /// <summary>
+    /// Why a read answered null rather than a list. A null means the question could not be asked - there is no
+    /// database, or the query failed - and an empty list means it was asked and nothing matched. A screen that
+    /// shows both as an empty grid tells the reader there is nothing there when the truth may be that nobody
+    /// could look, so this is never left unset when a read returns null.
+    /// </summary>
     public string? UnavailableReason { get; private set; }
+
+    private const string NoDatabase = "No database connection on this terminal.";
 
     /// <summary>
     /// The products list, read from the terminal's own database. Null when there is no database to read, which
@@ -92,6 +100,7 @@ public sealed class CatalogueGateway(Func<ICatalogueRepository>? repositoryFacto
     {
         if (repositoryFactory is null)
         {
+            UnavailableReason = NoDatabase;
             return null;
         }
 
@@ -153,6 +162,7 @@ public sealed class CatalogueGateway(Func<ICatalogueRepository>? repositoryFacto
     {
         if (repositoryFactory is null)
         {
+            UnavailableReason = NoDatabase;
             return null;
         }
 

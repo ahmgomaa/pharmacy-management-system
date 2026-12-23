@@ -176,7 +176,7 @@ public sealed class EfCatalogueRepository(PmsDbContext db) : ICatalogueRepositor
         var wanted = string.IsNullOrWhiteSpace(term) ? null : term.Trim();
         return await db.Database.SqlQuery<CatalogueProduct>($"""
             SELECT m.id AS "Id", m.sku AS "Sku", m.name_en AS "NameEn", m.name_ar AS "NameAr",
-                   m.generic_name AS "GenericName", m.dosage_form AS "DosageForm",
+                   m.generic_name AS "GenericName", m.pharmaceutical_form AS "DosageForm",
                    m.units_per_pack AS "UnitsPerPack", m.selling_price AS "SellingPrice",
                    m.prescription_required AS "RequiresRx", m.controlled_class AS "ControlSchedule",
                    m.is_active AS "IsActive", m.row_version AS "RowVersion"
