@@ -644,7 +644,21 @@ public static class ScreenshotHarness
                         $"The credit capture cart is {creditSale.Total:0.00} against {creditSale.CreditAvailable:0.00} of credit; it has to be over.");
                 }
 
-                await ConfirmAndPayAsync(creditSale);
+                // This frame exists to show the refusal: the cart is over the credit limit and the till has to
+                // say so on the screen. Confirming and paying, then letting the frame carry the message, is the
+                // whole point - so this one does not throw on a false the way a sale that should post does.
+                if (!creditSale.Confirm())
+                {
+                    throw new InvalidOperationException(
+                        "The till would not confirm the credit-limit sale. It says: " +
+                        (creditSale.StatusMessage ?? "(nothing)"));
+                }
+
+                if (await creditSale.PayAsync())
+                {
+                    throw new InvalidOperationException(
+                        "The credit-limit sale posted; it is over the available credit and the till should refuse it.");
+                }
             }
         });
         creditShellViewModel.Dispose();
