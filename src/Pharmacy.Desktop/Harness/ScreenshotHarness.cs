@@ -1028,7 +1028,35 @@ public static class ScreenshotHarness
                     ?? throw new InvalidOperationException(
                         "The till's customer search found nobody for Ahmed in its own database: "
                         + (picker.UnavailableReason ?? "no reason given"));
-                creditSale.ApplyCustomer(pickedCustomer);
+                // Awaited, not fired and forgotten: the till's available credit is unknown until the ledger
+                // answers, and a frame that draws in that window shows the customer's whole limit.
+                await creditSale.ApplyCustomerAsync(pickedCustomer);
+
+                // The guard the reviewer's find asked for: in this one run, with this one database, the till and
+                // the receivables screen must agree about what this customer has left. They disagreed by the
+                // whole outstanding balance - 500 at the till, 120 on the board, 380 owed - and the frame was
+                // the only place the two numbers sat side by side.
+                var creditCatalogue = new Pharmacy.Desktop.Core.Data.CatalogueGateway(
+                    () => new Pharmacy.Infrastructure.Persistence.EfCatalogueRepository(
+                        AppHost.Database.CreateContext()),
+                    AppHost.Session);
+                if (AppHost.Session.BranchId is { } guardBranch
+                    && await creditCatalogue.GetReceivablesAsync(guardBranch, CancellationToken.None)
+                        is { } receivables)
+                {
+                    var board = receivables.FirstOrDefault(row => row.CustomerId == pickedCustomer.Id);
+                    if (board is not null)
+                    {
+                        var boardAvailable = board.CreditLimit - board.Balance;
+                        if (creditSale.CreditAvailable != boardAvailable)
+                        {
+                            throw new InvalidOperationException(
+                                $"the till says {creditSale.CreditAvailable:0.00} available for {pickedCustomer.FullName} "
+                                + $"and the receivables screen says {boardAvailable:0.00} (limit "
+                                + $"{board.CreditLimit:0.00} less {board.Balance:0.00} owed)");
+                        }
+                    }
+                }
 
                 // How many units it takes to pass the limit comes from the limit, not from a constant, so the
                 // frame survives a change of price or of the customer's credit.

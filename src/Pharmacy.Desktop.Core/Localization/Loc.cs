@@ -221,9 +221,11 @@ public sealed class Loc : ObservableObject
         ["import.count.rows"] = ("الصفوف", "Rows"),
         ["import.sampleNote"] = ("عرض أول {0} صفاً من {1}، وصفوف الخطأ كلها.",
                                    "Showing the first {0} rows of {1}, all error rows included."),
-        ["import.pack.with"] = ("بحجم عبوة", "Has pack size"),
-        ["import.pack.needs"] = ("تحتاج حجماً", "Needs pack size"),
-        ["import.pack.single"] = ("عبوة واحدة", "Single containers"),
+        // The three pack figures count the rows that will be added, not every row in the file, so each label
+        // says so: two rows on the sheet with one of them a duplicate read as "has pack size 1" otherwise.
+        ["import.pack.with"] = ("بحجم عبوة (من المُضاف)", "Pack size (to add)"),
+        ["import.pack.needs"] = ("تحتاج حجماً (من المُضاف)", "Needs a size (to add)"),
+        ["import.pack.single"] = ("عبوة واحدة (من المُضاف)", "Single container (to add)"),
         ["import.packRule"] = ("الصنف الذي يذكر عدد القطع يُحسب بعدد القطع: كريم في ١٢ كيساً يُسجَّل ١٢ كيساً للبيع، لا عبوة واحدة.",
                                 "A row that states how many pieces are inside is counted as those pieces: a cream in 12 sachets is 12 sachets to sell, not one container."),
         ["import.saveNeeds"] = ("حفظ القائمة", "Save the list"),
@@ -501,6 +503,8 @@ public sealed class Loc : ObservableObject
         ["sale.clearAll"] = ("مسح الكل", "Clear all"),
         ["sale.available"] = ("المتاح", "Avail"),
         ["sale.availableNone"] = ("لا سطر", "No line"),
+        ["sale.creditUnknown"] = ("لم يُقرأ رصيد العميل بعد. أعد المحاولة بعد لحظة.",
+                                      "The customer's balance has not been read yet. Try again in a moment."),
         ["sale.creditLimit"] = ("هذه البيعة تتجاوز حد الائتمان.", "This sale is over the credit limit."),
         ["sale.creditAvailable"] = ("المتاح", "Available"),
         ["sale.creditNeedsCustomer"] = ("اختر عميلاً أولاً للبيع الآجل.", "Pick a customer first for a credit sale."),
