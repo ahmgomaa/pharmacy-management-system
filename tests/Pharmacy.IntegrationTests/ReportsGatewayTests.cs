@@ -96,9 +96,12 @@ public sealed class ReportsGatewayTests(ApiFactory factory) : IClassFixture<ApiF
         var expiryAfter = await gateway.GetExpiryAlertsAsync(90, CancellationToken.None);
         Assert.True(salesAfter.IsSuccess && stockAfter.IsSuccess && expiryAfter.IsSuccess);
 
-        Assert.InRange(dashboard.SalesDays.Count,
-            Math.Min(sales.Value!.Count, salesAfter.Value!.Count),
-            Math.Max(sales.Value.Count, salesAfter.Value.Count));
+        // Every day the dashboard drew has to be a day one of the two reads saw. A count comparison is not
+        // stable here: a neighbouring test can delete a sale and write another between the reads, and the
+        // count is the same while the rows are not.
+        var days = sales.Value!.Select(row => row.Day).Concat(salesAfter.Value!.Select(row => row.Day))
+            .ToHashSet();
+        Assert.All(dashboard.SalesDays, row => Assert.Contains(row.Day, days));
         Assert.True(dashboard.LowStock.Count <= Math.Max(stock.Value!.Count, stockAfter.Value!.Count));
         Assert.True(dashboard.Expiring.Count <= Math.Max(expiry.Value!.Count, expiryAfter.Value!.Count));
     }

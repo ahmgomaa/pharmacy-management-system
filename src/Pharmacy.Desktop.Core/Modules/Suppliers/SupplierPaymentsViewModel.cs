@@ -43,7 +43,9 @@ public sealed class SupplierPaymentsViewModel : ObservableObject
         _apiClient = apiClient;
         _loc = loc;
         _local = local;
-        _today = today ?? (() => DateOnly.FromDateTime(DateTime.Today));
+        // The pharmacy's day, not the machine's: a till whose clock is on UTC opened the payments list on the
+        // wrong day, so a payment booked after midnight Cairo was outside the window it reloaded.
+        _today = today ?? (() => CairoTime.Today);
 
         var todayValue = _today();
         _fromText = FormatDate(todayValue.AddDays(-30));
