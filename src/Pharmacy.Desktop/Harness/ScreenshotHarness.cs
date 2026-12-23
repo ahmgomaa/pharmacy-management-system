@@ -557,7 +557,16 @@ public static class ScreenshotHarness
                         "No imported item is on the till, so the frame that trades from the import has nothing to sell.");
                 }
 
+                // One pack, and the frame says so when the import cannot cover even that: the imported database
+                // in the portable proof holds ten base units, and a frame that quietly asked for twenty would
+                // fail there for a reason that has nothing to do with importing.
                 await importedSale.AddProductAsync(imported);
+                if (importedSale.Cart.Count == 0)
+                {
+                    throw new InvalidOperationException(
+                        "The imported item could not be added to the till, so the frame that trades from the import proves nothing.");
+                }
+
                 await ConfirmAndPayAsync(importedSale);
             }
         });
@@ -694,6 +703,13 @@ public static class ScreenshotHarness
                 });
 
             backupProofShell.Dispose();
+
+            // The two backup launches exist to drive the button and nothing else. Carrying on through the rest
+            // of the capture writes sales on top of what the proof is counting: run 185 on main 8ffc158 read
+            // 5 sales before the backup, 19 after the sale the backup does not have, and 17 after the restore,
+            // because the restore launch traded twelve more times after restoring. That is 0be66cc's return,
+            // which was on work-setup and never reached main - the required-frames rule did, this did not.
+            return;
         }
 
         // A code two items share, scanned at the till: the till must list both and leave the cart empty.
@@ -1352,8 +1368,18 @@ public static class ScreenshotHarness
         });
         productShellViewModel.Dispose();
 
+        // The file this frame imports is written here. It used to name a file on one developer's machine, so
+        // the frame either read that file or threw - and in CI it threw, which killed the capture at this
+        // point: 34 frames drawn where a complete run draws 78, and 14 server calls counted where the whole
+        // run counts 35. A frame that dies here does not just lose its own picture, it hides every screen
+        // after it from the burn-down list.
+        var sampleImportFile = Path.Combine(directory, "import-sample.csv");
+        File.WriteAllText(sampleImportFile,
+            "code,name,form,price,pack\n" +
+            "IMP-0001,Import sample one,Tablet,25.00,20\n" +
+            "IMP-0002,Import sample two,Box,40.00,10\n");
         var importViewModel = new ProductImportViewModel(apiClient, loc);
-        importViewModel.SetFile("DOC-20261222-WA0012.csv");
+        importViewModel.SetFile(sampleImportFile);
         await importViewModel.PreviewAsync();
         importViewModel.AskImportCommand.Execute(null);
         // Named apart from the import frame taken from the menu, which lives in this same method.
@@ -1470,9 +1496,13 @@ public static class ScreenshotHarness
                 await sale.EnsureShiftAsync();
                 sale.SearchText = "para";
                 await sale.SearchAsync();
-                foreach (var product in sale.Results.Take(2).ToList())
+                // The catalogue's item, as in the till frame: two packs of an item stocked at ten units is a
+                // refusal, and the journey frame is about the journey, not about running out of stock.
+                var journeyItem = sale.Results.FirstOrDefault(row => row.Sku == "SEED-1")
+                    ?? sale.Results.FirstOrDefault();
+                if (journeyItem is not null)
                 {
-                    await sale.AddProductAsync(product);
+                    await sale.AddProductAsync(journeyItem);
                 }
 
                 sale.PaymentMethod = "CASH";
@@ -2154,7 +2184,7 @@ public static class ScreenshotHarness
     /// One line per server call that failed, with the screen that made it, sorted so the same run twice
     /// gives the same file. The count is the number the merge gate ratchets against.
     /// </summary>
-    private static readonly SortedSet<string> ServerStillNeeded = new(StringComparer.Ordinal);
+    private static readonly Pharmacy.Desktop.Core.Infrastructure.ServerCallList ServerStillNeeded = new();
 
     /// <summary>The screen being rendered, so a call can be named with the frame it broke.</summary>
     private static string _screenBeingRendered = "(before the first screen)";
@@ -2162,32 +2192,19 @@ public static class ScreenshotHarness
     /// <summary>The directory this capture writes into, so the list can be kept current as it goes.</summary>
     private static string? _captureDirectory;
 
-    /// <summary>
-    /// Paths carry ids that are new on every run, so two runs of the same code would never produce the same
-    /// file. The ids become {id} and the list becomes comparable: the count is the number the gate ratchets,
-    /// and it has to mean the same thing on two different databases.
-    /// </summary>
-    private static string NormaliseIds(string call)
-    {
-        return System.Text.RegularExpressions.Regex.Replace(
-            call,
-            "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}",
-            "{id}");
-    }
-
     private static void DrainUnreachableCalls()
     {
         var added = false;
         while (ApiClient.UnreachableCalls.TryTake(out var call))
         {
-            added |= ServerStillNeeded.Add(_screenBeingRendered + "\t" + NormaliseIds(call));
+            added |= ServerStillNeeded.Add(_screenBeingRendered, call);
         }
 
         // Written on every change, not only at the end: a capture that dies half way still leaves the list,
         // and the number is what the merge gate reads.
         if (added && _captureDirectory is not null)
         {
-            File.WriteAllLines(Path.Combine(_captureDirectory, "server-still-needed.txt"), ServerStillNeeded);
+            File.WriteAllLines(Path.Combine(_captureDirectory, "server-still-needed.txt"), ServerStillNeeded.Lines);
         }
     }
 
@@ -2199,7 +2216,7 @@ public static class ScreenshotHarness
     private static void CheckNoServerCalls(string directory)
     {
         DrainUnreachableCalls();
-        var calls = ServerStillNeeded.ToList();
+        var calls = ServerStillNeeded.Lines.ToList();
         if (calls.Count == 0)
         {
             return;
@@ -2208,7 +2225,7 @@ public static class ScreenshotHarness
         // The number is distinct calls, not lines: the same call can be made from two screens, and a call made
         // outside any frame is recorded once for the gap and once for the frame that followed it. The file
         // holds only the pairs - the message goes to the console - so a line count and a call count agree.
-        var distinct = calls.Select(line => line[(line.IndexOf('\t') + 1)..]).Distinct(StringComparer.Ordinal).Count();
+        var distinct = ServerStillNeeded.CallCount;
         var message = "This capture ran with no server, and " + distinct
                       + " call(s) still went to one:" + Environment.NewLine
                       + string.Join(Environment.NewLine, calls.Select(call => "  " + call));
@@ -2370,15 +2387,14 @@ public static class ScreenshotHarness
         catch (Exception exception)
         {
             RecordFailure(Path.ChangeExtension(path, ".txt"), exception);
-
-            // The content stays on the window. Taking it off to photograph the failure left every later frame
-            // of that window with nothing to render, which is the null reference that only appeared after a
-            // frame had already failed - on a restored database, the sale that would not post.
-            if (window.Content is FrameworkElement content)
-            {
-                RenderElement(content, width, height, path, window.Background);
-            }
-
+            var content = (FrameworkElement)window.Content;
+            // Detach the element so the failure frame can be photographed on its own, then put it back. Leaving
+            // it detached is what made the next frame on the same window report "the shell never built": 41
+            // refused on stock after a restore, and 42 - a different screen, same window - then found a window
+            // with no content. The guard was reporting the truth about a window this method had emptied.
+            window.Content = null;
+            RenderElement(content, width, height, path, window.Background);
+            window.Content = content;
             watchdog.Stop();
         }
         finally
