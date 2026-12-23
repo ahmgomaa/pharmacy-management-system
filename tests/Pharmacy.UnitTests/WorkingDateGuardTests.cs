@@ -25,10 +25,18 @@ public sealed class WorkingDateGuardTests
         var root = RepoRoot();
         var offenders = new List<string>();
 
-        foreach (var directory in new[] { "Pharmacy.Desktop.Core", "Pharmacy.Desktop" })
+        var roots = new[]
         {
-            foreach (var file in Directory.EnumerateFiles(Path.Combine(root, "src", directory), "*.cs",
-                         SearchOption.AllDirectories))
+            Path.Combine(root, "src", "Pharmacy.Desktop.Core"),
+            Path.Combine(root, "src", "Pharmacy.Desktop"),
+            // The tests too: a test that reads the machine's date is a test that goes red on a runner whose
+            // clock is a day behind Cairo, which is exactly how the dashboard test broke.
+            Path.Combine(root, "tests", "Pharmacy.UnitTests")
+        };
+
+        foreach (var directory in roots)
+        {
+            foreach (var file in Directory.EnumerateFiles(directory, "*.cs", SearchOption.AllDirectories))
             {
                 if (file.EndsWith("CairoTime.cs", StringComparison.Ordinal))
                 {

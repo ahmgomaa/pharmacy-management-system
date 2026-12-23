@@ -7,7 +7,7 @@ namespace Pharmacy.UnitTests;
 
 public sealed class ReportsViewModelTests
 {
-    private static readonly DateOnly Today = DateOnly.FromDateTime(DateTime.Today);
+    private static readonly DateOnly Today = Pharmacy.Domain.Rules.CairoTime.Today;
 
     private static ReportsViewModel Create(DateOnly today)
     {
