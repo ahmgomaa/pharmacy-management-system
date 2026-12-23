@@ -66,7 +66,7 @@ public sealed class ReportsGatewayTests(ApiFactory factory) : IClassFixture<ApiF
         var sku = "RPT-" + Guid.NewGuid().ToString("N")[..8].ToUpperInvariant();
         await db.Database.ExecuteSqlRawAsync(
             $"INSERT INTO medicines (sku, name_en, name_ar, is_active, tax_rate_id) " +
-            $"VALUES ('{sku}', 'Report probe', 'فحص', TRUE, (SELECT id FROM tax_rates ORDER BY code LIMIT 1))");
+            $"VALUES ('{sku}', 'Report probe', 'فحص', TRUE, (SELECT id FROM tax_rates ORDER BY tax_code LIMIT 1))");
         try
         {
             var reread = await gateway.GetStockOnHandAsync(CancellationToken.None);
