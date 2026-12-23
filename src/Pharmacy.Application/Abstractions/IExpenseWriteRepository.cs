@@ -16,7 +16,8 @@ public sealed record ExpenseSaveRequest(Guid? Id, Guid CategoryId, string Descri
 
 public sealed record ExpenseSaved(Guid Id, string Number, DateOnly ExpenseDate, Guid CategoryId,
     string CategoryNameEn, string CategoryNameAr, string Description, decimal Amount, string PaymentMethod,
-    string? ContainerName, string? CreatedByName, string Status, int RowVersion, Guid? CashContainerId);
+    string? ContainerName, string? CreatedByName, string Status, int RowVersion, Guid? CashContainerId,
+    Guid? CashSessionId = null);
 
 public sealed record ExpenseSaveResult(bool Success, ExpenseSaved? Expense, string? ErrorCode = null,
     string? ErrorMessage = null, int StatusCode = 200)
