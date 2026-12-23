@@ -38,7 +38,10 @@ public sealed class WorkingDateGuardTests
         {
             foreach (var file in Directory.EnumerateFiles(directory, "*.cs", SearchOption.AllDirectories))
             {
-                if (file.EndsWith("CairoTime.cs", StringComparison.Ordinal))
+                // The guard's own pattern contains the words it looks for, and CairoTime is where the pharmacy's
+                // clock lives.
+                if (file.EndsWith("CairoTime.cs", StringComparison.Ordinal)
+                    || file.EndsWith("WorkingDateGuardTests.cs", StringComparison.Ordinal))
                 {
                     continue;
                 }
