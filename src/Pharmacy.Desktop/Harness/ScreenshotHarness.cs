@@ -2260,6 +2260,23 @@ public static class ScreenshotHarness
                 return;
             }
 
+            // One piece per line, not one pack: a new line starts on the pack, and the dispense counts units
+            // against what the prescription allows. A pack of twenty against six prescribed is refused, and
+            // rightly - the first run of this day hit exactly that.
+            foreach (var line in sale.Cart)
+            {
+                var piece = line.UnitOptions.FirstOrDefault(option => option.Conversion == 1m);
+                if (piece is not null)
+                {
+                    line.SelectedUnit = piece;
+                }
+
+                line.Units = 1;
+            }
+
+            var cartLines = sale.Cart.Count;
+            var cartUnits = sale.Cart.Sum(line => line.Units);
+
             sale.PaymentMethod = "CASH";
             sale.Tendered = 500m;
             if (CaptureTrades)
@@ -2267,7 +2284,8 @@ public static class ScreenshotHarness
                 await ConfirmAndPayAsync(sale);
             }
 
-            dayWalk.Add($"sale\t{sale.Cart.Count} line(s) for cash, receipt {LastSavedInvoice ?? "(not posted)"}");
+            dayWalk.Add($"sale\t{cartLines} line(s), {cartUnits:0.###} unit(s) for cash, " +
+                $"receipt {LastSavedInvoice ?? "(not posted)"}");
         }, keepOpen: true);
 
         await RenderAsync(dayWindow, 1280, 760, Path.Combine(directory, "52-day-3-dispense-en.png"), async () =>
