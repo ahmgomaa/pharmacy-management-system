@@ -487,7 +487,8 @@ public static class ScreenshotHarness
                     await picker.SearchAsync();
                     var picked = picker.Rows.FirstOrDefault()
                         ?? throw new InvalidOperationException(
-                            "The till's customer search found nobody for Ahmed in its own database.");
+                            "The till's customer search found nobody for Ahmed in its own database. The capture "
+                            + "catalogue seeds CUS-CAP-01 for this frame; if it is missing, the seed did not run.");
                     if (!sale.ApplyPickedCustomer(picked))
                     {
                         throw new InvalidOperationException("The till would not put the picked customer on the sale.");

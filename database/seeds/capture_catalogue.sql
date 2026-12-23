@@ -191,3 +191,11 @@ BEGIN
     VALUES (v_sale, v_medicine, v_unit, 10, 2.5, v_tax, 0, 25);
   END LOOP;
 END $$;
+
+-- The customers the till's frames pick. The customer search reads the terminal's database now, so a frame that
+-- picks one needs somebody to find: the credit frame searches for "Ahmed" and needs a limit to pass.
+INSERT INTO customers (id, customer_code, full_name, phone, address, credit_limit, is_active)
+VALUES
+    ('c0000000-0000-4000-8000-000000000001', 'CUS-CAP-01', 'Ahmed Capture', '01000000001', 'Giza', 120.00, TRUE),
+    ('c0000000-0000-4000-8000-000000000002', 'CUS-CAP-02', 'Mona Capture', '01000000002', 'Dokki', 0.00, TRUE)
+ON CONFLICT (customer_code) DO NOTHING;
