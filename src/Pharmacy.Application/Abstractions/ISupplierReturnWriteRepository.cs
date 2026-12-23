@@ -1,13 +1,26 @@
 namespace Pharmacy.Application.Abstractions;
 
 /// <summary>
-/// The supplier returns screen's write, in process. A return takes units off the shelf and reduces what the
-/// supplier owes, so it carries the rules the controller carried: a draft moves nothing until it is posted, and
-/// a posted one moves stock, the supplier's ledger and the books in the same transaction as the return itself.
+/// The supplier returns screen's writes, in process. A return takes units off the shelf and reduces what the
+/// supplier owes, so it carries the rules the controller carried: a draft moves nothing until it is posted,
+/// only a draft can be edited or deleted, and a posted one moves stock, the supplier's ledger and the books in
+/// the same transaction as the return itself.
 /// </summary>
 public interface ISupplierReturnWriteRepository
 {
-    Task<SupplierReturnCreateResult> CreateAsync(SupplierReturnWriteRequest request,
+    Task<SupplierReturnWriteResult> CreateAsync(SupplierReturnWriteRequest request,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>Rewrites a draft's reason and lines. The credit is recomputed from the batches, not the screen.</summary>
+    Task<SupplierReturnWriteResult> UpdateAsync(Guid id, string reason, IReadOnlyList<SupplierReturnWriteLine> lines,
+        Guid branchId, Guid userId, CancellationToken cancellationToken = default);
+
+    /// <summary>Posts a draft: the units leave the shelf and the supplier's balance drops, once.</summary>
+    Task<SupplierReturnWriteResult> PostAsync(Guid id, Guid branchId, Guid userId,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>Removes a draft and its lines. A posted return cannot be deleted, because its movements stand.</summary>
+    Task<SupplierReturnDeleteResult> DeleteAsync(Guid id, Guid branchId, Guid userId,
         CancellationToken cancellationToken = default);
 }
 
@@ -28,11 +41,24 @@ public sealed record SupplierReturnCreated(Guid Id, string Number, string Return
     string SupplierName, DateOnly ReturnDate, string Status, string Reason, decimal TotalCredit,
     IReadOnlyList<SupplierReturnCreatedLine> Lines);
 
-public sealed record SupplierReturnCreateResult(bool Success, SupplierReturnCreated? Return, string? ErrorCode = null,
+/// <summary>
+/// The answer every write that leaves a document behind gives: the document as written, or the code the
+/// screen shows. StatusCode keeps the shape the gateway answered with so a refusal reads the same in process.
+/// </summary>
+public sealed record SupplierReturnWriteResult(bool Success, SupplierReturnCreated? Return, string? ErrorCode = null,
     string? ErrorMessage = null, int StatusCode = 200)
 {
-    public static SupplierReturnCreateResult Fail(string code, string message, int statusCode) =>
+    public static SupplierReturnWriteResult Fail(string code, string message, int statusCode) =>
         new(false, null, code, message, statusCode);
 
-    public static SupplierReturnCreateResult Ok(SupplierReturnCreated created) => new(true, created);
+    public static SupplierReturnWriteResult Ok(SupplierReturnCreated created) => new(true, created);
+}
+
+public sealed record SupplierReturnDeleteResult(bool Success, Guid Id, string? ErrorCode = null,
+    string? ErrorMessage = null, int StatusCode = 200)
+{
+    public static SupplierReturnDeleteResult Fail(string code, string message, int statusCode) =>
+        new(false, Guid.Empty, code, message, statusCode);
+
+    public static SupplierReturnDeleteResult Ok(Guid id) => new(true, id);
 }
