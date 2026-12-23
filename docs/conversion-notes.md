@@ -64,5 +64,7 @@ Two behaviours differ from the API controller, on purpose:
    active. A screen that saves an inactive customer now gets one.
 2. **A customer receipt carries a request id.** The API and the in-process path both store it on the
    payment, unique per branch, and a retry with the same id returns the receipt already written instead
-   of taking the money twice. A caller that cannot send one is protected by a unique index over what
-   identifies a receipt: branch, customer, amount, reference and shift.
+   of taking the money twice. A unique index over the receipt's shape was tried and dropped by migration
+   010: the same customer paying the same amount twice in one shift is ordinary, and the index refused
+   the second payment. The request id carries the retry; a caller that sends none has no duplicate guard
+   beyond the number sequence.

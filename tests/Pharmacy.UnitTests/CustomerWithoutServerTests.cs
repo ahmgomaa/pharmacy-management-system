@@ -164,6 +164,32 @@ public sealed class CustomerWithoutServerTests
         Assert.Equal(220m, store.Customers[customer.Id].Owes);
     }
 
+    /// <summary>
+    /// The guard that only fires on a real duplicate. A customer paying the same amount twice in one shift, with
+    /// no reference on either, is ordinary - a balance paid in two goes, two partial payments - and both must
+    /// post. A unique index over the receipt's shape refused the second one, so it is gone: the request id
+    /// carries the retry, and this test keeps the shape guard from coming back as a convenience.
+    /// </summary>
+    [Fact]
+    public async Task Two_identical_payments_with_no_reference_in_one_shift_both_post()
+    {
+        var store = new FakeCustomers();
+        var customer = store.Seed("CUS-00001", "Mona Adel", owes: 400m);
+
+        var first = await store.TakePaymentAsync(new CustomerReceiptRequest(customer.Id, 100m, "CASH",
+            Guid.NewGuid(), Guid.NewGuid(), RequestId: Guid.NewGuid()));
+        var second = await store.TakePaymentAsync(new CustomerReceiptRequest(customer.Id, 100m, "CASH",
+            Guid.NewGuid(), Guid.NewGuid(), RequestId: Guid.NewGuid()));
+
+        Assert.True(first.Success, first.ErrorMessage);
+        Assert.True(second.Success, second.ErrorMessage);
+        Assert.NotEqual(first.PaymentId, second.PaymentId);
+        Assert.NotEqual(first.PaymentNumber, second.PaymentNumber);
+        Assert.Equal(2, store.Ledger.Count);
+        Assert.Equal(2, store.Drawer.Count);
+        Assert.Equal(200m, store.Customers[customer.Id].Owes);
+    }
+
     [Fact]
     public async Task A_cash_receipt_with_no_open_shift_is_refused_and_writes_nothing()
     {
