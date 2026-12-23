@@ -331,6 +331,13 @@ public sealed class ProductsViewModelTests
     private class FixedCatalogue(string code, CataloguePriceChange? priceChange = null)
         : Pharmacy.Application.Abstractions.ICatalogueRepository
     {
+    public Task<decimal> GetStatementOpeningAsync(Guid customerId, Guid branchId, DateOnly from,
+        CancellationToken cancellationToken) => Task.FromResult(0m);
+
+    public Task<IReadOnlyList<StatementLedgerLine>> GetStatementLinesAsync(Guid customerId, Guid branchId,
+        DateOnly from, DateOnly to, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<StatementLedgerLine>>(Array.Empty<StatementLedgerLine>());
+
         public Task<IReadOnlyList<ReceivableLedgerLine>> GetCustomerLedgerAsync(Guid customerId,
             CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<ReceivableLedgerLine>>(Array.Empty<ReceivableLedgerLine>());

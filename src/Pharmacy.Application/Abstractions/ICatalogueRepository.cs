@@ -35,6 +35,17 @@ public interface ICatalogueRepository
         CancellationToken cancellationToken);
 
     /// <summary>
+    /// What a customer owed this branch when a window opened: every ledger entry before it, debit less credit.
+    /// A statement has to start from the balance it inherited, or the first line looks like the whole debt.
+    /// </summary>
+    Task<decimal> GetStatementOpeningAsync(Guid customerId, Guid branchId, DateOnly from,
+        CancellationToken cancellationToken);
+
+    /// <summary>The customer's ledger entries in the window, in the order they were written.</summary>
+    Task<IReadOnlyList<StatementLedgerLine>> GetStatementLinesAsync(Guid customerId, Guid branchId, DateOnly from,
+        DateOnly to, CancellationToken cancellationToken);
+
+    /// <summary>
     /// The level below which the item is short. Nothing else in the program sets it, and without it the
     /// shortage list can never show an item on a fresh install: minimum_stock defaults to zero and zero means
     /// "never short".
@@ -84,6 +95,10 @@ public sealed record CatalogueConsumption(Guid ProductId, string Sku, string Nam
 
 public sealed record CustomerSummary(Guid Id, string CustomerCode, string FullName, string? Phone, string? Address,
     decimal CreditLimit, bool IsActive, int RowVersion);
+
+/// <summary>One entry in a customer's account, as the statement prints it.</summary>
+public sealed record StatementLedgerLine(Guid Id, DateTimeOffset EntryDate, string DocumentType, Guid DocumentId,
+    string DocumentNumber, decimal Debit, decimal Credit, decimal BalanceAfter);
 
 /// <summary>One price change as the products screen shows it: both figures, the reason and the day.</summary>
 public sealed record CataloguePriceChange(decimal LastPrice, decimal? PreviousPrice, string? Reason,
