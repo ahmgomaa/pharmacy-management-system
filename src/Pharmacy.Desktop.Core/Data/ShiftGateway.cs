@@ -120,6 +120,32 @@ public sealed class ShiftGateway(
                 DateTimeOffset.Now, result.CreatedByName, result.Kind), 200);
     }
 
+    /// <summary>
+    /// A drawer opened with no sale. No money moves and the shift's expected cash is untouched; the record is
+    /// what the day-close sheet and the shift's own movement list show.
+    /// </summary>
+    public async Task<ApiResult<CashMovementDto>> RecordDrawerOpenAsync(string reason, Guid? shiftId,
+        CancellationToken cancellationToken)
+    {
+        if (await OpenAsync(cancellationToken) is not { } repository
+            || session.BranchId is not { } branchId || session.UserId is not { } userId)
+        {
+            return ApiResult<CashMovementDto>.Fail(
+                new ApiErrorBody("NO_DATABASE", "A drawer is opened against the terminal's own shift.", null), 503);
+        }
+
+        var result = await repository.RecordDrawerOpenAsync(branchId, userId, shiftId, reason, cancellationToken);
+        if (!result.Success)
+        {
+            return ApiResult<CashMovementDto>.Fail(
+                new ApiErrorBody(result.ErrorCode, result.ErrorMessage, null), result.StatusCode);
+        }
+
+        return ApiResult<CashMovementDto>.Ok(new CashMovementDto(result.MovementId, result.ShiftId,
+            result.MovementType, result.SignedAmount, reason, DateTimeOffset.Now, result.CreatedByName,
+            result.Kind), 200);
+    }
+
     public async Task<ApiResult<IReadOnlyList<CashMovementDto>>> GetCashMovementsAsync(Guid? shiftId,
         CancellationToken cancellationToken)
     {

@@ -1848,8 +1848,14 @@ public static class ScreenshotHarness
             if (printedSheet is null || exportedSheet is null)
             {
                 throw new InvalidOperationException(
-                    "The day close printed and exported nothing: the sheet a pharmacist hands over is missing.");
+                    "The day close printed and exported nothing: printed=" + (printedSheet ?? "missing") +
+                    ", exported=" + (exportedSheet ?? "missing") + ".");
             }
+
+            // The artifact carries png, txt and log, so the exported CSV is copied to a txt as well - the proof
+            // of what was exported has to travel with the run. It goes in the sheets folder, not beside the
+            // frames: a .txt among the frames is read as a screen that failed.
+            File.WriteAllText(Path.Combine(sheets, "27-day-close-export.txt"), File.ReadAllText(exportedSheet));
         });
 
         // The count history: the panel over the sheet, listing the counts this session posted.

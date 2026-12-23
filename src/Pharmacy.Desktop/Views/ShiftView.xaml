@@ -221,6 +221,11 @@
                                 <Button Style="{StaticResource PrimaryButton}" VerticalAlignment="Bottom"
                                         Command="{Binding MovementCommand}"
                                         Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[shift.add]}" />
+                                <!-- Opening the drawer with no sale: no money moves, but the drawer was opened
+                                     and the shift's own movement list has to show it. -->
+                                <Button VerticalAlignment="Bottom" Margin="8,0,0,0" MinWidth="120" Height="28"
+                                        Command="{Binding DrawerCommand}"
+                                        Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[drawer.button]}" />
                             </StackPanel>
                         </Border>
                     </Grid>

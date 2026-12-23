@@ -80,10 +80,30 @@ public sealed class EfDayCloseRepository(PmsDbContext db) : IDayCloseRepository
         // A refund out of the drawer and an expense are already negative movements, so they are inside that sum.
         var expected = row.OpeningFloat + row.CashSales + row.CashIn - row.CashOut;
 
-        return new DayCloseReport(businessDate, row.Receipts, row.SalesTotal, row.CashSales, row.InstapaySales,
-            row.WalletSales, row.CreditSales, row.Refunds, row.Expenses, row.CashIn, row.CashOut, row.OpeningFloat,
-            expected, row.CountedDrawer, row.ShiftsOpened, row.ShiftsClosed);
+        var branchName = await db.Database.SqlQuery<string>($"""
+            SELECT b.name_en AS "Value" FROM branches b WHERE b.id = {branchId}
+            """).FirstOrDefaultAsync(cancellationToken) ?? string.Empty;
+
+        // The drawer's movements as rows: a cash-in and a cash-out are things a pharmacist checks one by one,
+        // not a sum to be taken on trust.
+        var movements = await db.Database.SqlQuery<MovementRow>($"""
+            SELECT m.movement_type AS "Kind", m.amount AS "Amount", m.description AS "Reason",
+                   m.created_at AS "At"
+            FROM cash_movements m
+            WHERE m.cash_session_id IN (
+                SELECT s.id FROM cash_sessions s
+                WHERE s.branch_id = {branchId}
+                  AND s.opened_at >= {startUtc} AND s.opened_at < {endUtc})
+            ORDER BY m.created_at
+            """).ToListAsync(cancellationToken);
+
+        return new DayCloseReport(businessDate, branchName, row.Receipts, row.SalesTotal, row.CashSales,
+            row.InstapaySales, row.WalletSales, row.CreditSales, row.Refunds, row.Expenses, row.CashIn, row.CashOut,
+            row.OpeningFloat, expected, row.CountedDrawer, row.ShiftsOpened, row.ShiftsClosed,
+            movements.Select(m => new DayCloseMovement(m.Kind, m.Amount, m.Reason, m.At)).ToList());
     }
+
+    private sealed record MovementRow(string Kind, decimal Amount, string? Reason, DateTimeOffset At);
 
     private sealed record DayCloseRow(int Receipts, decimal SalesTotal, decimal CashSales, decimal InstapaySales,
         decimal WalletSales, decimal CreditSales, decimal Refunds, decimal Expenses, decimal CashIn, decimal CashOut,
