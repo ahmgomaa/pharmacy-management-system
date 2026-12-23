@@ -242,7 +242,7 @@ public sealed class EfCatalogueRepository(PmsDbContext db) : ICatalogueRepositor
             SELECT m.created_at AS "At", m.movement_type AS "MovementType",
                    m.quantity_change::numeric AS "QuantityChange", b.batch_number AS "BatchNumber",
                    m.reference_type AS "ReferenceType", m.reference_id AS "ReferenceId",
-                   coalesce(s.receipt_number, m.reference_type) AS "Reference"
+                   coalesce(s.invoice_number, m.reference_type) AS "Reference"
             FROM stock_movements m
             JOIN batches b ON b.id = m.batch_id
             LEFT JOIN sales s ON s.id = m.reference_id AND m.reference_type = 'SALE'
