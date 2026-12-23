@@ -32,6 +32,7 @@ public sealed class SaleTenderTests
 
         viewModel.PaymentMethod = "WALLET";
         viewModel.Tendered = 1000m;
+        viewModel.Confirm();
         await viewModel.PayAsync();
 
         Assert.NotNull(writer.Request);
@@ -65,6 +66,7 @@ public sealed class SaleTenderTests
         viewModel.Tendered = 10m;
         Assert.Equal(10m - total, viewModel.Change);
 
+        viewModel.Confirm();
         var paid = await viewModel.PayAsync();
 
         Assert.False(paid);
@@ -113,6 +115,7 @@ public sealed class SaleTenderTests
         Assert.True(await viewModel.AddProductAsync(viewModel.Results[0]));
 
         viewModel.DiscountPercent = 10m;
+        viewModel.Confirm();
         await viewModel.PayAsync();
 
         Assert.NotNull(writer.Request);

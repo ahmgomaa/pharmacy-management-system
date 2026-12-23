@@ -47,6 +47,7 @@
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
                 <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
 
             <!-- Title -->
@@ -352,7 +353,26 @@
             </TabControl>
 
             <!-- Bottom status strip -->
-            <Border Grid.Row="4" Margin="0,3,0,0" Background="{StaticResource StatusBandBrush}"
+            <!-- The total and the change, waiting for the OK. Nothing is written until the OK is pressed and
+                 then F10 or Esc: the number the pharmacist confirms is the number that gets written. -->
+            <Border Grid.Row="4" Margin="0,3,0,0" Padding="8,4" Background="{StaticResource PanelBrush}"
+                    BorderBrush="{StaticResource BevelDarkBrush}" BorderThickness="1"
+                    Visibility="{Binding HasConfirmation, Converter={StaticResource BoolToVisibility}, FallbackValue=Collapsed}">
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                    <TextBlock VerticalAlignment="Center" FontWeight="Bold" FontSize="12"
+                               Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[sale.confirmTitle]}" />
+                    <TextBlock Margin="10,0,0,0" VerticalAlignment="Center" Style="{StaticResource StripValue}" FontSize="15"
+                               Text="{Binding ConfirmTotalLabel}" />
+                    <TextBlock Margin="14,0,0,0" VerticalAlignment="Center" FontSize="11"
+                               Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[sale.confirmChange]}" />
+                    <TextBlock Margin="4,0,0,0" VerticalAlignment="Center" Style="{StaticResource StripValue}" FontSize="13"
+                               Text="{Binding ConfirmChangeLabel}" />
+                    <Button MinWidth="80" Margin="14,0,0,0" Command="{Binding ConfirmCommand}"
+                            Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[sale.confirmOk]}" />
+                </StackPanel>
+            </Border>
+
+            <Border Grid.Row="5" Margin="0,3,0,0" Background="{StaticResource StatusBandBrush}"
                     BorderBrush="{StaticResource BevelLightBrush}" BorderThickness="0,1,0,0" Padding="4,2">
                 <Grid>
                     <Grid.ColumnDefinitions>

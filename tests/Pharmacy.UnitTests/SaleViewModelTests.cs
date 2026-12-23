@@ -75,6 +75,7 @@ public sealed class SaleViewModelTests
         Assert.Contains("RX-2026-000014", viewModel.PrescriptionLabel);
 
         Assert.Single(viewModel.Cart);
+        viewModel.Confirm();
         var paid = await viewModel.PayAsync();
         Assert.True(paid, viewModel.StatusMessage);
         Assert.Equal(attached, client.LastSalePrescriptionId);
@@ -107,6 +108,7 @@ public sealed class SaleViewModelTests
         viewModel.PrescriptionQuery = "RX-2026-000014";
         Assert.True(await viewModel.FindPrescriptionAsync());
 
+        viewModel.Confirm();
         Assert.False(await viewModel.PayAsync());
         Assert.Null(client.LastSaleId);
         Assert.Single(viewModel.Cart);
@@ -122,6 +124,7 @@ public sealed class SaleViewModelTests
         Assert.NotEmpty(viewModel.Results);
         await viewModel.AddProductAsync(viewModel.Results[0]);
 
+        viewModel.Confirm();
         Assert.False(await viewModel.PayAsync());
         Assert.Null(client.LastSaleId);
         Assert.Single(viewModel.Cart);
@@ -135,7 +138,9 @@ public sealed class SaleViewModelTests
     [InlineData("F6", SaleKeyAction.Alternatives)]
     [InlineData("F8", SaleKeyAction.Hold)]
     [InlineData("F9", SaleKeyAction.Pay)]
-    [InlineData("Escape", SaleKeyAction.RemoveLine)]
+    [InlineData("Escape", SaleKeyAction.Save)]
+    [InlineData("F10", SaleKeyAction.Save)]
+    [InlineData("Enter", SaleKeyAction.Confirm)]
     [InlineData("F5", SaleKeyAction.None)]
     [InlineData("", SaleKeyAction.None)]
     public void The_spec_key_map_resolves_each_pos_key(string key, SaleKeyAction expected) =>
@@ -263,6 +268,7 @@ public sealed class SaleViewModelTests
         var viewModel = await WithOneLineAsync();
         viewModel.Tendered = 20m;
 
+        viewModel.Confirm();
         var saved = await viewModel.PayAsync();
 
         Assert.True(saved);
@@ -277,6 +283,7 @@ public sealed class SaleViewModelTests
     {
         var (viewModel, _) = Create();
 
+        viewModel.Confirm();
         Assert.False(await viewModel.PayAsync());
         Assert.False(viewModel.HasReceipt);
     }

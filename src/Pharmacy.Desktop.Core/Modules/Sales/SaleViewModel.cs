@@ -55,6 +55,7 @@ public sealed class SaleViewModel : ObservableObject
 
         SearchCommand = new AsyncRelayCommand(SearchAsync, () => !IsBusy);
         PayCommand = new AsyncRelayCommand(() => PayAsync(), () => !IsBusy && Cart.Count > 0);
+        ConfirmCommand = new RelayCommand(() => Confirm());
         RemoveLineCommand = new RelayCommand<SaleLineItem>(RemoveLine);
         HoldCommand = new RelayCommand(Hold, () => Cart.Count > 0);
         ResumeCommand = new RelayCommand(Resume, () => _held is not null);
@@ -85,6 +86,8 @@ public sealed class SaleViewModel : ObservableObject
 
     public AsyncRelayCommand SearchCommand { get; }
     public AsyncRelayCommand PayCommand { get; }
+
+    public RelayCommand ConfirmCommand { get; }
     public RelayCommand<SaleLineItem> RemoveLineCommand { get; }
     public RelayCommand HoldCommand { get; }
     public RelayCommand ResumeCommand { get; }
@@ -727,6 +730,60 @@ public sealed class SaleViewModel : ObservableObject
         RaiseTotals();
     }
 
+    private bool _isConfirming;
+    private bool _isConfirmed;
+
+    /// <summary>
+    /// The total and the change are on the screen and waiting for the pharmacist's OK. Nothing is written until
+    /// the OK is pressed and then the save key: the number he confirms is the number that gets written.
+    /// </summary>
+    public bool IsConfirming
+    {
+        get => _isConfirming;
+        private set
+        {
+            if (SetProperty(ref _isConfirming, value))
+            {
+                OnPropertyChanged(nameof(HasConfirmation));
+            }
+        }
+    }
+
+    public bool HasConfirmation => _isConfirming;
+
+    /// <summary>The OK: the pharmacist has seen the total and the change, and the sale may be written.</summary>
+    public bool Confirm()
+    {
+        if (Cart.Count == 0)
+        {
+            return false;
+        }
+
+        IsConfirming = true;
+        _isConfirmed = true;
+        StatusMessage = _loc["sale.confirmed"];
+        return true;
+    }
+
+    public string ConfirmTotalLabel => _loc.FormatMoney(Total);
+
+    public string ConfirmChangeLabel => _loc.FormatMoney(Math.Max(0m, Tendered - Total));
+
+    /// <summary>
+    /// F10 or Esc on a document saves it - but only after the OK. Called before the OK, it puts the total on the
+    /// screen and writes nothing.
+    /// </summary>
+    public async Task<bool> SaveAsync()
+    {
+        if (!_isConfirmed)
+        {
+            Confirm();
+            return false;
+        }
+
+        return await PayAsync();
+    }
+
     public async Task<bool> PayAsync()
     {
         if (Cart.Count == 0)
@@ -738,6 +795,14 @@ public sealed class SaleViewModel : ObservableObject
         // between them when the window calls it straight. The second one returns without posting.
         if (_paying)
         {
+            return false;
+        }
+
+        // The total is shown and the OK has not been pressed: the till shows the number and waits, it does not
+        // post on the same key that opened it.
+        if (!_isConfirmed)
+        {
+            Confirm();
             return false;
         }
 
