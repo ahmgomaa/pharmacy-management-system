@@ -382,10 +382,9 @@ public sealed class EfSaleWriteRepository(PmsDbContext db) : ISaleWriteRepositor
                 return SaleWriteResult.Fail("NOT_FOUND", "The customer does not exist.");
             }
 
-            if (CreditPolicy.Refuse(creditAmount, true, customer.IsBlacklisted, null)
-                is { } blacklisted)
+            if (customer.IsBlacklisted)
             {
-                return SaleWriteResult.Fail(blacklisted, CreditPolicy.CustomerBlacklistedMessage);
+                return SaleWriteResult.Fail(CreditPolicy.CustomerBlacklisted, CreditPolicy.CustomerBlacklistedMessage);
             }
 
             var balanceBefore = await LedgerBalanceAsync(request.CustomerId.Value, cancellationToken);
