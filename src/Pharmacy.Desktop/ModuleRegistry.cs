@@ -18,6 +18,7 @@ using Pharmacy.Desktop.Core.Modules.Returns;
 using Pharmacy.Desktop.Core.Modules.Sales;
 using Pharmacy.Desktop.Core.Modules.Shifts;
 using Pharmacy.Desktop.Core.Modules.Expiry;
+using Pharmacy.Desktop.Core.Modules.Inventory;
 using Pharmacy.Desktop.Core.Modules.StockCount;
 using Pharmacy.Desktop.Core.Modules.Suppliers;
 using Pharmacy.Desktop.Core.Navigation;
@@ -120,6 +121,8 @@ public static class ModuleRegistry
                     apiClient,
                     loc) { OpenOnReorder = true }
             }));
+        navigation.Register(new ScreenDefinition("inventory.consumption", "menu.shortageRates",
+            () => new ConsumptionRatesView { DataContext = new ConsumptionRatesViewModel(apiClient, loc) }));
         navigation.Register(new ScreenDefinition("customers.master", "menu.customers",
             () => new CustomersView { DataContext = new CustomersViewModel(apiClient, loc, CatalogueGateway()) }));
 
