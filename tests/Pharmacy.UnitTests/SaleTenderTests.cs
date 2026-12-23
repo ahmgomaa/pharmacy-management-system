@@ -40,6 +40,100 @@ public sealed class SaleTenderTests
     }
 
     /// <summary>
+    /// The credit the till shows is unknown until the ledger answers, and a sale must not be charged to an
+    /// account nobody has read. With a balance read that takes a second, a credit sale presented inside that
+    /// second has to be refused rather than allowed against the customer's whole limit - which is what the
+    /// capture found when the till said 500 available for a customer the receivables screen showed 120 for,
+    /// with 380 owed.
+    /// </summary>
+    [Fact]
+    public async Task A_credit_sale_is_refused_while_the_balance_is_still_being_read()
+    {
+        var loc = new Loc();
+        loc.SetLanguage(false);
+        var session = new SessionContext { UserId = Guid.NewGuid(), BranchId = Guid.NewGuid() };
+        var writer = new RecordingWriteRepository();
+        var gateway = new SaleGateway(new DemoApiClient(), () => new StubSaleRepository(), session, () => writer);
+        var viewModel = new SaleViewModel(new DemoApiClient(), loc, "tester", gateway);
+
+        await viewModel.EnsureShiftAsync();
+        viewModel.SearchText = "Cataflam";
+        await viewModel.SearchAsync();
+        Assert.True(await viewModel.AddProductAsync(viewModel.Results[0]));
+
+        // The slow ledger goes on after the cart is built, so the search above is the demo catalogue's.
+        viewModel.AttachCatalogue(new CatalogueGateway(() => new SlowLedgerCatalogue(TimeSpan.FromSeconds(1))));
+
+        var customer = new CustomerDto(Guid.NewGuid(), "CUS-00001", "Slow Reader", null, null, 500m, true, 1);
+        var applying = viewModel.ApplyCustomerAsync(customer);
+
+        // Inside the window: the till knows nothing about this customer's credit, and must say so by refusing.
+        Assert.Null(viewModel.CreditAvailable);
+        viewModel.InvoiceType = "credit";
+        viewModel.Tendered = 0m;
+        viewModel.Confirm();
+        Assert.False(await viewModel.PayAsync());
+        Assert.Null(writer.Request);
+
+        await applying;
+        Assert.Equal(120m, viewModel.CreditAvailable);
+    }
+
+    /// <summary>A catalogue whose customer ledger answers late, with 380 outstanding on a 500 limit.</summary>
+    private sealed class SlowLedgerCatalogue(TimeSpan delay) : ICatalogueRepository
+    {
+        public async Task<IReadOnlyList<ReceivableLedgerLine>> GetCustomerLedgerAsync(Guid customerId,
+            CancellationToken cancellationToken = default)
+        {
+            await Task.Delay(delay, cancellationToken);
+            return
+            [
+                new ReceivableLedgerLine(customerId, "CUS-00001", "Slow Reader", null, 500m, false,
+                    DateTimeOffset.Now.AddDays(-10), 380m, 0m)
+            ];
+        }
+
+        public Task<string> NextProductCodeAsync(CancellationToken cancellationToken) =>
+            Task.FromResult("PMS-0001");
+
+        public Task<IReadOnlyList<CatalogueConsumption>> GetConsumptionAsync(Guid branchId, string? term,
+            int pageSize, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<CatalogueConsumption>>([]);
+
+        public Task<CatalogueProduct?> GetProductAsync(Guid productId, CancellationToken cancellationToken) =>
+            Task.FromResult<CatalogueProduct?>(null);
+
+        public Task<IReadOnlyList<CustomerSummary>> SearchCustomersAsync(string? term, int limit,
+            CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<CustomerSummary>>([]);
+
+        public Task<IReadOnlyList<CatalogueBatch>> GetBatchesAsync(Guid productId, Guid branchId,
+            CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<CatalogueBatch>>([]);
+
+        public Task<IReadOnlyList<CatalogueProduct>> SearchProductsAsync(string? term, int limit,
+            CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<CatalogueProduct>>([]);
+
+        public Task<decimal> GetStatementOpeningAsync(Guid customerId, Guid branchId, DateOnly from,
+            CancellationToken cancellationToken) => Task.FromResult(0m);
+
+        public Task<IReadOnlyList<StatementLedgerLine>> GetStatementLinesAsync(Guid customerId, Guid branchId,
+            DateOnly from, DateOnly to, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<StatementLedgerLine>>([]);
+
+        public Task<CataloguePriceHistory> GetLastPriceChangeAsync(Guid productId,
+            CancellationToken cancellationToken = default) => Task.FromResult(new CataloguePriceHistory(null, null, null));
+
+        public Task<MinimumStockResult> SetMinimumStockAsync(Guid productId, decimal minimum, Guid userId,
+            CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task<IReadOnlyList<ReceivableLedgerLine>> GetReceivableLinesAsync(Guid branchId,
+            CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<ReceivableLedgerLine>>([]);
+    }
+
+    /// <summary>
     /// The tender box read 10 against a net of 44.50 and the strip said the change was 0.00, because the change
     /// was computed from the larger of the tender and the total, and the payment was posted raised to the total.
     /// A till that takes 10 for a 44.50 sale is worse than a screen that is missing: it is the customer's money.

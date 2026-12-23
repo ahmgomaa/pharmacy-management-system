@@ -501,6 +501,8 @@ public sealed class Loc : ObservableObject
         ["sale.clearAll"] = ("مسح الكل", "Clear all"),
         ["sale.available"] = ("المتاح", "Avail"),
         ["sale.availableNone"] = ("لا سطر", "No line"),
+        ["sale.creditUnknown"] = ("لم يُقرأ رصيد العميل بعد. أعد المحاولة بعد لحظة.",
+                                      "The customer's balance has not been read yet. Try again in a moment."),
         ["sale.creditLimit"] = ("هذه البيعة تتجاوز حد الائتمان.", "This sale is over the credit limit."),
         ["sale.creditAvailable"] = ("المتاح", "Available"),
         ["sale.creditNeedsCustomer"] = ("اختر عميلاً أولاً للبيع الآجل.", "Pick a customer first for a credit sale."),
