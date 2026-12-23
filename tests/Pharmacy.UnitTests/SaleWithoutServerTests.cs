@@ -219,7 +219,7 @@ public sealed class FakeTerminal : ISaleRepository, ISaleWriteRepository
         public Guid Id { get; } = id;
         public string Sku { get; } = sku;
         public string NameEn { get; } = nameEn;
-        public string NameAr { get; } = nameAr;
+        public string NameAr { get; set; } = nameAr;
         public decimal SellingPrice { get; } = sellingPrice;
         public int UnitsPerPack { get; } = unitsPerPack;
         public bool RequiresRx { get; } = requiresRx;
@@ -269,10 +269,16 @@ public sealed class FakeTerminal : ISaleRepository, ISaleWriteRepository
         return terminal;
     }
 
+    /// <summary>
+    /// A product on the fake's shelf. The id is given when a test has to line the fake up with something the
+    /// server still answers - a prescription's line names the product id it covers, and a fake that invented
+    /// its own ids would make every cart look like it was not on the prescription.
+    /// </summary>
     public Product AddProduct(string sku, string name, decimal price, bool requiresRx = false,
-        string controlledClass = "NONE", decimal onHand = 10m, int unitsPerPack = 1)
+        string controlledClass = "NONE", decimal onHand = 10m, int unitsPerPack = 1, Guid? id = null)
     {
-        var product = new Product(Guid.NewGuid(), sku, name, name, price, unitsPerPack, requiresRx, controlledClass);
+        var product = new Product(id ?? Guid.NewGuid(), sku, name, name, price, unitsPerPack, requiresRx,
+            controlledClass);
         Products.Add(product);
         Batches.Add(new Batch(Guid.NewGuid(), product.Id, "B-" + sku, DateOnly.FromDateTime(DateTime.Today)
             .AddYears(1), onHand, 10m));

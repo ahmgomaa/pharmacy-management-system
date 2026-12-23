@@ -245,6 +245,26 @@ public sealed class SaleTenderTests
         Assert.Equal(10m, Assert.Single(viewModel.Cart).OnHand);
     }
 
+    /// <summary>
+    /// A terminal with no database of its own must not post the sale to a server instead: the sale would be
+    /// written where this shop cannot read it, the shelf here would never move, and the cashier would hand over
+    /// a receipt for a sale the stock knows nothing about. The till refuses and writes nothing.
+    /// </summary>
+    [Fact]
+    public async Task A_till_with_no_database_refuses_the_sale_rather_than_posting_it_to_a_server()
+    {
+        var session = new SessionContext { UserId = Guid.NewGuid(), BranchId = Guid.NewGuid() };
+        var gateway = new SaleGateway(new DemoApiClient(), () => new StubSaleRepository(), session);
+
+        var result = await gateway.CreateSaleAsync(Guid.NewGuid(),
+            [new SaleLineInput(Guid.NewGuid(), 1m, null)], [new SalePaymentInput("CASH", 25m)],
+            null, null, CancellationToken.None);
+
+        Assert.False(result.IsSuccess);
+        Assert.Equal("NO_DATABASE", result.Error!.Code);
+        Assert.Contains("not posted", result.Error.Message);
+    }
+
     internal sealed class RecordingWriteRepository : ISaleWriteRepository
     {
         public SaleWriteRequest? Request { get; private set; }
