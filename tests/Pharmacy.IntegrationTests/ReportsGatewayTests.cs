@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Pharmacy.Domain.Rules;
 using Pharmacy.Desktop.Core.Data;
 using Pharmacy.Desktop.Core.Infrastructure;
 using Pharmacy.Desktop.Core.Modules.Dashboard;
@@ -85,9 +86,21 @@ public sealed class ReportsGatewayTests(ApiFactory factory) : IClassFixture<ApiF
         var dashboard = new DashboardViewModel(new DemoApiClient(), loc, null, gateway);
         await dashboard.LoadAsync();
 
-        Assert.Equal(sales.Value!.Count, dashboard.SalesDays.Count);
-        Assert.True(dashboard.LowStock.Count <= stock.Value!.Count);
-        Assert.True(dashboard.Expiring.Count <= expiry.Value!.Count);
+        // The dashboard read the tables at some instant between the gateway's read above and the one below, and
+        // other tests in the suite are writing while it does. Its figures therefore have to land between the two
+        // reads rather than equal one of them: an equality here is a race, and it went red three times on a tree
+        // nothing had changed.
+        var salesAfter = await gateway.GetSalesSummaryAsync(CairoTime.Today.AddDays(-30), CairoTime.Today,
+            CancellationToken.None);
+        var stockAfter = await gateway.GetStockOnHandAsync(CancellationToken.None);
+        var expiryAfter = await gateway.GetExpiryAlertsAsync(90, CancellationToken.None);
+        Assert.True(salesAfter.IsSuccess && stockAfter.IsSuccess && expiryAfter.IsSuccess);
+
+        Assert.InRange(dashboard.SalesDays.Count,
+            Math.Min(sales.Value!.Count, salesAfter.Value!.Count),
+            Math.Max(sales.Value.Count, salesAfter.Value.Count));
+        Assert.True(dashboard.LowStock.Count <= Math.Max(stock.Value!.Count, stockAfter.Value!.Count));
+        Assert.True(dashboard.Expiring.Count <= Math.Max(expiry.Value!.Count, expiryAfter.Value!.Count));
     }
 
     [Fact]
