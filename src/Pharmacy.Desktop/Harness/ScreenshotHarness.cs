@@ -1491,7 +1491,7 @@ public static class ScreenshotHarness
         var failTest = Environment.GetEnvironmentVariable("PMS_CAPTURE_FAIL_TEST");
         if (!string.IsNullOrWhiteSpace(failTest))
         {
-            await SectionAsync(directory, failTest + ".txt", async () =>
+            await SectionAsync(directory, Path.ChangeExtension(failTest, ".txt"), async () =>
             {
                 await Task.Yield();
                 throw new InvalidOperationException(
