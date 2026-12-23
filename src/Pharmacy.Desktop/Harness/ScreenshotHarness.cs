@@ -2282,11 +2282,24 @@ public static class ScreenshotHarness
 
                 // The menu has to list something: a top-level menu that opens empty is a placeholder, and the
                 // frame would otherwise be a picture of nothing being photographed as a menu.
-                var entries = item.Items.OfType<System.Windows.Controls.MenuItem>()
-                    .Select(child => child.Header?.ToString() ?? string.Empty)
-                    .Where(text => text.Length > 0)
-                    .ToList();
-                if (entries.Count == 0)
+                // The items are data, not containers: the containers are generated from the shell's own menu
+                // list, so reading OfType<MenuItem>() here finds nothing and fails a menu that is perfectly
+                // well stocked. Read the header the same way the top-level header is read, off the data.
+                var entries = new List<string>();
+                foreach (var child in item.Items)
+                {
+                    var container = item.ItemContainerGenerator.ContainerFromItem(child) as System.Windows.Controls.MenuItem;
+                    var source = (container?.DataContext ?? child);
+                    var childHeader = source?.GetType().GetProperty("Header")?.GetValue(source) as string
+                        ?? container?.Header?.ToString()
+                        ?? string.Empty;
+                    if (childHeader.Length > 0)
+                    {
+                        entries.Add(childHeader);
+                    }
+                }
+
+                if (item.Items.Count == 0)
                 {
                     RecordFailure(Path.ChangeExtension(Path.Combine(directory, frame), ".txt"),
                         new InvalidOperationException(
