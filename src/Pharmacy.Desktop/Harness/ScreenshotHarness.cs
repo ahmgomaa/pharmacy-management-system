@@ -469,6 +469,41 @@ public static class ScreenshotHarness
             }
         }, keepOpen: true);
 
+        // The till's two lookups, photographed: the customer search and the prescription search, both read from
+        // the terminal's own database. The frame fails by name if either finds nothing, because a conversion no
+        // frame exercises is a conversion the next person can undo without noticing.
+        var prescriptionNumber = await SeedPrescriptionAsync(
+            saleNavigation.CurrentContent is SaleView { DataContext: SaleViewModel till }
+                ? till.Cart.Select(line => (line.ProductId, line.Units)).ToList()
+                : []);
+
+        await RenderAsync(saleWindow, 1280, 760, Path.Combine(directory, "04f-sale-customer-and-prescription-en.png"), async () =>
+        {
+            if (saleNavigation.CurrentContent is SaleView { DataContext: SaleViewModel sale })
+            {
+                if (sale.CustomerPicker is { } picker)
+                {
+                    picker.SearchText = "Ahmed";
+                    await picker.SearchAsync();
+                    var picked = picker.Rows.FirstOrDefault()
+                        ?? throw new InvalidOperationException(
+                            "The till's customer search found nobody for Ahmed in its own database.");
+                    if (!sale.ApplyPickedCustomer(picked))
+                    {
+                        throw new InvalidOperationException("The till would not put the picked customer on the sale.");
+                    }
+                }
+
+                sale.PrescriptionQuery = prescriptionNumber;
+                if (!await sale.FindPrescriptionAsync())
+                {
+                    throw new InvalidOperationException(
+                        "The till could not attach the prescription " + prescriptionNumber + ": "
+                        + (sale.StatusMessage ?? "no reason given"));
+                }
+            }
+        }, keepOpen: true);
+
         // The OK covers the cart that was on the screen when it was pressed. This frame presses OK, scans one
         // more of the same item so the total moves, and presses save: nothing is written, and the band comes
         // back with the new total instead of the till posting a number nobody agreed to.
@@ -2196,6 +2231,41 @@ public static class ScreenshotHarness
         Console.Error.WriteLine(message);
         File.WriteAllLines(Path.Combine(directory, "server-still-needed.txt"), calls);
         RecordFailure(Path.Combine(directory, "server-calls.txt"), new InvalidOperationException(message));
+    }
+
+    /// <summary>
+    /// A prescription in the terminal's database for the items the cart holds, so the till's search and its
+    /// pre-check both have something real to find. Written for this frame and left behind like the catalogue.
+    /// </summary>
+    private static async Task<string> SeedPrescriptionAsync(IReadOnlyList<(Guid ProductId, decimal Units)> lines)
+    {
+        if (lines.Count == 0)
+        {
+            throw new InvalidOperationException(
+                "The till has no lines, so there is nothing for a prescription to cover.");
+        }
+
+        await using var db = AppHost.Database.CreateContext();
+        var branchId = AppHost.Session.BranchId
+            ?? throw new InvalidOperationException("The capture has no branch to write a prescription on.");
+        var number = "RX-CAP-" + Guid.NewGuid().ToString("N")[..8];
+
+        var id = await db.Database.SqlQuery<Guid>($"""
+            INSERT INTO prescriptions (prescription_number, branch_id, patient_name, prescriber_name,
+                                       issue_date, valid_until, refills_allowed, refills_used, status)
+            VALUES ({number}, {branchId}, 'Capture patient', 'Dr Capture', CURRENT_DATE, CURRENT_DATE + 30, 1, 0, 'PENDING')
+            RETURNING id AS "Value"
+            """).SingleAsync();
+
+        foreach (var (productId, units) in lines)
+        {
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO prescription_items (prescription_id, medicine_id, prescribed_quantity, dispensed_quantity)
+                VALUES ({id}, {productId}, {units + 5}, 0)
+                """);
+        }
+
+        return number;
     }
 
     /// <summary>
