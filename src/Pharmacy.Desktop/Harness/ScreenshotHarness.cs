@@ -2598,10 +2598,7 @@ public static class ScreenshotHarness
             }
 
             lines = await db.Database
-                .SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM sale_items si " +
-                               "JOIN sales s ON s.id = si.sale_id " +
-                               "JOIN medicines m ON m.id = si.medicine_id " +
-                               $"WHERE s.invoice_number = {invoice} AND m.sku = {sku}")
+                .SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM sale_items si JOIN sales s ON s.id = si.sale_id JOIN medicines m ON m.id = si.medicine_id WHERE s.invoice_number = {invoice} AND m.sku = {sku}")
                 .FirstOrDefaultAsync();
         }
         catch (Exception exception)
