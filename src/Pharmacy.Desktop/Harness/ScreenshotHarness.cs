@@ -38,6 +38,7 @@ using Pharmacy.Desktop.Core.Modules.Shell;
 using Pharmacy.Desktop.Core.Printing;
 using Pharmacy.Desktop.Core.Navigation;
 using Pharmacy.Desktop.Printing;
+using Pharmacy.Domain.Rules;
 using Pharmacy.Desktop.Views;
 
 using Pharmacy.Desktop.Core.Modules.Delivery;
@@ -1538,7 +1539,7 @@ public static class ScreenshotHarness
             line.Quantity = 3;
             line.UnitCost = 200m;
             line.BatchNumber = "BOXC-" + Guid.NewGuid().ToString("N")[..6];
-            line.ExpiryDate = DateTime.Today.AddYears(2);
+            line.ExpiryDate = CairoTime.Today.AddYears(2).ToDateTime(TimeOnly.MinValue);
 
             // The box is the pack: three of them is sixty pieces at ten a piece, and that is what is posted.
             var box = line.UnitOptions.FirstOrDefault(unit => unit.Conversion > 1m)

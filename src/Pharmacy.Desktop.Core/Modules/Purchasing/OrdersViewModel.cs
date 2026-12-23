@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.Globalization;
 using Pharmacy.Desktop.Core.Infrastructure;
 using Pharmacy.Desktop.Core.Localization;
+using Pharmacy.Domain.Rules;
 
 namespace Pharmacy.Desktop.Core.Modules.Purchasing;
 
@@ -31,7 +32,7 @@ public sealed class OrdersViewModel : ObservableObject
     private string _searchText = string.Empty;
     private string _productSearchText = string.Empty;
     private string _returnSearchText = string.Empty;
-    private string _expectedDateText = DateTime.Today.AddDays(3).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+    private string _expectedDateText = CairoTime.Today.AddDays(3).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
     private string _notes = string.Empty;
     private string _returnReason = string.Empty;
     private string _returnType = "STANDARD";
@@ -787,7 +788,7 @@ public sealed class OrdersViewModel : ObservableObject
         ProductResults.Clear();
         ProductSearchText = string.Empty;
         Notes = string.Empty;
-        ExpectedDateText = DateTime.Today.AddDays(3).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        ExpectedDateText = CairoTime.Today.AddDays(3).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         RaiseTotals();
     }
 
@@ -878,7 +879,7 @@ public sealed class OrdersViewModel : ObservableObject
             return false;
         }
 
-        if (lines.Any(line => line.Expiry < DateOnly.FromDateTime(DateTime.Today)))
+        if (lines.Any(line => line.Expiry < CairoTime.Today))
         {
             StatusMessage = _loc["orders.expiryPassed"];
             return false;
@@ -1032,7 +1033,7 @@ public sealed class OrdersViewModel : ObservableObject
         ReturnLines.Clear();
         foreach (var line in header.Lines)
         {
-            var batch = new BatchDto(line.BatchId, line.ProductId, line.BatchNumber, DateOnly.FromDateTime(DateTime.Today),
+            var batch = new BatchDto(line.BatchId, line.ProductId, line.BatchNumber, CairoTime.Today,
                 "ACTIVE", line.Quantity, line.Quantity > 0 ? Math.Round(line.Credit / line.Quantity, 2) : 0m);
             ReturnLines.Add(new ReturnLineItem(line.Sku, line.ProductName, batch, line.Quantity));
         }
@@ -1337,7 +1338,7 @@ public sealed class OrdersViewModel : ObservableObject
         IsBusy = true;
         try
         {
-            var input = new PurchaseOrderInput(group.SupplierId, DateOnly.FromDateTime(DateTime.Today.AddDays(3)),
+            var input = new PurchaseOrderInput(group.SupplierId, CairoTime.Today.AddDays(3),
                 _loc["orders.reorderNote"] + " · " + group.SupplierName,
                 lines.Select(line => new PurchaseOrderLineInput(line.ProductId, line.Quantity, line.LastCost)).ToList());
 
@@ -1381,7 +1382,7 @@ public sealed class OrdersViewModel : ObservableObject
             string.IsNullOrWhiteSpace(response.Number) ? "-" : response.Number,
             group.SupplierId ?? supplier?.Id ?? Guid.Empty,
             supplier?.Name ?? group.SupplierName,
-            DateOnly.FromDateTime(DateTime.Today), input.ExpectedDate,
+            CairoTime.Today, input.ExpectedDate,
             string.IsNullOrWhiteSpace(response.Status) ? "APPROVED" : response.Status,
             input.Notes, response.Total > 0 ? response.Total : total, 0m, mapped);
     }

@@ -172,7 +172,7 @@ public sealed class FirstRunWindow : Window
             Directory.CreateDirectory(_engine.LogDir);
             File.AppendAllText(
                 Path.Combine(_engine.LogDir, "setup.log"),
-                $"{DateTime.Now:yyyy-MM-dd HH:mm:ss} {message}{Environment.NewLine}");
+                $"{DateTime.Now:yyyy-MM-dd HH:mm:ss} {message}{Environment.NewLine}"); // clock: a line in the installer's own log, written on the machine that is installing
         }
         catch (IOException)
         {

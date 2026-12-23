@@ -288,13 +288,13 @@ public partial class DemoApiClient : IApiClient
 
     private readonly List<ExpenseRowDto> _expenses =
     [
-        new(Guid.Parse("bbbbbbb1-0000-0000-0000-000000000001"), "EXP-20261222-000041", DateOnly.FromDateTime(DateTime.Now),
+        new(Guid.Parse("bbbbbbb1-0000-0000-0000-000000000001"), "EXP-20261222-000041", CairoTime.Today,
             Guid.Parse("aaaaaaa1-0000-0000-0000-000000000001"), "Cleaning and supplies", "نظافة ومستلزمات",
             "Packaging bags and receipt rolls", 35.00m, "CASH", "Main Till Drawer", "Mona Adel", "POSTED", 1),
-        new(Guid.Parse("bbbbbbb1-0000-0000-0000-000000000002"), "EXP-20261222-000040", DateOnly.FromDateTime(DateTime.Now.AddDays(-1)),
+        new(Guid.Parse("bbbbbbb1-0000-0000-0000-000000000002"), "EXP-20261222-000040", CairoTime.Today.AddDays(-1),
             Guid.Parse("aaaaaaa1-0000-0000-0000-000000000002"), "Utilities", "مرافق",
             "Electricity meter top-up", 260.00m, "INSTAPAY", null, "System Administrator", "POSTED", 1),
-        new(Guid.Parse("bbbbbbb1-0000-0000-0000-000000000003"), "EXP-20261221-000039", DateOnly.FromDateTime(DateTime.Now.AddDays(-2)),
+        new(Guid.Parse("bbbbbbb1-0000-0000-0000-000000000003"), "EXP-20261221-000039", CairoTime.Today.AddDays(-2),
             Guid.Parse("aaaaaaa1-0000-0000-0000-000000000004"), "Delivery", "التوصيل",
             "Motorbike delivery for three orders", 45.00m, "WALLET", null, "Hossam Fathy", "POSTED", 1)
     ];
@@ -334,8 +334,8 @@ public partial class DemoApiClient : IApiClient
 
         var existing = expenseId is { } id ? _expenses.FirstOrDefault(row => row.Id == id) : null;
         var saved = new ExpenseRowDto(existing?.Id ?? Guid.NewGuid(),
-            existing?.Number ?? $"EXP-{DateTime.Now:yyyyMMdd}-{(_expenses.Count + 42).ToString("000000")}",
-            write.ExpenseDate ?? existing?.ExpenseDate ?? DateOnly.FromDateTime(DateTime.Today), category.Id,
+            existing?.Number ?? $"EXP-{CairoTime.Now:yyyyMMdd}-{(_expenses.Count + 42).ToString("000000")}",
+            write.ExpenseDate ?? existing?.ExpenseDate ?? CairoTime.Today, category.Id,
             category.NameEn, category.NameAr, write.Description, write.Amount,
             write.PaymentMethod, container, existing?.CreatedByName ?? "System Administrator", "POSTED",
             (existing?.RowVersion ?? 0) + 1);
@@ -404,7 +404,7 @@ public partial class DemoApiClient : IApiClient
             : null;
 
         var payment = new SupplierPaymentDto(Guid.NewGuid(),
-            $"PAY-{DateTime.Now:yyyyMMdd}-{(_supplierPayments.Count + 32).ToString("000000")}",
+            $"PAY-{CairoTime.Now:yyyyMMdd}-{(_supplierPayments.Count + 32).ToString("000000")}",
             supplier.Id, supplier.Name, DateTimeOffset.Now, input.Amount, input.PaymentMethod, input.Reference,
             container, "System Administrator");
 
@@ -446,7 +446,7 @@ public partial class DemoApiClient : IApiClient
         LastReceiptInvoiceNumber = supplierInvoiceNumber;
         LastReceiptLines = lines;
         return Task.FromResult(ApiResult<GoodsReceiptResultDto>.Ok(
-            new GoodsReceiptResultDto(Guid.NewGuid(), "GRN-" + DateTime.Now.ToString("yyyyMMdd") + "-DEMO01", "POSTED", lines.Count),
+            new GoodsReceiptResultDto(Guid.NewGuid(), "GRN-" + CairoTime.Now.ToString("yyyyMMdd") + "-DEMO01", "POSTED", lines.Count),
             200));
     }
 
@@ -805,7 +805,7 @@ public partial class DemoApiClient : IApiClient
 
         _stockCount = new StockCountDetailDto(
             Guid.NewGuid(),
-            "CNT-" + DateTime.Now.ToString("yyyyMMdd") + "-DEMO" + (_counts.Count + 1).ToString("00"),
+            "CNT-" + CairoTime.Now.ToString("yyyyMMdd") + "-DEMO" + (_counts.Count + 1).ToString("00"),
             "COUNTING",
             scope,
             DateTimeOffset.Now,
@@ -964,7 +964,7 @@ public partial class DemoApiClient : IApiClient
     public Task<ApiResult<IReadOnlyList<SalesSummaryRowDto>>> GetSalesSummaryAsync(DateOnly from, DateOnly to,
         CancellationToken cancellationToken)
     {
-        var today = DateOnly.FromDateTime(DateTime.Today);
+        var today = CairoTime.Today;
         var receipts = new[] { 41, 58, 46, 62, 73, 55, 34 };
         var totals = new[] { 4820.50m, 6310.00m, 5145.75m, 7020.25m, 8115.00m, 6240.50m, 3410.00m };
 
@@ -1005,7 +1005,7 @@ public partial class DemoApiClient : IApiClient
     public Task<ApiResult<IReadOnlyList<ProfitRowDto>>> GetProfitAsync(DateOnly from, DateOnly to,
         CancellationToken cancellationToken)
     {
-        var today = DateOnly.FromDateTime(DateTime.Today);
+        var today = CairoTime.Today;
         var revenue = new[] { 4820.50m, 6310.00m, 5145.75m, 7020.25m, 8115.00m, 6240.50m, 3410.00m };
         var refunds = new[] { 0m, 45m, 0m, 120m, 0m, 60m, 0m };
         var receipts = new[] { 41, 58, 46, 62, 73, 55, 34 };
@@ -1030,7 +1030,7 @@ public partial class DemoApiClient : IApiClient
     public Task<ApiResult<IReadOnlyList<ExpiryAlertDto>>> GetExpiryAlertsAsync(int days,
         CancellationToken cancellationToken)
     {
-        var today = DateOnly.FromDateTime(DateTime.Today);
+        var today = CairoTime.Today;
         var rows = new List<ExpiryAlertDto>
         {
             new("PARA-24", "بنادول إكسترا 24 قرص", "Panadol Extra 24 tabs", "B2408", today.AddDays(11), 18m,
@@ -1088,7 +1088,7 @@ public partial class DemoApiClient : IApiClient
         CancellationToken cancellationToken)
     {
         var id = Guid.NewGuid();
-        var number = $"PRET-{DateTime.Today:yyyyMMdd}-{_supplierReturnDrafts.Count + 1:000}";
+        var number = $"PRET-{CairoTime.Today:yyyyMMdd}-{_supplierReturnDrafts.Count + 1:000}";
         _supplierReturnDrafts[id] = number;
         return Task.FromResult(ApiResult<SupplierReturnDraftDto>.Ok(
             new SupplierReturnDraftDto(id, number, "DRAFT", 0m), 200));

@@ -3,6 +3,7 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Pharmacy.Desktop.Core.Infrastructure;
+using Pharmacy.Domain.Rules;
 
 namespace Pharmacy.Desktop.Core.Modules.Purchasing;
 
@@ -306,7 +307,7 @@ public sealed class PurchasingApiClient(HttpClient httpClient, SessionStore sess
             ReadString(header, "number") ?? ReadString(header, "orderNumber") ?? string.Empty,
             ReadGuid(header, "supplierId") ?? Guid.Empty,
             ReadString(header, "supplierName") ?? string.Empty,
-            ReadDate(header, "orderDate") ?? DateOnly.FromDateTime(DateTime.Today),
+            ReadDate(header, "orderDate") ?? CairoTime.Today,
             ReadDate(header, "expectedDate"),
             ReadString(header, "status") ?? "DRAFT",
             ReadString(header, "notes"),
@@ -355,7 +356,7 @@ public sealed class PurchasingApiClient(HttpClient httpClient, SessionStore sess
             ReadString(element, "returnType") ?? "STANDARD",
             ReadGuid(element, "supplierId") ?? Guid.Empty,
             ReadString(element, "supplierName") ?? string.Empty,
-            ReadDate(element, "returnDate") ?? DateOnly.FromDateTime(DateTime.Today),
+            ReadDate(element, "returnDate") ?? CairoTime.Today,
             ReadString(element, "status") ?? "POSTED",
             ReadDecimal(element, "totalCredit") ?? 0m,
             ReadReturnLines(element))

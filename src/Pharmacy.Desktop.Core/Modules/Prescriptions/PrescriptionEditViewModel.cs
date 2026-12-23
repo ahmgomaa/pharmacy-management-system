@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.Globalization;
 using Pharmacy.Desktop.Core.Infrastructure;
 using Pharmacy.Desktop.Core.Localization;
+using Pharmacy.Domain.Rules;
 
 namespace Pharmacy.Desktop.Core.Modules.Prescriptions;
 
@@ -18,8 +19,8 @@ public sealed class PrescriptionEditViewModel : ObservableObject
     private string _patientName = string.Empty;
     private string _prescriberName = string.Empty;
     private string _prescriberLicense = string.Empty;
-    private string _issueDateText = DateTime.Today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-    private string _validUntilText = DateTime.Today.AddDays(30).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+    private string _issueDateText = CairoTime.Today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+    private string _validUntilText = CairoTime.Today.AddDays(30).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
     private int _refillsAllowed;
     private string _medicineQuery = string.Empty;
     private string? _statusMessage;

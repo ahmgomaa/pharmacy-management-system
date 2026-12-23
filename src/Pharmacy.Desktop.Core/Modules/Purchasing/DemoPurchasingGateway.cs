@@ -1,4 +1,5 @@
 using Pharmacy.Desktop.Core.Infrastructure;
+using Pharmacy.Domain.Rules;
 
 namespace Pharmacy.Desktop.Core.Modules.Purchasing;
 
@@ -131,12 +132,12 @@ public sealed class DemoPurchasingGateway : IPurchasingGateway
     public Task<ApiResult<PurchaseOrderDto>> CreateOrderAsync(PurchaseOrderInput input, CancellationToken cancellationToken)
     {
         var supplier = _suppliers.FirstOrDefault(candidate => candidate.Id == input.SupplierId) ?? _suppliers[0];
-        var number = "PO-" + DateTime.Now.ToString("yyyyMMdd") + "-" + Guid.NewGuid().ToString("N")[..6].ToUpperInvariant();
+        var number = "PO-" + CairoTime.Now.ToString("yyyyMMdd") + "-" + Guid.NewGuid().ToString("N")[..6].ToUpperInvariant();
         var lines = input.Lines.Select(line => new PurchaseOrderLineDto(Guid.NewGuid(), line.ProductId, string.Empty,
             Unit, line.Quantity, line.UnitCost, 0m, line.Quantity)).ToList();
 
         var order = new PurchaseOrderDto(Guid.NewGuid(), number, supplier.Id, supplier.Name,
-            DateOnly.FromDateTime(DateTime.Today), input.ExpectedDate, "APPROVED", input.Notes,
+            CairoTime.Today, input.ExpectedDate, "APPROVED", input.Notes,
             Math.Round(lines.Sum(line => line.LineTotal), 2, MidpointRounding.AwayFromZero), 0m, lines);
 
         _orders.Insert(0, order);
@@ -173,7 +174,7 @@ public sealed class DemoPurchasingGateway : IPurchasingGateway
         }
 
         var receipt = new PurchaseReceiptResultDto(Guid.NewGuid(),
-            "GRN-" + DateTime.Now.ToString("yyyyMMdd") + "-" + Guid.NewGuid().ToString("N")[..6].ToUpperInvariant(),
+            "GRN-" + CairoTime.Now.ToString("yyyyMMdd") + "-" + Guid.NewGuid().ToString("N")[..6].ToUpperInvariant(),
             "POSTED", input.Lines.Count);
 
         return Task.FromResult(ApiResult<PurchaseReceiptResultDto>.Ok(receipt, 200));
@@ -193,12 +194,12 @@ public sealed class DemoPurchasingGateway : IPurchasingGateway
     public Task<ApiResult<SupplierReturnDto>> CreateReturnAsync(SupplierReturnInput input, CancellationToken cancellationToken)
     {
         var supplier = _suppliers.FirstOrDefault(candidate => candidate.Id == input.SupplierId) ?? _suppliers[0];
-        var number = "PRET-" + DateTime.Now.ToString("yyyyMMdd") + "-" + Guid.NewGuid().ToString("N")[..6].ToUpperInvariant();
+        var number = "PRET-" + CairoTime.Now.ToString("yyyyMMdd") + "-" + Guid.NewGuid().ToString("N")[..6].ToUpperInvariant();
         var lines = input.Lines.Select(line => new SupplierReturnLineDto(Guid.NewGuid(), line.BatchId,
-            "B" + DateTime.Now.ToString("yyMM"), string.Empty, line.Quantity, Math.Round(line.Quantity * 30m, 2))).ToList();
+            "B" + CairoTime.Now.ToString("yyMM"), string.Empty, line.Quantity, Math.Round(line.Quantity * 30m, 2))).ToList();
 
         var created = new SupplierReturnDto(Guid.NewGuid(), number, input.ReturnType, supplier.Id, supplier.Name,
-            DateOnly.FromDateTime(DateTime.Today), input.Draft ? "DRAFT" : "POSTED",
+            CairoTime.Today, input.Draft ? "DRAFT" : "POSTED",
             Math.Round(lines.Sum(line => line.Credit), 2, MidpointRounding.AwayFromZero), lines);
 
         _returns.Insert(0, created);
@@ -229,7 +230,7 @@ public sealed class DemoPurchasingGateway : IPurchasingGateway
                 new ApiErrorBody("NOT_A_DRAFT", "Only a draft can be edited.", null), 409));
         }
 
-        var mapped = lines.Select(line => new SupplierReturnLineDto(Guid.NewGuid(), line.BatchId, "B" + DateTime.Now.ToString("yyMM"),
+        var mapped = lines.Select(line => new SupplierReturnLineDto(Guid.NewGuid(), line.BatchId, "B" + CairoTime.Now.ToString("yyMM"),
             string.Empty, line.Quantity, Math.Round(line.Quantity * 30m, 2))).ToList();
         var updated = _returns[index] with
         {

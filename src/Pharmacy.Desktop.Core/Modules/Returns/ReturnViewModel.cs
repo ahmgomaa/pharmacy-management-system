@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using Pharmacy.Desktop.Core.Data;
 using Pharmacy.Desktop.Core.Infrastructure;
 using Pharmacy.Desktop.Core.Localization;
+using Pharmacy.Domain.Rules;
 
 namespace Pharmacy.Desktop.Core.Modules.Returns;
 
@@ -119,7 +120,7 @@ public sealed class ReturnViewModel : ObservableObject
         ? _loc["return.noSale"]
         : _sale.InvoiceNumber + " — " + _loc.FormatMoney(_sale.TotalAmount) + " — " + _sale.SaleDate.ToLocalTime().ToString("yyyy-MM-dd HH:mm");
 
-    private DateTime? _returnDate = DateTime.Today;
+    private DateTime? _returnDate = CairoTime.Today.ToDateTime(TimeOnly.MinValue);
 
     /// <summary>
     /// The day the goods came back. It is today unless the return is being typed the morning after, and the

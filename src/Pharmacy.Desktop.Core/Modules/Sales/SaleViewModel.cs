@@ -6,6 +6,7 @@ using Pharmacy.Desktop.Core.Infrastructure;
 using Pharmacy.Desktop.Core.Localization;
 using CairoTime = Pharmacy.Domain.Rules.CairoTime;
 using ExpiryDatePolicy = Pharmacy.Domain.Rules.ExpiryDatePolicy;
+using Pharmacy.Domain.Rules;
 
 namespace Pharmacy.Desktop.Core.Modules.Sales;
 
@@ -277,7 +278,7 @@ public sealed class SaleViewModel : ObservableObject
             return;
         }
 
-        var to = DateOnly.FromDateTime(DateTime.Today);
+        var to = CairoTime.Today;
         var statement = await _apiClient.GetCustomerStatementAsync(customer.Id, to.AddDays(-365), to, CancellationToken.None);
         if (statement.IsSuccess && statement.Value is { } value && CustomerId == customer.Id)
         {
@@ -455,9 +456,9 @@ public sealed class SaleViewModel : ObservableObject
 
     public string InvoiceNo => string.IsNullOrWhiteSpace(_lastInvoiceNumber) ? "—" : _lastInvoiceNumber;
 
-    public string DateLabel => DateTime.Now.ToString("yyyy-MM-dd");
+    public string DateLabel => CairoTime.Now.ToString("yyyy-MM-dd");
 
-    public string TimeLabel => DateTime.Now.ToString("HH:mm:ss");
+    public string TimeLabel => CairoTime.Now.ToString("HH:mm:ss");
 
     public string BoxLabel => _loc["sale.boxValue"];
 
@@ -545,7 +546,7 @@ public sealed class SaleViewModel : ObservableObject
 
     public string RoundingLabel => _loc.FormatMoney(0m);
 
-    public string ShiftDateLabel => DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
+    public string ShiftDateLabel => CairoTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
 
     public string ReceiverLabel { get; }
 
