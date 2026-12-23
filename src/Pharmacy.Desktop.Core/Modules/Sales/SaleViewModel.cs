@@ -927,9 +927,14 @@ public sealed class SaleViewModel : ObservableObject
                 CancellationToken.None, _attemptId, DiscountPercent);
             if (!result.IsSuccess || result.Value is null)
             {
-                StatusMessage = result.Error?.Code == "PRESCRIPTION_REQUIRED"
-                    ? _loc["sale.prescriptionRequired"]
-                    : DescribeError(result.Error);
+                // A refused permission is not a failed save: it says which permission is missing, in the
+                // cashier's own language, instead of the server's English or a generic failure.
+                StatusMessage = result.Error?.Code switch
+                {
+                    "PRESCRIPTION_REQUIRED" => _loc["sale.prescriptionRequired"],
+                    "FORBIDDEN" => _loc["sale.needsSalesCreate"],
+                    _ => DescribeError(result.Error)
+                };
                 return false;
             }
 

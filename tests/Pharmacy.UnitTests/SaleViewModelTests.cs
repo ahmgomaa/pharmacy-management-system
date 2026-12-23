@@ -335,6 +335,58 @@ public sealed class SaleViewModelTests
         Assert.Equal("This product has no sellable stock.", viewModel.StatusMessage);
     }
 
+    [Fact]
+    public async Task A_till_that_lacks_sales_create_says_which_permission_is_missing()
+    {
+        // The roles table refuses the write in process, and the cashier has to see that refusal: the same
+        // message as a generic failure would leave him pressing Pay again, and the sale is never written.
+        var loc = new Loc();
+        loc.SetLanguage(false);
+        var client = new RefusedSaleApiClient();
+        var viewModel = new SaleViewModel(client, loc);
+        viewModel.SearchText = "Cataflam";
+        await viewModel.SearchAsync();
+        await viewModel.AddProductAsync(viewModel.Results[0]);
+        viewModel.Tendered = 5000m;
+        Assert.True(viewModel.Confirm());
+
+        Assert.False(await viewModel.SaveAsync());
+        Assert.Null(client.LastSaleId);
+        Assert.Contains("sales.create", viewModel.StatusMessage);
+        Assert.NotEqual(loc["sale.failed"], viewModel.StatusMessage);
+    }
+
+    [Fact]
+    public async Task The_refusal_reaches_the_arabic_till_in_arabic()
+    {
+        var loc = new Loc();
+        loc.SetLanguage(true);
+        var client = new RefusedSaleApiClient();
+        var viewModel = new SaleViewModel(client, loc);
+        viewModel.SearchText = "Cataflam";
+        await viewModel.SearchAsync();
+        await viewModel.AddProductAsync(viewModel.Results[0]);
+        viewModel.Tendered = 5000m;
+        Assert.True(viewModel.Confirm());
+
+        Assert.False(await viewModel.SaveAsync());
+        Assert.Null(client.LastSaleId);
+        Assert.Equal(loc["sale.needsSalesCreate"], viewModel.StatusMessage);
+        Assert.Contains("sales.create", viewModel.StatusMessage);
+    }
+
+    /// <summary>The write path when the account does not hold sales.create: the repository's own refusal.</summary>
+    private sealed class RefusedSaleApiClient : DemoApiClient
+    {
+        public override Task<ApiResult<SaleResultDto>> CreateSaleAsync(Guid shiftId, IReadOnlyList<SaleLineInput> lines,
+            IReadOnlyList<SalePaymentInput> payments, Guid? prescriptionId, Guid? customerId,
+            CancellationToken cancellationToken, decimal? discountPercent = null, Guid? saleId = null) =>
+            Task.FromResult(ApiResult<SaleResultDto>.Fail(
+                new ApiErrorBody("FORBIDDEN", "Posting a sale needs the sales.create permission.",
+                    "لا تملك صلاحية تسجيل فاتورة بيع (sales.create)."),
+                403));
+    }
+
     private sealed class NoStockApiClient : DemoApiClient
     {
         public override Task<ApiResult<IReadOnlyList<BatchDto>>> GetBatchesAsync(Guid productId, CancellationToken cancellationToken) =>
