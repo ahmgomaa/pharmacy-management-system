@@ -1219,6 +1219,39 @@ public static class ScreenshotHarness
         var expenseDialog = new ExpenseDialog { DataContext = expenseEditor };
         Render(expenseDialog, 520, 440, Path.Combine(directory, "18-expense-dialog-en.png"));
 
+        // The expense posted on this terminal: the number in the frame is the one the terminal issued and the
+        // dialog is showing the row it now holds. A mode with no database behind it has nothing to post into,
+        // so it says so in the timings rather than photographing a refusal as if it were a posting.
+        if (await AppHost.Database.CanConnectAsync())
+        {
+            var expenseWriter = new Pharmacy.Desktop.Core.Data.ExpenseGateway(apiClient,
+                () => new Pharmacy.Infrastructure.Persistence.EfExpenseWriteRepository(AppHost.Database.CreateContext()),
+                AppHost.Session);
+            var postedEditor = new ExpenseEditViewModel(demoReturns, loc, expenseCategories.Value!,
+                expenseContainers.Value!, null, expenseWriter)
+            {
+                Description = "Packaging bags and receipt rolls",
+                Amount = 35m
+            };
+            var postedDialog = new ExpenseDialog { DataContext = postedEditor };
+            await RenderAsync(postedDialog, 520, 440, Path.Combine(directory, "18b-expense-posted-en.png"), async () =>
+            {
+                if (!await postedEditor.SaveAsync())
+                {
+                    throw new InvalidOperationException(
+                        "The expense was not posted on the terminal. The screen says: " +
+                        (postedEditor.StatusMessage ?? "(nothing)"));
+                }
+
+                Console.WriteLine("expense posted: " + postedEditor.Description);
+            });
+        }
+        else
+        {
+            File.AppendAllText(Path.Combine(directory, "timings.log"),
+                "18b-expense-posted-en.png\tskipped, no database behind this mode" + Environment.NewLine);
+        }
+
         // The cash a shift moves: pay in, pay out, the reason and who moved it.
         var cashNavigation = new NavigationService();
         ModuleRegistry.Register(cashNavigation, apiClient, loc);

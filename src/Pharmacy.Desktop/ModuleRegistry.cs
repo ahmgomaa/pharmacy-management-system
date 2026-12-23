@@ -102,6 +102,13 @@ public static class ModuleRegistry
             }));
         // The customers screen's writes: the same tables the API writes, in process, so a customer saved on
         // this terminal is a customer the till can find at the counter.
+        // The expense's write, in process: an expense booked here is money the drawer at this counter accounts
+        // for at closing, not a row on a server the shop cannot read.
+        Pharmacy.Desktop.Core.Data.ExpenseGateway ExpenseWriter() =>
+            new(apiClient,
+                () => new Pharmacy.Infrastructure.Persistence.EfExpenseWriteRepository(AppHost.Database.CreateContext()),
+                AppHost.Session);
+
         Pharmacy.Desktop.Core.Data.CustomerGateway CustomerGatewayForScreen() =>
             new(apiClient,
                 () => new Pharmacy.Infrastructure.Persistence.EfCustomerWriteRepository(AppHost.Database.CreateContext()),
@@ -232,7 +239,10 @@ public static class ModuleRegistry
         navigation.Register(new ScreenDefinition("finance.cash", "menu.cash",
             () => new CashMovementsView { DataContext = new CashMovementsViewModel(apiClient, loc, ShiftGateway()) }));
         navigation.Register(new ScreenDefinition("finance.expenses", "menu.expenses",
-            () => new ExpensesView { DataContext = new ExpensesViewModel(apiClient, loc, null, ExpensesGateway()) }));
+            () => new ExpensesView
+            {
+                DataContext = new ExpensesViewModel(apiClient, loc, null, ExpensesGateway(), ExpenseWriter())
+            }));
         navigation.Register(new ScreenDefinition("dashboard.home", "menu.dashboard",
             () => new DashboardView
             {
