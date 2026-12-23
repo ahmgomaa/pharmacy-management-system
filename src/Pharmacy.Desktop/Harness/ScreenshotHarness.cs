@@ -241,6 +241,80 @@ public static class ScreenshotHarness
 
     private static async Task CaptureAsync(string directory)
     {
+        // The backup button on a copy that carries its own engine: it dumps with the pg_dump that sits beside
+        // the engine, writes the manifest the screen lists, and says where the file went. Two launches drive it
+        // - one takes the backup, one restores it - so the proof can put a sale in between and count the sales
+        // afterwards, which is the only thing that shows the restore brought the database back.
+        var backupMode = Environment.GetEnvironmentVariable("PMS_BACKUP_MODE");
+        if (AppHost.Engine is not null && !string.IsNullOrWhiteSpace(backupMode))
+        {
+            var restoring = string.Equals(backupMode, "restore", StringComparison.OrdinalIgnoreCase);
+            var pbNavigation = new NavigationService();
+            ModuleRegistry.Register(pbNavigation, apiClient, loc);
+            var pbShell = new ShellViewModel(AppConfig.FromEnvironment(), session, pbNavigation, loc,
+                new DemoApiClient());
+            var pbWindow = new ShellWindow { DataContext = pbShell };
+
+            await RenderAsync(pbWindow, 1280, 760,
+                Path.Combine(directory, restoring ? "06b-backup-restored-en.png" : "06-backup-en.png"), async () =>
+                {
+                    pbNavigation.Select("system.backup");
+                    if (pbNavigation.CurrentContent is not BackupView { DataContext: BackupViewModel pb })
+                    {
+                        throw new InvalidOperationException("The backup screen did not open from its menu item.");
+                    }
+
+                    await pb.LoadAsync();
+                    if (restoring)
+                    {
+                        pb.Selected = pb.Backups.FirstOrDefault()
+                            ?? throw new InvalidOperationException("The backup screen lists no backup to restore.");
+                        pb.ConfirmRestore = _ => true;
+                        await pb.RestoreAsync();
+                        var restored = loc["backup.restored"];
+                        if (pb.StatusMessage is null ||
+                            !pb.StatusMessage.StartsWith(restored, StringComparison.Ordinal))
+                        {
+                            throw new InvalidOperationException(
+                                "The restore did not report success. The screen says: " +
+                                (pb.StatusMessage ?? "(nothing)"));
+                        }
+
+                        Console.WriteLine("restored: " + pb.StatusMessage);
+                        return;
+                    }
+
+                    var chosen = Environment.GetEnvironmentVariable("PMS_BACKUP_FOLDER");
+                    pb.Folder = string.IsNullOrWhiteSpace(chosen)
+                        ? Path.Combine(Path.GetTempPath(), "pms-backup-proof")
+                        : chosen!;
+                    pb.KeepCount = 5;
+                    await pb.CreateBackupAsync();
+                    if (pb.Backups.Count == 0)
+                    {
+                        throw new InvalidOperationException(
+                            "The backup button wrote nothing. The screen says: " +
+                            (pb.StatusMessage ?? "(nothing)"));
+                    }
+
+                    var newest = pb.Backups[0];
+                    var path = Path.Combine(pb.Folder, newest.FileName);
+                    var named = Environment.GetEnvironmentVariable("PMS_BACKUP_RESULT");
+                    if (!string.IsNullOrWhiteSpace(named))
+                    {
+                        File.WriteAllText(named!, path);
+                    }
+
+                    Console.WriteLine("backup written: " + path + " (" + newest.SizeLabel + ")");
+                });
+
+            pbShell.Dispose();
+
+            // The two backup launches exist to drive the button and nothing else: a sale made by the rest of
+            // the capture would land on top of what the proof is counting.
+            return;
+        }
+
         var loc = Loc.Instance;
         loc.SetLanguage(false);
 
@@ -635,82 +709,6 @@ public static class ScreenshotHarness
         });
         twoBatchReadShell.Dispose();
 
-        // The backup button on a copy that carries its own engine: it dumps with the pg_dump that sits beside
-        // the engine, writes the manifest the screen lists, and says where the file went. Two launches drive it
-        // - one takes the backup, one restores it - so the proof can put a sale in between and count the sales
-        // afterwards, which is the only thing that shows the restore brought the database back.
-        var backupMode = Environment.GetEnvironmentVariable("PMS_BACKUP_MODE");
-        if (AppHost.Engine is not null && !string.IsNullOrWhiteSpace(backupMode))
-        {
-            var restoring = string.Equals(backupMode, "restore", StringComparison.OrdinalIgnoreCase);
-            var backupProofNavigation = new NavigationService();
-            ModuleRegistry.Register(backupProofNavigation, apiClient, loc);
-            var backupProofShell = new ShellViewModel(AppConfig.FromEnvironment(), session, backupProofNavigation, loc,
-                new DemoApiClient());
-            var backupProofWindow = new ShellWindow { DataContext = backupProofShell };
-
-            await RenderAsync(backupProofWindow, 1280, 760,
-                Path.Combine(directory, restoring ? "06b-backup-restored-en.png" : "06-backup-en.png"), async () =>
-                {
-                    backupProofNavigation.Select("system.backup");
-                    if (backupProofNavigation.CurrentContent is not BackupView { DataContext: BackupViewModel backup })
-                    {
-                        throw new InvalidOperationException("The backup screen did not open from its menu item.");
-                    }
-
-                    await backup.LoadAsync();
-                    if (restoring)
-                    {
-                        backup.Selected = backup.Backups.FirstOrDefault()
-                            ?? throw new InvalidOperationException("The backup screen lists no backup to restore.");
-                        backup.ConfirmRestore = _ => true;
-                        await backup.RestoreAsync();
-                        var restored = loc["backup.restored"];
-                        if (backup.StatusMessage is null ||
-                            !backup.StatusMessage.StartsWith(restored, StringComparison.Ordinal))
-                        {
-                            throw new InvalidOperationException(
-                                "The restore did not report success. The screen says: " +
-                                (backup.StatusMessage ?? "(nothing)"));
-                        }
-
-                        Console.WriteLine("restored: " + backup.StatusMessage);
-                        return;
-                    }
-
-                    var chosen = Environment.GetEnvironmentVariable("PMS_BACKUP_FOLDER");
-                    backup.Folder = string.IsNullOrWhiteSpace(chosen)
-                        ? Path.Combine(Path.GetTempPath(), "pms-backup-proof")
-                        : chosen!;
-                    backup.KeepCount = 5;
-                    await backup.CreateBackupAsync();
-                    if (backup.Backups.Count == 0)
-                    {
-                        throw new InvalidOperationException(
-                            "The backup button wrote nothing. The screen says: " +
-                            (backup.StatusMessage ?? "(nothing)"));
-                    }
-
-                    var newest = backup.Backups[0];
-                    var path = Path.Combine(backup.Folder, newest.FileName);
-                    var named = Environment.GetEnvironmentVariable("PMS_BACKUP_RESULT");
-                    if (!string.IsNullOrWhiteSpace(named))
-                    {
-                        File.WriteAllText(named!, path);
-                    }
-
-                    Console.WriteLine("backup written: " + path + " (" + newest.SizeLabel + ")");
-                });
-
-            backupProofShell.Dispose();
-
-            // The two backup launches exist to drive the button and nothing else. Carrying on through the rest
-            // of the capture writes sales on top of what the proof is counting: run 185 on main 8ffc158 read
-            // 5 sales before the backup, 19 after the sale the backup does not have, and 17 after the restore,
-            // because the restore launch traded twelve more times after restoring. That is 0be66cc's return,
-            // which was on work-setup and never reached main - the required-frames rule did, this did not.
-            return;
-        }
 
         // A code two items share, scanned at the till: the till must list both and leave the cart empty.
         // Its own window, because the frame is the proof and the cart behind it has to be visibly untouched.
