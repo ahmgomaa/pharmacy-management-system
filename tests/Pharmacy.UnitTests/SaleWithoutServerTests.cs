@@ -219,7 +219,7 @@ public sealed class FakeTerminal : ISaleRepository, ISaleWriteRepository
         public Guid Id { get; } = id;
         public string Sku { get; } = sku;
         public string NameEn { get; } = nameEn;
-        public string NameAr { get; } = nameAr;
+        public string NameAr { get; set; } = nameAr;
         public decimal SellingPrice { get; } = sellingPrice;
         public int UnitsPerPack { get; } = unitsPerPack;
         public bool RequiresRx { get; } = requiresRx;
