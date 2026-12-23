@@ -750,10 +750,11 @@ public sealed partial class ApiClient : IApiClient
             categoryId = write.CategoryId,
             description = write.Description,
             amount = write.Amount,
-            expenseDate = FormatDate(write.ExpenseDate),
+            expenseDate = write.ExpenseDate is { } date ? FormatDate(date) : null,
             paymentMethod = write.PaymentMethod,
             cashContainerId = write.CashContainerId,
-            rowVersion = write.RowVersion
+            rowVersion = write.RowVersion,
+            requestId = write.RequestId
         };
 
         var response = expenseId is { } id

@@ -68,3 +68,32 @@ Two behaviours differ from the API controller, on purpose:
    010: the same customer paying the same amount twice in one shift is ordinary, and the index refused
    the second payment. The request id carries the retry; a caller that sends none has no duplicate guard
    beyond the number sequence.
+
+## The expense defects the API and the in-process path both carried
+
+The expenses screen moved in process and carried five defects from the controller it replaced. All
+five are fixed in both paths, because the controller stays until it is deleted and a defect left in
+one is a defect waiting to be found again:
+
+1. **A correction posts the books.** The API controller's `PUT` moved the drawer and wrote no journal
+   entry, so from the first correction on the books and the drawer disagreed. The journal is
+   append-only like the cash ledger: a correction reverses the old entry and posts the corrected one,
+   in the same transaction as the drawer movement. A correction that changes nothing posts nothing.
+2. **A retried expense is booked once.** The expense id was minted per press, so a lost response and
+   a second press wrote a second expense, movement and entry. The client mints one request id per
+   dialog and sends it with every press; migration 011 stores it on the expense and makes it unique
+   per branch, and a retry answers with the expense already written. Two presses racing on the same
+   id are refused by the index and answered with the first.
+3. **Cash with no open shift is refused.** Both paths fell back to the branch's first drawer and
+   booked cash against a drawer with no session, which the close cannot count. Both now answer
+   `NO_OPEN_SHIFT` with 409, the code the customer receipt already uses.
+4. **The row version is in the UPDATE.** Both paths compared the version in memory and then wrote
+   without it, so a save landing between the read and the write won silently. The version is now in
+   the `WHERE`, and a statement that hits no row is a `STALE_ROW` refusal.
+5. **A correction keeps its date.** The date was mandatory on a correction and written straight
+   through, so an omitted date wrote a default over a good expense. The date is optional on a
+   correction: omitted, the date the expense already has stays.
+
+`FakeExpenses` in the unit tests carries a journal, the correction arithmetic, `NO_OPEN_SHIFT` and a
+stored-row version guard, so a screen test can catch these again. It does not enforce the permission,
+the audit line, the category's account lookup or the per-branch number, and its doc comment says so.
