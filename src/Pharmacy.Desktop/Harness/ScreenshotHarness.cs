@@ -2363,8 +2363,13 @@ public static class ScreenshotHarness
         {
             RecordFailure(Path.ChangeExtension(path, ".txt"), exception);
             var content = (FrameworkElement)window.Content;
+            // Detach the element so the failure frame can be photographed on its own, then put it back. Leaving
+            // it detached is what made the next frame on the same window report "the shell never built": 41
+            // refused on stock after a restore, and 42 - a different screen, same window - then found a window
+            // with no content. The guard was reporting the truth about a window this method had emptied.
             window.Content = null;
             RenderElement(content, width, height, path, window.Background);
+            window.Content = content;
             watchdog.Stop();
         }
         finally
