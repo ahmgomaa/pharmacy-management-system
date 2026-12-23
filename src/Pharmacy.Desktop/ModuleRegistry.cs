@@ -209,7 +209,13 @@ public static class ModuleRegistry
                 DataContext = new ControlledReportViewModel(apiClient, loc, new Pharmacy.Desktop.Core.Data.PrescriptionGateway(
                     apiClient, () => AppHost.Database.CreateContext(), AppHost.Session))
             }));
-        navigation.Register(new ScreenDefinition("suppliers.master", "menu.suppliers", () => new PlaceholderView()));
+        navigation.Register(new ScreenDefinition("suppliers.master", "menu.suppliers", () => new SuppliersView
+        {
+            DataContext = new Pharmacy.Desktop.Core.Modules.Suppliers.SuppliersViewModel(apiClient, loc,
+                new Pharmacy.Desktop.Core.Data.SupplierPaymentsGateway(
+                    () => new Pharmacy.Infrastructure.Persistence.EfSupplierPaymentsRepository(AppHost.Database.CreateContext()),
+                    AppHost.Session))
+        }));
         navigation.Register(new ScreenDefinition("finance.cash", "menu.cash",
             () => new CashMovementsView { DataContext = new CashMovementsViewModel(apiClient, loc, ShiftGateway()) }));
         navigation.Register(new ScreenDefinition("finance.expenses", "menu.expenses",

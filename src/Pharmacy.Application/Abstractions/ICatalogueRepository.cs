@@ -97,8 +97,13 @@ public sealed record CatalogueProduct(Guid Id, string Sku, string NameEn, string
 public sealed record CatalogueBatch(Guid Id, Guid ProductId, string BatchNumber, DateOnly ExpiryDate, string Status,
     decimal OnHand, decimal UnitCost);
 
+/// <summary>
+/// One movement of a shelf. Reference names what moved it - the receipt a sale came from - and falls back to
+/// the kind of document when there is nothing more specific, so a pharmacist reading the ledger can follow a
+/// unit back to the sale it was paid on rather than to the word SALE.
+/// </summary>
 public sealed record CatalogueMovement(DateTimeOffset At, string MovementType, decimal QuantityChange,
-    string BatchNumber, string ReferenceType, Guid ReferenceId);
+    string BatchNumber, string ReferenceType, Guid ReferenceId, string Reference);
 
 public sealed record CatalogueConsumption(Guid ProductId, string Sku, string NameAr, string NameEn,
     decimal Units30, decimal Units90, decimal PerDay30, decimal PerDay90, DateTimeOffset? LastSaleDate,
