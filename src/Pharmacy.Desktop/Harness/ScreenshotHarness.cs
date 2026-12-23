@@ -446,7 +446,7 @@ public static class ScreenshotHarness
             if (saleNavigation.CurrentContent is SaleView { DataContext: SaleViewModel sale } && sale.Cart.Count > 0)
             {
                 sale.Tendered = 2000m;
-                await sale.PayAsync();
+                await ConfirmAndPayAsync(sale);
             }
         });
 
@@ -644,7 +644,21 @@ public static class ScreenshotHarness
                         $"The credit capture cart is {creditSale.Total:0.00} against {creditSale.CreditAvailable:0.00} of credit; it has to be over.");
                 }
 
-                await creditSale.PayAsync();
+                // This frame exists to show the refusal: the cart is over the credit limit and the till has to
+                // say so on the screen. Confirming and paying, then letting the frame carry the message, is the
+                // whole point - so this one does not throw on a false the way a sale that should post does.
+                if (!creditSale.Confirm())
+                {
+                    throw new InvalidOperationException(
+                        "The till would not confirm the credit-limit sale. It says: " +
+                        (creditSale.StatusMessage ?? "(nothing)"));
+                }
+
+                if (await creditSale.PayAsync())
+                {
+                    throw new InvalidOperationException(
+                        "The credit-limit sale posted; it is over the available credit and the till should refuse it.");
+                }
             }
         });
         creditShellViewModel.Dispose();
@@ -1261,7 +1275,7 @@ public static class ScreenshotHarness
 
                 sale.PaymentMethod = "CASH";
                 sale.Tendered = 500m;
-                await sale.PayAsync();
+                await ConfirmAndPayAsync(sale);
             }
         }, keepOpen: true);
 
@@ -2130,4 +2144,24 @@ public static class ScreenshotHarness
         EnsureNotBlank(path);
         RecordTiming(path, elapsed.Elapsed);
     }
+    /// <summary>
+    /// The till writes nothing until the pharmacist has seen the total and pressed OK (a929652), so the
+    /// harness presses it the way a cashier does. A refusal after the OK is a real refusal: the frame has
+    /// to carry the message the till gave, not a retry.
+    /// </summary>
+    private static async Task ConfirmAndPayAsync(SaleViewModel sale)
+    {
+        if (!sale.Confirm())
+        {
+            throw new InvalidOperationException(
+                "The till would not confirm the sale. It says: " + (sale.StatusMessage ?? "(nothing)"));
+        }
+
+        if (!await sale.PayAsync())
+        {
+            throw new InvalidOperationException(
+                "The till refused the sale after the OK. It says: " + (sale.StatusMessage ?? "(nothing)"));
+        }
+    }
+
 }

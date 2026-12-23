@@ -1349,6 +1349,12 @@ public partial class DemoApiClient : IApiClient
 
     public Guid? LastSaleId { get; private set; }
 
+    /// <summary>What the last posted sale was worth, so a test can prove the number written is the one confirmed.</summary>
+    public decimal LastSaleTotal { get; private set; }
+
+    /// <summary>The lines the last posted sale carried, so a test can prove what was written, not what is left.</summary>
+    public IReadOnlyList<SaleLineInput> LastSaleLines { get; private set; } = Array.Empty<SaleLineInput>();
+
     public virtual Task<ApiResult<SaleResultDto>> CreateSaleAsync(Guid shiftId, IReadOnlyList<SaleLineInput> lines,
         IReadOnlyList<SalePaymentInput> payments, Guid? prescriptionId, Guid? customerId,
         CancellationToken cancellationToken, decimal? discountPercent = null, Guid? saleId = null)
@@ -1381,6 +1387,8 @@ public partial class DemoApiClient : IApiClient
 
         var newSaleId = saleId ?? Guid.NewGuid();
         LastSaleId = newSaleId;
+        LastSaleTotal = payments.Sum(x => x.Amount);
+        LastSaleLines = lines;
         LastSalePrescriptionId = prescriptionId;
         return Task.FromResult(ApiResult<SaleResultDto>.Ok(
             new SaleResultDto(newSaleId, "INV-2026-000001", DateTimeOffset.Now,
