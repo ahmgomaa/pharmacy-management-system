@@ -1939,8 +1939,14 @@ public static class ScreenshotHarness
 
                 await stock.StartAsync();
                 await stock.LoadApproversAsync();
-                stock.SelectedApprover = stock.Approvers.FirstOrDefault(approver => approver.Username != cashier.Username)
+                // The sheet names the person who will sign it off, and the frame that follows signs in as that
+                // person. Naming anyone else leaves a count parked on an approver who is not the one approving:
+                // the old frame named the cashier and then approved as the pharmacist, and the approval was
+                // refused with a message nobody photographed.
+                stock.SelectedApprover = stock.Approvers.FirstOrDefault(approver => approver.Username == "pharmacist")
+                    ?? stock.Approvers.FirstOrDefault(approver => approver.Username != cashier.Username)
                     ?? stock.Approvers.FirstOrDefault();
+                countWalk.Add($"cashier\tnamed approver: {stock.SelectedApprover?.Username ?? "(none offered)"}");
                 await stock.PostAsync();
 
                 postedCountNumber = stock.CountNumber;
