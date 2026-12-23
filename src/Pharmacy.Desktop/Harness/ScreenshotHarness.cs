@@ -1547,6 +1547,66 @@ public static class ScreenshotHarness
         var newProductDialog = new ProductDialog { DataContext = newProductEditor };
         Render(newProductDialog, 720, 560, Path.Combine(directory, "10c-new-product-en.png"));
 
+        // Prescription-only, proved by doing it rather than by the checkbox existing: the dialog with the box
+        // ticked, saved through the terminal's own gateway, and then the till refusing that item to a customer
+        // who has no prescription for it. The checkbox was carried in the code and shown unticked in 10c; what
+        // was never proved is that ticking it changes what the program does.
+        var rxSku = "RXCAP-" + Guid.NewGuid().ToString("N")[..6].ToUpperInvariant();
+        var rxEditor = new ProductEditViewModel(apiClient, loc,
+            new Pharmacy.Desktop.Core.Infrastructure.ProductEditDto(Guid.Empty, rxSku,
+                "Capture prescription-only item", "صنف بوصفة طبية", null, null, 1, 25m, true, "NONE", true, 0),
+            new Pharmacy.Desktop.Core.Data.ProductGateway(apiClient, AppHost.Database.CreateContext, AppHost.Session));
+        rxEditor.RequiresRx = true;
+        var rxDialog = new ProductDialog { DataContext = rxEditor };
+        Render(rxDialog, 720, 560, Path.Combine(directory, "10e-new-product-prescription-only-en.png"));
+
+        if (!await rxEditor.SaveAsync())
+        {
+            throw new InvalidOperationException(
+                "The prescription-only item was not saved through the terminal's gateway: " +
+                (rxEditor.SkuError ?? rxEditor.NameError ?? rxEditor.PriceError ?? "no message on the dialog"));
+        }
+
+        var rxNavigation = new NavigationService();
+        ModuleRegistry.Register(rxNavigation, apiClient, loc);
+        var rxShell = new ShellViewModel(AppConfig.FromEnvironment(), session, rxNavigation, loc, new DemoApiClient());
+        var rxWindow = new ShellWindow { DataContext = rxShell };
+
+        await RenderAsync(rxWindow, 1280, 760, Path.Combine(directory, "04i-sale-prescription-required-en.png"), async () =>
+        {
+            rxNavigation.Select("sales.pos");
+            if (rxNavigation.CurrentContent is not SaleView { DataContext: SaleViewModel sale })
+            {
+                throw new InvalidOperationException("The till did not open for the prescription-only frame.");
+            }
+
+            await sale.EnsureShiftAsync();
+            sale.SearchText = rxSku;
+            await sale.SearchAsync();
+            var item = sale.Results.FirstOrDefault(row => string.Equals(row.Sku, rxSku, StringComparison.OrdinalIgnoreCase));
+            if (item is null)
+            {
+                throw new InvalidOperationException(
+                    "The prescription-only item is not in the till's catalogue, so the refusal cannot be shown.");
+            }
+
+            await sale.AddProductAsync(item);
+            sale.PaymentMethod = "CASH";
+            sale.Tendered = 100m;
+            sale.Confirm();
+
+            // The write is the thing that decides: the repository refuses a prescription-only line when no
+            // prescription is attached, and a frame that showed a refusal the write never made would be a lie.
+            var sold = await sale.PayAsync();
+            if (sold)
+            {
+                throw new InvalidOperationException(
+                    "The till sold a prescription-only item with no prescription attached, which the write is " +
+                    "supposed to refuse.");
+            }
+        });
+        rxShell.Dispose();
+
         var ordersNavigation = new NavigationService();
         ModuleRegistry.Register(ordersNavigation, apiClient, loc);
         var ordersShellViewModel = new ShellViewModel(AppConfig.FromEnvironment(), session, ordersNavigation, loc, new DemoApiClient());
@@ -2489,6 +2549,33 @@ public static class ScreenshotHarness
             string.Join(Environment.NewLine, dayWalk) + Environment.NewLine);
 
         journeyShell.Dispose();
+
+        // The suppliers the pharmacy buys from: who they are, how to reach them, and the balance that says
+        // whether the last delivery was paid for. It was a "This screen is not built yet" placeholder until now.
+        var suppliersNavigation = new NavigationService();
+        ModuleRegistry.Register(suppliersNavigation, apiClient, loc);
+        var suppliersShell = new ShellViewModel(AppConfig.FromEnvironment(), session, suppliersNavigation, loc, new DemoApiClient());
+        var suppliersWindow = new ShellWindow { DataContext = suppliersShell };
+
+        await RenderAsync(suppliersWindow, 1280, 760, Path.Combine(directory, "29-suppliers-en.png"), async () =>
+        {
+            suppliersNavigation.Select("suppliers.master");
+            if (suppliersNavigation.CurrentContent is not SuppliersView { DataContext: SuppliersViewModel suppliers })
+            {
+                throw new InvalidOperationException(
+                    "The suppliers screen did not open: the shell is showing " +
+                    (suppliersNavigation.CurrentContent?.GetType().Name ?? "(nothing)") + ".");
+            }
+
+            await suppliers.LoadAsync();
+            if (suppliers.Rows.Count == 0)
+            {
+                throw new InvalidOperationException(
+                    "The supplier list came back empty, so the picture would prove nothing: " +
+                    (suppliers.StatusMessage ?? "no message"));
+            }
+        });
+        suppliersShell.Dispose();
 
         // The expiry screen: three horizons, what each batch cost, and the actions a row offers.
         var expiryNavigation = new NavigationService();

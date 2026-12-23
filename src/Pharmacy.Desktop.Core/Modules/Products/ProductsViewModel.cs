@@ -431,16 +431,17 @@ public sealed class ProductsViewModel : ObservableObject
     }
 
     /// <summary>
-    /// Which load owns the grid. Selecting a product starts one load and a screen that needs the rows
-    /// awaits another, and the two used to clear and fill the same collection - so the capture's shelf
-    /// showed one batch twice, identical in every column, and a pharmacist reading it would think there
-    /// were two batches of sixty.
+    /// Which batch load owns the grid. Selecting a product starts one from the selection itself and a screen
+    /// may ask for another; when two run at once, both clear the grid and both fill it, and the slower one can
+    /// leave it empty or list the same batch twice - the capture showed a shelf with one batch drawn twice, and
+    /// later a product with stock and no batches at all. The load that started last owns the grid; an older one
+    /// that finishes late writes nothing.
     /// </summary>
     private int _batchLoadGeneration;
 
     public async Task LoadBatchesAsync()
     {
-        var generation = ++_batchLoadGeneration;
+        var generation = Interlocked.Increment(ref _batchLoadGeneration);
         Batches.Clear();
         // Held in a local for the whole read: the grid can clear the selection while the reads are in flight,
         // and re-reading the field after an await dereferenced nothing - the products screen in the capture
@@ -467,6 +468,11 @@ public sealed class ProductsViewModel : ObservableObject
                 row.Status, row.OnHand, row.UnitCost)).ToList();
         }
 
+        if (generation != Volatile.Read(ref _batchLoadGeneration))
+        {
+            return;
+        }
+
         var result = localBatches is not null
             ? ApiResult<IReadOnlyList<BatchDto>>.Ok(localBatches, 200)
             : await _apiClient.GetBatchesAsync(selected.ProductId, CancellationToken.None);
@@ -477,12 +483,12 @@ public sealed class ProductsViewModel : ObservableObject
 
         // A newer load started while this one was reading: it owns the grid, and adding these rows now
         // would put the same batch on the screen twice.
-        if (generation != _batchLoadGeneration)
+        if (generation != Volatile.Read(ref _batchLoadGeneration))
         {
             return;
         }
 
-        Batches.Clear();
+
         foreach (var batch in result.Value.OrderBy(batch => batch.ExpiryDate))
         {
             Batches.Add(batch);
