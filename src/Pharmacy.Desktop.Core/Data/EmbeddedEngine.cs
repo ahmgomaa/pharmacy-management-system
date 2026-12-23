@@ -24,12 +24,20 @@ public sealed class EmbeddedEngine
     private const string AdministratorRoleName = "Administrator";
     private const int FirstPort = 55432;
 
+    /// <summary>A second block to try when the first is taken, before asking Windows for any free port.</summary>
+    private const int SecondPort = 55532;
+
     /// <summary>No tool this program starts may hold the setup open forever.</summary>
     private static readonly TimeSpan ToolTimeout = TimeSpan.FromMinutes(5);
 
     /// <summary>How long to wait for a tool's output after the tool itself has gone.</summary>
     private static readonly TimeSpan OutputGrace = TimeSpan.FromSeconds(5);
     private const int PortAttempts = 40;
+
+    /// <summary>How many times the whole search is tried before giving up, and the pause between tries.</summary>
+    private const int PortSearchAttempts = 4;
+
+    private static readonly TimeSpan PortRetryDelay = TimeSpan.FromMilliseconds(250);
 
     private readonly List<string> _transcript = new();
 
@@ -517,17 +525,72 @@ public sealed class EmbeddedEngine
         }
     }
 
-    private static int FindFreePort()
+    /// <summary>
+    /// A port the database can listen on. The preferred block is tried first, then a second block, then whatever
+    /// Windows hands out - and the whole search is retried a few times, because a port held by a program that is
+    /// closing frees up in a moment. A machine can be busy: another PostgreSQL, a VPN client, or a second copy of
+    /// this program holding the block. Refusing to start because of that is a program a pharmacist cannot use,
+    /// and an error they cannot act on.
+    /// </summary>
+    private int FindFreePort()
     {
-        for (var port = FirstPort; port < FirstPort + PortAttempts; port++)
+        for (var attempt = 0; attempt < PortSearchAttempts; attempt++)
         {
-            if (IsPortFree(port))
+            foreach (var port in CandidatePorts())
             {
-                return port;
+                if (IsPortFree(port))
+                {
+                    return port;
+                }
+            }
+
+            if (attempt < PortSearchAttempts - 1)
+            {
+                Thread.Sleep(PortRetryDelay);
             }
         }
 
-        throw new InvalidOperationException($"No free port between {FirstPort} and {FirstPort + PortAttempts} for the database.");
+        var spare = AnyFreePortFromWindows();
+        if (spare > 0)
+        {
+            return spare;
+        }
+
+        throw new InvalidOperationException(
+            "The database could not find a free port to start on: " + FirstPort + " to " + (FirstPort + PortAttempts - 1)
+            + " and " + SecondPort + " to " + (SecondPort + PortAttempts - 1) + " are all in use, and Windows would not "
+            + "hand out a spare one. Close whatever is holding them - another PostgreSQL, a VPN client, or a second "
+            + "copy of this program - or open " + SettingsPath + ", set \"Port\" to a free port, and start again.");
+    }
+
+    private static IEnumerable<int> CandidatePorts()
+    {
+        for (var port = FirstPort; port < FirstPort + PortAttempts; port++)
+        {
+            yield return port;
+        }
+
+        for (var port = SecondPort; port < SecondPort + PortAttempts; port++)
+        {
+            yield return port;
+        }
+    }
+
+    /// <summary>Whatever free port Windows gives us, when every port this program prefers is taken.</summary>
+    private static int AnyFreePortFromWindows()
+    {
+        try
+        {
+            using var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+            listener.Start();
+            var port = ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
+            listener.Stop();
+            return port;
+        }
+        catch (System.Net.Sockets.SocketException)
+        {
+            return 0;
+        }
     }
 
     private static string ReadTail(string path)
