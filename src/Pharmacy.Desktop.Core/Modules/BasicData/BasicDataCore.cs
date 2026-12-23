@@ -422,6 +422,16 @@ public abstract class MasterListViewModel<TRow> : ObservableObject where TRow : 
         OnPropertyChanged(nameof(ActiveLabel));
         OnPropertyChanged(nameof(IsEmpty));
         OnPropertyChanged(nameof(EmptyMessage));
+        NotifyExtraTotals();
+    }
+
+    /// <summary>
+    /// A screen's own strip figures, raised when the totals are. Without this a count computed from the rows
+    /// binds once, while the grid is still empty, and keeps reading zero after the rows arrive - which is what
+    /// the banks and wallets strip did: two rows, one of each, and "Banks 0, Wallets 0" underneath them.
+    /// </summary>
+    protected virtual void NotifyExtraTotals()
+    {
     }
 
     private async void NewRecord()
