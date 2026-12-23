@@ -19,6 +19,9 @@ public sealed class CatalogueGateway(Func<ICatalogueRepository>? repositoryFacto
 
     private const string NoDatabase = "No database connection on this terminal.";
 
+    /// <summary>Whether this copy of the program has a database of its own to read at all.</summary>
+    public bool HasDatabase => repositoryFactory is not null;
+
     /// <summary>
     /// The products list, read from the terminal's own database. Null when there is no database to read, which
     /// is the one case the caller still takes to the server.
