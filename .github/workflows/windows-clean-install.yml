@@ -151,7 +151,10 @@ jobs:
           $out = Join-Path $PWD 'screenshots'
           New-Item -ItemType Directory -Force -Path $out | Out-Null
           & cmd /c "scripts\windows\launch-pharmacy.cmd --screenshots `"$out`""
-          if ($LASTEXITCODE -ne 0) { throw "the program exited with $LASTEXITCODE" }
+          # The exit code is kept and thrown after the frames are read, not before: a capture that
+          # failed one screen still photographed the other sixty, and a proof that dies on the code
+          # throws away the only evidence it has. Nothing is weakened - the code is still thrown below.
+          $programExit = $LASTEXITCODE
 
           Get-ChildItem $out | Select-Object Name, Length | Format-Table | Out-String | Write-Host
 
@@ -178,6 +181,8 @@ jobs:
             if ($menu.Length -lt 20000) { throw "$($menu.Name) is only $($menu.Length) bytes, which is not a menu with items in it" }
           }
           Write-Host "the menu bar came out as $($menus.Count) frames: $(($menus | Select-Object -ExpandProperty Name) -join ', ')"
+
+          if ($programExit -ne 0) { throw "the program exited with $programExit" }
 
           $sidecars = @(Get-ChildItem $out -Filter *.txt -File)
           if ($sidecars.Count -gt 0) {
