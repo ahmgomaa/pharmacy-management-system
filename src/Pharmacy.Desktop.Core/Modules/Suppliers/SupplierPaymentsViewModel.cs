@@ -22,7 +22,7 @@ public sealed class SupplierPaymentsViewModel : ObservableObject
     private readonly IApiClient _apiClient;
     // The terminal's own database, when this copy of the program sits on one. Null on a machine that only
     // talks to a server, and then the screen asks the server as it always did.
-    private readonly Pharmacy.Desktop.Core.Data.SupplierBalancesGateway? _balances;
+    private readonly Pharmacy.Desktop.Core.Data.SupplierPaymentsGateway? _local;
     private readonly Loc _loc;
     private readonly Func<DateOnly> _today;
     private string _searchText = string.Empty;
@@ -37,11 +37,11 @@ public sealed class SupplierPaymentsViewModel : ObservableObject
     private bool _isBusy;
 
     public SupplierPaymentsViewModel(IApiClient apiClient, Loc loc, Func<DateOnly>? today = null,
-        Pharmacy.Desktop.Core.Data.SupplierBalancesGateway? balances = null)
+        Pharmacy.Desktop.Core.Data.SupplierPaymentsGateway? local = null)
     {
         _apiClient = apiClient;
         _loc = loc;
-        _balances = balances;
+        _local = local;
         _today = today ?? (() => DateOnly.FromDateTime(DateTime.Today));
 
         var todayValue = _today();
@@ -191,17 +191,36 @@ public sealed class SupplierPaymentsViewModel : ObservableObject
         IsBusy = true;
         try
         {
+            // The drawers and safes are rows in the terminal's own database too, so a cash payment's source is
+            // read from here first; a copy with no database asks the server, as it always did.
             if (Containers.Count == 0)
             {
-                var containers = await _apiClient.GetCashContainersAsync(CancellationToken.None);
-                if (containers.IsSuccess && containers.Value is not null)
+                var localContainers = _local is null
+                    ? null
+                    : await _local.GetContainersAsync(CancellationToken.None);
+                if (localContainers is not null)
                 {
-                    foreach (var container in containers.Value)
+                    foreach (var container in localContainers)
                     {
-                        Containers.Add(new PaymentSourceOption(container.Id, _loc.IsArabic ? container.NameAr : container.NameEn));
+                        Containers.Add(new PaymentSourceOption(container.Id,
+                            _loc.IsArabic ? container.NameAr : container.NameEn));
                     }
 
                     Container = Containers.FirstOrDefault();
+                }
+                else
+                {
+                    var containers = await _apiClient.GetCashContainersAsync(CancellationToken.None);
+                    if (containers.IsSuccess && containers.Value is not null)
+                    {
+                        foreach (var container in containers.Value)
+                        {
+                            Containers.Add(new PaymentSourceOption(container.Id,
+                                _loc.IsArabic ? container.NameAr : container.NameEn));
+                        }
+
+                        Container = Containers.FirstOrDefault();
+                    }
                 }
             }
 
@@ -211,12 +230,12 @@ public sealed class SupplierPaymentsViewModel : ObservableObject
             var keep = Selected?.Id;
             Suppliers.Clear();
 
-            var local = _balances is null
+            var localBalances = _local is null
                 ? null
-                : await _balances.GetBalancesAsync(SearchText, 200, CancellationToken.None);
-            if (local is not null)
+                : await _local.GetBalancesAsync(SearchText, 200, CancellationToken.None);
+            if (localBalances is not null)
             {
-                foreach (var summary in local)
+                foreach (var summary in localBalances)
                 {
                     Suppliers.Add(new SupplierBalanceRow(
                         new SupplierBalanceDto(summary.Id, summary.SupplierCode, summary.Name, summary.Phone,
@@ -260,8 +279,27 @@ public sealed class SupplierPaymentsViewModel : ObservableObject
             return;
         }
 
-        var result = await _apiClient.GetSupplierPaymentsAsync(Selected.Id, from, to, CancellationToken.None);
+        // The supplier is read before the await: the row the reader clicks can change while the read is in
+        // flight, and the list that lands has to belong to the supplier it was asked for.
+        var supplierId = Selected.Id;
+        var local = _local is null
+            ? null
+            : await _local.GetPaymentsAsync(supplierId, from, to, 200, CancellationToken.None);
         Payments.Clear();
+        if (local is not null)
+        {
+            foreach (var summary in local)
+            {
+                Payments.Add(new SupplierPaymentRow(
+                    new SupplierPaymentDto(summary.Id, summary.Number, summary.SupplierId, summary.SupplierName,
+                        summary.PaidAt, summary.Amount, summary.PaymentMethod, summary.Reference,
+                        summary.ContainerName, summary.CreatedByName), _loc));
+            }
+
+            return;
+        }
+
+        var result = await _apiClient.GetSupplierPaymentsAsync(supplierId, from, to, CancellationToken.None);
         if (result.IsSuccess && result.Value is not null)
         {
             foreach (var payment in result.Value)

@@ -152,8 +152,8 @@ public static class ModuleRegistry
             () => new SupplierPaymentsView
             {
                 DataContext = new SupplierPaymentsViewModel(apiClient, loc, null,
-                    new Pharmacy.Desktop.Core.Data.SupplierBalancesGateway(
-                        () => new Pharmacy.Infrastructure.Persistence.EfSupplierBalanceRepository(
+                    new Pharmacy.Desktop.Core.Data.SupplierPaymentsGateway(
+                        () => new Pharmacy.Infrastructure.Persistence.EfSupplierPaymentsRepository(
                             AppHost.Database.CreateContext()),
                         AppHost.Session))
             }));
