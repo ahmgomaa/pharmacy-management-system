@@ -2296,6 +2296,15 @@ public static class ScreenshotHarness
     /// </summary>
     private static async Task ConfirmAndPayAsync(SaleViewModel sale)
     {
+        // A launch that was told not to trade photographs the till without paying, whatever frame it is
+        // drawing. Gating only the two frames that name a sale was not enough: the discount, the journey and
+        // the two-batch frames pay as well, and one restore launch wrote thirteen sales after restoring,
+        // which is what turned "5 expected, 18 found" into a red run.
+        if (!CaptureTrades)
+        {
+            return;
+        }
+
         if (!sale.Confirm())
         {
             throw new InvalidOperationException(
