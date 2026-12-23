@@ -1805,6 +1805,12 @@ public static class ScreenshotHarness
         }
     }
 
+    /// <summary>
+    /// The menu bar as the program has it, one frame per top-level menu, each opened. The paths the manual
+    /// names are checked against these frames instead of against prose, and a path the program does not have
+    /// is exactly what they are for. A drop-down is a popup and a render of the window leaves it out, so each
+    /// frame is a screen capture of the window with that menu open.
+    /// </summary>
     private static void CaptureMenuBar(Loc loc, UserSession session, IApiClient apiClient, string directory)
     {
         var navigation = new NavigationService();
@@ -1818,18 +1824,48 @@ public static class ScreenshotHarness
             window.Height = 760;
             window.Show();
             window.UpdateLayout();
-            window.OpenMenu(0);
-            window.UpdateLayout();
+
+            if (window.FindName("MainMenu") is not System.Windows.Controls.Menu menu)
+            {
+                throw new InvalidOperationException(
+                    "The shell has no menu bar named MainMenu, so the manual's paths cannot be photographed.");
+            }
 
             var left = (int)window.Left;
             var top = (int)window.Top;
             var width = (int)window.ActualWidth;
             var height = (int)window.ActualHeight;
 
-            using var bitmap = new System.Drawing.Bitmap(width, height);
-            using var graphics = System.Drawing.Graphics.FromImage(bitmap);
-            graphics.CopyFromScreen(left, top, 0, 0, new System.Drawing.Size(width, height));
-            bitmap.Save(Path.Combine(directory, "08-shell-menu-en.png"), System.Drawing.Imaging.ImageFormat.Png);
+            for (var index = 0; index < menu.Items.Count; index++)
+            {
+                if (menu.ItemContainerGenerator.ContainerFromIndex(index) is not System.Windows.Controls.MenuItem item)
+                {
+                    continue;
+                }
+
+                // The menu's own word names the frame, so a reader can tell which menu is which.
+                var header = item.DataContext?.GetType().GetProperty("Header")?.GetValue(item.DataContext) as string
+                    ?? item.Header?.ToString()
+                    ?? string.Empty;
+                var slug = new string(header.ToLowerInvariant().Where(char.IsLetterOrDigit).ToArray());
+                var frame = $"08-menu-{index + 1:00}-{(slug.Length == 0 ? "menu" : slug)}-en.png";
+
+                item.IsSubmenuOpen = true;
+                PumpDispatcher();
+                window.UpdateLayout();
+                PumpDispatcher();
+
+                using (var bitmap = new System.Drawing.Bitmap(width, height))
+                using (var graphics = System.Drawing.Graphics.FromImage(bitmap))
+                {
+                    graphics.CopyFromScreen(left, top, 0, 0, new System.Drawing.Size(width, height));
+                    bitmap.Save(Path.Combine(directory, frame), System.Drawing.Imaging.ImageFormat.Png);
+                }
+
+                item.IsSubmenuOpen = false;
+                PumpDispatcher();
+            }
+
             window.Close();
         }
         catch (Exception exception)
@@ -2114,6 +2150,20 @@ public static class ScreenshotHarness
         {
             // A missing timing line must never fail a capture.
         }
+    }
+
+    /// <summary>
+    /// Lets the dispatcher finish laying out and painting what was just opened. A screen capture taken
+    /// before that shows the menu still closed.
+    /// </summary>
+    private static void PumpDispatcher()
+    {
+        var frame = new System.Windows.Threading.DispatcherFrame();
+        System.Windows.Threading.Dispatcher.CurrentDispatcher.BeginInvoke(
+            System.Windows.Threading.DispatcherPriority.Background,
+            new Action(() => frame.Continue = false));
+        System.Windows.Threading.Dispatcher.PushFrame(frame);
+        System.Threading.Thread.Sleep(150);
     }
 
     private static void RenderElement(FrameworkElement element, int width, int height, string path, Brush? background = null)
