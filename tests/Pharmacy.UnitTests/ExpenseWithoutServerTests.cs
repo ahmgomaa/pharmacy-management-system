@@ -115,10 +115,13 @@ public sealed class ExpenseWithoutServerTests
         };
         Assert.True(await editor2.SaveAsync(), editor2.StatusMessage);
 
-        var drawer = store.Movements.Sum(movement => movement.Amount);
-        var books = store.Journal.Sum(line => line.Debit - line.Credit);
-        Assert.Equal(-50m, drawer);
-        Assert.Equal(50m, books);
+        // The drawer and the books end the correction agreeing: 35 out and corrected to 50, so the drawer is
+        // 50 short and the cost is 50. Each entry balances on its own, so what proves it is the account's net.
+        Assert.Equal(-50m, store.Movements.Sum(movement => movement.Amount));
+        Assert.Equal(50m, store.Journal.Where(line => line.AccountCode == "1010")
+            .Sum(line => line.Credit - line.Debit));
+        Assert.Equal(50m, store.Journal.Where(line => line.AccountCode == "5095")
+            .Sum(line => line.Debit - line.Credit));
         Assert.Equal(50m, Assert.Single(store.Expenses).Amount);
     }
 
