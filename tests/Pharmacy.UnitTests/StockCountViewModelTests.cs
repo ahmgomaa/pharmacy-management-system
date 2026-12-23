@@ -129,7 +129,7 @@ public sealed class StockCountViewModelTests
         Assert.True(viewModel.IsLocked);
         Assert.False(viewModel.IsEditable);
         Assert.Equal("Counting", viewModel.StatusLabel);
-        Assert.Equal("counting", viewModel.StatusTone);
+        Assert.Equal("counting", viewModel.SheetStatusTone);
         Assert.StartsWith("CNT-", viewModel.CountNumber);
         Assert.StartsWith("Count started:", viewModel.StatusMessage);
         Assert.Equal(-3m, viewModel.Lines[0].Difference);
@@ -226,7 +226,7 @@ public sealed class StockCountViewModelTests
         Assert.True(viewModel.IsPendingApproval);
         Assert.False(viewModel.IsPosted);
         Assert.Equal("Pending approval", viewModel.StatusLabel);
-        Assert.Equal("pending", viewModel.StatusTone);
+        Assert.Equal("pending", viewModel.SheetStatusTone);
         Assert.StartsWith("Waiting for approval by:", viewModel.StatusMessage);
         Assert.False(viewModel.PostCommand.CanExecute(null));
         Assert.True(viewModel.CanApprove);
@@ -470,7 +470,7 @@ public sealed class StockCountViewModelTests
 
         Assert.True(viewModel.IsSheetCounting);
         Assert.Equal("Counting", viewModel.StatusLabel);
-        Assert.Equal("counting", viewModel.StatusTone);
+        Assert.Equal("counting", viewModel.SheetStatusTone);
     }
 
     [Fact]
