@@ -35,7 +35,7 @@ public interface ICatalogueRepository
     /// The last time an item's selling price moved, with the reason the pharmacist typed. The products screen
     /// shows it under the grid, and it is read from the terminal's own history.
     /// </summary>
-    Task<CataloguePriceChange?> GetLastPriceChangeAsync(Guid productId, CancellationToken cancellationToken = default);
+    Task<CataloguePriceHistory> GetLastPriceChangeAsync(Guid productId, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// One customer's credit ledger, in the shape the receivables arithmetic reads. The till asks for it the
@@ -80,3 +80,10 @@ public sealed record CustomerSummary(Guid Id, string CustomerCode, string FullNa
 /// <summary>One price change as the products screen shows it: both figures, the reason and the day.</summary>
 public sealed record CataloguePriceChange(decimal LastPrice, decimal? PreviousPrice, string? Reason,
     DateTimeOffset? ChangedAt);
+
+/// <summary>
+/// The answer to "has this price ever moved". Available says the database answered; Change being null then
+/// means the price has never changed, which is a fact the screen prints. Null in place of the whole record is
+/// reserved for having no database at all, which is the only case that goes to the server.
+/// </summary>
+public sealed record CataloguePriceHistory(bool Available, CataloguePriceChange? Change);

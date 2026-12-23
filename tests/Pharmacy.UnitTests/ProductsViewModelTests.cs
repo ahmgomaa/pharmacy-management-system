@@ -320,11 +320,11 @@ public sealed class ProductsViewModelTests
     /// <summary>A catalogue that clears the grid's selection the way a refresh does, mid-read.</summary>
     private sealed class ClearingCatalogue(Action clearSelection) : FixedCatalogue("MED-0042")
     {
-        public override Task<CataloguePriceChange?> GetLastPriceChangeAsync(Guid productId,
+        public override Task<CataloguePriceHistory> GetLastPriceChangeAsync(Guid productId,
             CancellationToken cancellationToken = default)
         {
             clearSelection();
-            return Task.FromResult<CataloguePriceChange?>(null);
+            return Task.FromResult(new CataloguePriceHistory(true, null));
         }
     }
 
@@ -335,8 +335,9 @@ public sealed class ProductsViewModelTests
             CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<ReceivableLedgerLine>>(Array.Empty<ReceivableLedgerLine>());
 
-        public virtual Task<CataloguePriceChange?> GetLastPriceChangeAsync(Guid productId,
-            CancellationToken cancellationToken = default) => Task.FromResult(priceChange);
+        public virtual Task<CataloguePriceHistory> GetLastPriceChangeAsync(Guid productId,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(new CataloguePriceHistory(true, priceChange));
 
         public Task<decimal> GetCustomerBalanceAsync(Guid customerId, CancellationToken cancellationToken = default) =>
             Task.FromResult(0m);

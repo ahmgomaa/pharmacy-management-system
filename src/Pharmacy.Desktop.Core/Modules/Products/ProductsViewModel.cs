@@ -151,8 +151,16 @@ public sealed class ProductsViewModel : ObservableObject
         // The terminal's own history answers this. It is the line under the grid, and it used to be a server
         // read on a screen that otherwise reads its database.
         if (_catalogue is { } catalogue
-            && await catalogue.GetLastPriceChangeAsync(productId, CancellationToken.None) is { } change)
+            && await catalogue.GetLastPriceChangeAsync(productId, CancellationToken.None) is { } answered)
         {
+            // A null Change here is the database saying the price has never moved, which is an answer the screen
+            // prints. Going to the server for it made every item with no price history a server call.
+            if (answered.Change is not { } change)
+            {
+                SelectedPriceChange = _loc["products.lastPriceNone"];
+                return;
+            }
+
             SelectedPriceChange = string.Format(_loc["products.lastPrice"], change.LastPrice.ToString("0.00"),
                 (change.PreviousPrice ?? change.LastPrice).ToString("0.00"),
                 change.ChangedAt?.ToLocalTime().ToString("yyyy-MM-dd") ?? "-",

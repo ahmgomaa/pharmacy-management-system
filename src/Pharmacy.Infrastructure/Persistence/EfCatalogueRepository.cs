@@ -13,9 +13,10 @@ public sealed class EfCatalogueRepository(PmsDbContext db) : ICatalogueRepositor
     /// Sets the level the shortage list watches. Editing an item's figures is medicines.edit, asked of the roles
     /// table here because the write is the only place that can refuse it.
     /// </summary>
-    public Task<CataloguePriceChange?> GetLastPriceChangeAsync(Guid productId,
-        CancellationToken cancellationToken = default) =>
-        db.Database.SqlQuery<CataloguePriceChange>($"""
+    public async Task<CataloguePriceHistory> GetLastPriceChangeAsync(Guid productId,
+        CancellationToken cancellationToken = default)
+    {
+        var change = await db.Database.SqlQuery<CataloguePriceChange>($"""
             SELECT selling_price AS "LastPrice", previous_price AS "PreviousPrice", reason AS "Reason",
                    effective_from AS "ChangedAt"
             FROM medicine_price_history
@@ -23,6 +24,10 @@ public sealed class EfCatalogueRepository(PmsDbContext db) : ICatalogueRepositor
             ORDER BY effective_from DESC
             LIMIT 1
             """).FirstOrDefaultAsync(cancellationToken);
+
+        // The database answered either way: no row means the price has never changed, not that we could not ask.
+        return new CataloguePriceHistory(true, change);
+    }
 
     public async Task<IReadOnlyList<ReceivableLedgerLine>> GetCustomerLedgerAsync(Guid customerId,
         CancellationToken cancellationToken = default) =>
