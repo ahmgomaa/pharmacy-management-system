@@ -367,7 +367,8 @@ public sealed class ProductsViewModel : ObservableObject
                 foreach (var row in local)
                 {
                     Products.Add(new ConsumptionDto(row.ProductId, row.Sku, row.NameAr, row.NameEn, row.Units30,
-                        row.Units90, row.PerDay30, row.PerDay90, row.LastSaleDate, row.OnHand));
+                        row.Units90, row.PerDay30, row.PerDay90, row.LastSaleDate, row.OnHand, row.Sold30,
+                        row.Returned30));
                 }
 
                 StatusMessage = string.Empty;

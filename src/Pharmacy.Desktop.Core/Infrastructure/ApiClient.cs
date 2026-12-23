@@ -59,20 +59,11 @@ public sealed partial class ApiClient : IApiClient
 
     public async Task<ApiResult<MedicinePage>> GetPageAsync(string? query, int page, int pageSize, CancellationToken cancellationToken)
     {
-        var request = new HttpRequestMessage(HttpMethod.Get,
-            $"/products?q={Uri.EscapeDataString(query ?? string.Empty)}&page={page}&pageSize={pageSize}");
-
-        var session = sessionStore.Current;
-        if (session is not null)
-        {
-            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", session.Token);
-            if (session.DefaultBranchId is { } branchId)
-            {
-                request.Headers.Add("X-Branch-Id", branchId.ToString());
-            }
-        }
-
-        using var response = await httpClient.SendAsync(request, cancellationToken);
+        // Through SendAsync, not straight to httpClient: this call used to be the one path that bypassed the
+        // recording wrapper, so a machine with no server died here with a stack instead of naming the path.
+        using var response = await SendAsync(HttpMethod.Get,
+            $"/products?q={Uri.EscapeDataString(query ?? string.Empty)}&page={page}&pageSize={pageSize}",
+            null, cancellationToken);
         if (!response.IsSuccessStatusCode)
         {
             return ApiResult<MedicinePage>.Fail(await ReadErrorAsync(response, cancellationToken), (int)response.StatusCode);
@@ -1395,7 +1386,9 @@ public sealed partial class ApiClient : IApiClient
                     ReadDecimal(element, "perDay30") ?? 0m,
                     ReadDecimal(element, "perDay90") ?? 0m,
                     ReadDateTime(element, "lastSaleDate"),
-                    ReadDecimal(element, "onHand") ?? 0m));
+                    ReadDecimal(element, "onHand") ?? 0m,
+                    ReadDecimal(element, "sold30") ?? 0m,
+                    ReadDecimal(element, "returned30") ?? 0m));
             }
         }
 
