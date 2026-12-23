@@ -138,6 +138,47 @@ public sealed class PrescriptionGateway(IApiClient apiClient, Func<PmsDbContext>
             new PrescriptionCheckDto(true, state.Id, state.PatientName, state.Status), 200);
     }
 
+    /// <summary>
+    /// Dispensing against the receipt the sale was posted on: the link, the quantities, the controlled register
+    /// and the refill counters, from the same repository the server calls. The permission the controller carried
+    /// is asked of the roles table here, because the write is the only place that can refuse it.
+    /// </summary>
+    public async Task<ApiResult<PrescriptionDetailDto>> DispenseAsync(Guid prescriptionId, Guid saleId,
+        CancellationToken cancellationToken)
+    {
+        if (contextFactory is null || session.BranchId is not { } branchId || session.UserId is not { } userId)
+        {
+            UnavailableReason = "No database connection on this terminal.";
+            return await apiClient.DispensePrescriptionAsync(prescriptionId, saleId, cancellationToken);
+        }
+
+        await using var database = contextFactory();
+
+        if (!await InProcessPermissions.HasAsync(database, userId, InProcessPermissions.PrescriptionsValidate,
+                cancellationToken))
+        {
+            return ApiResult<PrescriptionDetailDto>.Fail(
+                new ApiErrorBody("FORBIDDEN", "Dispensing a prescription needs the prescriptions.validate permission.",
+                    null), 403);
+        }
+
+        var dispensed = await new EfPrescriptionDispenseRepository(database)
+            .DispenseAsync(prescriptionId, saleId, branchId, userId, cancellationToken);
+
+        if (!dispensed.Success)
+        {
+            return ApiResult<PrescriptionDetailDto>.Fail(
+                new ApiErrorBody(dispensed.ErrorCode, dispensed.ErrorMessage, null), dispensed.StatusCode);
+        }
+
+        var rows = await SearchAsync(null, null, 200, cancellationToken);
+        var detail = rows.Value?.FirstOrDefault(row => row.Id == prescriptionId);
+        return detail is null
+            ? ApiResult<PrescriptionDetailDto>.Fail(
+                new ApiErrorBody("NOT_FOUND", "The prescription was dispensed and could not be read back.", null), 500)
+            : ApiResult<PrescriptionDetailDto>.Ok(new PrescriptionDetailDto(detail, []), 200);
+    }
+
     private static PmsDbContext db(Func<PmsDbContext> factory) => factory();
 
     private sealed record PrescriptionStateRow(Guid Id, string Status, DateOnly ValidUntil, string PatientName,

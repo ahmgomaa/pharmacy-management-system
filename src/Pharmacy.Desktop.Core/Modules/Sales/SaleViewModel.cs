@@ -998,7 +998,9 @@ public sealed class SaleViewModel : ObservableObject
 
             if (_prescription is { } dispensed)
             {
-                var dispense = await _apiClient.DispensePrescriptionAsync(dispensed.Id, result.Value.Id, CancellationToken.None);
+                var dispense = _prescriptions is null
+                    ? await _apiClient.DispensePrescriptionAsync(dispensed.Id, result.Value.Id, CancellationToken.None)
+                    : await _prescriptions.DispenseAsync(dispensed.Id, result.Value.Id, CancellationToken.None);
                 StatusMessage = dispense.IsSuccess
                     ? StatusMessage + " · " + _loc["sale.prescriptionAttached"] + " " + dispensed.PrescriptionNumber
                     : StatusMessage + " · " + _loc["sale.dispenseFailed"] + " " + DescribeError(dispense.Error);

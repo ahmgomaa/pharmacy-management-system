@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Pharmacy.Application.Abstractions;
 using Pharmacy.Desktop.Core.Data;
 using Pharmacy.Desktop.Core.Infrastructure;
 using Pharmacy.Infrastructure.Persistence;
@@ -141,6 +142,62 @@ public sealed class PrescriptionValidationTests
 
         Assert.False(refused.IsSuccess);
         Assert.Equal("NOT_FOUND", refused.Error?.Code);
+    }
+
+    [Fact]
+    public async Task Dispensing_after_the_sale_runs_in_process_and_moves_the_quantities()
+    {
+        await using var db = NewContext();
+        var branchId = await BranchIdAsync(db);
+        var userId = await db.Database.SqlQuery<Guid>($"SELECT id AS \"Value\" FROM users WHERE username = 'admin' LIMIT 1")
+            .FirstAsync();
+        var shift = await new EfSaleRepository(db).GetCurrentShiftAsync(branchId, null)
+                    ?? await new EfSaleRepository(db).OpenShiftAsync(branchId, userId, 0m, null);
+
+        var product = await ProductAsync(db, "Dispensed item");
+        var batchId = Guid.NewGuid();
+        var sku = "D" + Guid.NewGuid().ToString("N")[..8];
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO medicine_units (medicine_id, unit_name_en, unit_name_ar, conversion_to_base, is_base_unit, is_default_sale_unit)
+            VALUES ({product}, 'Piece', 'قطعة', 1, TRUE, TRUE)
+            """);
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO batches (id, medicine_id, batch_number, expiration_date, expiry_precision, effective_unit_cost, status)
+            VALUES ({batchId}, {product}, {sku}, DATE '2030-01-01', 'DAY', 5, 'ACTIVE')
+            """);
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO stock_balances (branch_id, batch_id, on_hand, reserved) VALUES ({branchId}, {batchId}, 50, 0)
+            """);
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO stock_movements (branch_id, batch_id, movement_type, quantity_change, unit_cost,
+                                         reference_type, reference_id, created_by)
+            VALUES ({branchId}, {batchId}, 'OPENING_BALANCE', 50, 5, 'TEST', {batchId}, {userId})
+            """);
+
+        var sale = await new EfSaleWriteRepository(db).CreateAsync(new SaleWriteRequest(shift.Id, branchId, userId,
+            [new SaleWriteLine(batchId, 4)], [new SaleWritePayment("INSTAPAY", 40m)]));
+        Assert.True(sale.Success, sale.ErrorMessage);
+
+        var prescription = await PrescriptionAsync(db, branchId, "PENDING",
+            DateOnly.FromDateTime(DateTime.Today).AddDays(20), (product, 10m));
+
+        var session = new SessionContext { BranchId = branchId, UserId = userId };
+        var gateway = new PrescriptionGateway(new ServerMustNotBeCalled(), NewContext, session);
+
+        var dispensed = await gateway.DispenseAsync(prescription, sale.SaleId, CancellationToken.None);
+        Assert.True(dispensed.IsSuccess, dispensed.Error?.Message);
+        Assert.Equal("VALIDATED", dispensed.Value!.Header.Status);
+
+        // The quantities moved and the sale is linked, which is what the register and the refills read.
+        var onPrescription = await db.Database.SqlQuery<decimal>($"""
+            SELECT dispensed_quantity AS "Value" FROM prescription_items WHERE prescription_id = {prescription}
+            """).SingleAsync();
+        Assert.Equal(4m, onPrescription);
+
+        var linked = await db.Database.SqlQuery<int>($"""
+            SELECT count(*)::int AS "Value" FROM sale_prescriptions WHERE prescription_id = {prescription} AND sale_id = {sale.SaleId}
+            """).SingleAsync();
+        Assert.Equal(1, linked);
     }
 
     /// <summary>A client that fails the test if the pre-check reaches for a server that is not there.</summary>
