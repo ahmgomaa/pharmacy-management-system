@@ -120,7 +120,10 @@ public static class ModuleRegistry
         navigation.Register(new ScreenDefinition("sales.returns", "menu.returns",
             () => new ReturnView { DataContext = new ReturnViewModel(apiClient, loc, SalesReturnGateway()) }));
         navigation.Register(new ScreenDefinition("sales.returnsList", "menu.returnsList",
-            () => new ReturnsListView { DataContext = new ReturnsListViewModel(apiClient, loc) }));
+            () => new ReturnsListView
+            {
+                DataContext = new ReturnsListViewModel(apiClient, loc, null, SalesReturnGateway())
+            }));
 
         navigation.Register(new ScreenDefinition("sales.shift", "menu.shift",
             () => new ShiftView { DataContext = new ShiftViewModel(apiClient, loc, ShiftGateway()) }));
