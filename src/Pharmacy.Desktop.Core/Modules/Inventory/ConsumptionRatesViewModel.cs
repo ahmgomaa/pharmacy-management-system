@@ -154,6 +154,9 @@ public sealed class ConsumptionRateRow(ConsumptionDto item)
 
     public decimal Returned30 { get; } = item.Returned30;
 
+    /// <summary>The units sold in the window before returns: beside the net figure it says what happened.</summary>
+    public string SoldLabel => Sold30.ToString("0.###", CultureInfo.InvariantCulture);
+
     public string ReturnedLabel => Returned30 > 0
         ? Returned30.ToString("0.###", CultureInfo.InvariantCulture)
         : "—";
