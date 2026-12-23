@@ -392,9 +392,10 @@ public sealed class FakeExpenses : IExpenseWriteRepository
         var changed = oldAmount != request.Amount || oldMethod != method;
         if (changed)
         {
-            Journal.Add(new JournalEntry(existing.Id, wasCash ? CashAccount : BankAccount, 0m, oldAmount,
+            // The reversal of "cost debited, money credited" is "money debited, cost credited".
+            Journal.Add(new JournalEntry(existing.Id, wasCash ? CashAccount : BankAccount, oldAmount, 0m,
                 "Reversal: " + oldDescription));
-            Journal.Add(new JournalEntry(existing.Id, ExpenseAccount, oldAmount, 0m, "Reversal: " + oldDescription));
+            Journal.Add(new JournalEntry(existing.Id, ExpenseAccount, 0m, oldAmount, "Reversal: " + oldDescription));
             Journal.Add(new JournalEntry(existing.Id, ExpenseAccount, request.Amount, 0m, existing.Description));
             Journal.Add(new JournalEntry(existing.Id, method == "CASH" ? CashAccount : BankAccount, 0m,
                 request.Amount, existing.Description));
