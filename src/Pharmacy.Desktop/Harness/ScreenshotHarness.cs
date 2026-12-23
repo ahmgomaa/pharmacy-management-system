@@ -547,7 +547,16 @@ public static class ScreenshotHarness
                         "No imported item is on the till, so the frame that trades from the import has nothing to sell.");
                 }
 
+                // One pack, and the frame says so when the import cannot cover even that: the imported database
+                // in the portable proof holds ten base units, and a frame that quietly asked for twenty would
+                // fail there for a reason that has nothing to do with importing.
                 await importedSale.AddProductAsync(imported);
+                if (importedSale.Cart.Count == 0)
+                {
+                    throw new InvalidOperationException(
+                        "The imported item could not be added to the till, so the frame that trades from the import proves nothing.");
+                }
+
                 await ConfirmAndPayAsync(importedSale);
             }
         });
@@ -1449,9 +1458,13 @@ public static class ScreenshotHarness
                 await sale.EnsureShiftAsync();
                 sale.SearchText = "para";
                 await sale.SearchAsync();
-                foreach (var product in sale.Results.Take(2).ToList())
+                // The catalogue's item, as in the till frame: two packs of an item stocked at ten units is a
+                // refusal, and the journey frame is about the journey, not about running out of stock.
+                var journeyItem = sale.Results.FirstOrDefault(row => row.Sku == "SEED-1")
+                    ?? sale.Results.FirstOrDefault();
+                if (journeyItem is not null)
                 {
-                    await sale.AddProductAsync(product);
+                    await sale.AddProductAsync(journeyItem);
                 }
 
                 sale.PaymentMethod = "CASH";
