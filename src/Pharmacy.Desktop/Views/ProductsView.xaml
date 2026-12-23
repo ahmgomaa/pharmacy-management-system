@@ -228,6 +228,7 @@
                                 <RowDefinition Height="Auto" />
                                 <RowDefinition Height="Auto" />
                                 <RowDefinition Height="*" />
+                                <RowDefinition Height="Auto" />
                             </Grid.RowDefinitions>
 
                             <Grid Grid.Row="0">
@@ -318,6 +319,41 @@
                                            HorizontalAlignment="Center" VerticalAlignment="Center"
                                            Text="{Binding BatchHint}"
                                            Visibility="{Binding ShowBatchHint, Converter={StaticResource BoolToVisibility}}" />
+                            </Grid>
+
+                            <!-- The ledger behind the shelf: what took stock or brought it, how much, on which
+                                 batch. A shelf that changed and cannot say why is the thing a pharmacist cannot
+                                 answer for, and until now the program showed no movement at all. -->
+                            <Grid Grid.Row="3" Margin="0,6,0,0">
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+                                <TextBlock Grid.Row="0" Style="{StaticResource PanelTitle}"
+                                           Foreground="{StaticResource OnSurfaceVariantBrush}"
+                                           Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[products.movements]}" />
+                                <DataGrid Grid.Row="1" MaxHeight="140" AutoGenerateColumns="False" IsReadOnly="True"
+                                          SelectionMode="Single" CanUserAddRows="False" CanUserDeleteRows="False"
+                                          ItemsSource="{Binding Movements}">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Width="128" MinWidth="120"
+                                                            Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.movementWhen]}"
+                                                            Binding="{Binding At, StringFormat={}{0:yyyy-MM-dd HH:mm}}" />
+                                        <DataGridTextColumn Width="120" MinWidth="110"
+                                                            Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.movementType]}"
+                                                            Binding="{Binding MovementType}" />
+                                        <DataGridTextColumn Width="80" MinWidth="70"
+                                                            Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.movementQty]}"
+                                                            Binding="{Binding QuantityChange, StringFormat={}{0:0.###}}"
+                                                            ElementStyle="{StaticResource RightCell}" />
+                                        <DataGridTextColumn Width="120" MinWidth="100"
+                                                            Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.movementBatch]}"
+                                                            Binding="{Binding BatchNumber}" />
+                                        <DataGridTextColumn Width="*" MinWidth="100"
+                                                            Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.movementReference]}"
+                                                            Binding="{Binding ReferenceType}" />
+                                    </DataGrid.Columns>
+                                </DataGrid>
                             </Grid>
                         </Grid>
                     </Border>

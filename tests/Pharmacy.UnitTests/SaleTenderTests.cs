@@ -131,6 +131,9 @@ public sealed class SaleTenderTests
         public Task<IReadOnlyList<ReceivableLedgerLine>> GetReceivableLinesAsync(Guid branchId,
             CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<ReceivableLedgerLine>>([]);
+
+        public Task<IReadOnlyList<CatalogueMovement>> GetMovementsAsync(Guid productId, Guid branchId, int limit,
+            CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<CatalogueMovement>>([]);
     }
 
     /// <summary>
@@ -242,7 +245,7 @@ public sealed class SaleTenderTests
         Assert.Equal(10m, Assert.Single(viewModel.Cart).OnHand);
     }
 
-    private sealed class RecordingWriteRepository : ISaleWriteRepository
+    internal sealed class RecordingWriteRepository : ISaleWriteRepository
     {
         public SaleWriteRequest? Request { get; private set; }
 
@@ -254,7 +257,7 @@ public sealed class SaleTenderTests
         }
     }
 
-    private sealed class StubSaleRepository : ISaleRepository
+    internal sealed class StubSaleRepository : ISaleRepository
     {
         public string Target => "test:5432/pms";
 

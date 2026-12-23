@@ -38,7 +38,7 @@ public sealed class CustomerPickerViewModel
             && await catalogue.SearchCustomersAsync(SearchText, 50, CancellationToken.None) is { } found)
         {
             local = found.Select(row => new CustomerDto(row.Id, row.CustomerCode, row.FullName, row.Phone,
-                row.Address, row.CreditLimit, row.IsActive, row.RowVersion)).ToList();
+                row.Address, row.CreditLimit, row.IsActive, row.RowVersion, row.IsBlacklisted)).ToList();
         }
 
         var result = local is not null

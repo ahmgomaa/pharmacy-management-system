@@ -148,7 +148,7 @@ public sealed class AdminGateway(IApiClient apiClient, Func<PmsDbContext>? conte
             }
 
             var rows = await database.Database.SqlQuery<SettingRow>($"""
-                SELECT s.setting_key AS "Key", s.branch_id AS "BranchId", s.setting_value_json AS "ValueJson",
+                SELECT s.setting_key AS "Key", s.branch_id AS "BranchId", s.setting_value AS "ValueJson",
                        s.description AS "Description", s.row_version AS "RowVersion", s.updated_at AS "UpdatedAt"
                 FROM system_settings s
                 ORDER BY s.setting_key

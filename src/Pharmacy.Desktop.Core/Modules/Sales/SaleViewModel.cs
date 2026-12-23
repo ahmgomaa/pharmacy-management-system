@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Text;
+using Pharmacy.Application.Abstractions;
 using Pharmacy.Desktop.Core.Data;
 using Pharmacy.Desktop.Core.Infrastructure;
 using Pharmacy.Desktop.Core.Localization;
@@ -18,6 +19,7 @@ public sealed class SaleViewModel : ObservableObject
     private string _searchText = string.Empty;
     private string _customerName = string.Empty;
     private decimal? _creditAvailable;
+    private bool _isBlacklisted;
     private string? _statusMessage;
     private bool _isBusy;
     private decimal _discount;
@@ -135,6 +137,7 @@ public sealed class SaleViewModel : ObservableObject
             {
                 CustomerId = null;
                 CreditAvailable = null;
+                IsBlacklisted = false;
                 _pickedCustomerName = null;
             }
 
@@ -209,9 +212,27 @@ public sealed class SaleViewModel : ObservableObject
         }
     }
 
-    public string CreditLabel => CreditAvailable is { } left
-        ? _loc["sale.creditAvailable"] + ": " + _loc.FormatMoney(left)
-        : string.Empty;
+    /// <summary>
+    /// The customer row carries the blacklist, because it is a fact about the customer and not a surprise the
+    /// write springs after the cashier has taken the money: a blacklisted customer has no credit to show.
+    /// </summary>
+    public bool IsBlacklisted
+    {
+        get => _isBlacklisted;
+        private set
+        {
+            if (SetProperty(ref _isBlacklisted, value))
+            {
+                OnPropertyChanged(nameof(CreditLabel));
+            }
+        }
+    }
+
+    public string CreditLabel => IsBlacklisted
+        ? _loc["sale.blacklisted"]
+        : CreditAvailable is { } left
+            ? _loc["sale.creditAvailable"] + ": " + _loc.FormatMoney(left)
+            : string.Empty;
 
     public void ApplyCustomer(CustomerDto customer) => _ = ApplyCustomerAsync(customer);
 
@@ -229,6 +250,15 @@ public sealed class SaleViewModel : ObservableObject
         CustomerName = customer.FullName;
         CustomerId = customer.Id;
         CreditAvailable = null;
+        IsBlacklisted = customer.IsBlacklisted;
+
+        // A blacklisted customer has no credit to show, so the ledger is not read for one: the refusal comes
+        // from the customer row, before the money and before the read.
+        if (IsBlacklisted)
+        {
+            return;
+        }
+
         await RefreshCreditAsync(customer);
     }
 
@@ -241,7 +271,7 @@ public sealed class SaleViewModel : ObservableObject
         {
             if (CustomerId == customer.Id)
             {
-                CreditAvailable = customer.CreditLimit - owed;
+                CreditAvailable = CreditPolicy.Available(customer.CreditLimit, owed);
             }
 
             return;
@@ -251,7 +281,7 @@ public sealed class SaleViewModel : ObservableObject
         var statement = await _apiClient.GetCustomerStatementAsync(customer.Id, to.AddDays(-365), to, CancellationToken.None);
         if (statement.IsSuccess && statement.Value is { } value && CustomerId == customer.Id)
         {
-            CreditAvailable = customer.CreditLimit - value.ClosingBalance;
+            CreditAvailable = CreditPolicy.Available(customer.CreditLimit, value.ClosingBalance);
         }
     }
 
@@ -969,24 +999,22 @@ public sealed class SaleViewModel : ObservableObject
         // A credit sale needs a customer to owe it, and it cannot pass the credit they have left.
         if (tender == "CREDIT")
         {
-            if (CustomerId is null)
+            // The same decision the write makes, in the same order, from one place: no customer, then a
+            // blacklist, then an unread balance, then the limit. Unknown is not "the whole limit": until the
+            // ledger has answered, this sale cannot be allowed to put money on the account, because nobody
+            // knows what is already on it. A blacklisted customer is refused here rather than at the write,
+            // because the till knows it from the customer row and the cashier should hear it before the money.
+            if (CreditPolicy.Refuse(total, CustomerId is not null, IsBlacklisted, CreditAvailable)
+                is { } refusal)
             {
-                StatusMessage = _loc["sale.creditNeedsCustomer"];
-                return false;
-            }
-
-            // Unknown is not "the whole limit": until the ledger has answered, this sale cannot be allowed to
-            // put money on the account, because nobody knows what is already on it.
-            if (CreditAvailable is not { } left)
-            {
-                StatusMessage = _loc["sale.creditUnknown"];
-                return false;
-            }
-
-            if (total > left)
-            {
-                StatusMessage = _loc["sale.creditLimit"] + " " + _loc["sale.creditAvailable"] + ": "
-                    + _loc.FormatMoney(left);
+                StatusMessage = refusal switch
+                {
+                    CreditPolicy.CustomerRequired => _loc["sale.creditNeedsCustomer"],
+                    CreditPolicy.CustomerBlacklisted => _loc["sale.creditBlacklisted"],
+                    CreditPolicy.CreditUnknown => _loc["sale.creditUnknown"],
+                    _ => _loc["sale.creditLimit"] + " " + _loc["sale.creditAvailable"] + ": "
+                        + _loc.FormatMoney(CreditAvailable ?? 0m)
+                };
                 return false;
             }
         }

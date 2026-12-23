@@ -1,3 +1,4 @@
+using Pharmacy.Application.Abstractions;
 using System.Collections.ObjectModel;
 using System.Globalization;
 using Pharmacy.Desktop.Core.Data;
@@ -61,6 +62,9 @@ public sealed class ProductsViewModel : ObservableObject
     public ObservableCollection<ConsumptionDto> SelectedProducts { get; }
 
     public ObservableCollection<BatchDto> Batches { get; }
+
+    /// <summary>The movements behind the selected item's shelf: the ledger row a sale, a receipt or a count left.</summary>
+    public ObservableCollection<CatalogueMovement> Movements { get; } = new();
 
     public AsyncRelayCommand SearchCommand { get; }
 
@@ -238,7 +242,7 @@ public sealed class ProductsViewModel : ObservableObject
 
     public string SelectionLabel => SelectedProducts.Count == 0
         ? _loc["label.none"]
-        : SelectedProducts.Count + " " + _loc["medicines.items"];
+        : _loc.Counted(SelectedProducts.Count, "medicines.items", "medicines.itemsOne");
 
     /// <summary>
     /// The labels for the chosen items, with the barcode each one prints. An item without a barcode gets
@@ -426,8 +430,17 @@ public sealed class ProductsViewModel : ObservableObject
         }
     }
 
+    /// <summary>
+    /// Which load owns the grid. Selecting a product starts one load and a screen that needs the rows
+    /// awaits another, and the two used to clear and fill the same collection - so the capture's shelf
+    /// showed one batch twice, identical in every column, and a pharmacist reading it would think there
+    /// were two batches of sixty.
+    /// </summary>
+    private int _batchLoadGeneration;
+
     public async Task LoadBatchesAsync()
     {
+        var generation = ++_batchLoadGeneration;
         Batches.Clear();
         // Held in a local for the whole read: the grid can clear the selection while the reads are in flight,
         // and re-reading the field after an await dereferenced nothing - the products screen in the capture
@@ -462,6 +475,14 @@ public sealed class ProductsViewModel : ObservableObject
             return;
         }
 
+        // A newer load started while this one was reading: it owns the grid, and adding these rows now
+        // would put the same batch on the screen twice.
+        if (generation != _batchLoadGeneration)
+        {
+            return;
+        }
+
+        Batches.Clear();
         foreach (var batch in result.Value.OrderBy(batch => batch.ExpiryDate))
         {
             Batches.Add(batch);
@@ -475,7 +496,35 @@ public sealed class ProductsViewModel : ObservableObject
         // offers neither the reason box nor the button.
         var keep = SelectedBatch?.Id;
         SelectedBatch = keep is null ? null : Batches.FirstOrDefault(row => row.Id == keep);
+
+        await LoadMovementsAsync(selected.ProductId);
     }
+
+    /// <summary>
+    /// The item's ledger: what took stock or brought it, newest first. A shelf that changed and cannot say why
+    /// is the thing a pharmacist cannot answer for, and until now nothing in the program showed it.
+    /// </summary>
+    public async Task LoadMovementsAsync(Guid productId)
+    {
+        Movements.Clear();
+        if (_catalogue is { } catalogue && _catalogue.BranchId is { } branchId
+            && await catalogue.GetMovementsAsync(productId, branchId, 20, CancellationToken.None) is { } rows)
+        {
+            foreach (var row in rows)
+            {
+                Movements.Add(row);
+            }
+        }
+
+        OnPropertyChanged(nameof(HasMovements));
+        OnPropertyChanged(nameof(MovementsSummary));
+    }
+
+    public bool HasMovements => Movements.Count > 0;
+
+    public string MovementsSummary => Movements.Count == 0
+        ? string.Empty
+        : _loc.Counted(Movements.Count, "products.movements", "products.movementsOne");
 
     /// <summary>Reads the full product so the dialog starts from the server's copy, not the grid row.</summary>
     /// <summary>Opens a blank editor with the code the API says is next.</summary>

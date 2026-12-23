@@ -369,7 +369,7 @@ public sealed class EfSaleWriteRepository(PmsDbContext db) : ISaleWriteRepositor
         {
             if (request.CustomerId is null)
             {
-                return SaleWriteResult.Fail("CUSTOMER_REQUIRED", "A credit sale needs a customer on the invoice.");
+                return SaleWriteResult.Fail(CreditPolicy.CustomerRequired, CreditPolicy.CustomerRequiredMessage);
             }
 
             var customer = await db.Database.SqlQuery<CustomerCreditState>($"""
@@ -384,15 +384,16 @@ public sealed class EfSaleWriteRepository(PmsDbContext db) : ISaleWriteRepositor
 
             if (customer.IsBlacklisted)
             {
-                return SaleWriteResult.Fail("CUSTOMER_BLACKLISTED",
-                    "This customer is blacklisted and cannot buy on credit.");
+                return SaleWriteResult.Fail(CreditPolicy.CustomerBlacklisted, CreditPolicy.CustomerBlacklistedMessage);
             }
 
             var balanceBefore = await LedgerBalanceAsync(request.CustomerId.Value, cancellationToken);
-            var remainingCredit = customer.CreditLimit - balanceBefore;
-            if (creditAmount > remainingCredit)
+            // Never below zero: a customer 380 over a 0 limit has nothing left, and the message says 0.00
+            // rather than -380.00, which is the figure the till used to show them.
+            var remainingCredit = CreditPolicy.Available(customer.CreditLimit, balanceBefore);
+            if (CreditPolicy.Refuse(creditAmount, true, false, remainingCredit) is { } overLimit)
             {
-                return SaleWriteResult.Fail("CREDIT_LIMIT_EXCEEDED",
+                return SaleWriteResult.Fail(overLimit,
                     $"The customer has {remainingCredit:0.00} of credit left and {creditAmount:0.00} was put on account.");
             }
         }
@@ -501,11 +502,11 @@ public sealed class EfSaleWriteRepository(PmsDbContext db) : ISaleWriteRepositor
                 """).SingleAsync(cancellationToken);
 
             var balanceNow = await LedgerBalanceAsync(request.CustomerId.Value, cancellationToken);
-            var remainingNow = lockedLimit - balanceNow;
-            if (creditAmount > remainingNow)
+            var remainingNow = CreditPolicy.Available(lockedLimit, balanceNow);
+            if (CreditPolicy.Refuse(creditAmount, true, false, remainingNow) is { } overLimitNow)
             {
                 await transaction.RollbackAsync(cancellationToken);
-                return SaleWriteResult.Fail("CREDIT_LIMIT_EXCEEDED",
+                return SaleWriteResult.Fail(overLimitNow,
                     $"The customer has {remainingNow:0.00} of credit left and {creditAmount:0.00} was put on account.");
             }
 

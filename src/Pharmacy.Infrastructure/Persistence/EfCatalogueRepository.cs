@@ -138,7 +138,7 @@ public sealed class EfCatalogueRepository(PmsDbContext db) : ICatalogueRepositor
         return await db.Database.SqlQuery<CustomerSummary>($"""
             SELECT id AS "Id", customer_code AS "CustomerCode", full_name AS "FullName", phone AS "Phone",
                    address AS "Address", credit_limit AS "CreditLimit", is_active AS "IsActive",
-                   row_version AS "RowVersion"
+                   row_version AS "RowVersion", is_blacklisted AS "IsBlacklisted"
             FROM customers
             WHERE deleted_at IS NULL
               AND (CAST({wanted} AS text) IS NULL
@@ -234,6 +234,19 @@ public sealed class EfCatalogueRepository(PmsDbContext db) : ICatalogueRepositor
             LEFT JOIN stock_balances sb ON sb.batch_id = b.id AND sb.branch_id = {branchId}
             WHERE b.medicine_id = {productId}
             ORDER BY b.expiration_date, b.batch_number
+            """).ToListAsync(cancellationToken);
+
+    public async Task<IReadOnlyList<CatalogueMovement>> GetMovementsAsync(Guid productId, Guid branchId, int limit,
+        CancellationToken cancellationToken) =>
+        await db.Database.SqlQuery<CatalogueMovement>($"""
+            SELECT m.created_at AS "At", m.movement_type AS "MovementType",
+                   m.quantity_change::numeric AS "QuantityChange", b.batch_number AS "BatchNumber",
+                   m.reference_type AS "ReferenceType", m.reference_id AS "ReferenceId"
+            FROM stock_movements m
+            JOIN batches b ON b.id = m.batch_id
+            WHERE b.medicine_id = {productId} AND m.branch_id = {branchId}
+            ORDER BY m.created_at DESC, m.id DESC
+            LIMIT {Math.Clamp(limit, 1, 200)}
             """).ToListAsync(cancellationToken);
 
     /// <summary>

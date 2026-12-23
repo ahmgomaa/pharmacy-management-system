@@ -71,6 +71,16 @@ public sealed class ShiftViewModel : ObservableObject
 
     public bool HasShift => _shift is not null;
 
+    /// <summary>The heading says which period these figures are for, because the day close shows another.</summary>
+    public string HeadingLabel => _loc["shift.current"] + " — " + _loc["shift.scope"];
+
+    /// <summary>
+    /// The shift this screen closed. A fresh read finds no open shift afterwards and used to blank the screen
+    /// to "No shift" with every figure at zero - which is the one moment the expected, the counted and the
+    /// variance are the only proof that the close happened.
+    /// </summary>
+    private ShiftDetailDto? _justClosed;
+
     public bool IsOpen => _shift is { Status: "OPEN" or "REOPENED" };
 
     /// <summary>Whether the shift has been closed, which is the only time there is a closer to name.</summary>
@@ -199,7 +209,19 @@ public sealed class ShiftViewModel : ObservableObject
         try
         {
             var current = await _gateway.GetCurrentShiftDetailAsync(CancellationToken.None);
-            Shift = current.IsSuccess ? current.Value : null;
+            if (current.IsSuccess && current.Value is not null)
+            {
+                Shift = current.Value;
+                _justClosed = null;
+            }
+            else if (_justClosed is { } justClosed && current.Error?.Code is "NO_OPEN_SHIFT" or null)
+            {
+                Shift = justClosed;
+            }
+            else
+            {
+                Shift = null;
+            }
 
             var movements = await _gateway.GetCashMovementsAsync(Shift?.Id, CancellationToken.None);
             Movements.Clear();
@@ -376,6 +398,7 @@ public sealed class ShiftViewModel : ObservableObject
             }
 
             Shift = closed.Value;
+            _justClosed = closed.Value;
             _hasClosingAmount = false;
             StatusMessage = _loc["shift.closed"];
             RaiseTotals();

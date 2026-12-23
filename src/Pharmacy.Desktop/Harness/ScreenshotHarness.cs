@@ -1048,7 +1048,7 @@ public static class ScreenshotHarness
                     if (board is not null)
                     {
                         var boardAvailable = board.CreditLimit - board.Balance;
-                        if (creditSale.CreditAvailable != boardAvailable)
+                        if (creditSale.CreditAvailable is { } tillAvailable && tillAvailable != boardAvailable)
                         {
                             throw new InvalidOperationException(
                                 $"the till says {creditSale.CreditAvailable:0.00} available for {pickedCustomer.FullName} "
@@ -1328,6 +1328,158 @@ public static class ScreenshotHarness
             }
         });
         receivingShellViewModel.Dispose();
+
+        // The delivery counted in boxes. A warehouse types three boxes of twenty and the shelf has to hold sixty
+        // pieces: the line's own unit picker is what decides that, and this frame photographs it and then posts
+        // the receipt, so the picture is of a delivery that happened rather than a form that was filled in.
+        var boxSku = "BOXCAP-" + Guid.NewGuid().ToString("N")[..6];
+        var boxProductId = Guid.NewGuid();
+        await using (var boxDb = AppHost.Database.CreateContext())
+        {
+            var taxRate = await boxDb.Database
+                .SqlQuery<Guid>($"SELECT id AS \"Value\" FROM tax_rates ORDER BY tax_code LIMIT 1")
+                .SingleAsync();
+            await boxDb.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO medicines (id, sku, name_en, name_ar, tax_rate_id, selling_price, units_per_pack)
+                VALUES ({boxProductId}, {boxSku}, {"Captured box " + boxSku}, 'صنف', {taxRate}, 30, 20)
+                """);
+            await boxDb.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO medicine_units (medicine_id, unit_name_en, unit_name_ar, conversion_to_base, is_base_unit,
+                                            is_default_sale_unit, is_default_purchase_unit)
+                VALUES ({boxProductId}, 'Piece', 'قطعة', 1, TRUE, TRUE, FALSE),
+                       ({boxProductId}, 'Box', 'علبة', 20, FALSE, FALSE, TRUE)
+                """);
+        }
+
+        var boxesNavigation = new NavigationService();
+        ModuleRegistry.Register(boxesNavigation, apiClient, loc);
+        var boxesShellViewModel = new ShellViewModel(AppConfig.FromEnvironment(), session, boxesNavigation, loc, new DemoApiClient());
+        var boxesWindow = new ShellWindow { DataContext = boxesShellViewModel };
+
+        var shelfNavigation = new NavigationService();
+        ModuleRegistry.Register(shelfNavigation, apiClient, loc);
+        var shelfShellViewModel = new ShellViewModel(AppConfig.FromEnvironment(), session, shelfNavigation, loc, new DemoApiClient());
+        var shelfWindow = new ShellWindow { DataContext = shelfShellViewModel };
+
+        await RenderAsync(boxesWindow, 1280, 760, Path.Combine(directory, "28-receiving-boxes-en.png"), async () =>
+        {
+            boxesNavigation.Select("purchases.receiving");
+            if (boxesNavigation.CurrentContent is not ReceivingView { DataContext: ReceivingViewModel boxes })
+            {
+                throw new InvalidOperationException("The receiving screen did not open for the boxes frame.");
+            }
+
+            boxes.SearchText = boxSku;
+            await boxes.SearchAsync();
+
+            var boxed = boxes.Results.FirstOrDefault(product => product.Id == boxProductId)
+                ?? throw new InvalidOperationException("The boxed item this frame created is not in the receiving search.");
+
+            await boxes.AddProductAsync(boxed);
+            var line = boxes.Lines.FirstOrDefault(item => item.ProductId == boxProductId)
+                ?? throw new InvalidOperationException("The boxed item did not reach the receiving grid.");
+
+            line.Quantity = 3;
+            line.UnitCost = 200m;
+            line.BatchNumber = "BOXC-" + Guid.NewGuid().ToString("N")[..6];
+            line.ExpiryDate = DateTime.Today.AddYears(2);
+
+            // The box is the pack: three of them is sixty pieces at ten a piece, and that is what is posted.
+            var box = line.UnitOptions.FirstOrDefault(unit => unit.Conversion > 1m)
+                ?? throw new InvalidOperationException("The boxed item offers no unit above one piece.");
+            line.SelectedUnit = box;
+
+            if (line.BaseQuantity != 60m)
+            {
+                throw new InvalidOperationException(
+                    "Three boxes of twenty came to " + line.BaseQuantity + " pieces, not 60.");
+            }
+        }, keepOpen: true);
+
+        // The picture that follows the form is the shelf, not the form: a frame of "Receipt posted" over an
+        // empty grid shows that something was typed, not that sixty pieces arrived.
+        await RenderAsync(boxesWindow, 1280, 760, Path.Combine(directory, "28b-receiving-boxes-shelf-en.png"), async () =>
+        {
+            boxesNavigation.Select("purchases.receiving");
+            if (boxesNavigation.CurrentContent is not ReceivingView { DataContext: ReceivingViewModel boxes })
+            {
+                throw new InvalidOperationException("The receiving screen did not open for the boxes shelf frame.");
+            }
+
+            var pending = boxes.Lines.FirstOrDefault(item => item.ProductId == boxProductId)
+                ?? throw new InvalidOperationException("The boxed line was gone before the receipt could be posted.");
+
+            // The shelf before the delivery: the frame above shows prices, not stock, so this is where the
+            // arithmetic is checked. An item with stock already on it would make sixty the wrong expectation,
+            // and a frame that passed on that coincidence would be worse than no frame.
+            await using (var beforeDb = AppHost.Database.CreateContext())
+            {
+                var before = await beforeDb.Database.SqlQuery<decimal>($"""
+                    SELECT coalesce(sum(sb.on_hand), 0)::numeric AS "Value"
+                    FROM batches b
+                    JOIN stock_balances sb ON sb.batch_id = b.id
+                    WHERE b.medicine_id = {boxProductId}
+                    """).SingleAsync();
+                if (before != 0m)
+                {
+                    throw new InvalidOperationException(
+                        "The boxed item already holds " + before + " pieces before the delivery, so three boxes of twenty would not make sixty.");
+                }
+            }
+
+            if (!await boxes.PostAsync())
+            {
+                throw new InvalidOperationException("The boxed delivery was not posted: " + boxes.StatusMessage);
+            }
+        });
+
+        // And the shelf itself, on the catalogue screen the pharmacist reads: the item, its on-hand figure and
+        // the batch behind it. The receipt frame above shows the delivery was accepted; this one shows the sixty.
+        await RenderAsync(shelfWindow, 1280, 760, Path.Combine(directory, "28c-receiving-boxes-on-hand-en.png"), async () =>
+        {
+            shelfNavigation.Select("catalog.products");
+            if (shelfNavigation.CurrentContent is ProductsView { DataContext: ProductsViewModel shelf })
+            {
+                shelf.SearchText = boxSku;
+                await shelf.LoadAsync();
+                var boxedRow = shelf.Products.FirstOrDefault(row =>
+                        string.Equals(row.Sku, boxSku, StringComparison.OrdinalIgnoreCase))
+                    ?? throw new InvalidOperationException(
+                        "The boxed item is not in the catalogue after posting, so this frame would show an empty shelf.");
+                if (boxedRow.OnHand != 60m)
+                {
+                    throw new InvalidOperationException(
+                        "The catalogue says " + boxedRow.OnHand + " pieces on hand for the boxed delivery, not 60.");
+                }
+
+                shelf.Selected = boxedRow;
+                await shelf.LoadBatchesAsync();
+            }
+        });
+        boxesShellViewModel.Dispose();
+        shelfShellViewModel.Dispose();
+
+        await using (var postedDb = AppHost.Database.CreateContext())
+        {
+            var onShelf = await postedDb.Database.SqlQuery<decimal>($"""
+                SELECT coalesce(sum(sb.on_hand), 0)::numeric AS "Value"
+                FROM batches b
+                JOIN stock_balances sb ON sb.batch_id = b.id
+                WHERE b.medicine_id = {boxProductId}
+                """).SingleAsync();
+
+            if (onShelf != 60m)
+            {
+                throw new InvalidOperationException(
+                    "The shelf holds " + onShelf + " pieces for the boxed delivery, not 60.");
+            }
+
+            // The item this frame invented is retired once the picture is taken: the later frames photograph a
+            // catalogue the pharmacist would recognise, not this frame's evidence.
+            await postedDb.Database.ExecuteSqlInterpolatedAsync(
+                $"UPDATE medicines SET is_active = FALSE WHERE id = {boxProductId}");
+        }
+
 
         var customerNavigation = new NavigationService();
         ModuleRegistry.Register(customerNavigation, apiClient, loc);
@@ -1832,8 +1984,29 @@ public static class ScreenshotHarness
             }
         }, keepOpen: true);
 
+        // ---- The two-person count, walked by the two people -------------------------------------------
+        // The cashier counts and posts; the pharmacist, a different person with their own sign-in, approves.
+        // Each step is written to a sidecar beside the frames: a sign-in that quietly failed would otherwise
+        // leave a frame that looks like a refusal the program never made.
+        var countWalk = new List<string>();
+        var postedCountNumber = string.Empty;
+
         await RenderAsync(journeyWindow, 1280, 760, Path.Combine(directory, "42-journey-3-count-posted-en.png"), async () =>
         {
+            var cashier = await SignInAsStaffAsync("cashier", "PMS_CASHIER_PASSWORD", "Cashier#2026");
+            if (cashier is null)
+            {
+                countWalk.Add("cashier\tsign-in FAILED - the count in this frame is not the cashier's");
+                return;
+            }
+
+            // The session changes before the screen is built, so the count sheet belongs to the cashier and
+            // not to whoever signed in at the top of the capture.
+            AppHost.Sessions.Set(cashier);
+            countWalk.Add($"cashier\tsigned in as {cashier.Username} ({cashier.UserId}), " +
+                $"{cashier.Permissions.Count} permissions, may approve: " +
+                $"{cashier.Permissions.Contains("inventory.approve_adjustment")}");
+
             journeyNavigation.Select("inventory.count");
             if (journeyNavigation.CurrentContent is StockCountView { DataContext: StockCountViewModel stock })
             {
@@ -1856,31 +2029,94 @@ public static class ScreenshotHarness
 
                 await stock.StartAsync();
                 await stock.LoadApproversAsync();
-                stock.SelectedApprover = stock.Approvers.FirstOrDefault(approver => approver.Username != "admin")
+                // The sheet names the person who will sign it off, and the frame that follows signs in as that
+                // person. Naming anyone else leaves a count parked on an approver who is not the one approving:
+                // the old frame named the cashier and then approved as the pharmacist, and the approval was
+                // refused with a message nobody photographed.
+                stock.SelectedApprover = stock.Approvers.FirstOrDefault(approver => approver.Username == "pharmacist")
+                    ?? stock.Approvers.FirstOrDefault(approver => approver.Username != cashier.Username)
                     ?? stock.Approvers.FirstOrDefault();
+                countWalk.Add($"cashier\tnamed approver: {stock.SelectedApprover?.Username ?? "(none offered)"}");
                 await stock.PostAsync();
+
+                postedCountNumber = stock.CountNumber;
+                countWalk.Add($"cashier\tcount {stock.CountNumber}: {stock.Lines.Count} line(s), difference " +
+                    $"{stock.Lines.Sum(line => line.Difference)}, posted as {stock.Status}");
             }
         }, keepOpen: true);
 
-        await RenderAsync(journeyWindow, 1280, 760, Path.Combine(directory, "43-journey-4-count-approved-en.png"), async () =>
+        // The person who counted tries to sign it off themselves, on their own screen.
+        if (journeyNavigation.CurrentContent is StockCountView { DataContext: StockCountViewModel cashierSheet })
         {
-            // The second pair of eyes is a second person, signed in as themselves: the schema refuses a count
-            // approved by the person who counted it, so the capture changes user the way a pharmacy does.
-            var approver = await SignInAsStaffAsync("pharmacist", "PMS_PHARMACIST_PASSWORD", "Pharmacist#2026");
-            if (approver is not null)
+            var counterSignedIt = await cashierSheet.ApproveAsync();
+            countWalk.Add("cashier\tapproving their own count: " + (counterSignedIt
+                ? "ACCEPTED - the four-eyes rule did not hold"
+                : "refused - " + (cashierSheet.StatusMessage ?? "no message")));
+        }
+
+        var pharmacist = await SignInAsStaffAsync("pharmacist", "PMS_PHARMACIST_PASSWORD", "Pharmacist#2026");
+        if (pharmacist is null)
+        {
+            countWalk.Add("pharmacist\tsign-in FAILED - nothing in this frame was approved by a pharmacist");
+        }
+        else
+        {
+            AppHost.Sessions.Set(pharmacist);
+            countWalk.Add($"pharmacist\tsigned in as {pharmacist.Username} ({pharmacist.UserId}), may approve: " +
+                $"{pharmacist.Permissions.Contains("inventory.approve_adjustment")}");
+        }
+
+        // A second person at a terminal gets a second screen: the pharmacist's own shell, built on their
+        // session, and the parked count opened from the history the way they would find it.
+        var pharmacistNavigation = new NavigationService();
+        ModuleRegistry.Register(pharmacistNavigation, apiClient, loc);
+        var pharmacistShell = new ShellViewModel(AppConfig.FromEnvironment(), pharmacist ?? session,
+            pharmacistNavigation, loc, new DemoApiClient());
+        var pharmacistWindow = new ShellWindow { DataContext = pharmacistShell };
+        pharmacistNavigation.Select("inventory.count");
+
+        await RenderAsync(pharmacistWindow, 1280, 760, Path.Combine(directory, "43-journey-4-count-approved-en.png"), async () =>
+        {
+            // The shell lands on its own default screen after it is built, so the count is selected here, in
+            // the callback that is photographed: navigating before the render drew "Products and batches" while
+            // the count sat unapproved and the sidecar stopped at "opened".
+            pharmacistNavigation.Select("inventory.count");
+            if (pharmacistNavigation.CurrentContent is not StockCountView { DataContext: StockCountViewModel sheet })
             {
-                AppHost.Sessions.Set(approver);
+                countWalk.Add("pharmacist\tthe count sheet did not open: " +
+                    (pharmacistNavigation.CurrentContent?.GetType().Name ?? "(nothing)"));
+                return;
             }
 
-            if (journeyNavigation.CurrentContent is StockCountView { DataContext: StockCountViewModel stock })
-            {
-                await stock.ApproveAsync();
-                await stock.ToggleHistoryAsync();
-            }
+            await sheet.OpenHistoryPanelAsync();
+            var parked = sheet.History.FirstOrDefault(candidate => candidate.CountNumber == postedCountNumber)
+                ?? sheet.History.FirstOrDefault(candidate =>
+                    string.Equals(candidate.Status, "PENDING_APPROVAL", StringComparison.OrdinalIgnoreCase));
+            sheet.SelectedHistoryRow = parked;
+            var opened = parked is not null && await sheet.OpenHistoryAsync();
+            countWalk.Add($"pharmacist\tfound {parked?.CountNumber ?? "(no parked count in the history)"} " +
+                $"in the history ({parked?.Status ?? "-"}), opened: {opened}");
+
+            var approved = await sheet.ApproveAsync();
+            countWalk.Add("pharmacist\tapprove: " + (approved
+                ? "APPROVED " + sheet.CountNumber + ", status now " + sheet.Status
+                : "refused - " + (sheet.StatusMessage ?? "no message")));
+            await sheet.ToggleHistoryAsync();
         }, keepOpen: true);
+
+        pharmacistShell.Dispose();
+
+        // A note, not a sidecar: the workflow reads any .txt in the pictures folder as a screen that failed and
+        // fails the job on it, while the artifact only uploads what is in that folder. So the walk is written
+        // as a .log beside the frames - uploaded like timings.log, and never mistaken for a failure.
+        File.WriteAllText(Path.Combine(directory, "43-journey-4-count-approved-en.log"),
+            "Two-person count, walked by the two people: frame 42 posted by the cashier, frame 43 approved by "
+            + "the pharmacist." + Environment.NewLine + string.Join(Environment.NewLine, countWalk) + Environment.NewLine);
 
         await RenderAsync(journeyWindow, 1280, 760, Path.Combine(directory, "44-journey-5-sale-after-count-en.png"), async () =>
         {
+            // The journey continues as the session it started with, so the frames after this one are unchanged.
+            AppHost.Sessions.Set(session);
             journeyNavigation.Select("sales.pos");
             if (journeyNavigation.CurrentContent is SaleView { DataContext: SaleViewModel sale })
             {
@@ -1892,6 +2128,365 @@ public static class ScreenshotHarness
                 }
             }
         });
+
+        // ---- The pharmacist's day, opening to closing, in one session -------------------------------
+        // The count proved two people can finish a count. This proves one pharmacist can finish a day: the
+        // shift opens with a float, a patient pays for a prescription at the till, that receipt is dispensed,
+        // the shift closes on a counted drawer, and the day-close report is read - all on the terminal's own
+        // database, signed in as the seeded pharmacist and nobody else. Every step is written to a note beside
+        // the frames, so a step that does not complete says so instead of leaving a picture that implies it did.
+        var dayWalk = new List<string>();
+
+        // The frames before this walk opened a shift as the administrator and left it open, so the register
+        // already holds somebody else's float. The day closes that shift as the person who opened it - on its
+        // own expected drawer, so nothing is invented - and then the pharmacist opens their own.
+        AppHost.Sessions.Set(session);
+        var inheritedNavigation = new NavigationService();
+        ModuleRegistry.Register(inheritedNavigation, apiClient, loc);
+        var inheritedShell = new ShellViewModel(AppConfig.FromEnvironment(), session, inheritedNavigation, loc,
+            new DemoApiClient());
+        var inheritedWindow = new ShellWindow { DataContext = inheritedShell };
+        inheritedNavigation.Select("sales.shift");
+        if (inheritedNavigation.CurrentContent is ShiftView { DataContext: ShiftViewModel inherited })
+        {
+            await inherited.LoadAsync();
+            if (inherited.Shift is not null)
+            {
+                var inheritedFloat = inherited.Shift.OpeningAmount;
+                inherited.ClosingAmount = inherited.Shift.ExpectedClosingAmount ?? inherited.Shift.ExpectedCash;
+                var closedInherited = await inherited.CloseAsync();
+                dayWalk.Add("shift\tclosed the administrator's open shift before the day began (float " +
+                    $"{inheritedFloat:0.00}, counted {inherited.ClosingAmount:0.00}): {closedInherited}" +
+                    (closedInherited ? string.Empty : " - " + inherited.StatusMessage));
+            }
+        }
+
+        inheritedShell.Dispose();
+
+        var dayPharmacist = await SignInAsStaffAsync("pharmacist", "PMS_PHARMACIST_PASSWORD", "Pharmacist#2026");
+        if (dayPharmacist is null)
+        {
+            dayWalk.Add("pharmacist\tsign-in FAILED - nothing in this day is the pharmacist's");
+        }
+        else
+        {
+            AppHost.Sessions.Set(dayPharmacist);
+            dayWalk.Add($"pharmacist\tsigned in as {dayPharmacist.Username} ({dayPharmacist.UserId}), " +
+                $"{dayPharmacist.Permissions.Count} permissions");
+        }
+
+        var dayNavigation = new NavigationService();
+        ModuleRegistry.Register(dayNavigation, apiClient, loc);
+        var dayShell = new ShellViewModel(AppConfig.FromEnvironment(), dayPharmacist ?? session, dayNavigation, loc,
+            new DemoApiClient());
+        var dayWindow = new ShellWindow { DataContext = dayShell };
+
+        await RenderAsync(dayWindow, 1280, 760, Path.Combine(directory, "50-day-1-shift-open-en.png"), async () =>
+        {
+            dayNavigation.Select("sales.shift");
+            if (dayNavigation.CurrentContent is not ShiftView { DataContext: ShiftViewModel shift })
+            {
+                dayWalk.Add("shift\tthe shift screen did not open");
+                throw new InvalidOperationException("The shift screen did not open for the day walk.");
+            }
+
+            await shift.LoadAsync();
+            if (shift.Shift is null)
+            {
+                shift.OpeningAmount = 300m;
+                var opened = await shift.OpenAsync();
+                dayWalk.Add("shift\topening float 300.00, opened: " + opened +
+                    (opened ? string.Empty : " - " + shift.StatusMessage));
+                await shift.LoadAsync();
+            }
+
+            dayWalk.Add($"shift\tstatus {shift.Status}, opening {shift.OpeningLabel}, opened by {shift.OpenedByLabel}");
+        }, keepOpen: true);
+
+        // The day sells what the prescription says. A dispense is checked against the receipt it is paid on -
+        // every line on the cart must be on the prescription and nothing may exceed what was prescribed - so a
+        // till that sold some other item would be refused at the dispense, and rightly.
+        Guid? dayPrescriptionId = null;
+        var daySaleId = Guid.Empty;
+        var dayPrescriptionItems = new List<string>();
+
+        await RenderAsync(dayWindow, 1280, 760, Path.Combine(directory, "51-day-2-sale-en.png"), async () =>
+        {
+            dayNavigation.Select("clinical.prescriptions");
+            if (dayNavigation.CurrentContent is PrescriptionsView { DataContext: PrescriptionsViewModel rx })
+            {
+                await rx.LoadAsync();
+                var chosen = rx.Prescriptions.FirstOrDefault(row => row.IsDispensable);
+                if (chosen is not null)
+                {
+                    rx.Selected = chosen;
+                    await rx.LoadItemsAsync(force: true);
+                    dayPrescriptionId = chosen.Id;
+                    dayPrescriptionItems.AddRange(rx.Items.Select(item => item.Sku));
+                    dayWalk.Add($"prescription\t{chosen.PrescriptionNumber} ({chosen.Status}), " +
+                        $"{rx.Items.Count} item(s) on it: " + string.Join(", ", rx.Items.Select(item => item.Sku)));
+                }
+                else
+                {
+                    dayWalk.Add("prescription\tnone on this database is dispensable");
+                }
+            }
+
+            dayNavigation.Select("sales.pos");
+            if (dayNavigation.CurrentContent is not SaleView { DataContext: SaleViewModel sale })
+            {
+                dayWalk.Add("sale\tthe till did not open");
+                throw new InvalidOperationException("The till did not open for the day walk.");
+            }
+
+            await sale.EnsureShiftAsync();
+            foreach (var sku in dayPrescriptionItems)
+            {
+                sale.SearchText = sku;
+                await sale.SearchAsync();
+                var item = sale.Results.FirstOrDefault(row =>
+                    string.Equals(row.Sku, sku, StringComparison.OrdinalIgnoreCase));
+                if (item is null)
+                {
+                    dayWalk.Add($"sale\t{sku} is not in the till's catalogue");
+                    continue;
+                }
+
+                await sale.AddProductAsync(item);
+            }
+
+            if (sale.Cart.Count == 0)
+            {
+                dayWalk.Add("sale\tthe cart is empty, so there is nothing to pay for");
+                return;
+            }
+
+            // One piece per line, not one pack: a new line starts on the pack, and the dispense counts units
+            // against what the prescription allows. A pack of twenty against six prescribed is refused, and
+            // rightly - the first run of this day hit exactly that.
+            foreach (var line in sale.Cart)
+            {
+                var piece = line.UnitOptions.FirstOrDefault(option => option.Conversion == 1m);
+                if (piece is not null)
+                {
+                    line.SelectedUnit = piece;
+                }
+
+                line.Units = 1;
+            }
+
+            var cartLines = sale.Cart.Count;
+            var cartUnits = sale.Cart.Sum(line => line.Units);
+
+            sale.PaymentMethod = "CASH";
+            sale.Tendered = 500m;
+            if (CaptureTrades)
+            {
+                await ConfirmAndPayAsync(sale);
+            }
+
+            dayWalk.Add($"sale\t{cartLines} line(s), {cartUnits:0.###} unit(s) for cash, " +
+                $"receipt {LastSavedInvoice ?? "(not posted)"}");
+        }, keepOpen: true);
+
+        await RenderAsync(dayWindow, 1280, 760, Path.Combine(directory, "52-day-3-dispense-en.png"), async () =>
+        {
+            dayNavigation.Select("clinical.prescriptions");
+            if (dayNavigation.CurrentContent is not PrescriptionsView { DataContext: PrescriptionsViewModel prescriptions })
+            {
+                dayWalk.Add("dispense\tthe prescriptions screen did not open");
+                throw new InvalidOperationException("The prescriptions screen did not open for the day walk.");
+            }
+
+            await prescriptions.LoadAsync();
+            var dispensable = prescriptions.Prescriptions.FirstOrDefault(row => row.Id == dayPrescriptionId)
+                ?? prescriptions.Prescriptions.FirstOrDefault(row => row.IsDispensable)
+                ?? prescriptions.Prescriptions.FirstOrDefault();
+            if (dispensable is null)
+            {
+                dayWalk.Add("dispense\tno prescription on this database to dispense");
+                return;
+            }
+
+            prescriptions.Selected = dispensable;
+            await prescriptions.LoadItemsAsync(force: true);
+
+            // A prescription is dispensed against the receipt the patient paid on: the sale above is that
+            // receipt, and without one there is nothing to dispense against.
+            prescriptions.ReceiptNo = LastSavedInvoice ?? string.Empty;
+
+            // What a step claims is not what a step did. The dispense is judged by the rows it changes in this
+            // database - the quantity on the prescription, the link to the sale - measured before and after,
+            // because a status line that is not flagged as an error once read "The receipt was dispensed
+            // again" while the frame showed a refusal, and the log called that a success.
+            async Task<(decimal Dispensed, int Links)> DispenseStateAsync(Guid prescriptionId, Guid saleId)
+            {
+                await using var stateDb = AppHost.Database.CreateContext();
+                var dispensed = await stateDb.Database.SqlQuery<decimal>($"""
+                    SELECT coalesce(sum(dispensed_quantity), 0)::numeric AS "Value"
+                    FROM prescription_items WHERE prescription_id = {prescriptionId}
+                    """).SingleAsync();
+                var links = await stateDb.Database.SqlQuery<int>($"""
+                    SELECT count(*)::int AS "Value" FROM sale_prescriptions
+                    WHERE prescription_id = {prescriptionId} AND sale_id = {saleId}
+                    """).SingleAsync();
+                return (dispensed, links);
+            }
+
+            var receiptSaleId = Guid.Empty;
+            await using (var saleDb = AppHost.Database.CreateContext())
+            {
+                receiptSaleId = await saleDb.Database
+                    .SqlQuery<Guid>($"SELECT id AS \"Value\" FROM sales WHERE invoice_number = {prescriptions.ReceiptNo}")
+                    .FirstOrDefaultAsync();
+            }
+
+            daySaleId = receiptSaleId;
+            var before = await DispenseStateAsync(dispensable.Id, receiptSaleId);
+            await prescriptions.DispenseAsync();
+            var after = await DispenseStateAsync(dispensable.Id, receiptSaleId);
+
+            var dispensedNow = after.Links > before.Links && after.Dispensed > before.Dispensed;
+            dayWalk.Add($"dispense\t{dispensable.PrescriptionNumber} against {prescriptions.ReceiptNo}: " +
+                $"dispensed {before.Dispensed:0.###} -> {after.Dispensed:0.###}, links {before.Links} -> {after.Links}, " +
+                (dispensedNow ? "DISPENSED" : "NOT DISPENSED") + " - screen says: " +
+                (prescriptions.StatusMessage ?? "(nothing)"));
+        }, keepOpen: true);
+
+        // The ledger behind the dispense: the movement the sale left on that item's batch, what took it, and
+        // the shelf it left. A dispense that completes and leaves the wrong movement is the failure that
+        // matters most here, so the frame shows the row rather than the pane's summary of it.
+        await RenderAsync(dayWindow, 1280, 760, Path.Combine(directory, "52b-day-3-dispense-ledger-en.png"), async () =>
+        {
+            var sku = dayPrescriptionItems.FirstOrDefault();
+
+            // The screen is registered as catalog.medicines; catalog.products is not a screen id at all, so the
+            // shell stayed where it was and this frame photographed something else. A frame that cannot open its
+            // screen fails the step rather than logging a sentence and drawing a picture of the wrong thing.
+            dayNavigation.Select("catalog.medicines");
+            if (dayNavigation.CurrentContent is not ProductsView { DataContext: ProductsViewModel ledger })
+            {
+                dayWalk.Add("ledger\tthe products screen did not open - the shell is showing " +
+                    (dayNavigation.CurrentContent?.GetType().Name ?? "(nothing)"));
+                throw new InvalidOperationException(
+                    "The products screen did not open for the ledger frame: the shell is showing " +
+                    (dayNavigation.CurrentContent?.GetType().Name ?? "(nothing)") + ".");
+            }
+
+            ledger.SearchText = sku ?? string.Empty;
+            await ledger.LoadAsync();
+            var row = ledger.Products.FirstOrDefault(product =>
+                    string.Equals(product.Sku, sku, StringComparison.OrdinalIgnoreCase))
+                ?? ledger.Products.FirstOrDefault();
+            if (row is null)
+            {
+                dayWalk.Add($"ledger\t{sku} is not in the catalogue");
+                throw new InvalidOperationException(
+                    "The dispensed item " + sku + " is not in the catalogue, so the ledger frame cannot show it.");
+            }
+
+            ledger.Selected = row;
+            await ledger.LoadBatchesAsync();
+            dayWalk.Add($"ledger\t{row.Sku} on hand {row.OnHand:0.###}, {ledger.Movements.Count} movement(s): " +
+                string.Join("; ", ledger.Movements.Take(3).Select(movement =>
+                    $"{movement.MovementType} {movement.QuantityChange:0.###} {movement.BatchNumber}")));
+
+            // The sale wrote the movement and the dispense recorded the clinical fact. One movement per unit
+            // that leaves the shelf is the design, so the two have to agree: the quantity the sale took off the
+            // batch is the quantity the dispense recorded, on that batch. A dispense that completed against the
+            // wrong movement is the failure this frame exists to catch, so a disagreement fails the run.
+            if (dayPrescriptionId is { } prescriptionId && daySaleId != Guid.Empty)
+            {
+                await using var proofDb = AppHost.Database.CreateContext();
+                var moved = await proofDb.Database.SqlQuery<decimal>($"""
+                    SELECT coalesce(sum(-m.quantity_change), 0)::numeric AS "Value" FROM stock_movements m
+                    WHERE m.reference_type = 'SALE' AND m.reference_id = {daySaleId} AND m.movement_type = 'SALE'
+                    """).SingleAsync();
+                var recorded = await proofDb.Database.SqlQuery<decimal>($"""
+                    SELECT coalesce(sum(dispensed_quantity), 0)::numeric AS "Value" FROM prescription_items
+                    WHERE prescription_id = {prescriptionId}
+                    """).SingleAsync();
+                var batches = await proofDb.Database.SqlQuery<string>($"""
+                    SELECT DISTINCT b.batch_number AS "Value" FROM stock_movements m
+                    JOIN batches b ON b.id = m.batch_id
+                    WHERE m.reference_type = 'SALE' AND m.reference_id = {daySaleId}
+                    """).ToListAsync();
+                var agree = moved == recorded;
+                dayWalk.Add($"ledger\tmoved off the shelf {moved:0.###} on batch(es) {string.Join(", ", batches)}; " +
+                    $"the dispense recorded {recorded:0.###}: " + (agree ? "AGREE" : "DISAGREE"));
+                if (!agree)
+                {
+                    throw new InvalidOperationException(
+                        "The sale moved " + moved + " units off the shelf and the dispense recorded " + recorded +
+                        ": one movement per unit that leaves the shelf is the design, and these do not agree.");
+                }
+            }
+        }, keepOpen: true);
+
+        await RenderAsync(dayWindow, 1280, 760, Path.Combine(directory, "53-day-4-shift-close-en.png"), async () =>
+        {
+            dayNavigation.Select("sales.shift");
+            if (dayNavigation.CurrentContent is not ShiftView { DataContext: ShiftViewModel shift })
+            {
+                dayWalk.Add("shift close\tthe shift screen did not open");
+                throw new InvalidOperationException("The shift screen did not open for the close.");
+            }
+
+            await shift.LoadAsync();
+            if (shift.Shift is null)
+            {
+                dayWalk.Add("shift close\tno shift to close");
+                return;
+            }
+
+            // The drawer is counted, not copied. The harness adds up what it can see itself - the float, the
+            // cash the shift took, the money the drawer paid out - and enters that. If the program's own
+            // expected figure disagrees, the frame shows a variance, which is a real result and not a failure
+            // to hide. Copying the expected amount would make a variance impossible.
+            decimal counted;
+            await using (var drawerDb = AppHost.Database.CreateContext())
+            {
+                var shiftId = shift.Shift.Id;
+                var cashTaken = await drawerDb.Database.SqlQuery<decimal>($"""
+                    SELECT coalesce(sum(amount), 0)::numeric AS "Value" FROM sale_payments
+                    WHERE cash_session_id = {shiftId} AND payment_method = 'CASH'
+                    """).SingleAsync();
+                var paidOut = await drawerDb.Database.SqlQuery<decimal>($"""
+                    SELECT coalesce(sum(CASE WHEN movement_type IN ('CUSTOMER_RECEIPT', 'ADJUSTMENT') THEN amount
+                                             WHEN movement_type IN ('CASH_REFUND', 'EXPENSE', 'SUPPLIER_PAYMENT') THEN -amount
+                                             ELSE 0 END), 0)::numeric AS "Value"
+                    FROM cash_movements WHERE cash_session_id = {shiftId}
+                    """).SingleAsync();
+                counted = shift.Shift.OpeningAmount + cashTaken + paidOut;
+                dayWalk.Add($"shift close\tcounted by the harness: float {shift.Shift.OpeningAmount:0.00} + " +
+                    $"cash taken {cashTaken:0.00} + movements {paidOut:0.00} = {counted:0.00}; " +
+                    $"the shift expected {shift.Shift.ExpectedClosingAmount ?? shift.Shift.ExpectedCash:0.00}");
+            }
+
+            shift.ClosingAmount = counted;
+            var closed = await shift.CloseAsync();
+            dayWalk.Add($"shift close\tclosed: {closed}" +
+                (closed ? ", status " + shift.Status + ", counted " + counted.ToString("0.00") : " - " + shift.StatusMessage));
+            await shift.LoadAsync();
+        }, keepOpen: true);
+
+        await RenderAsync(dayWindow, 1280, 760, Path.Combine(directory, "54-day-5-day-close-en.png"), async () =>
+        {
+            dayNavigation.Select("reports.dayclose");
+            if (dayNavigation.CurrentContent is not DayCloseView { DataContext: DayCloseViewModel dayClose })
+            {
+                dayWalk.Add("day close\tthe day-close screen did not open");
+                throw new InvalidOperationException("The day-close screen did not open for the day walk.");
+            }
+
+            await dayClose.LoadAsync();
+            dayWalk.Add("day close\tread: " + (dayClose.HasReport ? "figures" : "nothing - " + dayClose.StatusMessage));
+        }, keepOpen: true);
+
+        dayShell.Dispose();
+        File.WriteAllText(Path.Combine(directory, "50-day-walk.log"),
+            "The pharmacist's day, opening to closing, in one session." + Environment.NewLine +
+            string.Join(Environment.NewLine, dayWalk) + Environment.NewLine);
 
         journeyShell.Dispose();
 

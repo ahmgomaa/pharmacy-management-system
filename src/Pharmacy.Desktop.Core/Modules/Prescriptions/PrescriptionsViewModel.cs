@@ -29,15 +29,18 @@ public sealed class PrescriptionsViewModel : ObservableObject
 
     private readonly Pharmacy.Desktop.Core.Data.PrescriptionGateway? _prescriptions;
     private readonly Pharmacy.Desktop.Core.Data.CatalogueGateway? _catalogue;
+    private readonly Pharmacy.Desktop.Core.Data.SaleGateway? _sales;
 
     public PrescriptionsViewModel(IApiClient apiClient, Loc loc,
         Pharmacy.Desktop.Core.Data.PrescriptionGateway? prescriptions = null,
-        Pharmacy.Desktop.Core.Data.CatalogueGateway? catalogue = null)
+        Pharmacy.Desktop.Core.Data.CatalogueGateway? catalogue = null,
+        Pharmacy.Desktop.Core.Data.SaleGateway? sales = null)
     {
         _apiClient = apiClient;
         _loc = loc;
         _prescriptions = prescriptions;
         _catalogue = catalogue;
+        _sales = sales;
 
         Prescriptions = new ObservableCollection<PrescriptionDto>();
         Items = new ObservableCollection<PrescriptionItemDto>();
@@ -180,9 +183,10 @@ public sealed class PrescriptionsViewModel : ObservableObject
         }
     }
 
-    public string CountLabel => Prescriptions.Count + " " + _loc["prescription.count"];
+    public string CountLabel => _loc.Counted(Prescriptions.Count, "prescription.count", "prescription.countOne");
 
-    public string ItemsLabel => Items.Count + " " + _loc["prescription.itemsUnit"];
+    /// <summary>One item is "1 item", not "1 items": the frame read "1 items" and nobody had to guess.</summary>
+    public string ItemsLabel => _loc.Counted(Items.Count, "prescription.itemsUnit", "prescription.itemsUnitOne");
 
     public string DispensedLabel => Items.Count(item => item.DispensedQuantity > 0) + "/" + Items.Count;
 
@@ -190,7 +194,7 @@ public sealed class PrescriptionsViewModel : ObservableObject
 
     public string RefillsLabel => _selected?.Refills ?? "-";
 
-    public string RegisterCountLabel => Register.Count + " " + _loc["prescription.register.count"];
+    public string RegisterCountLabel => _loc.Counted(Register.Count, "prescription.register.count", "prescription.register.countOne");
 
     public string RegisterQuantityLabel => Register.Sum(entry => entry.QuantityDispensed).ToString("0.###");
 
@@ -338,17 +342,52 @@ public sealed class PrescriptionsViewModel : ObservableObject
             return;
         }
 
-        var sales = await _apiClient.FindSalesAsync(ReceiptNo.Trim(), CancellationToken.None);
-        if (!sales.IsSuccess || sales.Value is null || sales.Value.Count == 0)
+        // The receipt is the one this terminal printed a moment ago, so it is looked up in this terminal's own
+        // database. Asking the server for it is how a dispense failed on a sale the program had just written:
+        // the till posts in process, the receipt search went to the API, and with no server the patient's
+        // receipt "did not exist". On a terminal the search is local and a miss stays a miss - the reason the
+        // database could not be read is shown instead of being hidden behind a server that is not there.
+        IReadOnlyList<SaleSummaryDto>? receiptSales;
+        if (_sales is { } sales && sales.BranchId is { } branchId)
+        {
+            var local = await sales.SearchSalesAsync(branchId, ReceiptNo.Trim(), null, 10, CancellationToken.None);
+            if (local is null)
+            {
+                SetError("This terminal could not read its own sales to find receipt " + ReceiptNo.Trim() + ": " +
+                    (sales.UnavailableReason ?? "the database did not answer") + ". Nothing was dispensed.");
+                return;
+            }
+
+            receiptSales = local
+                .Select(row => new SaleSummaryDto(row.Id, row.InvoiceNumber, row.SaleDate, row.TotalAmount, "PAID",
+                    row.Status))
+                .ToList();
+        }
+        else
+        {
+            var fromServer = await _apiClient.FindSalesAsync(ReceiptNo.Trim(), CancellationToken.None);
+            receiptSales = fromServer.IsSuccess ? fromServer.Value : null;
+        }
+
+        if (receiptSales is null || receiptSales.Count == 0)
         {
             SetError(_loc["prescription.receiptNotFound"]);
             return;
         }
 
-        var result = await _apiClient.DispensePrescriptionAsync(Selected.Id, sales.Value[0].Id, CancellationToken.None);
-        if (!result.IsSuccess || result.Value is null)
+        // The dispense itself runs in this terminal: the sale link, the quantities, the stock the lines came
+        // from, the refill counter and the controlled register all move in one transaction inside
+        // EfPrescriptionDispenseRepository, which is the same code the API runs. The screen used to post to the
+        // server, so an installed terminal could take a patient's money and then not dispense the prescription
+        // it had just been paid for.
+        var dispensed = _prescriptions is { } prescriptions
+            ? await prescriptions.DispenseAsync(Selected.Id, receiptSales[0].Id, CancellationToken.None)
+            : await _apiClient.DispensePrescriptionAsync(Selected.Id, receiptSales[0].Id, CancellationToken.None);
+        if (!dispensed.IsSuccess || dispensed.Value is null)
         {
-            SetError(DescribeError(result.Error));
+            // Loudly, and with the reason: "no in-process path" tells a pharmacist nothing they can act on.
+            SetError("This terminal could not dispense " + Selected.PrescriptionNumber + ": " +
+                DescribeError(dispensed.Error) + " Nothing was dispensed.");
             return;
         }
 

@@ -373,6 +373,10 @@ public sealed class ProductsViewModelTests
             Guid productId, Guid branchId, CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<Pharmacy.Application.Abstractions.CatalogueBatch>>([]);
 
+        public Task<IReadOnlyList<Pharmacy.Application.Abstractions.CatalogueMovement>> GetMovementsAsync(
+            Guid productId, Guid branchId, int limit, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<Pharmacy.Application.Abstractions.CatalogueMovement>>([]);
+
         public Task<IReadOnlyList<Pharmacy.Application.Abstractions.CatalogueProduct>> SearchProductsAsync(
             string? term, int limit, CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<Pharmacy.Application.Abstractions.CatalogueProduct>>([]);

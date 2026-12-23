@@ -22,6 +22,23 @@ public sealed class ShiftGateway(
     /// </summary>
     private bool? _databaseAnswered;
 
+    /// <summary>
+    /// True when the terminal's own database was there and the read threw. It is not the same as "no database":
+    /// with no database the shift screens have always been served by the server, and with a database that threw
+    /// they used to be too - which is how a second shift could be opened against the same drawer.
+    /// </summary>
+    private bool _readFailed;
+
+    /// <summary>
+    /// What a shift write answers when the terminal's own database threw: not "no database", and never the
+    /// server, because the server does not know what the drawer in front of the cashier already holds.
+    /// </summary>
+    private static ApiResult<T> Refuse<T>() =>
+        ApiResult<T>.Fail(
+            new ApiErrorBody("READ_FAILED",
+                "This terminal could not read its own shift, so the drawer cannot be trusted to a write. "
+                + "Nothing was posted. Try again once the database answers.", null), 503);
+
     public async Task<ApiResult<ShiftDetailDto>> GetCurrentShiftDetailAsync(CancellationToken cancellationToken)
     {
         if (await OpenAsync(cancellationToken) is not { } repository || session.BranchId is not { } branchId)
@@ -72,6 +89,11 @@ public sealed class ShiftGateway(
         if (await OpenAsync(cancellationToken) is not { } repository
             || session.BranchId is not { } branchId || session.UserId is not { } userId)
         {
+            if (_readFailed)
+            {
+                return Refuse<ShiftDetailDto>();
+            }
+
             return await apiClient.OpenShiftDetailAsync(openingAmount, cancellationToken);
         }
 
@@ -88,6 +110,11 @@ public sealed class ShiftGateway(
     {
         if (await OpenAsync(cancellationToken) is not { } repository || session.UserId is not { } userId)
         {
+            if (_readFailed)
+            {
+                return Refuse<ShiftDetailDto>();
+            }
+
             return await apiClient.CloseShiftAsync(shiftId, closingAmount, cancellationToken);
         }
 
@@ -104,6 +131,11 @@ public sealed class ShiftGateway(
         if (await OpenAsync(cancellationToken) is not { } repository
             || session.BranchId is not { } branchId || session.UserId is not { } userId)
         {
+            if (_readFailed)
+            {
+                return Refuse<CashMovementDto>();
+            }
+
             return await apiClient.AddCashMovementAsync(kind, amount, reason, shiftId, cancellationToken);
         }
 
@@ -212,6 +244,7 @@ public sealed class ShiftGateway(
         catch (Exception exception)
         {
             _databaseAnswered = false;
+            _readFailed = true;
             UnavailableReason = exception.Message;
             return null;
         }

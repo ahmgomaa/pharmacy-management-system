@@ -182,4 +182,5 @@ jobs:
             screenshots/*.png
             screenshots/*.txt
             screenshots/*.log
+            screenshots/count-walk/*
             pg.log
