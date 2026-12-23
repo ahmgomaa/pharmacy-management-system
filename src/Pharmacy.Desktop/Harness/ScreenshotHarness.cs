@@ -1301,6 +1301,96 @@ public static class ScreenshotHarness
         });
         receivingShellViewModel.Dispose();
 
+        // The delivery counted in boxes. A warehouse types three boxes of twenty and the shelf has to hold sixty
+        // pieces: the line's own unit picker is what decides that, and this frame photographs it and then posts
+        // the receipt, so the picture is of a delivery that happened rather than a form that was filled in.
+        var boxSku = "BOXCAP-" + Guid.NewGuid().ToString("N")[..6];
+        var boxProductId = Guid.NewGuid();
+        await using (var boxDb = AppHost.Database.CreateContext())
+        {
+            var taxRate = await boxDb.Database
+                .SqlQuery<Guid>($"SELECT id AS \"Value\" FROM tax_rates ORDER BY tax_code LIMIT 1")
+                .SingleAsync();
+            await boxDb.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO medicines (id, sku, name_en, name_ar, tax_rate_id, selling_price, units_per_pack)
+                VALUES ({boxProductId}, {boxSku}, {"Captured box " + boxSku}, 'صنف', {taxRate}, 30, 20)
+                """);
+            await boxDb.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO medicine_units (medicine_id, unit_name_en, unit_name_ar, conversion_to_base, is_base_unit,
+                                            is_default_sale_unit, is_default_purchase_unit)
+                VALUES ({boxProductId}, 'Piece', 'قطعة', 1, TRUE, TRUE, FALSE),
+                       ({boxProductId}, 'Box', 'علبة', 20, FALSE, FALSE, TRUE)
+                """);
+        }
+
+        var boxesNavigation = new NavigationService();
+        ModuleRegistry.Register(boxesNavigation, apiClient, loc);
+        var boxesShellViewModel = new ShellViewModel(AppConfig.FromEnvironment(), session, boxesNavigation, loc, new DemoApiClient());
+        var boxesWindow = new ShellWindow { DataContext = boxesShellViewModel };
+
+        await RenderAsync(boxesWindow, 1280, 760, Path.Combine(directory, "28-receiving-boxes-en.png"), async () =>
+        {
+            boxesNavigation.Select("purchases.receiving");
+            if (boxesNavigation.CurrentContent is not ReceivingView { DataContext: ReceivingViewModel boxes })
+            {
+                throw new InvalidOperationException("The receiving screen did not open for the boxes frame.");
+            }
+
+            boxes.SearchText = boxSku;
+            await boxes.SearchAsync();
+
+            var boxed = boxes.Results.FirstOrDefault(product => product.Id == boxProductId)
+                ?? throw new InvalidOperationException("The boxed item this frame created is not in the receiving search.");
+
+            await boxes.AddProductAsync(boxed);
+            var line = boxes.Lines.FirstOrDefault(item => item.ProductId == boxProductId)
+                ?? throw new InvalidOperationException("The boxed item did not reach the receiving grid.");
+
+            line.Quantity = 3;
+            line.UnitCost = 200m;
+            line.BatchNumber = "BOXC-" + Guid.NewGuid().ToString("N")[..6];
+            line.ExpiryDate = DateTime.Today.AddYears(2);
+
+            // The box is the pack: three of them is sixty pieces at ten a piece, and that is what is posted.
+            var box = line.UnitOptions.FirstOrDefault(unit => unit.Conversion > 1m)
+                ?? throw new InvalidOperationException("The boxed item offers no unit above one piece.");
+            line.SelectedUnit = box;
+
+            if (line.BaseQuantity != 60m)
+            {
+                throw new InvalidOperationException(
+                    "Three boxes of twenty came to " + line.BaseQuantity + " pieces, not 60.");
+            }
+
+            if (!await boxes.PostAsync())
+            {
+                throw new InvalidOperationException("The boxed delivery was not posted: " + boxes.StatusMessage);
+            }
+        });
+        boxesShellViewModel.Dispose();
+
+        await using (var postedDb = AppHost.Database.CreateContext())
+        {
+            var onShelf = await postedDb.Database.SqlQuery<decimal>($"""
+                SELECT coalesce(sum(sb.on_hand), 0)::numeric AS "Value"
+                FROM batches b
+                JOIN stock_balances sb ON sb.batch_id = b.id
+                WHERE b.medicine_id = {boxProductId}
+                """).SingleAsync();
+
+            if (onShelf != 60m)
+            {
+                throw new InvalidOperationException(
+                    "The shelf holds " + onShelf + " pieces for the boxed delivery, not 60.");
+            }
+
+            // The item this frame invented is retired once the picture is taken: the later frames photograph a
+            // catalogue the pharmacist would recognise, not this frame's evidence.
+            await postedDb.Database.ExecuteSqlInterpolatedAsync(
+                $"UPDATE medicines SET is_active = FALSE WHERE id = {boxProductId}");
+        }
+
+
         var customerNavigation = new NavigationService();
         ModuleRegistry.Register(customerNavigation, apiClient, loc);
         var customerShellViewModel = new ShellViewModel(AppConfig.FromEnvironment(), session, customerNavigation, loc, new DemoApiClient());
