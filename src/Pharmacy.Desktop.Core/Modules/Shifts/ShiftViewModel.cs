@@ -39,7 +39,9 @@ public sealed class ShiftViewModel : ObservableObject
         Tenders = new ObservableCollection<TenderTotalRow>();
         RefreshCommand = new AsyncRelayCommand(LoadAsync, () => !IsBusy);
         OpenCommand = new AsyncRelayCommand(OpenAsync, () => !IsBusy && !HasShift);
+        DrawerCommand = new AsyncRelayCommand(OpenDrawerAsync, () => !IsBusy && IsOpen);
         MovementCommand = new AsyncRelayCommand(AddMovementAsync, () => !IsBusy && IsOpen);
+        DrawerCommand = new AsyncRelayCommand(OpenDrawerAsync, () => !IsBusy && IsOpen);
         CloseCommand = new AsyncRelayCommand(CloseAsync, () => !IsBusy && IsOpen);
     }
 
@@ -50,6 +52,9 @@ public sealed class ShiftViewModel : ObservableObject
     public AsyncRelayCommand RefreshCommand { get; }
     public AsyncRelayCommand OpenCommand { get; }
     public AsyncRelayCommand MovementCommand { get; }
+
+    /// <summary>Opens the drawer with no sale, and records it against the open shift.</summary>
+    public AsyncRelayCommand DrawerCommand { get; }
     public AsyncRelayCommand CloseCommand { get; }
 
     public ShiftDetailDto? Shift
@@ -264,6 +269,41 @@ public sealed class ShiftViewModel : ObservableObject
             SessionBinder.ApplyShift(SessionContext.Current, opened.Value.Id, opened.Value.RegisterId);
             ClosingAmount = 0;
             StatusMessage = _loc["shift.opened"];
+            return true;
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    /// <summary>
+    /// Opening the drawer with no sale: change for a note, or a customer asking to break one. No money moves,
+    /// so the expected cash is untouched - but the drawer was opened, by whom and why, and that is recorded.
+    /// </summary>
+    public async Task<bool> OpenDrawerAsync()
+    {
+        if (Shift is not { Status: "OPEN" } open)
+        {
+            StatusMessage = _loc["shift.openFirst"];
+            return false;
+        }
+
+        var reason = string.IsNullOrWhiteSpace(MovementReason) ? _loc["drawer.noSale"] : MovementReason.Trim();
+
+        IsBusy = true;
+        try
+        {
+            var result = await _gateway.RecordDrawerOpenAsync(reason, open.Id, CancellationToken.None);
+            if (!result.IsSuccess)
+            {
+                StatusMessage = DescribeError(result.Error, "shift.failed");
+                return false;
+            }
+
+            StatusMessage = _loc["drawer.opened"];
+            MovementReason = string.Empty;
+            await LoadAsync();
             return true;
         }
         finally

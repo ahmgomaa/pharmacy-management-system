@@ -31,6 +31,13 @@ public interface IShiftRepository
     Task<CashMovementWriteResult> AddMovementAsync(Guid branchId, Guid userId, Guid? shiftId, string kind,
         decimal amount, string reason, CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// A drawer opened with no sale: no money moves, and the shift's expected cash is unchanged by it. It is
+    /// recorded where the shift's movements are read, so the day-close sheet shows the drawer was opened and why.
+    /// </summary>
+    Task<CashMovementWriteResult> RecordDrawerOpenAsync(Guid branchId, Guid userId, Guid? shiftId, string reason,
+        CancellationToken cancellationToken = default);
+
     Task<IReadOnlyList<CashMovementLine>> ListMovementsAsync(Guid branchId, Guid? shiftId,
         CancellationToken cancellationToken = default);
 }

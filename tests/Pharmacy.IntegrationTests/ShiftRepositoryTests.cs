@@ -134,6 +134,56 @@ public sealed class ShiftRepositoryTests(ApiFactory factory) : IClassFixture<Api
     }
 
     [Fact]
+    public async Task Opening_the_drawer_with_no_sale_is_recorded_and_moves_no_money()
+    {
+        // A cashier breaks a note or gives change out of the drawer with no sale. The drawer was opened, and the
+        // shift's own movements have to show it - but the expected cash must not move by a piastre.
+        await using var db = NewContext();
+        var repository = new EfShiftRepository(db);
+
+        var branchId = await BranchAsync(db);
+        var userId = await UserAsync(db);
+        var registerId = await EnsureRegisterAsync(db, branchId);
+
+        if (await repository.GetCurrentAsync(branchId, registerId) is { } already)
+        {
+            await repository.CloseAsync(already.Id, userId, already.OpeningAmount);
+        }
+
+        var opened = await repository.OpenAsync(branchId, userId, registerId, 500m);
+        Assert.True(opened.Success, opened.ErrorMessage);
+        var shiftId = opened.Shift!.Id;
+        var expectedBefore = (await repository.GetAsync(shiftId))!.ExpectedCash;
+
+        var drawer = await repository.RecordDrawerOpenAsync(branchId, userId, shiftId, "change for a 200 note");
+        Assert.True(drawer.Success, drawer.ErrorMessage);
+
+        var after = (await repository.GetAsync(shiftId))!;
+        Assert.Equal(expectedBefore, after.ExpectedCash);
+
+        var stored = await db.Database.SqlQuery<DrawerRow>($"""
+            SELECT m.movement_type AS "Type", m.amount AS "Amount", m.description AS "Reason"
+            FROM cash_movements m
+            WHERE m.cash_session_id = {shiftId} AND m.movement_type = 'DRAWER_OPEN'
+            ORDER BY m.created_at DESC LIMIT 1
+            """).SingleAsync();
+        Assert.Equal("DRAWER_OPEN", stored.Type);
+        Assert.Equal(0m, stored.Amount);
+        Assert.Equal("change for a 200 note", stored.Reason);
+
+        // And it is on the list the shift screen reads.
+        var movements = await repository.ListMovementsAsync(branchId, shiftId);
+        Assert.Contains(movements, line => line.MovementType == "DRAWER_OPEN");
+
+        // A drawer open with no reason is refused: the record has to say why.
+        var refused = await repository.RecordDrawerOpenAsync(branchId, userId, shiftId, " ");
+        Assert.False(refused.Success);
+        Assert.Equal(400, refused.StatusCode);
+    }
+
+    private sealed record DrawerRow(string Type, decimal Amount, string Reason);
+
+    [Fact]
     public async Task A_shift_without_a_reason_on_a_movement_is_refused()
     {
         await using var db = NewContext();

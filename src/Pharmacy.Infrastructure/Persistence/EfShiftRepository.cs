@@ -293,6 +293,48 @@ public sealed class EfShiftRepository(PmsDbContext db) : IShiftRepository
             createdByName);
     }
 
+    public async Task<CashMovementWriteResult> RecordDrawerOpenAsync(Guid branchId, Guid userId, Guid? shiftId,
+        string reason, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(reason))
+        {
+            return CashMovementWriteResult.Fail("INVALID_REQUEST", "Opening the drawer needs a reason.", 400);
+        }
+
+        var shift = shiftId is { } id
+            ? await db.Database.SqlQuery<ShiftCashState>($"""
+                SELECT s.id AS "Id", s.cash_container_id AS "ContainerId", s.status AS "Status"
+                FROM cash_sessions s WHERE s.id = {id} AND s.branch_id = {branchId}
+                """).FirstOrDefaultAsync(cancellationToken)
+            : await db.Database.SqlQuery<ShiftCashState>($"""
+                SELECT s.id AS "Id", s.cash_container_id AS "ContainerId", s.status AS "Status"
+                FROM cash_sessions s
+                WHERE s.branch_id = {branchId} AND s.status = 'OPEN'
+                ORDER BY s.opened_at DESC LIMIT 1
+                """).FirstOrDefaultAsync(cancellationToken);
+
+        if (shift is null)
+        {
+            return CashMovementWriteResult.Fail("NO_OPEN_SHIFT",
+                "A drawer is opened against an open shift. Open the shift first.", 409);
+        }
+
+        var movementId = Guid.NewGuid();
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO cash_movements (id, branch_id, cash_container_id, cash_session_id, movement_type, amount,
+                                        reference_type, reference_id, description, created_by)
+            VALUES ({movementId}, {branchId}, {shift.ContainerId}, {shift.Id}, 'DRAWER_OPEN', 0,
+                    'DRAWER_OPEN', {movementId}, {reason.Trim()}, {userId})
+            """, cancellationToken);
+
+        var createdByName = await db.Database.SqlQuery<string>($"""
+            SELECT coalesce(full_name, username) AS "Value" FROM users WHERE id = {userId}
+            """).FirstOrDefaultAsync(cancellationToken);
+
+        return new CashMovementWriteResult(true, movementId, shift.Id, "drawer-open", 0m, "DRAWER_OPEN",
+            createdByName);
+    }
+
     public async Task<IReadOnlyList<CashMovementLine>> ListMovementsAsync(Guid branchId, Guid? shiftId,
         CancellationToken cancellationToken = default) =>
         await db.Database.SqlQuery<CashMovementLine>($"""
