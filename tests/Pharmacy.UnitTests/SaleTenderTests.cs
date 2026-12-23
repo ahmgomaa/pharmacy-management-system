@@ -123,7 +123,7 @@ public sealed class SaleTenderTests
             Task.FromResult<IReadOnlyList<StatementLedgerLine>>([]);
 
         public Task<CataloguePriceHistory> GetLastPriceChangeAsync(Guid productId,
-            CancellationToken cancellationToken = default) => Task.FromResult(new CataloguePriceHistory(null, null, null));
+            CancellationToken cancellationToken = default) => Task.FromResult<CataloguePriceHistory>(null!);
 
         public Task<MinimumStockResult> SetMinimumStockAsync(Guid productId, decimal minimum, Guid userId,
             CancellationToken cancellationToken) => throw new NotSupportedException();

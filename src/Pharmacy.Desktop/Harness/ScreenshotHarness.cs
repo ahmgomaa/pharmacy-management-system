@@ -1036,8 +1036,12 @@ public static class ScreenshotHarness
                 // the receivables screen must agree about what this customer has left. They disagreed by the
                 // whole outstanding balance - 500 at the till, 120 on the board, 380 owed - and the frame was
                 // the only place the two numbers sat side by side.
+                var creditCatalogue = new Pharmacy.Desktop.Core.Data.CatalogueGateway(
+                    () => new Pharmacy.Infrastructure.Persistence.EfCatalogueRepository(
+                        AppHost.Database.CreateContext()),
+                    AppHost.Session);
                 if (AppHost.Session.BranchId is { } guardBranch
-                    && await statementCatalogue.GetReceivablesAsync(guardBranch, CancellationToken.None)
+                    && await creditCatalogue.GetReceivablesAsync(guardBranch, CancellationToken.None)
                         is { } receivables)
                 {
                     var board = receivables.FirstOrDefault(row => row.CustomerId == pickedCustomer.Id);
