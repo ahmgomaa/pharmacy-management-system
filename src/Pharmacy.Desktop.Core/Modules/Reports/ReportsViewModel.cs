@@ -159,7 +159,9 @@ public sealed class ReportsViewModel : ObservableObject
                 failures++;
             }
 
-            var profit = await _apiClient.GetProfitAsync(from, to, CancellationToken.None);
+            var profit = _reports is { } profitReports
+                ? await profitReports.GetProfitAsync(from, to, CancellationToken.None)
+                : await _apiClient.GetProfitAsync(from, to, CancellationToken.None);
             ProfitRows.Clear();
             if (profit.IsSuccess && profit.Value is not null)
             {

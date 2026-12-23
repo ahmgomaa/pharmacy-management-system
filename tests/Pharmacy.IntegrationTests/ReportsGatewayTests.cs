@@ -76,6 +76,37 @@ public sealed class ReportsGatewayTests(ApiFactory factory) : IClassFixture<ApiF
     }
 
     [Fact]
+    public async Task The_profit_report_is_read_from_the_terminal_and_asks_for_the_finance_permission()
+    {
+        await using var db = NewContext();
+        var branchId = await BranchIdAsync(db);
+        var userId = await NewUserAsync(db);
+        await PermissionGrants.GrantAsync(db, userId, "finance.view_profit");
+
+        var session = new SessionContext { UserId = userId, BranchId = branchId };
+        var gateway = new ReportsGateway(new DemoApiClient(), NewContext, session);
+        var today = Pharmacy.Domain.Rules.CairoTime.Today;
+
+        var profit = await gateway.GetProfitAsync(today.AddDays(-30), today, CancellationToken.None);
+
+        Assert.True(profit.IsSuccess, profit.Error?.Message);
+
+        // Whatever the days hold, the screen's own sum has to hold together: profit is revenue less cost less
+        // refunds, day by day.
+        Assert.All(profit.Value!, row =>
+            Assert.Equal(row.Revenue - row.Cost - row.Refunds, row.Profit));
+
+        // A user with no permission is refused, and the refusal is the permission's, not the query's.
+        var refusedId = await NewUserAsync(db);
+        var refused = new ReportsGateway(new DemoApiClient(), NewContext,
+            new SessionContext { UserId = refusedId, BranchId = branchId });
+        var denied = await refused.GetProfitAsync(today.AddDays(-30), today, CancellationToken.None);
+
+        Assert.False(denied.IsSuccess);
+        Assert.Equal(403, denied.StatusCode);
+    }
+
+    [Fact]
     public async Task An_account_without_the_inventory_permission_is_refused_the_stock_and_the_expiry_read()
     {
         await using var db = NewContext();

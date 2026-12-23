@@ -173,6 +173,100 @@ public sealed class ReportsGateway(IApiClient apiClient, Func<PmsDbContext>? con
         }
     }
 
+    public async Task<ApiResult<IReadOnlyList<ProfitRowDto>>> GetProfitAsync(DateOnly from, DateOnly to,
+        CancellationToken cancellationToken)
+    {
+        if (contextFactory is null || session.BranchId is not { } branchId)
+        {
+            UnavailableReason = NoDatabase();
+            return await apiClient.GetProfitAsync(from, to, cancellationToken);
+        }
+
+        if (to < from)
+        {
+            return ApiResult<IReadOnlyList<ProfitRowDto>>.Fail(
+                new ApiErrorBody("INVALID_REQUEST", "The report's end date cannot be before its start date.", null), 400);
+        }
+
+        try
+        {
+            await using var database = contextFactory();
+            if (await Denied(database, "finance.view_profit", cancellationToken) is { } denial)
+            {
+                return ApiResult<IReadOnlyList<ProfitRowDto>>.Fail(denial, 403);
+            }
+
+            var startUtc = Pharmacy.Domain.Rules.CairoTime.StartOfDayUtc(from);
+            var endExclusiveUtc = Pharmacy.Domain.Rules.CairoTime.StartOfDayUtc(to.AddDays(1));
+
+            var rows = await database.Database.SqlQuery<ProfitDayRow>($"""
+                WITH sale_days AS (
+                    SELECT day, count(*)::int AS receipts, sum(revenue) AS revenue, sum(cost) AS cost
+                    FROM (
+                        SELECT s.id,
+                               (s.sale_date AT TIME ZONE 'Africa/Cairo')::date AS day,
+                               (s.subtotal - s.discount_amount) AS revenue,
+                               coalesce((
+                                   SELECT sum(sib.quantity * sib.unit_cost)
+                                   FROM sale_items si
+                                   JOIN sale_item_batches sib ON sib.sale_item_id = si.id
+                                   WHERE si.sale_id = s.id
+                               ), 0) AS cost
+                        FROM sales s
+                        WHERE s.branch_id = {branchId}
+                          AND s.status = 'COMPLETED'
+                          AND s.sale_date >= {startUtc} AND s.sale_date < {endExclusiveUtc}
+                    ) x
+                    GROUP BY day
+                ),
+                refund_days AS (
+                    SELECT (r.posted_at AT TIME ZONE 'Africa/Cairo')::date AS day,
+                           sum(ri.refund_amount - ri.tax_reversed) AS refunded,
+                           sum(CASE WHEN ri.restockable THEN
+                                   round(ri.quantity * coalesce((
+                                       SELECT sum(sib.quantity * sib.unit_cost) / NULLIF(sum(sib.quantity), 0)
+                                       FROM sale_item_batches sib
+                                       WHERE sib.sale_item_id = ri.sale_item_id
+                                   ), 0), 2)
+                               ELSE 0 END) AS cost_reversed
+                    FROM sales_returns r
+                    JOIN sales_return_items ri ON ri.sales_return_id = r.id
+                    WHERE r.branch_id = {branchId}
+                      AND r.status = 'POSTED'
+                      AND r.posted_at >= {startUtc} AND r.posted_at < {endExclusiveUtc}
+                    GROUP BY 1
+                ),
+                combined AS (
+                    SELECT coalesce(d.day, r.day) AS day,
+                           coalesce(d.receipts, 0) AS receipts,
+                           coalesce(d.revenue, 0) AS revenue,
+                           coalesce(d.cost, 0) - coalesce(r.cost_reversed, 0) AS cost,
+                           coalesce(r.refunded, 0) AS refunded
+                    FROM sale_days d
+                    FULL JOIN refund_days r ON r.day = d.day
+                )
+                SELECT day AS "Day",
+                       receipts AS "Receipts",
+                       revenue AS "Revenue",
+                       cost AS "Cost",
+                       refunded AS "Refunds",
+                       (revenue - cost - refunded) AS "Profit"
+                FROM combined
+                ORDER BY 1
+                """).ToListAsync(cancellationToken);
+
+            UnavailableReason = null;
+            return ApiResult<IReadOnlyList<ProfitRowDto>>.Ok(rows
+                .Select(row => new ProfitRowDto(row.Day, row.Receipts, row.Revenue, row.Cost, row.Refunds, row.Profit))
+                .ToList(), 200);
+        }
+        catch (Exception exception)
+        {
+            UnavailableReason = exception.GetBaseException().Message;
+            return await apiClient.GetProfitAsync(from, to, cancellationToken);
+        }
+    }
+
     private async Task<ApiErrorBody?> Denied(PmsDbContext database, string permission, CancellationToken cancellationToken)
     {
         if (session.UserId is not { } userId)
@@ -188,6 +282,9 @@ public sealed class ReportsGateway(IApiClient apiClient, Func<PmsDbContext>? con
     private string NoDatabase() => contextFactory is null
         ? "No database connection on this terminal."
         : "No branch on this session.";
+
+    private sealed record ProfitDayRow(DateOnly Day, int Receipts, decimal Revenue, decimal Cost, decimal Refunds,
+        decimal Profit);
 
     private sealed record SalesDayRow(DateOnly Day, int Receipts, decimal Total);
 
