@@ -5,9 +5,11 @@ name: Desktop screenshots without a server
 # normal screenshots job so that one keeps working while the conversion lands.
 on:
   workflow_dispatch:
-  # The token this repo's automation holds cannot dispatch workflows, so the run is also
-  # started by a push that touches this file. That is enough to validate the plumbing.
+  # Every push to main and to work, for the same reason as the other capture: those are the trees a
+  # number is quoted about. Feature branches keep the path filter, on a pull request.
   push:
+    branches: ['main', 'work']
+  pull_request:
     paths:
       - '.github/workflows/desktop-serverless-screenshots.yml'
       - 'src/Pharmacy.Desktop/Harness/**'
