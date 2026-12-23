@@ -2078,11 +2078,10 @@ public static class ScreenshotHarness
 
         pharmacistShell.Dispose();
 
-        // The sidecar goes beside the frames, not among them: the workflow reads a .txt in the pictures folder
-        // as a screen that failed, and a note is not a failure.
-        var countNotes = Path.Combine(directory, "count-walk");
-        Directory.CreateDirectory(countNotes);
-        File.WriteAllText(Path.Combine(countNotes, "43-journey-4-count-approved-en.txt"),
+        // A note, not a sidecar: the workflow reads any .txt in the pictures folder as a screen that failed and
+        // fails the job on it, while the artifact only uploads what is in that folder. So the walk is written
+        // as a .log beside the frames - uploaded like timings.log, and never mistaken for a failure.
+        File.WriteAllText(Path.Combine(directory, "43-journey-4-count-approved-en.log"),
             "Two-person count, walked by the two people: frame 42 posted by the cashier, frame 43 approved by "
             + "the pharmacist." + Environment.NewLine + string.Join(Environment.NewLine, countWalk) + Environment.NewLine);
 
