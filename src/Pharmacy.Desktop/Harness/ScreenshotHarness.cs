@@ -684,6 +684,13 @@ public static class ScreenshotHarness
                 });
 
             backupProofShell.Dispose();
+
+            // The two backup launches exist to drive the button and nothing else. Carrying on through the rest
+            // of the capture writes sales on top of what the proof is counting: run 185 on main 8ffc158 read
+            // 5 sales before the backup, 19 after the sale the backup does not have, and 17 after the restore,
+            // because the restore launch traded twelve more times after restoring. That is 0be66cc's return,
+            // which was on work-setup and never reached main - the required-frames rule did, this did not.
+            return;
         }
 
         // A code two items share, scanned at the till: the till must list both and leave the cart empty.
