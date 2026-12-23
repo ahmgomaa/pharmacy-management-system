@@ -1693,18 +1693,27 @@ public static class ScreenshotHarness
 
             await dayClose.PrintAsync();
             await dayClose.ExportAsync();
+
+            // Checked inside the frame, so a failure is written beside the picture like every other frame's
+            // failure rather than aborting the run with nothing to read. The workflow uploads png, txt and log,
+            // so the exported CSV is also copied to a txt beside the frame - the artifact has to carry the
+            // proof of what was exported, not only the fact that a file was written somewhere.
+            var printedSheet = Directory.GetFiles(directory, "*.txt")
+                .FirstOrDefault(file => Path.GetFileName(file)
+                    .StartsWith("Day-close", StringComparison.OrdinalIgnoreCase));
+            var exportedSheet = Directory.GetFiles(directory, "day-close-*.csv").FirstOrDefault();
+
+            if (printedSheet is null || exportedSheet is null)
+            {
+                throw new InvalidOperationException(
+                    "The day close printed and exported nothing: printed=" + (printedSheet ?? "missing") +
+                    ", exported=" + (exportedSheet ?? "missing") + ", status=" + dayClose.StatusMessage);
+            }
+
+            File.WriteAllText(Path.Combine(directory, "27-day-close-export.txt"), File.ReadAllText(exportedSheet));
         });
         dayCloseShellViewModel.Dispose();
         Pharmacy.Desktop.Printing.DayCloseScreenOutput.Interactive = true;
-
-        var printedSheet = Directory.GetFiles(directory, "*.txt")
-            .FirstOrDefault(file => Path.GetFileName(file).StartsWith("Day-close", StringComparison.OrdinalIgnoreCase));
-        var exportedSheet = Directory.GetFiles(directory, "day-close-*.csv").FirstOrDefault();
-        if (printedSheet is null || exportedSheet is null)
-        {
-            throw new InvalidOperationException(
-                "The day close printed and exported nothing: the sheet a pharmacist hands over is missing.");
-        }
 
         // The count history: the panel over the sheet, listing the counts this session posted.
         var historyNavigation = new NavigationService();
