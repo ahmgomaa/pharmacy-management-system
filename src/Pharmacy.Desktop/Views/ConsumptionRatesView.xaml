@@ -64,8 +64,6 @@
                                         Binding="{Binding PerDayLabel}" Width="84" MinWidth="84" />
                     <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[shortage.rates.daysLeft]}"
                                         Binding="{Binding DaysLeftLabel}" Width="84" MinWidth="84" />
-                    <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[shortage.rates.sold]}"
-                                        Binding="{Binding SoldLabel}" Width="84" MinWidth="84" />
                     <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[shortage.rates.returned]}"
                                         Binding="{Binding ReturnedLabel}" Width="84" MinWidth="84" />
                     <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[shortage.rates.lastSale]}"
