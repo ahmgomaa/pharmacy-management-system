@@ -1356,6 +1356,11 @@ public static class ScreenshotHarness
         var boxesShellViewModel = new ShellViewModel(AppConfig.FromEnvironment(), session, boxesNavigation, loc, new DemoApiClient());
         var boxesWindow = new ShellWindow { DataContext = boxesShellViewModel };
 
+        var shelfNavigation = new NavigationService();
+        ModuleRegistry.Register(shelfNavigation, apiClient, loc);
+        var shelfShellViewModel = new ShellViewModel(AppConfig.FromEnvironment(), session, shelfNavigation, loc, new DemoApiClient());
+        var shelfWindow = new ShellWindow { DataContext = shelfShellViewModel };
+
         await RenderAsync(boxesWindow, 1280, 760, Path.Combine(directory, "28-receiving-boxes-en.png"), async () =>
         {
             boxesNavigation.Select("purchases.receiving");
@@ -1389,13 +1394,51 @@ public static class ScreenshotHarness
                 throw new InvalidOperationException(
                     "Three boxes of twenty came to " + line.BaseQuantity + " pieces, not 60.");
             }
+        });
 
+        // The picture that follows the form is the shelf, not the form: a frame of "Receipt posted" over an
+        // empty grid shows that something was typed, not that sixty pieces arrived.
+        await RenderAsync(boxesWindow, 1280, 760, Path.Combine(directory, "28b-receiving-boxes-shelf-en.png"), async () =>
+        {
+            boxesNavigation.Select("purchases.receiving");
+            if (boxesNavigation.CurrentContent is not ReceivingView { DataContext: ReceivingViewModel boxes })
+            {
+                throw new InvalidOperationException("The receiving screen did not open for the boxes shelf frame.");
+            }
+
+            var pending = boxes.Lines.FirstOrDefault(item => item.ProductId == boxProductId)
+                ?? throw new InvalidOperationException("The boxed line was gone before the receipt could be posted.");
             if (!await boxes.PostAsync())
             {
                 throw new InvalidOperationException("The boxed delivery was not posted: " + boxes.StatusMessage);
             }
         });
+
+        // And the shelf itself, on the catalogue screen the pharmacist reads: the item, its on-hand figure and
+        // the batch behind it. The receipt frame above shows the delivery was accepted; this one shows the sixty.
+        await RenderAsync(shelfWindow, 1280, 760, Path.Combine(directory, "28c-receiving-boxes-on-hand-en.png"), async () =>
+        {
+            shelfNavigation.Select("catalog.products");
+            if (shelfNavigation.CurrentContent is ProductsView { DataContext: ProductsViewModel shelf })
+            {
+                shelf.SearchText = boxSku;
+                await shelf.LoadAsync();
+                var boxedRow = shelf.Products.FirstOrDefault(row =>
+                        string.Equals(row.Sku, boxSku, StringComparison.OrdinalIgnoreCase))
+                    ?? throw new InvalidOperationException(
+                        "The boxed item is not in the catalogue after posting, so this frame would show an empty shelf.");
+                if (boxedRow.OnHand != 60m)
+                {
+                    throw new InvalidOperationException(
+                        "The catalogue says " + boxedRow.OnHand + " pieces on hand for the boxed delivery, not 60.");
+                }
+
+                shelf.Selected = boxedRow;
+                await shelf.LoadBatchesAsync();
+            }
+        });
         boxesShellViewModel.Dispose();
+        shelfShellViewModel.Dispose();
 
         await using (var postedDb = AppHost.Database.CreateContext())
         {
@@ -2013,33 +2056,42 @@ public static class ScreenshotHarness
         var pharmacistWindow = new ShellWindow { DataContext = pharmacistShell };
         pharmacistNavigation.Select("inventory.count");
 
-        if (pharmacistNavigation.CurrentContent is StockCountView { DataContext: StockCountViewModel pharmacistSheet })
-        {
-            await pharmacistSheet.OpenHistoryPanelAsync();
-            var parked = pharmacistSheet.History.FirstOrDefault(candidate => candidate.CountNumber == postedCountNumber)
-                ?? pharmacistSheet.History.FirstOrDefault(candidate =>
-                    string.Equals(candidate.Status, "PENDING_APPROVAL", StringComparison.OrdinalIgnoreCase));
-            pharmacistSheet.SelectedHistoryRow = parked;
-            var opened = parked is not null && await pharmacistSheet.OpenHistoryAsync();
-            countWalk.Add($"pharmacist\tfound {parked?.CountNumber ?? "(no parked count in the history)"} " +
-                $"in the history ({parked?.Status ?? "-"}), opened: {opened}");
-        }
-
         await RenderAsync(pharmacistWindow, 1280, 760, Path.Combine(directory, "43-journey-4-count-approved-en.png"), async () =>
         {
-            if (pharmacistNavigation.CurrentContent is StockCountView { DataContext: StockCountViewModel sheet })
+            // The shell lands on its own default screen after it is built, so the count is selected here, in
+            // the callback that is photographed: navigating before the render drew "Products and batches" while
+            // the count sat unapproved and the sidecar stopped at "opened".
+            pharmacistNavigation.Select("inventory.count");
+            if (pharmacistNavigation.CurrentContent is not StockCountView { DataContext: StockCountViewModel sheet })
             {
-                var approved = await sheet.ApproveAsync();
-                countWalk.Add("pharmacist\tapprove: " + (approved
-                    ? "APPROVED " + sheet.CountNumber
-                    : "refused - " + (sheet.StatusMessage ?? "no message")));
-                await sheet.ToggleHistoryAsync();
+                countWalk.Add("pharmacist\tthe count sheet did not open: " +
+                    (pharmacistNavigation.CurrentContent?.GetType().Name ?? "(nothing)"));
+                return;
             }
+
+            await sheet.OpenHistoryPanelAsync();
+            var parked = sheet.History.FirstOrDefault(candidate => candidate.CountNumber == postedCountNumber)
+                ?? sheet.History.FirstOrDefault(candidate =>
+                    string.Equals(candidate.Status, "PENDING_APPROVAL", StringComparison.OrdinalIgnoreCase));
+            sheet.SelectedHistoryRow = parked;
+            var opened = parked is not null && await sheet.OpenHistoryAsync();
+            countWalk.Add($"pharmacist\tfound {parked?.CountNumber ?? "(no parked count in the history)"} " +
+                $"in the history ({parked?.Status ?? "-"}), opened: {opened}");
+
+            var approved = await sheet.ApproveAsync();
+            countWalk.Add("pharmacist\tapprove: " + (approved
+                ? "APPROVED " + sheet.CountNumber + ", status now " + sheet.Status
+                : "refused - " + (sheet.StatusMessage ?? "no message")));
+            await sheet.ToggleHistoryAsync();
         }, keepOpen: true);
 
         pharmacistShell.Dispose();
 
-        File.WriteAllText(Path.Combine(directory, "43-journey-4-count-approved-en.txt"),
+        // The sidecar goes beside the frames, not among them: the workflow reads a .txt in the pictures folder
+        // as a screen that failed, and a note is not a failure.
+        var countNotes = Path.Combine(directory, "count-walk");
+        Directory.CreateDirectory(countNotes);
+        File.WriteAllText(Path.Combine(countNotes, "43-journey-4-count-approved-en.txt"),
             "Two-person count, walked by the two people: frame 42 posted by the cashier, frame 43 approved by "
             + "the pharmacist." + Environment.NewLine + string.Join(Environment.NewLine, countWalk) + Environment.NewLine);
 
