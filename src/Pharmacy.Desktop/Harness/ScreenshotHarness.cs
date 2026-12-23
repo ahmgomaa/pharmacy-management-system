@@ -60,12 +60,14 @@ public static class ScreenshotHarness
     /// </summary>
     private static readonly Dictionary<string, int> RowFloor = new(StringComparer.Ordinal)
     {
-        ["18-companies-en.png"] = 1,
-        ["19-categories-en.png"] = 1,
-        ["20-shelves-en.png"] = 1,
-        ["21-doctors-en.png"] = 1,
-        ["22-couriers-en.png"] = 1,
-        ["23-banks-en.png"] = 1
+        // The counts are the ones database/seeds/capture_catalogue.sql puts in manufacturers, categories,
+        // storage_locations, doctors, couriers and payment_accounts. Declared from the seed, not from a run.
+        ["18-companies-en.png"] = 3,
+        ["19-categories-en.png"] = 3,
+        ["20-shelves-en.png"] = 3,
+        ["21-doctors-en.png"] = 2,
+        ["22-couriers-en.png"] = 2,
+        ["23-banks-en.png"] = 2
     };
 
     /// <summary>
