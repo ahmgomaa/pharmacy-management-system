@@ -439,6 +439,41 @@ public static class ScreenshotHarness
             }
         }, keepOpen: true);
 
+        // The OK covers the cart that was on the screen when it was pressed. This frame presses OK, scans one
+        // more of the same item so the total moves, and presses save: nothing is written, and the band comes
+        // back with the new total instead of the till posting a number nobody agreed to.
+        await RenderAsync(saleWindow, 1280, 760, Path.Combine(directory, "04e-sale-confirm-changed-en.png"), async () =>
+        {
+            if (saleNavigation.CurrentContent is SaleView { DataContext: SaleViewModel sale } && sale.Cart.Count > 0)
+            {
+                sale.Tendered = 2000m;
+                if (!sale.Confirm())
+                {
+                    throw new InvalidOperationException("The sale refused the OK, so the changed-cart frame proves nothing.");
+                }
+
+                var confirmed = sale.Total;
+                sale.Cart[0].Units += 1;
+                if (sale.Total == confirmed)
+                {
+                    throw new InvalidOperationException(
+                        "Adding a unit did not move the total, so the frame cannot show a stale confirmation.");
+                }
+
+                if (await sale.SaveAsync())
+                {
+                    throw new InvalidOperationException(
+                        "The till wrote a sale the pharmacist confirmed at a different total.");
+                }
+
+                if (sale.StatusMessage != loc["sale.cartChanged"])
+                {
+                    throw new InvalidOperationException(
+                        "The save was refused but the screen said '" + sale.StatusMessage + "' instead of naming the change.");
+                }
+            }
+        }, keepOpen: true);
+
         // Pay for the sale that is on screen, and keep the frame that comes back: with no server the
         // receipt number and the new balance are the proof that the till wrote to the database itself.
         await RenderAsync(saleWindow, 1280, 760, Path.Combine(directory, "04b-sale-posted-en.png"), async () =>
