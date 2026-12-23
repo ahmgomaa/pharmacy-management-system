@@ -61,7 +61,7 @@
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
             <TextBlock Grid.Column="0" VerticalAlignment="Center" FontSize="{StaticResource LabelSmall}"
-                       Foreground="{StaticResource ErrorBrush}" TextTrimming="CharacterEllipsis"
+                       Foreground="{Binding StatusTone, Converter={StaticResource StatusToneToBrush}}" TextTrimming="CharacterEllipsis"
                        Text="{Binding StatusMessage}"
                        Visibility="{Binding HasStatus, Converter={StaticResource BoolToVisibility}}" />
             <StackPanel Grid.Column="1" Orientation="Horizontal">

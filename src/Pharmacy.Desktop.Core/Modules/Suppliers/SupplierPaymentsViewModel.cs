@@ -145,6 +145,9 @@ public sealed class SupplierPaymentsViewModel : ObservableObject
         {
             if (SetProperty(ref _statusMessage, value))
             {
+                // A new line starts as a refusal again: a success followed by a refusal must not paint the
+                // refusal green.
+                StatusTone = StatusToneOf.Refused;
                 OnPropertyChanged(nameof(HasStatus));
             }
         }
@@ -349,6 +352,7 @@ public sealed class SupplierPaymentsViewModel : ObservableObject
             Amount = 0;
             Reference = string.Empty;
             StatusMessage = _loc["supplier.payments.saved"] + " " + _loc.FormatMoney(paid.Value.Amount);
+            StatusTone = StatusToneOf.Saved;
         }
         finally
         {

@@ -412,6 +412,9 @@ public sealed class SaleViewModel : ObservableObject
         {
             if (SetProperty(ref _statusMessage, value))
             {
+                // A new line starts as a refusal again: a success followed by a refusal must not paint the
+                // refusal green.
+                StatusTone = StatusToneOf.Refused;
                 OnPropertyChanged(nameof(HasStatus));
             }
         }
@@ -756,6 +759,13 @@ public sealed class SaleViewModel : ObservableObject
         }
 
         StatusMessage = shortBatchNote;
+        if (shortBatchNote is not null)
+        {
+            // The item went on the cart; the note is that the shelf holds less than a whole pack of it. That is
+            // something to look at, not a refusal.
+            StatusTone = StatusToneOf.Warned;
+        }
+
         Results.Clear();
         SearchText = string.Empty;
         Renumber();
@@ -1072,6 +1082,7 @@ public sealed class SaleViewModel : ObservableObject
             OnPropertyChanged(nameof(InvoiceNo));
             LastReceipt = BuildReceipt(result.Value, snapshot);
             StatusMessage = _loc["sale.saved"] + " " + result.Value.InvoiceNumber;
+            StatusTone = StatusToneOf.Saved;
             ClearCart();
 
             if (_prescription is { } dispensed)
