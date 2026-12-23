@@ -164,6 +164,7 @@ public sealed class Loc : ObservableObject
         ["dayclose.counted"] = ("المعدود", "Counted"),
         ["dayclose.variance"] = ("الفرق", "Difference"),
         ["dayclose.shifts"] = ("ورديات مقفولة/مفتوحة", "Shifts closed/opened"),
+        ["dayclose.notCounted"] = ("لم يُعد الدرج بعد.", "The drawer has not been counted yet."),
         ["dayclose.balanced"] = ("الدرج مطابق.", "The drawer balances."),
         ["dayclose.notBalanced"] = ("الدرج غير مطابق.", "The drawer does not balance."),
         ["dayclose.export"] = ("تصدير", "Export"),
