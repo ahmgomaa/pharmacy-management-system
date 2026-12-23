@@ -76,6 +76,45 @@ public sealed class ReportsGatewayTests(ApiFactory factory) : IClassFixture<ApiF
     }
 
     [Fact]
+    public async Task The_administration_lists_come_from_the_terminal_behind_their_permissions()
+    {
+        await using var db = NewContext();
+        var branchId = await BranchIdAsync(db);
+        var userId = await NewUserAsync(db);
+        await PermissionGrants.GrantAsync(db, userId, "users.manage", "settings.manage");
+
+        var session = new SessionContext { UserId = userId, BranchId = branchId };
+        var gateway = new AdminGateway(new DemoApiClient(), NewContext, session);
+
+        var users = await gateway.GetUsersAsync(null, 1, 25, CancellationToken.None);
+        var roles = await gateway.GetRolesAsync(CancellationToken.None);
+        var settings = await gateway.GetSettingsAsync(CancellationToken.None);
+
+        Assert.True(users.IsSuccess, users.Error?.Message);
+        Assert.True(roles.IsSuccess, roles.Error?.Message);
+        Assert.True(settings.IsSuccess, settings.Error?.Message);
+
+        // The counts are the tables' own, not a page of somebody else's answer.
+        var liveUsers = await db.Database.SqlQuery<int>(
+            $"SELECT count(*)::int AS \"Value\" FROM users WHERE deleted_at IS NULL").SingleAsync();
+        var roleCount = await db.Database.SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM roles").SingleAsync();
+        var settingCount = await db.Database.SqlQuery<int>(
+            $"SELECT count(*)::int AS \"Value\" FROM system_settings").SingleAsync();
+
+        Assert.Equal(liveUsers, users.Value!.TotalCount);
+        Assert.Equal(roleCount, roles.Value!.Roles.Count);
+        Assert.Equal(settingCount, settings.Value!.Count);
+
+        // A signed-in account with neither permission is refused both lists, and told which one it lacks.
+        var refusedId = await NewUserAsync(db);
+        var refused = new AdminGateway(new DemoApiClient(), NewContext,
+            new SessionContext { UserId = refusedId, BranchId = branchId });
+        Assert.Equal(403, (await refused.GetUsersAsync(null, 1, 25, CancellationToken.None)).StatusCode);
+        Assert.Equal(403, (await refused.GetRolesAsync(CancellationToken.None)).StatusCode);
+        Assert.Equal(403, (await refused.GetSettingsAsync(CancellationToken.None)).StatusCode);
+    }
+
+    [Fact]
     public async Task The_patient_list_is_read_from_the_terminal_and_asks_for_its_permission()
     {
         await using var db = NewContext();

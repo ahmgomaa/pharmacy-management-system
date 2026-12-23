@@ -113,10 +113,14 @@ public sealed class AdminViewModel : ObservableObject
     private string? _noticeMessage;
     private bool _isBusy;
 
+    private readonly Pharmacy.Desktop.Core.Data.AdminGateway? _admin;
+
     public AdminViewModel(IApiClient apiClient, Loc loc, string apiBaseUrl, string version = "0.0.0",
-        IUpdateChecker? updateChecker = null, ClientSettingsStore? clientSettingsStore = null)
+        IUpdateChecker? updateChecker = null, ClientSettingsStore? clientSettingsStore = null,
+        Pharmacy.Desktop.Core.Data.AdminGateway? admin = null)
     {
         _apiClient = apiClient;
+        _admin = admin;
         _loc = loc;
         _clientSettingsStore = clientSettingsStore ?? new ClientSettingsStore();
         _clientSettings = _clientSettingsStore.Load();
@@ -464,7 +468,10 @@ public sealed class AdminViewModel : ObservableObject
         IsBusy = true;
         try
         {
-            var result = await _apiClient.GetUsersAsync(UserQuery, Math.Max(1, page), _pageSize, CancellationToken.None);
+            // The accounts this terminal holds: the screen that changes them was asking a server for them.
+            var result = _admin is { } admin
+                ? await admin.GetUsersAsync(UserQuery, Math.Max(1, page), _pageSize, CancellationToken.None)
+                : await _apiClient.GetUsersAsync(UserQuery, Math.Max(1, page), _pageSize, CancellationToken.None);
             if (!result.IsSuccess || result.Value is null)
             {
                 ErrorMessage = DescribeError(result.Error, "admin.loadFailed");
@@ -492,7 +499,9 @@ public sealed class AdminViewModel : ObservableObject
 
     public async Task LoadRolesAsync()
     {
-        var result = await _apiClient.GetRolesAsync(CancellationToken.None);
+        var result = _admin is { } admin
+            ? await admin.GetRolesAsync(CancellationToken.None)
+            : await _apiClient.GetRolesAsync(CancellationToken.None);
         if (!result.IsSuccess || result.Value is null)
         {
             ErrorMessage = DescribeError(result.Error, "admin.loadFailed");
@@ -516,7 +525,9 @@ public sealed class AdminViewModel : ObservableObject
 
     public async Task LoadSettingsAsync()
     {
-        var result = await _apiClient.GetSettingsAsync(CancellationToken.None);
+        var result = _admin is { } admin
+            ? await admin.GetSettingsAsync(CancellationToken.None)
+            : await _apiClient.GetSettingsAsync(CancellationToken.None);
         if (!result.IsSuccess || result.Value is null)
         {
             ErrorMessage = DescribeError(result.Error, "admin.loadFailed");
