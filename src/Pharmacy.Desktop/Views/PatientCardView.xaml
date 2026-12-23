@@ -201,7 +201,7 @@
                 <TextBlock Grid.Column="2" Style="{StaticResource InlineMessage}" Margin="10,0,10,0"
                            Text="{Binding StatusMessage}"
                            Visibility="{Binding HasStatus, Converter={StaticResource BoolToVisibility}}" />
-                <TextBlock Grid.Column="3" VerticalAlignment="Center" Foreground="{StaticResource MutedTextBrush}"
+                <TextBlock Grid.Column="3" VerticalAlignment="Center" Margin="0,0,8,0" Foreground="{StaticResource MutedTextBrush}"
                            Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[patient.hint]}" />
             </Grid>
         </Border>
