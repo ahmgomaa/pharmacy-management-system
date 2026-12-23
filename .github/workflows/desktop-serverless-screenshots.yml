@@ -157,6 +157,15 @@ jobs:
             }
             exit 1
           }
+          # The capture states its server-call count on every run. A missing line is a broken recorder, and a
+          # broken recorder makes every claim the frames carry a green that means nothing.
+          $recorded = @(Get-Content "$output\timings.log" -ErrorAction SilentlyContinue |
+            Select-String -Pattern '^server calls recorded: \d+$')
+          if ($recorded.Count -eq 0) {
+            Write-Host "::error::the capture did not record its server-call count"
+            exit 1
+          }
+          $recorded | ForEach-Object { Write-Host $_.Line }
 
       # What the capture wrote, read back from the database: a sale posted with no server has to leave
       # a sale row, a payment and less stock, not just a receipt number on a screen.
