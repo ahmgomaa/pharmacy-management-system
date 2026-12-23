@@ -1,0 +1,97 @@
+using Microsoft.EntityFrameworkCore;
+using Pharmacy.Desktop.Core.Data;
+using Pharmacy.Desktop.Core.Infrastructure;
+using Pharmacy.Desktop.Core.Modules.Dashboard;
+using Pharmacy.Desktop.Core.Localization;
+using Pharmacy.Infrastructure.Persistence;
+
+namespace Pharmacy.IntegrationTests;
+
+/// <summary>
+/// The dashboard and the reports screen, proved against the database: the day's takings, what is on the shelf
+/// and what is about to expire are read from the terminal's own tables. Those three reads used to be requests
+/// to a server, on the first screen a pharmacist opens.
+/// </summary>
+[Collection(ShiftCollection.Name)]
+public sealed class ReportsGatewayTests(ApiFactory factory) : IClassFixture<ApiFactory>
+{
+    private static string ConnectionString =>
+        Environment.GetEnvironmentVariable("ConnectionStrings__Pms")
+        ?? "Host=localhost;Port=5432;Database=pms;Username=postgres;Password=postgres";
+
+    private static PmsDbContext NewContext()
+    {
+        var options = new DbContextOptionsBuilder<PmsDbContext>().UseNpgsql(ConnectionString).Options;
+        return new PmsDbContext(options);
+    }
+
+    private static async Task<Guid> BranchIdAsync(PmsDbContext db) =>
+        await db.Database.SqlQuery<Guid>(
+            $"SELECT id AS \"Value\" FROM branches WHERE is_active ORDER BY created_at, id LIMIT 1").SingleAsync();
+
+    private static async Task<Guid> NewUserAsync(PmsDbContext db)
+    {
+        var id = Guid.NewGuid();
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO users (id, username, password_hash, full_name, is_active)
+            VALUES ({id}, {"reports-" + Guid.NewGuid().ToString("N")[..8]}, 'x', 'Reports User', TRUE)
+            """);
+        return id;
+    }
+
+    [Fact]
+    public async Task The_three_dashboard_reads_come_from_the_terminal_and_the_stock_figure_is_the_tables()
+    {
+        await using var db = NewContext();
+        var branchId = await BranchIdAsync(db);
+        var userId = await NewUserAsync(db);
+        await PermissionGrants.GrantAsync(db, userId, "sales.view", "inventory.view");
+
+        var session = new SessionContext { UserId = userId, BranchId = branchId };
+        var gateway = new ReportsGateway(new DemoApiClient(), NewContext, session);
+
+        var sales = await gateway.GetSalesSummaryAsync(Pharmacy.Domain.Rules.CairoTime.Today.AddDays(-30),
+            Pharmacy.Domain.Rules.CairoTime.Today, CancellationToken.None);
+        var stock = await gateway.GetStockOnHandAsync(CancellationToken.None);
+        var expiry = await gateway.GetExpiryAlertsAsync(90, CancellationToken.None);
+
+        Assert.True(sales.IsSuccess, sales.Error?.Message);
+        Assert.True(stock.IsSuccess, stock.Error?.Message);
+        Assert.True(expiry.IsSuccess, expiry.Error?.Message);
+
+        // The stock figure is the table's own count of active items, not a page of somebody else's answer.
+        var active = await db.Database.SqlQuery<int>(
+            $"SELECT count(*)::int AS \"Value\" FROM medicines WHERE is_active").SingleAsync();
+        Assert.Equal(active, stock.Value!.Count);
+
+        // And the dashboard draws it: the screen the pharmacist opens first.
+        var loc = new Loc();
+        loc.SetLanguage(false);
+        var dashboard = new DashboardViewModel(new DemoApiClient(), loc, null, gateway);
+        await dashboard.LoadAsync();
+
+        Assert.Equal(sales.Value!.Count, dashboard.SalesDays.Count);
+        Assert.True(dashboard.LowStock.Count <= stock.Value!.Count);
+        Assert.True(dashboard.Expiring.Count <= expiry.Value!.Count);
+    }
+
+    [Fact]
+    public async Task An_account_without_the_inventory_permission_is_refused_the_stock_and_the_expiry_read()
+    {
+        await using var db = NewContext();
+        var branchId = await BranchIdAsync(db);
+        var userId = await NewUserAsync(db);
+        await PermissionGrants.GrantAsync(db, userId, "sales.view");
+
+        var session = new SessionContext { UserId = userId, BranchId = branchId };
+        var gateway = new ReportsGateway(new DemoApiClient(), NewContext, session);
+
+        var stock = await gateway.GetStockOnHandAsync(CancellationToken.None);
+        var expiry = await gateway.GetExpiryAlertsAsync(90, CancellationToken.None);
+
+        Assert.False(stock.IsSuccess);
+        Assert.Equal(403, stock.StatusCode);
+        Assert.False(expiry.IsSuccess);
+        Assert.Equal(403, expiry.StatusCode);
+    }
+}

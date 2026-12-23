@@ -176,9 +176,17 @@ public static class ModuleRegistry
         navigation.Register(new ScreenDefinition("finance.expenses", "menu.expenses",
             () => new ExpensesView { DataContext = new ExpensesViewModel(apiClient, loc) }));
         navigation.Register(new ScreenDefinition("dashboard.home", "menu.dashboard",
-            () => new DashboardView { DataContext = new DashboardViewModel(apiClient, loc) }));
+            () => new DashboardView
+            {
+                DataContext = new DashboardViewModel(apiClient, loc, null, new Pharmacy.Desktop.Core.Data.ReportsGateway(
+                    apiClient, () => AppHost.Database.CreateContext(), AppHost.Session))
+            }));
         navigation.Register(new ScreenDefinition("reports.center", "menu.reports",
-            () => new ReportsView { DataContext = new ReportsViewModel(apiClient, loc) }));
+            () => new ReportsView
+            {
+                DataContext = new ReportsViewModel(apiClient, loc, null, new Pharmacy.Desktop.Core.Data.ReportsGateway(
+                    apiClient, () => AppHost.Database.CreateContext(), AppHost.Session))
+            }));
         navigation.Register(new ScreenDefinition("settings.general", "menu.settings",
             () => new AdminView { DataContext = new AdminViewModel(apiClient, loc, AppHost.Config.ApiBaseUrl, AppHost.Config.Version) }));
         navigation.Register(new ScreenDefinition("system.backup", "backup.title", () => new BackupView
