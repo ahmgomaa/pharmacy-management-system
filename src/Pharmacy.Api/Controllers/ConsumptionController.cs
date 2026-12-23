@@ -62,6 +62,8 @@ public sealed class ConsumptionController(PmsDbContext db, ICurrentRequestContex
                    round(((coalesce(sold.qty30, 0) - coalesce(returned.qty30, 0)) / 30.0)::numeric, 3) AS "PerDay30",
                    round(((coalesce(sold.qty90, 0) - coalesce(returned.qty90, 0)) / 90.0)::numeric, 3) AS "PerDay90",
                    sold.last_sale AS "LastSaleDate",
+                   (coalesce(returned.qty30, 0))::numeric AS "Returned30",
+                   (coalesce(sold.qty30, 0))::numeric AS "Sold30",
                    coalesce((SELECT sum(sb.on_hand) FROM stock_balances sb
                              JOIN batches b ON b.id = sb.batch_id
                              WHERE b.medicine_id = m.id AND sb.branch_id = {branchId}
@@ -96,4 +98,5 @@ public sealed class ConsumptionController(PmsDbContext db, ICurrentRequestContex
 }
 
 public sealed record ConsumptionRow(Guid ProductId, string Sku, string NameAr, string NameEn, decimal Units30,
-    decimal Units90, decimal PerDay30, decimal PerDay90, DateTimeOffset? LastSaleDate, decimal OnHand);
+    decimal Units90, decimal PerDay30, decimal PerDay90, DateTimeOffset? LastSaleDate, decimal OnHand,
+    decimal Sold30, decimal Returned30);

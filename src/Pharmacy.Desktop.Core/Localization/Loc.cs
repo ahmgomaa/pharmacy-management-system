@@ -483,6 +483,7 @@ public sealed class Loc : ObservableObject
         ["shortage.rates.units30"] = ("خلال ٣٠ يوماً", "30 days"),
         ["shortage.rates.perDay"] = ("في اليوم", "Per day"),
         ["shortage.rates.daysLeft"] = ("يكفي", "Lasts"),
+        ["shortage.rates.returned"] = ("مرتجع ٣٠ يوماً", "Returned 30d"),
         ["shortage.rates.lastSale"] = ("آخر بيع", "Last sale"),
         ["shortage.rates.items"] = ("أصناف", "Items"),
         ["shortage.rates.unitsTotal"] = ("وحدات ٣٠ يوماً", "30 day units"),

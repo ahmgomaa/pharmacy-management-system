@@ -150,5 +150,20 @@ public sealed class ConsumptionRateRow(ConsumptionDto item)
         ? "—"
         : Math.Round(OnHand / PerDay, 1, MidpointRounding.AwayFromZero).ToString("0.#", CultureInfo.InvariantCulture);
 
-    public string LastSaleLabel => item.LastSaleDate is { } sold ? sold.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : "—";
+    public decimal Sold30 { get; } = item.Sold30;
+
+    public decimal Returned30 { get; } = item.Returned30;
+
+    public string ReturnedLabel => Returned30 > 0
+        ? Returned30.ToString("0.###", CultureInfo.InvariantCulture)
+        : "—";
+
+    /// <summary>
+    /// A sale date beside a zero rate means the units came back, so the row says so: a pharmacist who reads
+    /// "sold yesterday" next to "0 a day" stops trusting every other figure on the screen.
+    /// </summary>
+    public string LastSaleLabel => item.LastSaleDate is { } sold
+        ? sold.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) +
+          (Units30 <= 0 && Sold30 > 0 ? " (returned)" : string.Empty)
+        : "—";
 }
