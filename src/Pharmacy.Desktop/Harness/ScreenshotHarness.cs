@@ -2159,7 +2159,7 @@ public static class ScreenshotHarness
             if (dayNavigation.CurrentContent is not ShiftView { DataContext: ShiftViewModel shift })
             {
                 dayWalk.Add("shift\tthe shift screen did not open");
-                return;
+                throw new InvalidOperationException("The shift screen did not open for the day walk.");
             }
 
             await shift.LoadAsync();
@@ -2208,7 +2208,7 @@ public static class ScreenshotHarness
             if (dayNavigation.CurrentContent is not SaleView { DataContext: SaleViewModel sale })
             {
                 dayWalk.Add("sale\tthe till did not open");
-                return;
+                throw new InvalidOperationException("The till did not open for the day walk.");
             }
 
             await sale.EnsureShiftAsync();
@@ -2267,7 +2267,7 @@ public static class ScreenshotHarness
             if (dayNavigation.CurrentContent is not PrescriptionsView { DataContext: PrescriptionsViewModel prescriptions })
             {
                 dayWalk.Add("dispense\tthe prescriptions screen did not open");
-                return;
+                throw new InvalidOperationException("The prescriptions screen did not open for the day walk.");
             }
 
             await prescriptions.LoadAsync();
@@ -2331,11 +2331,18 @@ public static class ScreenshotHarness
         await RenderAsync(dayWindow, 1280, 760, Path.Combine(directory, "52b-day-3-dispense-ledger-en.png"), async () =>
         {
             var sku = dayPrescriptionItems.FirstOrDefault();
-            dayNavigation.Select("catalog.products");
+
+            // The screen is registered as catalog.medicines; catalog.products is not a screen id at all, so the
+            // shell stayed where it was and this frame photographed something else. A frame that cannot open its
+            // screen fails the step rather than logging a sentence and drawing a picture of the wrong thing.
+            dayNavigation.Select("catalog.medicines");
             if (dayNavigation.CurrentContent is not ProductsView { DataContext: ProductsViewModel ledger })
             {
-                dayWalk.Add("ledger\tthe products screen did not open");
-                return;
+                dayWalk.Add("ledger\tthe products screen did not open - the shell is showing " +
+                    (dayNavigation.CurrentContent?.GetType().Name ?? "(nothing)"));
+                throw new InvalidOperationException(
+                    "The products screen did not open for the ledger frame: the shell is showing " +
+                    (dayNavigation.CurrentContent?.GetType().Name ?? "(nothing)") + ".");
             }
 
             ledger.SearchText = sku ?? string.Empty;
@@ -2346,7 +2353,8 @@ public static class ScreenshotHarness
             if (row is null)
             {
                 dayWalk.Add($"ledger\t{sku} is not in the catalogue");
-                return;
+                throw new InvalidOperationException(
+                    "The dispensed item " + sku + " is not in the catalogue, so the ledger frame cannot show it.");
             }
 
             ledger.Selected = row;
@@ -2393,7 +2401,7 @@ public static class ScreenshotHarness
             if (dayNavigation.CurrentContent is not ShiftView { DataContext: ShiftViewModel shift })
             {
                 dayWalk.Add("shift close\tthe shift screen did not open");
-                return;
+                throw new InvalidOperationException("The shift screen did not open for the close.");
             }
 
             await shift.LoadAsync();
@@ -2440,7 +2448,7 @@ public static class ScreenshotHarness
             if (dayNavigation.CurrentContent is not DayCloseView { DataContext: DayCloseViewModel dayClose })
             {
                 dayWalk.Add("day close\tthe day-close screen did not open");
-                return;
+                throw new InvalidOperationException("The day-close screen did not open for the day walk.");
             }
 
             await dayClose.LoadAsync();
