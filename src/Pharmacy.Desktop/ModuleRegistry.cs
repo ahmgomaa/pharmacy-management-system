@@ -96,6 +96,9 @@ public static class ModuleRegistry
             {
                 DataContext = SaleScreen()
             }));
+        Pharmacy.Desktop.Core.Data.PrescriptionGateway PrescriptionGateway() =>
+            new(apiClient, () => AppHost.Database.CreateContext(), AppHost.Session);
+
         // The till: the sale gateway for the money, and a customer search that reads the terminal's database,
         // because a credit sale has to name a customer and the cashier has to find one at the counter.
         Pharmacy.Desktop.Core.Modules.Sales.SaleViewModel SaleScreen()
@@ -108,6 +111,7 @@ public static class ModuleRegistry
                     () => new Pharmacy.Infrastructure.Persistence.EfSaleWriteRepository(AppHost.Database.CreateContext())));
             till.AttachCustomerPicker(new Pharmacy.Desktop.Core.Modules.Sales.CustomerPickerViewModel(apiClient, loc,
                 CatalogueGateway()));
+            till.AttachPrescriptionGateway(PrescriptionGateway());
             return till;
         }
 
@@ -159,7 +163,7 @@ public static class ModuleRegistry
         navigation.Register(new ScreenDefinition("delivery.orders", "menu.delivery",
             () => new DeliveryOrdersView { DataContext = new DeliveryOrdersViewModel(apiClient, loc) }));
         navigation.Register(new ScreenDefinition("clinical.prescriptions", "prescription.title",
-            () => new PrescriptionsView { DataContext = new PrescriptionsViewModel(apiClient, loc) }));
+            () => new PrescriptionsView { DataContext = new PrescriptionsViewModel(apiClient, loc, PrescriptionGateway()) }));
         navigation.Register(new ScreenDefinition("patients.card", "patient.title",
             () => new PatientCardView { DataContext = new PatientCardViewModel(apiClient, loc, SaleGatewayForCard()) }));
         navigation.Register(new ScreenDefinition("reports.controlled", "report.controlled.title",

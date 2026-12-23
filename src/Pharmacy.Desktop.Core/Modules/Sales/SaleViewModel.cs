@@ -140,6 +140,13 @@ public sealed class SaleViewModel : ObservableObject
     /// </summary>
     public CustomerPickerViewModel? CustomerPicker { get; private set; }
 
+    private Pharmacy.Desktop.Core.Data.PrescriptionGateway? _prescriptions;
+
+    /// <summary>The prescription search reads the terminal's database: a pharmacy has to check a prescription
+    /// at the counter with no server.</summary>
+    public void AttachPrescriptionGateway(Pharmacy.Desktop.Core.Data.PrescriptionGateway gateway) =>
+        _prescriptions = gateway;
+
     public void AttachCustomerPicker(CustomerPickerViewModel picker)
     {
         CustomerPicker = picker;
@@ -1225,7 +1232,9 @@ public sealed class SaleViewModel : ObservableObject
             return false;
         }
 
-        var found = await _apiClient.GetPrescriptionsAsync(term, null, CancellationToken.None);
+        var found = _prescriptions is null
+            ? await _apiClient.GetPrescriptionsAsync(term, null, CancellationToken.None)
+            : await _prescriptions.SearchAsync(term, null, 20, CancellationToken.None);
         if (!found.IsSuccess || found.Value is null)
         {
             StatusMessage = DescribeError(found.Error);

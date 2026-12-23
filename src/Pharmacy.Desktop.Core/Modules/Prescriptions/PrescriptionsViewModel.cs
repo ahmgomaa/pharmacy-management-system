@@ -27,10 +27,14 @@ public sealed class PrescriptionsViewModel : ObservableObject
     private StatusOption? _selectedStatus;
     private Guid? _itemsFor;
 
-    public PrescriptionsViewModel(IApiClient apiClient, Loc loc)
+    private readonly Pharmacy.Desktop.Core.Data.PrescriptionGateway? _prescriptions;
+
+    public PrescriptionsViewModel(IApiClient apiClient, Loc loc,
+        Pharmacy.Desktop.Core.Data.PrescriptionGateway? prescriptions = null)
     {
         _apiClient = apiClient;
         _loc = loc;
+        _prescriptions = prescriptions;
 
         Prescriptions = new ObservableCollection<PrescriptionDto>();
         Items = new ObservableCollection<PrescriptionItemDto>();
@@ -193,7 +197,9 @@ public sealed class PrescriptionsViewModel : ObservableObject
         try
         {
             var keep = Selected?.Id;
-            var result = await _apiClient.GetPrescriptionsAsync(SearchText, StatusFilter, CancellationToken.None);
+            var result = _prescriptions is null
+                ? await _apiClient.GetPrescriptionsAsync(SearchText, StatusFilter, CancellationToken.None)
+                : await _prescriptions.SearchAsync(SearchText, StatusFilter, 100, CancellationToken.None);
             Prescriptions.Clear();
 
             if (!result.IsSuccess || result.Value is null)

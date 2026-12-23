@@ -1188,7 +1188,7 @@ public partial class DemoApiClient : IApiClient
             "Dr. Nabil Sadek", "EG-PH-2207", "Dr. Sherif Kamal", "RX-2026-000005", "INV-2026-000017")
     ];
 
-    public Task<ApiResult<IReadOnlyList<PrescriptionDto>>> GetPrescriptionsAsync(string? query, string? status,
+    public virtual Task<ApiResult<IReadOnlyList<PrescriptionDto>>> GetPrescriptionsAsync(string? query, string? status,
         CancellationToken cancellationToken)
     {
         IEnumerable<PrescriptionDto> matches = _prescriptions;
