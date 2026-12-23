@@ -12,6 +12,9 @@ public sealed class CustomerEditViewModel : ObservableObject
     // The terminal's own tables, when this copy of the program sits on one: the statement is three reads of
     // the customer ledger, and asking a server for them is the debt the capture counts.
     private readonly Pharmacy.Desktop.Core.Data.CatalogueGateway? _catalogue;
+    // The customer's own write, in process: a save that cannot be written here is refused rather than sent to
+    // a server this shop cannot read.
+    private readonly Pharmacy.Desktop.Core.Data.CustomerGateway _customers;
     private readonly Loc _loc;
     private string _code = string.Empty;
     private string _name = string.Empty;
@@ -34,11 +37,14 @@ public sealed class CustomerEditViewModel : ObservableObject
     private bool _isBusy;
 
     public CustomerEditViewModel(IApiClient apiClient, Loc loc, CustomerDto? customer = null,
-        Pharmacy.Desktop.Core.Data.CatalogueGateway? catalogue = null)
+        Pharmacy.Desktop.Core.Data.CatalogueGateway? catalogue = null,
+        Pharmacy.Desktop.Core.Data.CustomerGateway? gateway = null)
     {
         _apiClient = apiClient;
         _loc = loc;
         _catalogue = catalogue;
+        _customers = gateway ?? new Pharmacy.Desktop.Core.Data.CustomerGateway(apiClient, null,
+            Pharmacy.Desktop.Core.Data.SessionContext.Current);
 
         SaveCommand = new AsyncRelayCommand(SaveAsync, () => !IsBusy);
         CancelCommand = new RelayCommand(() => Cancelled?.Invoke());
@@ -351,7 +357,7 @@ public sealed class CustomerEditViewModel : ObservableObject
                 string.IsNullOrWhiteSpace(Address) ? null : Address.Trim(),
                 CreditLimit, IsActive, _rowVersion);
 
-            var result = await _apiClient.SaveCustomerAsync(write, CancellationToken.None);
+            var result = await _customers.SaveAsync(write, CancellationToken.None);
             if (!result.IsSuccess || result.Value is null)
             {
                 StatusMessage = DescribeError(result.Error);

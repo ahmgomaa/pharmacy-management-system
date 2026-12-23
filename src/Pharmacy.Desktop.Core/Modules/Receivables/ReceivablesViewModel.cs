@@ -61,6 +61,8 @@ public sealed class ReceivablesViewModel : ObservableObject
 {
     private readonly IApiClient _apiClient;
     private readonly CatalogueGateway? _catalogue;
+    // The receipt is written in process; a terminal with no database refuses it rather than posting it.
+    private readonly Pharmacy.Desktop.Core.Data.CustomerGateway? _gateway;
     private readonly Loc _loc;
     private string _searchText = string.Empty;
     private string? _statusMessage;
@@ -69,10 +71,12 @@ public sealed class ReceivablesViewModel : ObservableObject
     private decimal _totalOwed;
     private int _count;
 
-    public ReceivablesViewModel(IApiClient apiClient, Loc loc, CatalogueGateway? catalogue = null)
+    public ReceivablesViewModel(IApiClient apiClient, Loc loc, CatalogueGateway? catalogue = null,
+        Pharmacy.Desktop.Core.Data.CustomerGateway? gateway = null)
     {
         _apiClient = apiClient;
         _catalogue = catalogue;
+        _gateway = gateway;
         _loc = loc;
 
         AllRows = new ObservableCollection<ReceivableRow>();
@@ -209,7 +213,7 @@ public sealed class ReceivablesViewModel : ObservableObject
             return;
         }
 
-        var editor = new CustomerPaymentViewModel(_apiClient, _loc, _selected);
+        var editor = new CustomerPaymentViewModel(_apiClient, _loc, _selected, _gateway);
         editor.Saved += saved => { _ = LoadAsync(); };
         PaymentRequested?.Invoke(editor);
     }
@@ -255,6 +259,7 @@ public sealed class ReceivablesViewModel : ObservableObject
 public sealed class CustomerPaymentViewModel : ObservableObject
 {
     private readonly IApiClient _apiClient;
+    private readonly Pharmacy.Desktop.Core.Data.CustomerGateway _customers;
     private readonly Loc _loc;
     private readonly ReceivableRow _row;
     private decimal _amount;
@@ -262,9 +267,12 @@ public sealed class CustomerPaymentViewModel : ObservableObject
     private string? _statusMessage;
     private bool _isBusy;
 
-    public CustomerPaymentViewModel(IApiClient apiClient, Loc loc, ReceivableRow row)
+    public CustomerPaymentViewModel(IApiClient apiClient, Loc loc, ReceivableRow row,
+        Pharmacy.Desktop.Core.Data.CustomerGateway? gateway = null)
     {
         _apiClient = apiClient;
+        _customers = gateway ?? new Pharmacy.Desktop.Core.Data.CustomerGateway(apiClient, null,
+            Pharmacy.Desktop.Core.Data.SessionContext.Current);
         _loc = loc;
         _row = row;
         _amount = row.Balance;
@@ -388,7 +396,7 @@ public sealed class CustomerPaymentViewModel : ObservableObject
         IsBusy = true;
         try
         {
-            var result = await _apiClient.TakeCustomerPaymentAsync(_row.CustomerId, Amount, Method, CancellationToken.None);
+            var result = await _customers.TakePaymentAsync(_row.CustomerId, Amount, Method, CancellationToken.None);
             if (!result.IsSuccess || result.Value is null)
             {
                 StatusMessage = DescribeError(result.Error);
