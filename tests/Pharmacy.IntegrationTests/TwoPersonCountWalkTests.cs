@@ -178,6 +178,17 @@ public sealed class TwoPersonCountWalkTests(ApiFactory factory) : IClassFixture<
             VALUES ({branchId}, {batchId}, 10, 0)
             """);
 
+        // The shelf arrived with an opening movement, the way a real one does. A balance with no movement
+        // behind it is a database that does not reconcile: the count's -3 would then leave a shelf at seven
+        // and a ledger at minus three, and the nightly check would rightly call that drift.
+        var openerId = await db.Database.SqlQuery<Guid>(
+            $"SELECT id AS \"Value\" FROM users WHERE username = 'cashier'").SingleAsync();
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO stock_movements (branch_id, batch_id, movement_type, quantity_change, reference_type,
+                                         reference_id, created_by)
+            VALUES ({branchId}, {batchId}, 'OPENING_BALANCE', 10, 'TEST', {batchId}, {openerId})
+            """);
+
         return (branchId, batchId);
     }
 
