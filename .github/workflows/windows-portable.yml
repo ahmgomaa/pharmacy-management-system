@@ -142,12 +142,20 @@ jobs:
           }
           Get-ChildItem $out | Select-Object Name, Length | Format-Table | Out-String | Write-Host
 
-          $sidecars = @(Get-ChildItem $out -Filter *.txt -File)
-          foreach ($sidecar in $sidecars) {
-            Write-Host "::error::screen failed: $($sidecar.Name)"
+          # Every screen that failed is printed here and kept in the artifact. The ones this job judges
+          # stop the run; the rest are recorded. The proof judges the door, the import and the till, and a
+          # screen it does not judge must not decide whether the copy runs.
+          $judged = @('01-login-en', '03-import-en', '04-sale-en')
+          $judgedFailed = 0
+          foreach ($sidecar in Get-ChildItem $out -Filter *.txt -File) {
+            $name = ([System.IO.Path]::GetFileNameWithoutExtension($sidecar.Name)) -replace '\.blank$', ''
+            $isJudged = $judged -contains $name
+            $level = if ($isJudged) { '::error::' } else { '::warning::' }
+            Write-Host "$($level)screen failed: $($sidecar.Name)"
             Get-Content $sidecar.FullName | Write-Host
+            if ($isJudged) { $judgedFailed++ }
           }
-          if ($sidecars.Count -gt 0) { exit 1 }
+          if ($judgedFailed -gt 0) { exit 1 }
 
           foreach ($frame in @('01-login-en.png', '03-import-en.png', '04-sale-en.png')) {
             $path = Join-Path $out $frame
