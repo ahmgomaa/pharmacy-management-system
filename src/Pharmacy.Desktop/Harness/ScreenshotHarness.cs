@@ -1457,7 +1457,14 @@ public static class ScreenshotHarness
             if (ratesNavigation.CurrentContent is ConsumptionRatesView { DataContext: ConsumptionRatesViewModel rates })
             {
                 await rates.LoadAsync();
-                await Task.Delay(100);
+                // Wait for the rows instead of assuming they are there after a tenth of a second. The same
+                // frame drew rows in one workflow and nothing in the other on the same commit, which is a
+                // frame whose picture depends on how fast the machine was - a flake wearing the costume of a
+                // missing feature. Five seconds is far longer than the query takes and still ends.
+                for (var waited = 0; waited < 5000 && rates.Rows.Count == 0; waited += 50)
+                {
+                    await Task.Delay(50);
+                }
 
                 if (rates.Rows.Count == 0)
                 {
