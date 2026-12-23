@@ -2055,12 +2055,25 @@ public static class ScreenshotHarness
     /// <summary>The directory this capture writes into, so the list can be kept current as it goes.</summary>
     private static string? _captureDirectory;
 
+    /// <summary>
+    /// Paths carry ids that are new on every run, so two runs of the same code would never produce the same
+    /// file. The ids become {id} and the list becomes comparable: the count is the number the gate ratchets,
+    /// and it has to mean the same thing on two different databases.
+    /// </summary>
+    private static string NormaliseIds(string call)
+    {
+        return System.Text.RegularExpressions.Regex.Replace(
+            call,
+            "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}",
+            "{id}");
+    }
+
     private static void DrainUnreachableCalls()
     {
         var added = false;
         while (ApiClient.UnreachableCalls.TryTake(out var call))
         {
-            added |= ServerStillNeeded.Add(_screenBeingRendered + "\t" + call);
+            added |= ServerStillNeeded.Add(_screenBeingRendered + "\t" + NormaliseIds(call));
         }
 
         // Written on every change, not only at the end: a capture that dies half way still leaves the list,
