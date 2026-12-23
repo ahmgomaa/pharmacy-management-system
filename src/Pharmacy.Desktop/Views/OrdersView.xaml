@@ -151,8 +151,17 @@
                                 <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,4">
                                     <TextBlock Style="{StaticResource Caption}" Margin="0,0,4,0"
                                                Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[purchase.supplier]}" />
-                                    <ComboBox Width="240" MinWidth="240" ItemsSource="{Binding Suppliers}" DisplayMemberPath="Name"
-                                              SelectedItem="{Binding SelectedNewSupplier}" />
+                                    <!-- The item template rather than DisplayMemberPath: the selection box showed the
+                                         record's own ToString when the path was the only thing naming the item, which
+                                         is what the supplier returns frame caught. -->
+                                    <ComboBox Width="240" MinWidth="240" ItemsSource="{Binding Suppliers}"
+                                              SelectedItem="{Binding SelectedNewSupplier}">
+                                        <ComboBox.ItemTemplate>
+                                            <DataTemplate>
+                                                <TextBlock Text="{Binding Name}" />
+                                            </DataTemplate>
+                                        </ComboBox.ItemTemplate>
+                                    </ComboBox>
                                     <TextBlock Style="{StaticResource Caption}" Margin="10,0,4,0"
                                                Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[orders.expected]}" />
                                     <TextBox Width="96" MinWidth="96" Text="{Binding ExpectedDateText, UpdateSourceTrigger=PropertyChanged}" />
@@ -385,8 +394,14 @@
                                     <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,0,0,4">
                                         <TextBlock Style="{StaticResource Caption}" Width="66" VerticalAlignment="Center"
                                                    Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[purchase.supplier]}" />
-                                        <ComboBox Width="200" MinWidth="200" ItemsSource="{Binding Suppliers}" DisplayMemberPath="Name"
-                                                  SelectedItem="{Binding SelectedReturnSupplier}" />
+                                        <ComboBox Width="200" MinWidth="200" ItemsSource="{Binding Suppliers}"
+                                                  SelectedItem="{Binding SelectedReturnSupplier}">
+                                            <ComboBox.ItemTemplate>
+                                                <DataTemplate>
+                                                    <TextBlock Text="{Binding Name}" />
+                                                </DataTemplate>
+                                            </ComboBox.ItemTemplate>
+                                        </ComboBox>
                                     </StackPanel>
 
                                     <StackPanel Grid.Row="2" Orientation="Horizontal" Margin="0,0,0,4">
