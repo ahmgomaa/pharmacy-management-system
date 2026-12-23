@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.Globalization;
 using Pharmacy.Desktop.Core.Infrastructure;
 using Pharmacy.Desktop.Core.Localization;
+using Pharmacy.Domain.Rules;
 
 namespace Pharmacy.Desktop.Core.Modules.Returns;
 
@@ -29,7 +30,7 @@ public sealed class ReturnsListViewModel : ObservableObject
         _apiClient = apiClient;
         _loc = loc;
         _returns = returns;
-        _today = today ?? (() => DateOnly.FromDateTime(DateTime.Today));
+        _today = today ?? (() => CairoTime.Today);
 
         var todayValue = _today();
         _fromText = FormatDate(todayValue.AddDays(-30));
@@ -248,7 +249,7 @@ public sealed class ReturnRow(SalesReturnRowDto row, string methodLabel, Loc loc
 
     public string InvoiceNumber { get; } = row.InvoiceNumber;
 
-    public DateTime ReturnedAt { get; } = row.ReturnedAt.LocalDateTime;
+    public DateTime ReturnedAt { get; } = CairoTime.AsPharmacyTime(row.ReturnedAt);
 
     public string Reason { get; } = row.Reason;
 

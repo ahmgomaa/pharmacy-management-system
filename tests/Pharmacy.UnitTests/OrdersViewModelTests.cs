@@ -209,7 +209,7 @@ public sealed class OrdersViewModelTests
         viewModel.SelectedOrder = viewModel.Orders.Single(order => order.Status == "PARTIALLY_RECEIVED");
         await viewModel.LoadSelectedOrderAsync();
 
-        viewModel.ReceiveLines[0].ExpiryDate = DateTime.Today.AddDays(-1);
+        viewModel.ReceiveLines[0].ExpiryDate = Pharmacy.Domain.Rules.CairoTime.Today.AddDays(-1).ToDateTime(TimeOnly.MinValue);
 
         var received = await viewModel.ReceiveAsync();
 

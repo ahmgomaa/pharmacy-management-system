@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using Pharmacy.Desktop.Core.Infrastructure;
 using Pharmacy.Desktop.Core.Localization;
+using Pharmacy.Domain.Rules;
 
 namespace Pharmacy.Desktop.Core.Modules.Customers;
 
@@ -27,8 +28,8 @@ public sealed class CustomerEditViewModel : ObservableObject
     private string _selectedTab = "general";
     private int _tabIndex;
     private readonly ObservableCollection<StatementEntryRow> _statementLines = new();
-    private string _fromText = DateOnly.FromDateTime(DateTime.Today.AddDays(-30)).ToString("yyyy-MM-dd");
-    private string _toText = DateOnly.FromDateTime(DateTime.Today).ToString("yyyy-MM-dd");
+    private string _fromText = CairoTime.Today.AddDays(-30).ToString("yyyy-MM-dd");
+    private string _toText = CairoTime.Today.ToString("yyyy-MM-dd");
     private CustomerStatementDto? _statement;
     private string? _statementError;
     private bool _statementBusy;

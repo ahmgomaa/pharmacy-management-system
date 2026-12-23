@@ -106,8 +106,8 @@ public sealed class PatientsViewModelTests
     public async Task The_report_loads_the_range_and_totals_the_quantities()
     {
         var viewModel = CreateReport();
-        viewModel.FromText = DateTime.Today.AddDays(-7).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-        viewModel.ToText = DateTime.Today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        viewModel.FromText = Pharmacy.Domain.Rules.CairoTime.Today.AddDays(-7).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        viewModel.ToText = Pharmacy.Domain.Rules.CairoTime.Today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
         await viewModel.LoadAsync();
 

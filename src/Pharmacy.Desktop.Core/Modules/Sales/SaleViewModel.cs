@@ -277,7 +277,7 @@ public sealed class SaleViewModel : ObservableObject
             return;
         }
 
-        var to = DateOnly.FromDateTime(DateTime.Today);
+        var to = CairoTime.Today;
         var statement = await _apiClient.GetCustomerStatementAsync(customer.Id, to.AddDays(-365), to, CancellationToken.None);
         if (statement.IsSuccess && statement.Value is { } value && CustomerId == customer.Id)
         {
@@ -455,9 +455,9 @@ public sealed class SaleViewModel : ObservableObject
 
     public string InvoiceNo => string.IsNullOrWhiteSpace(_lastInvoiceNumber) ? "—" : _lastInvoiceNumber;
 
-    public string DateLabel => DateTime.Now.ToString("yyyy-MM-dd");
+    public string DateLabel => CairoTime.Now.ToString("yyyy-MM-dd");
 
-    public string TimeLabel => DateTime.Now.ToString("HH:mm:ss");
+    public string TimeLabel => CairoTime.Now.ToString("HH:mm:ss");
 
     public string BoxLabel => _loc["sale.boxValue"];
 
@@ -545,7 +545,7 @@ public sealed class SaleViewModel : ObservableObject
 
     public string RoundingLabel => _loc.FormatMoney(0m);
 
-    public string ShiftDateLabel => DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
+    public string ShiftDateLabel => CairoTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
 
     public string ReceiverLabel { get; }
 
@@ -832,8 +832,8 @@ public sealed class SaleViewModel : ObservableObject
 
         _held = Cart.ToList();
         Cart.Clear();
-        StatusTone = StatusToneOf.Saved;
         StatusMessage = _loc["sale.held"];
+        StatusTone = StatusToneOf.Saved;
         OnPropertyChanged(nameof(CanResume));
         ResumeCommand.RaiseCanExecuteChanged();
     }
@@ -853,8 +853,8 @@ public sealed class SaleViewModel : ObservableObject
             Cart.Add(line);
         }
 
-        StatusTone = StatusToneOf.Saved;
         StatusMessage = _loc["sale.resumed"];
+        StatusTone = StatusToneOf.Saved;
         OnPropertyChanged(nameof(CanResume));
         ResumeCommand.RaiseCanExecuteChanged();
         RaiseTotals();
@@ -896,8 +896,8 @@ public sealed class SaleViewModel : ObservableObject
         // What he confirmed, not just that he confirmed something: the lines, what they cost, the discount, the
         // tender and the money in hand. A cart that moves after this no longer matches, and the OK goes back up.
         _confirmedFingerprint = Fingerprint();
-        StatusTone = StatusToneOf.Saved;
         StatusMessage = _loc["sale.confirmed"];
+        StatusTone = StatusToneOf.Saved;
         return true;
     }
 
@@ -1093,10 +1093,10 @@ public sealed class SaleViewModel : ObservableObject
                 var dispense = _prescriptions is null
                     ? await _apiClient.DispensePrescriptionAsync(dispensed.Id, result.Value.Id, CancellationToken.None)
                     : await _prescriptions.DispenseAsync(dispensed.Id, result.Value.Id, CancellationToken.None);
-                StatusTone = StatusToneOf.Info;
                 StatusMessage = dispense.IsSuccess
                     ? StatusMessage + " · " + _loc["sale.prescriptionAttached"] + " " + dispensed.PrescriptionNumber
                     : StatusMessage + " · " + _loc["sale.dispenseFailed"] + " " + DescribeError(dispense.Error);
+                StatusTone = StatusToneOf.Info;
                 ClearPrescription();
             }
 
@@ -1224,8 +1224,8 @@ public sealed class SaleViewModel : ObservableObject
                 Results.Add(match);
             }
 
-            StatusTone = StatusToneOf.Info;
             StatusMessage = _loc["sale.barcodeShared"];
+            StatusTone = StatusToneOf.Info;
             row.Error = StatusMessage;
             return false;
         }
@@ -1356,9 +1356,9 @@ public sealed class SaleViewModel : ObservableObject
     {
         _prescription = prescription;
         PrescriptionQuery = prescription.PrescriptionNumber;
-        StatusTone = StatusToneOf.Info;
         StatusMessage = _loc["sale.prescriptionAttached"] + " " + prescription.PrescriptionNumber +
                         " · " + prescription.PatientName;
+        StatusTone = StatusToneOf.Info;
         OnPropertyChanged(nameof(PrescriptionId));
         OnPropertyChanged(nameof(HasPrescription));
         OnPropertyChanged(nameof(PrescriptionLabel));

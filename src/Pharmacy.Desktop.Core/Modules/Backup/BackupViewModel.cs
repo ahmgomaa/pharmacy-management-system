@@ -246,8 +246,8 @@ public sealed class BackupViewModel : ObservableObject
         }
 
         IsBusy = true;
-        StatusTone = StatusToneOf.Info;
         StatusMessage = _loc["backup.running"];
+        StatusTone = StatusToneOf.Info;
         try
         {
             var result = await _gateway.CreateBackupAsync(Folder.Trim(), CancellationToken.None);
@@ -257,8 +257,8 @@ public sealed class BackupViewModel : ObservableObject
                 return;
             }
 
-            StatusTone = StatusToneOf.Saved;
             StatusMessage = _loc["backup.done"] + " " + result.Value.FileName;
+            StatusTone = StatusToneOf.Saved;
             await ReloadQuietlyAsync();
         }
         finally
@@ -287,13 +287,13 @@ public sealed class BackupViewModel : ObservableObject
 
             if (ConfirmRestore is null || !ConfirmRestore(preview.Value))
             {
-                StatusTone = StatusToneOf.Info;
                 StatusMessage = _loc["backup.restoreCancelled"];
+                StatusTone = StatusToneOf.Info;
                 return;
             }
 
-            StatusTone = StatusToneOf.Info;
             StatusMessage = _loc["backup.restoring"];
+            StatusTone = StatusToneOf.Info;
             var result = await _gateway.RestoreAsync(Selected.FileName, CancellationToken.None);
             if (!result.IsSuccess || result.Value is null)
             {
@@ -301,8 +301,8 @@ public sealed class BackupViewModel : ObservableObject
                 return;
             }
 
-            StatusTone = StatusToneOf.Saved;
             StatusMessage = _loc["backup.restored"] + " " + result.Value.FileName;
+            StatusTone = StatusToneOf.Saved;
             await ReloadQuietlyAsync();
         }
         finally

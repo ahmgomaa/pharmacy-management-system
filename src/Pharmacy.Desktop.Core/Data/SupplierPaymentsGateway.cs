@@ -53,6 +53,31 @@ public sealed class SupplierPaymentsGateway(Func<ISupplierPaymentsRepository>? r
         }
     }
 
+    /// <summary>
+    /// Books a payment against the supplier. A terminal with no database of its own refuses rather than posting
+    /// it to a server: money that leaves a drawer this shop cannot read cannot be counted at closing.
+    /// </summary>
+    public async Task<SupplierPaymentWriteResult> PayAsync(Guid supplierId, decimal amount, string method,
+        string? reference, Guid? containerId, string? notes, CancellationToken cancellationToken)
+    {
+        if (repositoryFactory is null || session?.UserId is not { } userId || BranchId is not { } branchId)
+        {
+            return SupplierPaymentWriteResult.Fail("NO_DATABASE",
+                "This terminal has no database of its own, so the payment was not booked. Nothing was written.", 503);
+        }
+
+        try
+        {
+            return await repositoryFactory().CreateAsync(new SupplierPaymentWriteRequest(supplierId, amount, method,
+                reference, containerId, notes, branchId, userId), cancellationToken);
+        }
+        catch (Exception exception)
+        {
+            UnavailableReason = exception.GetBaseException().Message;
+            return SupplierPaymentWriteResult.Fail("FAILED", UnavailableReason, 500);
+        }
+    }
+
     public async Task<IReadOnlyList<CashContainerSummary>?> GetContainersAsync(CancellationToken cancellationToken)
     {
         if (repositoryFactory is null || BranchId is not { } branchId)

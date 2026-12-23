@@ -84,7 +84,7 @@ public sealed class ReceivingViewModelTests
 
         var line = Assert.Single(viewModel.Lines);
         Assert.False(string.IsNullOrWhiteSpace(line.BatchNumber));
-        Assert.True(line.Expiry > DateOnly.FromDateTime(DateTime.Today));
+        Assert.True(line.Expiry > Pharmacy.Domain.Rules.CairoTime.Today);
         Assert.Equal(1m, line.Quantity);
     }
 

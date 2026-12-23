@@ -4,6 +4,7 @@ using Pharmacy.Desktop.Core.Infrastructure;
 using Pharmacy.Desktop.Core.Localization;
 using Pharmacy.Desktop.Core.Modules.Admin;
 using Pharmacy.Desktop.Core.Navigation;
+using Pharmacy.Domain.Rules;
 
 namespace Pharmacy.Desktop.Core.Modules.Shell;
 
@@ -91,9 +92,9 @@ public sealed class ShellViewModel : ObservableObject, IDisposable
 
     public string ShiftLine => $"{_loc["header.shift"]}: {_session.ExpiresAt.ToLocalTime():HH:mm}";
 
-    public string WorkingDate => $"{_loc["header.date"]}: {_loc.FormatDate(DateTime.Now)}";
+    public string WorkingDate => $"{_loc["header.date"]}: {_loc.FormatDate(CairoTime.Now.DateTime)}";
 
-    public string Clock => DateTime.Now.ToString("HH:mm:ss");
+    public string Clock => CairoTime.Now.ToString("HH:mm:ss");
 
     public string VersionLine => $"{_loc["app.version"]} {_config.Version}";
 

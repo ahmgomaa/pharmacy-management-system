@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using Pharmacy.Application.Abstractions;
 using Pharmacy.Desktop.Core.Infrastructure;
 using Pharmacy.Desktop.Core.Localization;
+using Pharmacy.Domain.Rules;
 
 namespace Pharmacy.Desktop.Core.Modules.Receiving;
 
@@ -9,8 +10,8 @@ public sealed class ReceivingLineItem(MedicineDto product) : ObservableObject
 {
     private string _shelf = product.DefaultLocationCode ?? string.Empty;
 
-    private string _batchNumber = "B" + DateTime.Now.ToString("yyMM");
-    private DateTime _expiryDate = DateTime.Today.AddYears(2);
+    private string _batchNumber = "B" + CairoTime.Now.ToString("yyMM");
+    private DateTime _expiryDate = CairoTime.Today.AddYears(2).ToDateTime(TimeOnly.MinValue);
     private decimal _quantity = 1;
     private decimal _unitCost;
     private decimal _discountAmount;

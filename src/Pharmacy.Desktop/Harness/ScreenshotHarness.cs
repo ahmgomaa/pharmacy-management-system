@@ -38,6 +38,7 @@ using Pharmacy.Desktop.Core.Modules.Shell;
 using Pharmacy.Desktop.Core.Printing;
 using Pharmacy.Desktop.Core.Navigation;
 using Pharmacy.Desktop.Printing;
+using Pharmacy.Domain.Rules;
 using Pharmacy.Desktop.Views;
 
 using Pharmacy.Desktop.Core.Modules.Delivery;
@@ -1354,6 +1355,87 @@ public static class ScreenshotHarness
         });
         supplierShell.Dispose();
 
+        // The payment the terminal books, and the list it lands in. 20 is the screen with an amount typed into
+        // it, which looks the same whether or not the write works.
+        var bookedPaymentNavigation = new NavigationService();
+        ModuleRegistry.Register(bookedPaymentNavigation, apiClient, loc);
+        var bookedPaymentShell = new ShellViewModel(AppConfig.FromEnvironment(), session, bookedPaymentNavigation, loc,
+            new DemoApiClient());
+        var bookedPaymentWindow = new ShellWindow { DataContext = bookedPaymentShell };
+        string? bookedPaymentNumber = null;
+        Guid bookedSupplierId = Guid.Empty;
+        await RenderAsync(bookedPaymentWindow, 1280, 760,
+            Path.Combine(directory, "20b-supplier-payment-booked-en.png"), async () =>
+            {
+                bookedPaymentNavigation.Select("purchases.supplierPayments");
+                if (bookedPaymentNavigation.CurrentContent is not SupplierPaymentsView
+                    { DataContext: SupplierPaymentsViewModel paying })
+                {
+                    throw new InvalidOperationException(
+                        "20b-supplier-payment-booked: the supplier payments screen did not open.");
+                }
+
+                await paying.LoadAsync();
+                var owed = paying.Suppliers.FirstOrDefault(row => row.Owed > 0m) ?? paying.Suppliers.FirstOrDefault()
+                    ?? throw new InvalidOperationException(
+                        "20b-supplier-payment-booked: the terminal has no supplier with a balance to pay.");
+                paying.Selected = owed;
+                bookedSupplierId = owed.Id;
+                paying.Method = "CASH";
+                paying.Amount = 250m;
+                paying.Reference = "CHQ-8843";
+
+                if (!await paying.PayAsync())
+                {
+                    throw new InvalidOperationException(
+                        "20b-supplier-payment-booked: the payment was not booked. The screen says: " +
+                        (paying.StatusMessage ?? "(nothing)"));
+                }
+
+                bookedPaymentNumber = paying.Payments.FirstOrDefault()?.Number
+                    ?? throw new InvalidOperationException(
+                        "20b-supplier-payment-booked: the screen accepted the payment but lists none.");
+                await Task.Delay(100);
+            });
+        bookedPaymentShell.Dispose();
+
+        var paymentListNavigation = new NavigationService();
+        ModuleRegistry.Register(paymentListNavigation, apiClient, loc);
+        var paymentListShell = new ShellViewModel(AppConfig.FromEnvironment(), session, paymentListNavigation, loc,
+            new DemoApiClient());
+        var paymentListWindow = new ShellWindow { DataContext = paymentListShell };
+        await RenderAsync(paymentListWindow, 1280, 760,
+            Path.Combine(directory, "20c-supplier-payment-in-the-list-en.png"), async () =>
+            {
+                paymentListNavigation.Select("purchases.supplierPayments");
+                if (paymentListNavigation.CurrentContent is not SupplierPaymentsView
+                    { DataContext: SupplierPaymentsViewModel paid })
+                {
+                    throw new InvalidOperationException(
+                        "20c-supplier-payment-in-the-list: the supplier payments screen did not open.");
+                }
+
+                await paid.LoadAsync();
+                var supplierRow = paid.Suppliers.FirstOrDefault(row => row.Id == bookedSupplierId)
+                    ?? throw new InvalidOperationException(
+                        "20c-supplier-payment-in-the-list: the supplier the payment was made to is not in the list.");
+                paid.Selected = supplierRow;
+                await paid.LoadPaymentsAsync();
+
+                if (!paid.Payments.Any(row => row.Number == bookedPaymentNumber))
+                {
+                    throw new InvalidOperationException(
+                        "20c-supplier-payment-in-the-list: the payment the terminal booked (" + bookedPaymentNumber +
+                        ") is not in the supplier's payments. The screen lists " + paid.Payments.Count +
+                        ", for supplier " + paid.Selected?.Id + " (paid to " + bookedSupplierId + ") over " +
+                        paid.FromText + " to " + paid.ToText + "; the local reason is " +
+                        (paid.LocalUnavailableReason ?? "(none)") + ".");
+                }
+
+                await Task.Delay(100);
+            });
+        paymentListShell.Dispose();
+
         var receivingNavigation = new NavigationService();
         ModuleRegistry.Register(receivingNavigation, apiClient, loc);
         var receivingShellViewModel = new ShellViewModel(AppConfig.FromEnvironment(), session, receivingNavigation, loc, new DemoApiClient());
@@ -1457,7 +1539,7 @@ public static class ScreenshotHarness
             line.Quantity = 3;
             line.UnitCost = 200m;
             line.BatchNumber = "BOXC-" + Guid.NewGuid().ToString("N")[..6];
-            line.ExpiryDate = DateTime.Today.AddYears(2);
+            line.ExpiryDate = CairoTime.Today.AddYears(2).ToDateTime(TimeOnly.MinValue);
 
             // The box is the pack: three of them is sixty pieces at ten a piece, and that is what is posted.
             var box = line.UnitOptions.FirstOrDefault(unit => unit.Conversion > 1m)

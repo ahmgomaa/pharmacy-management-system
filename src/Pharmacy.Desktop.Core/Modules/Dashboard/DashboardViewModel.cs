@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.Globalization;
 using Pharmacy.Desktop.Core.Infrastructure;
 using Pharmacy.Desktop.Core.Localization;
+using Pharmacy.Domain.Rules;
 
 namespace Pharmacy.Desktop.Core.Modules.Dashboard;
 
@@ -31,7 +32,7 @@ public sealed class DashboardViewModel : ObservableObject
         _apiClient = apiClient;
         _reports = reports;
         _loc = loc;
-        _today = today ?? (() => DateOnly.FromDateTime(DateTime.Today));
+        _today = today ?? (() => CairoTime.Today);
 
         Expiring = new ObservableCollection<ExpiryAlertRow>();
         LowStock = new ObservableCollection<LowStockRow>();
@@ -181,7 +182,7 @@ public sealed class DashboardViewModel : ObservableObject
             // status-tone: refusals only - every message this screen writes is a refusal or a warning, which is the
             // tone these have always been drawn in; a save or a note must name its tone instead of relying on this.
             StatusMessage = failures > 0 ? _loc["dashboard.failedLoad"] : null;
-            var now = DateTime.Now;
+            var now = CairoTime.Now.DateTime;
             UpdatedLabel = _loc.FormatDate(now) + " " + now.ToString("HH:mm", CultureInfo.InvariantCulture);
             RaiseTotals();
         }

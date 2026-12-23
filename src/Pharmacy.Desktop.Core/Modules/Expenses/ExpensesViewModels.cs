@@ -3,6 +3,7 @@ using System.Globalization;
 using Pharmacy.Desktop.Core.Infrastructure;
 using Pharmacy.Desktop.Core.Localization;
 using Pharmacy.Desktop.Core.Modules.Returns;
+using Pharmacy.Domain.Rules;
 
 namespace Pharmacy.Desktop.Core.Modules.Expenses;
 
@@ -37,7 +38,7 @@ public sealed class ExpensesViewModel : ObservableObject
         _expenses = expenses;
         _expenseWriter = expenseWriter;
         _loc = loc;
-        _today = today ?? (() => DateOnly.FromDateTime(DateTime.Today));
+        _today = today ?? (() => CairoTime.Today);
 
         var todayValue = _today();
         _fromText = FormatDate(todayValue.AddDays(-30));
@@ -393,7 +394,7 @@ public sealed class ExpenseEditViewModel : ObservableObject
             : Categories.FirstOrDefault(c => c.Id == existing.CategoryId);
         _description = existing?.Description ?? string.Empty;
         _amount = existing?.Amount ?? 0m;
-        _dateText = (existing?.ExpenseDate ?? DateOnly.FromDateTime(DateTime.Today))
+        _dateText = (existing?.ExpenseDate ?? CairoTime.Today)
             .ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         _method = existing?.PaymentMethod ?? "CASH";
         _container = Containers.FirstOrDefault(option => option.Id == (existing?.CashContainerId ?? Guid.Empty))

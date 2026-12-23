@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.Globalization;
 using Pharmacy.Desktop.Core.Infrastructure;
 using Pharmacy.Desktop.Core.Localization;
+using Pharmacy.Domain.Rules;
 
 namespace Pharmacy.Desktop.Core.Modules.Returns;
 
@@ -35,7 +36,7 @@ public sealed class ReturnDetailViewModel : ObservableObject
 
     public string InvoiceNumber => _detail.InvoiceNumber;
 
-    public string ReturnedAtLabel => _detail.ReturnedAt.LocalDateTime.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
+    public string ReturnedAtLabel => CairoTime.AsPharmacyTime(_detail.ReturnedAt).ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
 
     public string Reason => _detail.Reason;
 

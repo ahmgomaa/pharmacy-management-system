@@ -264,7 +264,7 @@ public sealed class FakeTerminal : ISaleRepository, ISaleWriteRepository
         var terminal = new FakeTerminal();
         var product = new Product(Guid.NewGuid(), "SEED-1", "Paracetamol 1", "باراسيتامول 1", 25m, 1, false, "NONE");
         terminal.Products.Add(product);
-        terminal.Batches.Add(new Batch(Guid.NewGuid(), product.Id, "B-1", DateOnly.FromDateTime(DateTime.Today)
+        terminal.Batches.Add(new Batch(Guid.NewGuid(), product.Id, "B-1", Pharmacy.Domain.Rules.CairoTime.Today
             .AddYears(1), 10m, 10m));
         return terminal;
     }
@@ -280,7 +280,7 @@ public sealed class FakeTerminal : ISaleRepository, ISaleWriteRepository
         var product = new Product(id ?? Guid.NewGuid(), sku, name, name, price, unitsPerPack, requiresRx,
             controlledClass);
         Products.Add(product);
-        Batches.Add(new Batch(Guid.NewGuid(), product.Id, "B-" + sku, DateOnly.FromDateTime(DateTime.Today)
+        Batches.Add(new Batch(Guid.NewGuid(), product.Id, "B-" + sku, Pharmacy.Domain.Rules.CairoTime.Today
             .AddYears(1), onHand, 10m));
         return product;
     }
@@ -306,7 +306,7 @@ public sealed class FakeTerminal : ISaleRepository, ISaleWriteRepository
             return Refuse("INVALID_REQUEST", "Every line needs a positive unit count.");
         }
 
-        var today = DateOnly.FromDateTime(DateTime.Today);
+        var today = Pharmacy.Domain.Rules.CairoTime.Today;
         var priced = new List<(SaleWriteLine Line, Product Product, decimal UnitPrice, decimal BaseQuantity)>();
 
         foreach (var line in request.Lines)

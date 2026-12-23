@@ -14,6 +14,15 @@ public static class CairoTime
 
     public static DateOnly Today => DateOnly.FromDateTime(Now.DateTime);
 
+    /// <summary>
+    /// A stored instant as the pharmacy's wall clock reads it. The machine's own zone is not the pharmacy's:
+    /// a terminal set to UTC showed a payment taken at 00:36 Cairo as the previous day.
+    /// </summary>
+    public static DateTime AsPharmacyTime(DateTimeOffset moment) => TimeZoneInfo.ConvertTime(moment, Zone).DateTime;
+
+    /// <summary>The pharmacy's day a stored instant fell on.</summary>
+    public static DateOnly DayOf(DateTimeOffset moment) => DateOnly.FromDateTime(AsPharmacyTime(moment));
+
     public static DateTimeOffset StartOfDayUtc(DateOnly day)
     {
         var local = day.ToDateTime(TimeOnly.MinValue, DateTimeKind.Unspecified);

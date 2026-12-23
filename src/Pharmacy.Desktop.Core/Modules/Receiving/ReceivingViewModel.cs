@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using Pharmacy.Desktop.Core.Data;
 using Pharmacy.Desktop.Core.Infrastructure;
 using Pharmacy.Desktop.Core.Localization;
+using Pharmacy.Domain.Rules;
 
 namespace Pharmacy.Desktop.Core.Modules.Receiving;
 
@@ -209,11 +210,11 @@ public sealed class ReceivingViewModel : ObservableObject
 
     public string SupplierBalanceLabel => SelectedSupplier is null ? string.Empty : _loc.FormatMoney(SelectedSupplier.Balance);
 
-    public string InvoiceDateLabel => DateTime.Now.ToString("yyyy-MM-dd");
+    public string InvoiceDateLabel => CairoTime.Now.ToString("yyyy-MM-dd");
 
     public string MachineLabel => Environment.MachineName;
 
-    public string ShiftDateLabel => DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
+    public string ShiftDateLabel => CairoTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
 
     private decimal _discountValue;
 

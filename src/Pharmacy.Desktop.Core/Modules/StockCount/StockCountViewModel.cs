@@ -3,6 +3,7 @@ using System.ComponentModel;
 using System.Globalization;
 using Pharmacy.Desktop.Core.Infrastructure;
 using Pharmacy.Desktop.Core.Localization;
+using Pharmacy.Domain.Rules;
 
 namespace Pharmacy.Desktop.Core.Modules.StockCount;
 
@@ -244,7 +245,7 @@ public sealed class StockCountViewModel : ObservableObject
         _ => "draft"
     };
 
-    public string DateLabel => DateTime.Now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+    public string DateLabel => CairoTime.Now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
     public string MachineLabel => Environment.MachineName;
 

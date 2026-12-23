@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.Globalization;
 using Pharmacy.Desktop.Core.Infrastructure;
 using Pharmacy.Desktop.Core.Localization;
+using Pharmacy.Domain.Rules;
 
 namespace Pharmacy.Desktop.Core.Modules.Suppliers;
 
@@ -42,7 +43,9 @@ public sealed class SupplierPaymentsViewModel : ObservableObject
         _apiClient = apiClient;
         _loc = loc;
         _local = local;
-        _today = today ?? (() => DateOnly.FromDateTime(DateTime.Today));
+        // The pharmacy's day, not the machine's: a till whose clock is on UTC opened the payments list on the
+        // wrong day, so a payment booked after midnight Cairo was outside the window it reloaded.
+        _today = today ?? (() => CairoTime.Today);
 
         var todayValue = _today();
         _fromText = FormatDate(todayValue.AddDays(-30));
@@ -97,6 +100,9 @@ public sealed class SupplierPaymentsViewModel : ObservableObject
             }
         }
     }
+
+    /// <summary>Why the terminal's own database did not answer the last read, or null when it did.</summary>
+    public string? LocalUnavailableReason => _local?.UnavailableReason;
 
     public string SelectedLabel => Selected is null ? _loc["supplier.payments.noSelection"] : Selected.Name;
 
@@ -312,6 +318,11 @@ public sealed class SupplierPaymentsViewModel : ObservableObject
         }
     }
 
+    /// <summary>The payment the terminal wrote, in the shape the screen lists.</summary>
+    private static SupplierPaymentDto ToDto(Pharmacy.Application.Abstractions.SupplierPaymentSummary payment) =>
+        new(payment.Id, payment.Number, payment.SupplierId, payment.SupplierName, payment.PaidAt, payment.Amount,
+            payment.PaymentMethod, payment.Reference, payment.ContainerName, payment.CreatedByName);
+
     public async Task<bool> PayAsync()
     {
         if (Selected is null)
@@ -340,27 +351,63 @@ public sealed class SupplierPaymentsViewModel : ObservableObject
                 string.IsNullOrWhiteSpace(Reference) ? null : Reference.Trim(),
                 Method == "CASH" ? Container?.Id : null);
 
-            var paid = await _apiClient.CreateSupplierPaymentAsync(input, CancellationToken.None);
-            if (!paid.IsSuccess || paid.Value is null)
+            // In process when the terminal has a database of its own: the payment, the drawer movement, the
+            // supplier's ledger and the books go in together, and a terminal without one refuses rather than
+            // posting money this shop cannot see leave.
+            if (_local is not null)
             {
-                StatusMessage = DescribeError(paid.Error, "supplier.payments.failed");
-                return false;
-            }
+                var written = await _local.PayAsync(input.SupplierId, input.Amount, input.PaymentMethod,
+                    input.Reference, input.CashContainerId, input.Notes, CancellationToken.None);
+                if (!written.Success || written.Written is null)
+                {
+                    StatusMessage = written.ErrorMessage ?? _loc["supplier.payments.failed"];
+                    StatusTone = StatusToneOf.Refused;
+                    return false;
+                }
 
-            recorded = paid.Value;
-            Payments.Insert(0, new SupplierPaymentRow(paid.Value, _loc));
+                recorded = ToDto(written.Written.Payment);
+            }
+            else
+            {
+                var paid = await _apiClient.CreateSupplierPaymentAsync(input, CancellationToken.None);
+                if (!paid.IsSuccess || paid.Value is null)
+                {
+                    StatusMessage = DescribeError(paid.Error, "supplier.payments.failed");
+                    return false;
+                }
+
+                recorded = paid.Value;
+            }
+            Payments.Insert(0, new SupplierPaymentRow(recorded, _loc));
             Amount = 0;
             Reference = string.Empty;
-            StatusMessage = _loc["supplier.payments.saved"] + " " + _loc.FormatMoney(paid.Value.Amount);
-            StatusTone = StatusToneOf.Saved;
         }
         finally
         {
             IsBusy = false;
         }
 
-        // Reload outside the busy guard so the balances come back from the server with the payment in.
+        // The window is read when the screen opens. A payment booked after midnight - the till is open at
+        // midnight - falls outside it, and the list would reload without the row the terminal just wrote. The
+        // end of the window moves to the day the payment was booked.
+        if (recorded is not null
+            && DateOnly.TryParseExact(ToText.Trim(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None,
+                out var windowEnd) && CairoTime.Today > windowEnd)
+        {
+            ToText = FormatDate(CairoTime.Today);
+        }
+
+        // Reload outside the busy guard so the balances come back with the payment in, and reload the payments
+        // so the list is settled before this returns. The confirmation is set after both: LoadAsync clears the
+        // status line, and a payment confirmation that a refresh wipes is no confirmation at all.
         await LoadAsync();
+        await LoadPaymentsAsync();
+        if (recorded is not null)
+        {
+            StatusMessage = _loc["supplier.payments.saved"] + " " + _loc.FormatMoney(recorded.Amount);
+            StatusTone = StatusToneOf.Saved;
+        }
+
         return recorded is not null;
     }
 
@@ -442,7 +489,7 @@ public sealed class SupplierPaymentRow(SupplierPaymentDto row, Loc loc)
 
     public string SupplierName { get; } = row.SupplierName;
 
-    public DateTime PaidAt { get; } = row.PaidAt.LocalDateTime;
+    public DateTime PaidAt { get; } = CairoTime.AsPharmacyTime(row.PaidAt);
 
     public decimal Amount { get; } = row.Amount;
 

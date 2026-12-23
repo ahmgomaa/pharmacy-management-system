@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.Globalization;
 using Pharmacy.Desktop.Core.Infrastructure;
 using Pharmacy.Desktop.Core.Localization;
+using Pharmacy.Domain.Rules;
 
 namespace Pharmacy.Desktop.Core.Modules.Reports;
 
@@ -27,7 +28,7 @@ public sealed class ReportsViewModel : ObservableObject
         _apiClient = apiClient;
         _reports = reports;
         _loc = loc;
-        _today = today ?? (() => DateOnly.FromDateTime(DateTime.Today));
+        _today = today ?? (() => CairoTime.Today);
 
         var todayValue = _today();
         _fromText = FormatDate(todayValue.AddDays(-30));

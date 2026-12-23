@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Pharmacy.Domain.Rules;
 using Pharmacy.Desktop.Core.Data;
 using Pharmacy.Desktop.Core.Infrastructure;
 using Pharmacy.Desktop.Core.Modules.Dashboard;
@@ -59,10 +60,25 @@ public sealed class ReportsGatewayTests(ApiFactory factory) : IClassFixture<ApiF
         Assert.True(stock.IsSuccess, stock.Error?.Message);
         Assert.True(expiry.IsSuccess, expiry.Error?.Message);
 
-        // The stock figure is the table's own count of active items, not a page of somebody else's answer.
-        var active = await db.Database.SqlQuery<int>(
-            $"SELECT count(*)::int AS \"Value\" FROM medicines WHERE is_active").SingleAsync();
-        Assert.Equal(active, stock.Value!.Count);
+        // The stock figure comes from the tables, not from a page of somebody else's answer. Proved with an
+        // item this test created: a count of every active medicine is a moving target, because the suite runs
+        // other tests beside this one and one of them can delete the last medicine between the two reads -
+        // which is exactly how this assertion went red on an unchanged tree.
+        var sku = "RPT-" + Guid.NewGuid().ToString("N")[..8].ToUpperInvariant();
+        await db.Database.ExecuteSqlRawAsync(
+            $"INSERT INTO medicines (sku, name_en, name_ar, is_active, tax_rate_id) " +
+            $"VALUES ('{sku}', 'Report probe', 'فحص', TRUE, (SELECT id FROM tax_rates ORDER BY tax_code LIMIT 1))");
+        try
+        {
+            var reread = await gateway.GetStockOnHandAsync(CancellationToken.None);
+            Assert.True(reread.IsSuccess, reread.Error?.Message);
+            var probe = reread.Value!.Single(row => row.Sku == sku);
+            Assert.Equal(0m, probe.OnHand);
+        }
+        finally
+        {
+            await db.Database.ExecuteSqlRawAsync($"DELETE FROM medicines WHERE sku = '{sku}'");
+        }
 
         // And the dashboard draws it: the screen the pharmacist opens first.
         var loc = new Loc();
@@ -70,9 +86,24 @@ public sealed class ReportsGatewayTests(ApiFactory factory) : IClassFixture<ApiF
         var dashboard = new DashboardViewModel(new DemoApiClient(), loc, null, gateway);
         await dashboard.LoadAsync();
 
-        Assert.Equal(sales.Value!.Count, dashboard.SalesDays.Count);
-        Assert.True(dashboard.LowStock.Count <= stock.Value!.Count);
-        Assert.True(dashboard.Expiring.Count <= expiry.Value!.Count);
+        // The dashboard read the tables at some instant between the gateway's read above and the one below, and
+        // other tests in the suite are writing while it does. Its figures therefore have to land between the two
+        // reads rather than equal one of them: an equality here is a race, and it went red three times on a tree
+        // nothing had changed.
+        var salesAfter = await gateway.GetSalesSummaryAsync(CairoTime.Today.AddDays(-30), CairoTime.Today,
+            CancellationToken.None);
+        var stockAfter = await gateway.GetStockOnHandAsync(CancellationToken.None);
+        var expiryAfter = await gateway.GetExpiryAlertsAsync(90, CancellationToken.None);
+        Assert.True(salesAfter.IsSuccess && stockAfter.IsSuccess && expiryAfter.IsSuccess);
+
+        // Every day the dashboard drew has to be a day one of the two reads saw. A count comparison is not
+        // stable here: a neighbouring test can delete a sale and write another between the reads, and the
+        // count is the same while the rows are not.
+        var days = sales.Value!.Select(row => row.Day).Concat(salesAfter.Value!.Select(row => row.Day))
+            .ToHashSet();
+        Assert.All(dashboard.SalesDays, row => Assert.Contains(row.Day, days));
+        Assert.True(dashboard.LowStock.Count <= Math.Max(stock.Value!.Count, stockAfter.Value!.Count));
+        Assert.True(dashboard.Expiring.Count <= Math.Max(expiry.Value!.Count, expiryAfter.Value!.Count));
     }
 
     [Fact]

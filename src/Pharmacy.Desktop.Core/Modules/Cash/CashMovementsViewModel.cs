@@ -3,6 +3,7 @@ using System.Globalization;
 using Pharmacy.Desktop.Core.Data;
 using Pharmacy.Desktop.Core.Infrastructure;
 using Pharmacy.Desktop.Core.Localization;
+using Pharmacy.Domain.Rules;
 
 namespace Pharmacy.Desktop.Core.Modules.Cash;
 
@@ -258,5 +259,5 @@ public sealed class MovementRow(CashMovementDto movement, string kindLabel, Loc 
 
     public string? ContainerName { get; } = movement.ContainerName;
 
-    public DateTime CreatedAt { get; } = movement.CreatedAt.LocalDateTime;
+    public DateTime CreatedAt { get; } = CairoTime.AsPharmacyTime(movement.CreatedAt);
 }

@@ -8,6 +8,7 @@ using Pharmacy.Desktop.Core.Modules.Customers;
 using Pharmacy.Desktop.Core.Modules.Receivables;
 
 using Pharmacy.Desktop.Core.Modules.Delivery;
+using Pharmacy.Domain.Rules;
 
 namespace Pharmacy.Desktop.Core.Infrastructure;
 
@@ -786,7 +787,7 @@ public sealed partial class ApiClient : IApiClient
     private static ExpenseRowDto ReadExpense(JsonElement element) => new(
         ReadGuid(element, "id") ?? Guid.Empty,
         ReadString(element, "number") ?? string.Empty,
-        ReadDate(element, "expenseDate") ?? DateOnly.FromDateTime(DateTime.Now),
+        ReadDate(element, "expenseDate") ?? CairoTime.Today,
         ReadGuid(element, "categoryId") ?? Guid.Empty,
         ReadString(element, "categoryNameEn") ?? string.Empty,
         ReadString(element, "categoryNameAr") ?? string.Empty,

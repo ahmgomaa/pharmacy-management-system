@@ -3,6 +3,7 @@ using System.ComponentModel;
 using System.Globalization;
 using Pharmacy.Desktop.Core.Infrastructure;
 using Pharmacy.Desktop.Core.Localization;
+using Pharmacy.Domain.Rules;
 
 namespace Pharmacy.Desktop.Core.Modules.Patients;
 
@@ -14,9 +15,9 @@ public sealed class ControlledReportViewModel : ObservableObject
 {
     private readonly IApiClient _apiClient;
     private readonly Loc _loc;
-    private string _fromText = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1)
+    private string _fromText = new DateTime(CairoTime.Today.Year, CairoTime.Today.Month, 1)
         .ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-    private string _toText = DateTime.Today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+    private string _toText = CairoTime.Today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
     private string? _statusMessage;
     private bool _statusIsError;
     private bool _isBusy;

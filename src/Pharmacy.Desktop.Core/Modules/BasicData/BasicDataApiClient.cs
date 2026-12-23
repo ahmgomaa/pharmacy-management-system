@@ -3,6 +3,7 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Pharmacy.Desktop.Core.Infrastructure;
+using Pharmacy.Domain.Rules;
 
 namespace Pharmacy.Desktop.Core.Modules.BasicData;
 
@@ -240,7 +241,7 @@ public sealed class BasicDataApiClient(HttpClient httpClient, SessionStore sessi
         new(Id(item), Text(item, "prescriptionNumber") ?? string.Empty, Text(item, "patientName") ?? string.Empty,
             DateOnly.TryParse(Text(item, "issueDate"), CultureInfo.InvariantCulture, out var date)
                 ? date
-                : DateOnly.FromDateTime(DateTime.Now),
+                : CairoTime.Today,
             Text(item, "status") ?? string.Empty);
 
     private static CourierDto ReadCourier(JsonElement item) =>
