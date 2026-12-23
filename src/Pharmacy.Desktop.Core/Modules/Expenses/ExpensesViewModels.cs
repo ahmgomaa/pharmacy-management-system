@@ -18,6 +18,7 @@ public sealed record MoneyOption(Guid Id, string Label)
 public sealed class ExpensesViewModel : ObservableObject
 {
     private readonly IApiClient _apiClient;
+    private readonly Pharmacy.Desktop.Core.Data.ExpensesGateway? _expenses;
     private readonly Loc _loc;
     private readonly Func<DateOnly> _today;
     private string _fromText;
@@ -27,9 +28,11 @@ public sealed class ExpensesViewModel : ObservableObject
     private string? _statusMessage;
     private bool _isBusy;
 
-    public ExpensesViewModel(IApiClient apiClient, Loc loc, Func<DateOnly>? today = null)
+    public ExpensesViewModel(IApiClient apiClient, Loc loc, Func<DateOnly>? today = null,
+        Pharmacy.Desktop.Core.Data.ExpensesGateway? expenses = null)
     {
         _apiClient = apiClient;
+        _expenses = expenses;
         _loc = loc;
         _today = today ?? (() => DateOnly.FromDateTime(DateTime.Today));
 
@@ -144,7 +147,18 @@ public sealed class ExpensesViewModel : ObservableObject
 
         if (Categories.Count == 0)
         {
-            var categories = await _apiClient.GetExpenseCategoriesAsync(CancellationToken.None);
+            // The terminal's own categories first: this screen books and reads a branch's spending, and an
+            // install with no server still has to show the categories it has been booking against.
+            IReadOnlyList<ExpenseCategoryDto>? localCategories = null;
+            if (_expenses is { } expenses
+                && await expenses.GetCategoriesAsync(CancellationToken.None) is { } rows)
+            {
+                localCategories = rows.Select(row => new ExpenseCategoryDto(row.Id, row.NameEn, row.NameAr)).ToList();
+            }
+
+            var categories = localCategories is not null
+                ? ApiResult<IReadOnlyList<ExpenseCategoryDto>>.Ok(localCategories, 200)
+                : await _apiClient.GetExpenseCategoriesAsync(CancellationToken.None);
             if (categories.IsSuccess && categories.Value is not null)
             {
                 Categories.Clear();
@@ -168,7 +182,19 @@ public sealed class ExpensesViewModel : ObservableObject
         try
         {
             var categoryId = SelectedCategory is { Id: var id } && id != Guid.Empty ? id : (Guid?)null;
-            var result = await _apiClient.GetExpensesAsync(from, to, categoryId, CancellationToken.None);
+
+            IReadOnlyList<ExpenseRowDto>? localExpenses = null;
+            if (_expenses is { } gateway && gateway.BranchId is { } branchId
+                && await gateway.GetExpensesAsync(branchId, from, to, categoryId, 200, CancellationToken.None) is { } rows)
+            {
+                localExpenses = rows.Select(row => new ExpenseRowDto(row.Id, row.Number, row.ExpenseDate, row.CategoryId,
+                    row.CategoryNameEn, row.CategoryNameAr, row.Description, row.Amount, row.PaymentMethod,
+                    row.ContainerName, row.CreatedByName, row.Status, row.RowVersion, row.CashContainerId)).ToList();
+            }
+
+            var result = localExpenses is not null
+                ? ApiResult<IReadOnlyList<ExpenseRowDto>>.Ok(localExpenses, 200)
+                : await _apiClient.GetExpensesAsync(from, to, categoryId, CancellationToken.None);
             Expenses.Clear();
             if (!result.IsSuccess || result.Value is null)
             {
