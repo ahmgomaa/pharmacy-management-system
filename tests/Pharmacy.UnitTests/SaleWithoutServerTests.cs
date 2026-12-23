@@ -22,29 +22,35 @@ namespace Pharmacy.UnitTests;
 /// </summary>
 public sealed class SaleWithoutServerTests
 {
-    private static (SaleViewModel ViewModel, FakeTerminal Terminal) Create(FakeTerminal? terminal = null)
+    private static SaleWriteRequest Sale(FakeTerminal terminal, Guid? customerId, string method,
+        params SaleWriteLine[] lines) =>
+        new(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), lines,
+            [new SaleWritePayment(method, 50m, 50m, 0m)], CustomerId: customerId);
+
+    private static SaleWriteLine Line(FakeTerminal terminal, string sku, decimal units)
+    {
+        var product = terminal.Products.Single(candidate => candidate.Sku == sku);
+        return new SaleWriteLine(terminal.Batches.First(batch => batch.ProductId == product.Id).Id, units);
+    }
+
+    /// <summary>
+    /// The point of the fixture: a till that reads its catalogue and writes its sales with no server behind it.
+    /// The gateway is wired to the fake on both sides, so nothing here can reach the API client.
+    /// </summary>
+    [Fact]
+    public async Task The_till_searches_and_pays_with_no_server()
     {
         var loc = new Loc();
         loc.SetLanguage(false);
         var session = new SessionContext { UserId = Guid.NewGuid(), BranchId = Guid.NewGuid() };
-        terminal ??= FakeTerminal.WithOneProduct();
+        var terminal = FakeTerminal.WithOneProduct();
         var gateway = new SaleGateway(new DemoApiClient(), () => terminal, session, () => terminal);
-        return (new SaleViewModel(new DemoApiClient(), loc, "tester", gateway), terminal);
-    }
+        var viewModel = new SaleViewModel(new DemoApiClient(), loc, "tester", gateway);
 
-    private static async Task AddFirstAsync(SaleViewModel viewModel, string term)
-    {
-        viewModel.SearchText = term;
+        viewModel.SearchText = "Paracetamol";
         await viewModel.SearchAsync();
         Assert.NotEmpty(viewModel.Results);
         Assert.True(await viewModel.AddProductAsync(viewModel.Results[0]));
-    }
-
-    [Fact]
-    public async Task A_sale_posts_into_the_terminal_and_the_shelf_moves()
-    {
-        var (viewModel, terminal) = Create();
-        await AddFirstAsync(viewModel, "Paracetamol");
         viewModel.Cart[0].Units = 2m;
         viewModel.Tendered = 100m;
         viewModel.Confirm();
@@ -57,62 +63,17 @@ public sealed class SaleWithoutServerTests
         Assert.Equal(8m, terminal.Batches.Single().OnHand);
     }
 
-    /// <summary>
-    /// Two lines, each within the batch, together over it. A store that checks each line on its own passes
-    /// this sale; the real one refuses it, so this one does too.
-    /// </summary>
-    [Fact]
-    public async Task Two_lines_that_together_exceed_the_shelf_are_refused()
-    {
-        var (viewModel, terminal) = Create();
-        await AddFirstAsync(viewModel, "Paracetamol");
-        viewModel.Cart[0].Units = 6m;
-        await AddFirstAsync(viewModel, "Paracetamol");
-        viewModel.Cart[1].Units = 6m;
-        viewModel.Tendered = 1000m;
-        viewModel.Confirm();
-
-        Assert.False(await viewModel.PayAsync());
-
-        Assert.Empty(terminal.Sales);
-        Assert.Contains("shelf holds", viewModel.StatusMessage, StringComparison.OrdinalIgnoreCase);
-    }
+    // ---- the rules the real store enforces, held to here ------------------------------------------------
 
     [Fact]
-    public async Task A_paracetamol_sells_without_a_prescription_and_a_controlled_item_does_not()
+    public async Task A_credit_sale_with_no_customer_is_refused()
     {
         var terminal = FakeTerminal.WithOneProduct();
-        terminal.AddProduct("CTRL-1", "Tramal 50", 60m, requiresRx: true, controlledClass: "SCHEDULE_2");
 
-        var (plain, _) = Create(terminal);
-        await AddFirstAsync(plain, "Paracetamol");
-        plain.Tendered = 100m;
-        plain.Confirm();
-        Assert.True(await plain.PayAsync(), plain.StatusMessage);
+        var result = await terminal.CreateAsync(Sale(terminal, null, "CREDIT", Line(terminal, "SEED-1", 2m)));
 
-        var (controlled, _) = Create(terminal);
-        await AddFirstAsync(controlled, "Tramal");
-        controlled.Confirm();
-        Assert.False(await controlled.PayAsync());
-        Assert.Contains("controlled medicine", controlled.StatusMessage, StringComparison.OrdinalIgnoreCase);
-    }
-
-    [Fact]
-    public async Task Credit_beyond_what_the_customer_has_is_refused()
-    {
-        var terminal = FakeTerminal.WithOneProduct();
-        var customer = terminal.AddCustomer(creditLimit: 100m, balance: 0m);
-
-        var (viewModel, _) = Create(terminal);
-        await AddFirstAsync(viewModel, "Paracetamol");
-        viewModel.Cart[0].Units = 8m;
-        viewModel.InvoiceType = "credit";
-        viewModel.Tendered = 0m;
-        viewModel.ApplyCustomer(new CustomerDto(customer.Id, "CUS-1", "Credit Customer", null, null, 100m, true, 1));
-        await Task.Yield();
-        viewModel.Confirm();
-
-        Assert.False(await viewModel.PayAsync());
+        Assert.False(result.Success);
+        Assert.Equal("CUSTOMER_REQUIRED", result.ErrorCode);
         Assert.Empty(terminal.Sales);
     }
 
@@ -122,41 +83,114 @@ public sealed class SaleWithoutServerTests
         var terminal = FakeTerminal.WithOneProduct();
         var customer = terminal.AddCustomer(creditLimit: 500m, balance: 0m, blacklisted: true);
 
-        var (viewModel, _) = Create(terminal);
-        await AddFirstAsync(viewModel, "Paracetamol");
-        viewModel.InvoiceType = "credit";
-        viewModel.Tendered = 0m;
-        viewModel.ApplyCustomer(new CustomerDto(customer.Id, "CUS-2", "Barred", null, null, 500m, true, 1));
-        await Task.Yield();
-        viewModel.Confirm();
+        var result = await terminal.CreateAsync(
+            Sale(terminal, customer.Id, "CREDIT", Line(terminal, "SEED-1", 2m)));
 
-        Assert.False(await viewModel.PayAsync());
+        Assert.False(result.Success);
+        Assert.Equal("CUSTOMER_BLACKLISTED", result.ErrorCode);
         Assert.Empty(terminal.Sales);
+    }
+
+    [Fact]
+    public async Task Credit_beyond_what_the_customer_has_is_refused_and_nothing_is_written()
+    {
+        var terminal = FakeTerminal.WithOneProduct();
+        var customer = terminal.AddCustomer(creditLimit: 100m, balance: 0m);
+
+        // Eight at 25.00 is 200.00 against 100.00 of credit.
+        var result = await terminal.CreateAsync(
+            Sale(terminal, customer.Id, "CREDIT", Line(terminal, "SEED-1", 8m)));
+
+        Assert.False(result.Success);
+        Assert.Equal("CREDIT_LIMIT_EXCEEDED", result.ErrorCode);
+        Assert.Empty(terminal.Sales);
+        Assert.Equal(0m, terminal.Customers[customer.Id].Balance);
+        Assert.Equal(10m, terminal.Batches.Single().OnHand);
     }
 
     /// <summary>
     /// The check before the transaction is not the one that decides: two tills can both pass it and both
-    /// commit. The store re-reads the balance under the customer's lock, and a sale that lands in between is
-    /// what the second till must lose to.
+    /// commit. The real store re-reads the balance with the customer's row locked, and the fake does the same,
+    /// so a sale that lands in between is what the second till loses to.
     /// </summary>
     [Fact]
     public async Task A_sale_that_lands_between_the_check_and_the_lock_refuses_the_second_one()
     {
         var terminal = FakeTerminal.WithOneProduct();
         var customer = terminal.AddCustomer(creditLimit: 100m, balance: 0m);
-        terminal.BeforeLockedCreditCheck = () => terminal.Customers[customer.Id].Balance += 90m;
+        var lockReached = false;
+        terminal.BeforeLockedCreditCheck = () =>
+        {
+            lockReached = true;
+            terminal.Customers[customer.Id].Balance += 90m;   // the other till commits first
+        };
 
-        var (viewModel, _) = Create(terminal);
-        await AddFirstAsync(viewModel, "Paracetamol");
-        viewModel.Cart[0].Units = 2m;
-        viewModel.InvoiceType = "credit";
-        viewModel.Tendered = 0m;
-        viewModel.ApplyCustomer(new CustomerDto(customer.Id, "CUS-3", "Race", null, null, 100m, true, 1));
-        await Task.Yield();
-        viewModel.Confirm();
+        // 50.00 fits before the other till takes 90.00; it does not fit after.
+        var result = await terminal.CreateAsync(
+            Sale(terminal, customer.Id, "CREDIT", Line(terminal, "SEED-1", 2m)));
 
-        Assert.False(await viewModel.PayAsync());
+        Assert.True(lockReached);
+        Assert.False(result.Success);
+        Assert.Equal("CREDIT_LIMIT_EXCEEDED", result.ErrorCode);
         Assert.Empty(terminal.Sales);
+    }
+
+    /// <summary>
+    /// Two lines, each within the batch, together over the shelf. A store that checks each line on its own
+    /// passes this sale; the real one refuses it, so this one does too.
+    /// </summary>
+    [Fact]
+    public async Task Two_lines_that_together_exceed_the_shelf_are_refused()
+    {
+        var terminal = FakeTerminal.WithOneProduct();   // one batch of ten
+
+        var result = await terminal.CreateAsync(Sale(terminal, null, "CASH",
+            Line(terminal, "SEED-1", 6m), Line(terminal, "SEED-1", 6m)));
+
+        Assert.False(result.Success);
+        Assert.Equal("OUT_OF_STOCK", result.ErrorCode);
+        Assert.Empty(terminal.Sales);
+        Assert.Equal(10m, terminal.Batches.Single().OnHand);
+    }
+
+    [Fact]
+    public async Task A_paracetamol_sells_without_a_prescription_and_a_controlled_item_does_not()
+    {
+        var terminal = FakeTerminal.WithOneProduct();
+        terminal.AddProduct("CTRL-1", "Tramal 50", 60m, requiresRx: true, controlledClass: "SCHEDULE_2");
+
+        var plain = await terminal.CreateAsync(Sale(terminal, null, "CASH", Line(terminal, "SEED-1", 1m)));
+        Assert.True(plain.Success, plain.ErrorMessage);
+
+        var controlled = await terminal.CreateAsync(Sale(terminal, null, "CASH", Line(terminal, "CTRL-1", 1m)));
+        Assert.False(controlled.Success);
+        Assert.Equal("PRESCRIPTION_REQUIRED", controlled.ErrorCode);
+        Assert.Contains("controlled medicine", controlled.ErrorMessage!, StringComparison.OrdinalIgnoreCase);
+
+        var prescribed = new SaleWriteRequest(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(),
+            [Line(terminal, "CTRL-1", 1m)], [new SaleWritePayment("CASH", 60m, 60m, 0m)],
+            PrescriptionId: Guid.NewGuid());
+        var withPrescription = await terminal.CreateAsync(prescribed);
+        Assert.True(withPrescription.Success, withPrescription.ErrorMessage);
+    }
+
+    /// <summary>
+    /// The money is the cart's arithmetic, not a constant the fake returns: a pack of five at 25.00 is 5.00 a
+    /// unit, three units is 15.00, and the shelf drops by the three units it sold.
+    /// </summary>
+    [Fact]
+    public async Task The_total_is_computed_from_the_cart()
+    {
+        var terminal = new FakeTerminal();
+        terminal.AddProduct("PACK-5", "Ampoule 5-pack", 25m, unitsPerPack: 5, onHand: 10m);
+
+        var result = await terminal.CreateAsync(Sale(terminal, null, "CASH", Line(terminal, "PACK-5", 3m)));
+
+        Assert.True(result.Success, result.ErrorMessage);
+        Assert.Equal(5m, result.Lines.Single().UnitPrice);
+        Assert.Equal(15m, result.Subtotal);
+        Assert.Equal(15m, result.TotalAmount);
+        Assert.Equal(7m, terminal.Batches.Single().OnHand);
     }
 }
 
@@ -396,6 +430,8 @@ public sealed class FakeTerminal : ISaleRepository, ISaleWriteRepository
         Task.FromResult(SaleWriteResult.Fail(code, message));
 
     // ---- the catalogue --------------------------------------------------------------------------------
+
+    public string Target => "in-memory (no server)";
 
     public Task<bool> CanReadAsync(CancellationToken cancellationToken = default) => Task.FromResult(true);
 
