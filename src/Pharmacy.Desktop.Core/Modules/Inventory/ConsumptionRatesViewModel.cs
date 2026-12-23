@@ -14,17 +14,15 @@ namespace Pharmacy.Desktop.Core.Modules.Inventory;
 public sealed class ConsumptionRatesViewModel : ObservableObject
 {
     private readonly IApiClient _apiClient;
-    private readonly CatalogueGateway? _catalogue;
     private readonly Loc _loc;
     private string _search = string.Empty;
     private string? _statusMessage;
     private bool _isBusy;
 
-    public ConsumptionRatesViewModel(IApiClient apiClient, Loc loc, CatalogueGateway? catalogue = null)
+    public ConsumptionRatesViewModel(IApiClient apiClient, Loc loc)
     {
         _apiClient = apiClient;
         _loc = loc;
-        _catalogue = catalogue;
         Rows = new ObservableCollection<ConsumptionRateRow>();
         RefreshCommand = new AsyncRelayCommand(LoadAsync);
     }
@@ -84,24 +82,6 @@ public sealed class ConsumptionRatesViewModel : ObservableObject
         try
         {
             Rows.Clear();
-
-            // The terminal's own database first, the same path the products screen takes: a read that needs a
-            // server is what leaves this screen empty on an install that has none.
-            if (_catalogue?.BranchId is { } branchId
-                && await _catalogue.GetConsumptionAsync(branchId, string.IsNullOrWhiteSpace(Search) ? null : Search.Trim(),
-                    200, CancellationToken.None) is { Count: > 0 } local)
-            {
-                foreach (var row in local)
-                {
-                    Rows.Add(new ConsumptionRateRow(new ConsumptionDto(row.ProductId, row.Sku, row.NameAr,
-                        row.NameEn, row.Units30, row.Units90, row.PerDay30, row.PerDay90, row.LastSaleDate,
-                        row.OnHand, row.Sold30, row.Returned30)));
-                }
-
-                StatusMessage = null;
-                RaiseTotals();
-                return;
-            }
 
             var result = await _apiClient.GetConsumptionAsync(
                 string.IsNullOrWhiteSpace(Search) ? null : Search.Trim(), true, CancellationToken.None);

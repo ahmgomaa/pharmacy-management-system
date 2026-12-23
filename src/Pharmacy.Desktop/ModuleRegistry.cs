@@ -133,7 +133,7 @@ public static class ModuleRegistry
                     loc) { OpenOnReorder = true }
             }));
         navigation.Register(new ScreenDefinition("inventory.consumption", "menu.shortageRates",
-            () => new ConsumptionRatesView { DataContext = new ConsumptionRatesViewModel(apiClient, loc, CatalogueGateway()) }));
+            () => new ConsumptionRatesView { DataContext = new ConsumptionRatesViewModel(apiClient, loc) }));
         navigation.Register(new ScreenDefinition("customers.master", "menu.customers",
             () => new CustomersView { DataContext = new CustomersViewModel(apiClient, loc, CatalogueGateway()) }));
 
