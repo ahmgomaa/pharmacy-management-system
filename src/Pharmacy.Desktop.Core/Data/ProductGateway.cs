@@ -20,10 +20,15 @@ public sealed class ProductGateway(IApiClient apiClient, Func<PmsDbContext>? con
     {
         if (contextFactory is null || session.UserId is not { } userId)
         {
+            // The same rule the till learned: an item saved on a server this shop cannot read is an item the
+            // till will never find on its shelf. A terminal with no database says so and writes nothing.
             UnavailableReason = contextFactory is null
                 ? "No database connection on this terminal."
                 : "No signed-in user to attribute the change to.";
-            return await apiClient.SaveProductAsync(write, cancellationToken);
+            return ApiResult<ProductEditDto>.Fail(
+                new ApiErrorBody("NO_DATABASE",
+                    "This terminal has no database of its own, so the item was not saved. Nothing was written.",
+                    null), 503);
         }
 
         return await SaveInProcessAsync(write, userId, cancellationToken);
