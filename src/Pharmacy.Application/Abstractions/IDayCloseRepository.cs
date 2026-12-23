@@ -28,6 +28,12 @@ public sealed record DayCloseReport(
     int ShiftsClosed,
     IReadOnlyList<DayCloseMovement> Movements)
 {
+    /// <summary>
+    /// Whether the drawer was actually counted: a shift still open has no count, and a difference against a
+    /// count nobody has taken is a lie the sheet must not tell at ten at night.
+    /// </summary>
+    public bool HasCount => ShiftsClosed > 0;
+
     /// <summary>What the drawer is over or short by. Positive is over.</summary>
     public decimal Variance => CountedDrawer - ExpectedDrawer;
 
