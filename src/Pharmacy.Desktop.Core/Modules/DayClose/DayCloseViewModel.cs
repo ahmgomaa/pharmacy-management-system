@@ -129,7 +129,8 @@ public sealed class DayCloseViewModel : ObservableObject
 
     public bool HasReport => _report is not null;
 
-    public string Title => _loc["dayclose.title"];
+    /// <summary>The day close counts the branch's whole day, every shift - and its heading says so.</summary>
+    public string Title => _loc["dayclose.title"] + " — " + _loc["dayclose.scope"];
 
     public string Sheet => _report is null ? string.Empty : DayCloseWriter.Render(_report, _loc);
 

@@ -615,6 +615,11 @@ public sealed class Loc : ObservableObject
         ["shift.close"] = ("إغلاق الوردية", "Close shift"),
         ["shift.closing"] = ("النقدية المعدودة", "Counted cash"),
         ["shift.current"] = ("الوردية الحالية", "Current shift"),
+        // Two screens show a drawer total and they count different things: the shift counts this session, the
+        // day close counts the branch's whole day. Side by side with no period named, a pharmacist reads
+        // 302.55 against 296.56 and concludes the program lost money.
+        ["shift.scope"] = ("هذه الوردية وحدها", "this shift only"),
+        ["dayclose.scope"] = ("اليوم كله، كل الورديات", "whole day, every shift"),
         ["shift.none"] = ("لا توجد وردية", "No shift"),
         ["shift.opened"] = ("تم فتح الوردية.", "The shift is open."),
         ["shift.openedAt"] = ("بدأت", "Opened"),
