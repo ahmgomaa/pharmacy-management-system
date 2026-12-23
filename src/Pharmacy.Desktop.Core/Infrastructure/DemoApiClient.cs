@@ -700,7 +700,7 @@ public partial class DemoApiClient : IApiClient
     /// <summary>The reason the last demo product save carried, so a test can see the dialog collected one.</summary>
     public string? LastPriceChangeReason { get; private set; }
 
-    public Task<ApiResult<ProductEditDto>> SaveProductAsync(ProductWrite product, CancellationToken cancellationToken)
+    public virtual Task<ApiResult<ProductEditDto>> SaveProductAsync(ProductWrite product, CancellationToken cancellationToken)
     {
         var store = ProductStore();
         if (product.Id is not { } id)

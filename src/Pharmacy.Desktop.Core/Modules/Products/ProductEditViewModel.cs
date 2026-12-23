@@ -1,4 +1,5 @@
 using System.Globalization;
+using Pharmacy.Desktop.Core.Data;
 using Pharmacy.Desktop.Core.Infrastructure;
 using Pharmacy.Desktop.Core.Localization;
 
@@ -12,6 +13,7 @@ namespace Pharmacy.Desktop.Core.Modules.Products;
 public sealed class ProductEditViewModel : ObservableObject
 {
     private readonly IApiClient _apiClient;
+    private readonly ProductGateway? _gateway;
     private readonly Loc _loc;
     private readonly Guid _id;
     private readonly int _rowVersion;
@@ -36,9 +38,11 @@ public sealed class ProductEditViewModel : ObservableObject
     private string? _unitsError;
     private bool _isBusy;
 
-    public ProductEditViewModel(IApiClient apiClient, Loc loc, ProductEditDto product)
+    public ProductEditViewModel(IApiClient apiClient, Loc loc, ProductEditDto product,
+        ProductGateway? gateway = null)
     {
         _apiClient = apiClient;
+        _gateway = gateway;
         _loc = loc;
         _id = product.Id;
         _rowVersion = product.RowVersion;
@@ -363,7 +367,11 @@ public sealed class ProductEditViewModel : ObservableObject
                 RequiresPriceReason ? PriceChangeReason.Trim() : null,
                 Blank(DefaultLocationCode));
 
-            var result = await _apiClient.SaveProductAsync(write, CancellationToken.None);
+            // The database answers this when the terminal has one; the server is only the fallback for a
+            // copy that still points at one.
+            var result = _gateway is null
+                ? await _apiClient.SaveProductAsync(write, CancellationToken.None)
+                : await _gateway.SaveAsync(write, CancellationToken.None);
             if (!result.IsSuccess || result.Value is null)
             {
                 if (string.Equals(result.Error?.Code, "DUPLICATE_SKU", StringComparison.OrdinalIgnoreCase))
