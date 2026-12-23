@@ -329,3 +329,54 @@ BEGIN
             'WALLET', v_user, 'POSTED');
   END IF;
 END $$;
+
+-- The six basic data screens - companies, categories, shelves, doctors, couriers and payment accounts - were
+-- photographed blank for as long as they were photographed at all: nothing ever seeded a row in any of their
+-- tables, so the frames passed with an empty grid. The counts here are the counts the capture asserts, so a
+-- change to this block is a change to what the frames prove.
+INSERT INTO manufacturers (name, name_ar, country)
+SELECT v.name, v.name_ar, v.country
+FROM (VALUES ('Nile Pharma', 'النيل فارما', 'EG'),
+             ('Eva Pharma', 'إيفا فارما', 'EG'),
+             ('Sanofi Egypt', 'سانوفي مصر', 'FR')) AS v(name, name_ar, country)
+WHERE NOT EXISTS (SELECT 1 FROM manufacturers m WHERE m.name = v.name);
+
+INSERT INTO categories (name_en, name_ar)
+SELECT v.name_en, v.name_ar
+FROM (VALUES ('Analgesics', 'مسكنات'),
+             ('Antibiotics', 'مضادات حيوية'),
+             ('Vitamins', 'فيتامينات')) AS v(name_en, name_ar)
+WHERE NOT EXISTS (SELECT 1 FROM categories c WHERE c.name_en = v.name_en AND c.parent_id IS NULL);
+
+INSERT INTO storage_locations (branch_id, location_code, zone, cabinet, shelf, bin, description)
+SELECT b.id, v.location_code, v.zone, v.cabinet, v.shelf, v.bin, v.description
+FROM (SELECT id FROM branches WHERE is_active ORDER BY name_en LIMIT 1) b
+CROSS JOIN (VALUES ('Z1-C01-S1-B1', 'Z1', 'C01', 'S1', 'B1', 'Front counter shelf'),
+                   ('Z1-C02-S1-B1', 'Z1', 'C02', 'S1', 'B1', 'Cold chain cabinet'),
+                   ('Z2-C01-S2-B3', 'Z2', 'C01', 'S2', 'B3', 'Back store, controlled cupboard')) AS
+    v(location_code, zone, cabinet, shelf, bin, description)
+WHERE NOT EXISTS (SELECT 1 FROM storage_locations l
+                  WHERE l.branch_id = b.id AND l.location_code = v.location_code);
+
+INSERT INTO doctors (branch_id, full_name, clinic, phone, license)
+SELECT b.id, v.full_name, v.clinic, v.phone, v.license
+FROM (SELECT id FROM branches WHERE is_active ORDER BY name_en LIMIT 1) b
+CROSS JOIN (VALUES ('Dr. Hany Farouk', 'Al Shifa Clinic, Dokki', '01001112223', 'EG-PH-4471'),
+                   ('Dr. Mona Selim', 'Nile Medical Centre, Mohandessin', '01122223334', 'EG-PH-5512')) AS
+    v(full_name, clinic, phone, license)
+WHERE NOT EXISTS (SELECT 1 FROM doctors d WHERE d.branch_id = b.id AND d.full_name = v.full_name);
+
+INSERT INTO couriers (branch_id, full_name, phone)
+SELECT b.id, v.full_name, v.phone
+FROM (SELECT id FROM branches WHERE is_active ORDER BY name_en LIMIT 1) b
+CROSS JOIN (VALUES ('Hossam Fathy', '01223334445'),
+                   ('Karim Adel', '01555667778')) AS v(full_name, phone)
+WHERE NOT EXISTS (SELECT 1 FROM couriers c WHERE c.branch_id = b.id AND c.phone = v.phone);
+
+INSERT INTO payment_accounts (branch_id, name, kind, account_number, holder_name)
+SELECT b.id, v.name, v.kind, v.account_number, v.holder_name
+FROM (SELECT id FROM branches WHERE is_active ORDER BY name_en LIMIT 1) b
+CROSS JOIN (VALUES ('InstaPay - Al Amal Pharmacy', 'WALLET', '01001234567', 'Al Amal Pharmacy'),
+                   ('NBE current account', 'BANK', 'EG380003000123456789012345', 'Al Amal Pharmacy')) AS
+    v(name, kind, account_number, holder_name)
+WHERE NOT EXISTS (SELECT 1 FROM payment_accounts p WHERE p.branch_id = b.id AND p.name = v.name);
