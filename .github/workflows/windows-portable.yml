@@ -317,10 +317,13 @@ jobs:
           Write-Host "sales in the database before the backup: $before"
           if ($before -lt 1) { throw 'there was no sale to back up' }
 
+          # The copy keeps the shape of what it copies: the data folder inside the backup keeps the name it
+          # has in the home folder, so putting it back is copying one folder to one place, not a guess about
+          # which files belong in which directory.
           $backup = Join-Path $PWD 'backup-of-data'
           if (Test-Path $backup) { Remove-Item $backup -Recurse -Force }
           New-Item -ItemType Directory -Force -Path $backup | Out-Null
-          Copy-Item (Join-Path $data '*') $backup -Recurse -Force
+          Copy-Item $data $backup -Recurse -Force
           Copy-Item (Join-Path $root 'engine.json') $backup -Force
           Copy-Item (Join-Path $root 'pg-superuser.txt') $backup -Force
           $size = [math]::Round(((Get-ChildItem $backup -Recurse -File | Measure-Object Length -Sum).Sum / 1MB), 1)
@@ -347,9 +350,17 @@ jobs:
           Write-Host "sales after the sale that the backup does not have: $afterSale"
           if ($afterSale -le $before) { throw "the sale never reached the database: $before before, $afterSale after" }
 
-          # The restore, the way the guide says: program closed, put the copied folder back.
+          # The restore, the way the guide says: program closed, put the copied folder back. The folder is
+          # removed and then created again before anything is copied into it: a restore that removes the
+          # thing it restores and never puts it back leaves the pharmacist with nothing at all.
           Remove-Item $data -Recurse -Force
-          Copy-Item (Join-Path $backup '*') $root -Recurse -Force
+          Copy-Item (Join-Path $backup 'data') $data -Recurse -Force
+          Copy-Item (Join-Path $backup 'engine.json') $root -Force
+          Copy-Item (Join-Path $backup 'pg-superuser.txt') $root -Force
+          if (-not (Test-Path (Join-Path $data 'PG_VERSION'))) {
+            throw "the restore left no database in $data"
+          }
+          Write-Host "the restore put $((Get-ChildItem $data -Recurse -File).Count) files back in $data"
 
           Start-Cluster
           $restored = Get-SaleCount

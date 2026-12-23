@@ -9,6 +9,41 @@ public sealed class EfCatalogueRepository(PmsDbContext db) : ICatalogueRepositor
 {
     public const string CodePrefix = "MED-";
 
+    /// <summary>
+    /// Sets the level the shortage list watches. Editing an item's figures is medicines.edit, asked of the roles
+    /// table here because the write is the only place that can refuse it.
+    /// </summary>
+    public async Task<MinimumStockResult> SetMinimumStockAsync(Guid productId, decimal minimum, Guid userId,
+        CancellationToken cancellationToken = default)
+    {
+        if (!await InProcessPermissions.HasAsync(db, userId, InProcessPermissions.MedicinesEdit, cancellationToken))
+        {
+            return MinimumStockResult.Fail("FORBIDDEN", "Setting an item's minimum stock needs the medicines.edit permission.", 403);
+        }
+
+        if (minimum < 0m)
+        {
+            return MinimumStockResult.Fail("INVALID_REQUEST", "A minimum stock cannot be negative.", 400);
+        }
+
+        var touched = await db.Database.ExecuteSqlInterpolatedAsync($"""
+            UPDATE medicines
+            SET minimum_stock = {minimum}, row_version = row_version + 1, updated_at = NOW()
+            WHERE id = {productId}
+            """, cancellationToken);
+
+        if (touched == 0)
+        {
+            return MinimumStockResult.Fail("NOT_FOUND", "No item exists with this identifier.", 404);
+        }
+
+        var rowVersion = await db.Database.SqlQuery<int>($"""
+            SELECT row_version AS "Value" FROM medicines WHERE id = {productId}
+            """).SingleAsync(cancellationToken);
+
+        return new MinimumStockResult(true, minimum, rowVersion);
+    }
+
     public Task<string> NextProductCodeAsync(CancellationToken cancellationToken) =>
         NextCodeAsync(CodePrefix, cancellationToken);
 
