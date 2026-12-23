@@ -56,7 +56,7 @@ public sealed class SaleWithoutServerTests
         Assert.False(await viewModel.PayAsync());
 
         Assert.Empty(store.Sales);
-        Assert.Contains("stock", viewModel.StatusMessage, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("does not hold", viewModel.StatusMessage, StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>
