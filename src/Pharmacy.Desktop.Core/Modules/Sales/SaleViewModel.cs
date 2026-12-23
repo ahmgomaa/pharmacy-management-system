@@ -6,7 +6,6 @@ using Pharmacy.Desktop.Core.Infrastructure;
 using Pharmacy.Desktop.Core.Localization;
 using CairoTime = Pharmacy.Domain.Rules.CairoTime;
 using ExpiryDatePolicy = Pharmacy.Domain.Rules.ExpiryDatePolicy;
-using Pharmacy.Domain.Rules;
 
 namespace Pharmacy.Desktop.Core.Modules.Sales;
 
