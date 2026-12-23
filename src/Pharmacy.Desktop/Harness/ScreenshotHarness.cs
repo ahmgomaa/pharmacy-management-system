@@ -2228,6 +2228,13 @@ public static class ScreenshotHarness
     /// names are checked against these frames instead of against prose, and a path the program does not have
     /// is exactly what they are for. A drop-down is a popup and a render of the window leaves it out, so each
     /// frame is a screen capture of the window with that menu open.
+    ///
+    /// Two things this had wrong. The capture was the whole desktop, taskbar and clock included, so the same
+    /// frame came out different on every run and could not be compared with the last one - and comparison is
+    /// half of what these frames are for. It is now cut to the window's own rectangle inside the work area, so
+    /// the taskbar and its clock are not in the picture. And a menu is now asserted before it is photographed:
+    /// every top-level menu has to list at least one item, and the list is written down beside the frames, so a
+    /// menu that opens empty is a failed frame rather than a picture of a menu with nothing in it.
     /// </summary>
     private static void CaptureMenuBar(Loc loc, UserSession session, IApiClient apiClient, string directory)
     {
@@ -2273,10 +2280,41 @@ public static class ScreenshotHarness
                 window.UpdateLayout();
                 PumpDispatcher();
 
-                using (var bitmap = new System.Drawing.Bitmap(width, height))
+                // The menu has to list something: a top-level menu that opens empty is a placeholder, and the
+                // frame would otherwise be a picture of nothing being photographed as a menu.
+                var entries = item.Items.OfType<System.Windows.Controls.MenuItem>()
+                    .Select(child => child.Header?.ToString() ?? string.Empty)
+                    .Where(text => text.Length > 0)
+                    .ToList();
+                if (entries.Count == 0)
+                {
+                    RecordFailure(Path.ChangeExtension(Path.Combine(directory, frame), ".txt"),
+                        new InvalidOperationException(
+                            "The " + (header.Length == 0 ? "menu" : header) + " menu lists no item, so the frame "
+                            + "would photograph a menu with nothing in it."));
+                }
+                else
+                {
+                    // Beside the frames, not among them: the workflow reads every .txt in the frames folder as
+                    // a screen that failed, which is how the day close's printed sheet once turned a green run
+                    // red. The list lives in its own folder for the same reason.
+                    var menus = Path.Combine(directory, "menu");
+                    Directory.CreateDirectory(menus);
+                    File.AppendAllText(Path.Combine(menus, "08-menus.txt"),
+                        (header.Length == 0 ? "(unnamed)" : header) + ": " + string.Join(" | ", entries)
+                        + Environment.NewLine);
+                }
+
+                // The window's own rectangle, kept inside the screen's work area: a capture of the desktop
+                // carries the taskbar and its clock, and a frame with a clock in it cannot be compared with the
+                // same frame from another run.
+                var workArea = System.Windows.SystemParameters.WorkArea;
+                var captureWidth = (int)Math.Max(1, Math.Min(width, workArea.Right - left));
+                var captureHeight = (int)Math.Max(1, Math.Min(height, workArea.Bottom - top));
+                using (var bitmap = new System.Drawing.Bitmap(captureWidth, captureHeight))
                 using (var graphics = System.Drawing.Graphics.FromImage(bitmap))
                 {
-                    graphics.CopyFromScreen(left, top, 0, 0, new System.Drawing.Size(width, height));
+                    graphics.CopyFromScreen(left, top, 0, 0, new System.Drawing.Size(captureWidth, captureHeight));
                     bitmap.Save(Path.Combine(directory, frame), System.Drawing.Imaging.ImageFormat.Png);
                 }
 
