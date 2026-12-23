@@ -14,14 +14,16 @@ namespace Pharmacy.Desktop.Core.Modules.Inventory;
 public sealed class ConsumptionRatesViewModel : ObservableObject
 {
     private readonly IApiClient _apiClient;
+    private readonly CatalogueGateway? _catalogue;
     private readonly Loc _loc;
     private string _search = string.Empty;
     private string? _statusMessage;
     private bool _isBusy;
 
-    public ConsumptionRatesViewModel(IApiClient apiClient, Loc loc)
+    public ConsumptionRatesViewModel(IApiClient apiClient, Loc loc, CatalogueGateway? catalogue = null)
     {
         _apiClient = apiClient;
+        _catalogue = catalogue;
         _loc = loc;
         Rows = new ObservableCollection<ConsumptionRateRow>();
         RefreshCommand = new AsyncRelayCommand(LoadAsync);
@@ -83,8 +85,23 @@ public sealed class ConsumptionRatesViewModel : ObservableObject
         {
             Rows.Clear();
 
-            var result = await _apiClient.GetConsumptionAsync(
-                string.IsNullOrWhiteSpace(Search) ? null : Search.Trim(), true, CancellationToken.None);
+            var term = string.IsNullOrWhiteSpace(Search) ? null : Search.Trim();
+
+            // The terminal's own database first, the same way the products list and the customer directory read
+            // it. A pharmacy's rate is computed from its own sale lines, and a screen that only answers when a
+            // server is running is a screen that shows nothing on the install that needs it.
+            IReadOnlyList<ConsumptionDto>? local = null;
+            if (_catalogue is { } catalogue && catalogue.BranchId is { } branchId
+                && await catalogue.GetConsumptionAsync(branchId, term, 200, CancellationToken.None) is { } rows)
+            {
+                local = rows.Select(row => new ConsumptionDto(row.ProductId, row.Sku, row.NameAr, row.NameEn,
+                    row.Units30, row.Units90, row.PerDay30, row.PerDay90, row.LastSaleDate, row.OnHand,
+                    row.Sold30, row.Returned30)).ToList();
+            }
+
+            var result = local is not null
+                ? ApiResult<IReadOnlyList<ConsumptionDto>>.Ok(local, 200)
+                : await _apiClient.GetConsumptionAsync(term, true, CancellationToken.None);
 
             if (!result.IsSuccess || result.Value is null)
             {
