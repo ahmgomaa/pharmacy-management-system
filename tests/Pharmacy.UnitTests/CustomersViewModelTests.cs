@@ -1,3 +1,4 @@
+using Pharmacy.Application.Abstractions;
 using Pharmacy.Desktop.Core.Infrastructure;
 using Pharmacy.Desktop.Core.Localization;
 using Pharmacy.Desktop.Core.Modules.Customers;
@@ -13,11 +14,17 @@ public sealed class CustomersViewModelTests
         return new CustomersViewModel(new DemoApiClient(), loc);
     }
 
-    private static CustomerEditViewModel CreateEditor(CustomerDto? customer = null)
+    /// <summary>
+    /// An editor wired the way the screen is: its save goes to the terminal's own store, not to a server.
+    /// </summary>
+    private static CustomerEditViewModel CreateEditor(CustomerDto? customer = null, FakeCustomers? store = null)
     {
         var loc = new Loc();
         loc.SetLanguage(false);
-        return new CustomerEditViewModel(new DemoApiClient(), loc, customer);
+        var client = new DemoApiClient();
+        var gateway = new Pharmacy.Desktop.Core.Data.CustomerGateway(client, () => store ?? new FakeCustomers(),
+            new Pharmacy.Desktop.Core.Data.SessionContext { UserId = Guid.NewGuid(), BranchId = Guid.NewGuid() });
+        return new CustomerEditViewModel(client, loc, customer, null, gateway);
     }
 
     /// <summary>A client that always fails, so a test can see what a failed load does to the screen.</summary>
@@ -55,8 +62,11 @@ public sealed class CustomersViewModelTests
     {
         var loc = new Loc();
         loc.SetLanguage(false);
-        var client = new SlowSaveClient();
-        var editor = new CustomerEditViewModel(client, loc);
+        var client = new DemoApiClient();
+        var store = new SlowCustomerStore();
+        var gateway = new Pharmacy.Desktop.Core.Data.CustomerGateway(client, () => store,
+            new Pharmacy.Desktop.Core.Data.SessionContext { UserId = Guid.NewGuid(), BranchId = Guid.NewGuid() });
+        var editor = new CustomerEditViewModel(client, loc, null, null, gateway);
         editor.Name = "Mona Salah";
 
         var first = editor.SaveAsync();
@@ -64,9 +74,23 @@ public sealed class CustomersViewModelTests
 
         Assert.False(second);
 
-        client.Pending.SetResult(ApiResult<CustomerDto>.Ok(
-            new CustomerDto(Guid.NewGuid(), "CUS-001", "Mona Salah", "01000000000", null, 0m, true, 1), 201));
+        store.Pending.SetResult(CustomerSaveResult.Ok(
+            new CustomerSaved(Guid.NewGuid(), "CUS-001", "Mona Salah", "01000000000", null, 0m, true, 1, false)));
         Assert.True(await first, editor.StatusMessage);
+    }
+
+    /// <summary>A store whose save does not come back until the test says so.</summary>
+    private sealed class SlowCustomerStore : ICustomerWriteRepository
+    {
+        public TaskCompletionSource<CustomerSaveResult> Pending { get; } =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public Task<CustomerSaveResult> SaveAsync(CustomerSaveRequest request, Guid userId,
+            CancellationToken cancellationToken = default) => Pending.Task;
+
+        public Task<CustomerReceiptResult> TakePaymentAsync(CustomerReceiptRequest request,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(CustomerReceiptResult.Fail("NOT_USED", "Not used by this test.", 400));
     }
 
     [Fact]
@@ -259,16 +283,22 @@ public sealed class CustomersViewModelTests
         var loc = new Loc();
         loc.SetLanguage(false);
         var existing = (await client.GetCustomersAsync(null, CancellationToken.None)).Value![0];
-        var editor = new CustomerEditViewModel(client, loc, existing)
+        // The terminal holds the row the editor loaded, so the save lands on the version it was given.
+        var store = new FakeCustomers();
+        var row = store.Seed(existing.CustomerCode, existing.FullName);
+        var loaded = new CustomerDto(row.Id, row.CustomerCode, row.FullName, null, null, 0m, true, row.RowVersion);
+        var gateway = new Pharmacy.Desktop.Core.Data.CustomerGateway(client, () => store,
+            new Pharmacy.Desktop.Core.Data.SessionContext { UserId = Guid.NewGuid(), BranchId = Guid.NewGuid() });
+        var editor = new CustomerEditViewModel(client, loc, loaded, null, gateway)
         {
             Name = "New Name",
             CreditLimit = 900m
         };
 
         Assert.True(await editor.SaveAsync());
-        Assert.Equal(existing.CustomerCode, editor.Code);
+        Assert.Equal(loaded.CustomerCode, editor.Code);
         Assert.Equal("New Name", editor.Name);
-        Assert.Equal(existing.RowVersion + 1, editor.RowVersion);
+        Assert.Equal(loaded.RowVersion + 1, editor.RowVersion);
     }
 
     [Fact]

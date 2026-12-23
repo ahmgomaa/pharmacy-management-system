@@ -1541,6 +1541,46 @@ public static class ScreenshotHarness
         var dialog = new CustomerDialog { DataContext = dialogEditor };
         Render(dialog, 640, 430, Path.Combine(directory, "10-customer-dialog-en.png"));
 
+        // The customer saved on this terminal rather than on a server: the code in the frame is the one the
+        // terminal issued, and the dialog is showing the row it now holds. A mode with no database behind it
+        // has nothing to save into, so it says so in the timings rather than photographing a refusal as if it
+        // were a save.
+        if (await AppHost.Database.CanConnectAsync())
+        {
+            var customerGateway = new Pharmacy.Desktop.Core.Data.CustomerGateway(apiClient,
+                () => new Pharmacy.Infrastructure.Persistence.EfCustomerWriteRepository(AppHost.Database.CreateContext()),
+                AppHost.Session);
+            var savedEditor = new CustomerEditViewModel(apiClient, loc, null, null, customerGateway)
+            {
+                Name = "Nour El Din",
+                Phone = "01234567890",
+                Address = "Giza, Mohandessin",
+                CreditLimit = 750m
+            };
+            var savedDialog = new CustomerDialog { DataContext = savedEditor };
+            await RenderAsync(savedDialog, 640, 430, Path.Combine(directory, "10b-customer-saved-en.png"), async () =>
+            {
+                if (!await savedEditor.SaveAsync())
+                {
+                    throw new InvalidOperationException(
+                        "The customer was not saved on the terminal. The screen says: " +
+                        (savedEditor.StatusMessage ?? "(nothing)"));
+                }
+
+                if (string.IsNullOrWhiteSpace(savedEditor.Code))
+                {
+                    throw new InvalidOperationException("The terminal saved the customer without issuing a code.");
+                }
+
+                Console.WriteLine("customer saved: " + savedEditor.Code + " " + savedEditor.Name);
+            });
+        }
+        else
+        {
+            File.AppendAllText(Path.Combine(directory, "timings.log"),
+                "10b-customer-saved-en.png\tskipped, no database behind this mode" + Environment.NewLine);
+        }
+
         // The blank New product editor, opened the way the rail opens it: with the code the catalogue
         // hands out next. The harness has no database, so a fixed code stands in for it here.
         var newProductEditor = ProductEditViewModel.ForNew(apiClient, loc, "MED-0013");
