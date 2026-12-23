@@ -34,8 +34,12 @@ public sealed record CustomerSaveResult(bool Success, CustomerSaved? Customer, s
     public static CustomerSaveResult Ok(CustomerSaved customer) => new(true, customer);
 }
 
+/// <summary>
+/// One receipt. The request id is minted by the caller for one attempt and repeated when that attempt is
+/// retried, so a lost response cannot take the money twice.
+/// </summary>
 public sealed record CustomerReceiptRequest(Guid CustomerId, decimal Amount, string Method, Guid BranchId,
-    Guid UserId, string? Reference = null, string? Notes = null);
+    Guid UserId, string? Reference = null, string? Notes = null, Guid? RequestId = null);
 
 public sealed record CustomerReceiptResult(bool Success, Guid PaymentId, string PaymentNumber, Guid CustomerId,
     string CustomerName, decimal Amount, string Method, decimal BalanceBefore, decimal BalanceAfter, Guid? ShiftId,

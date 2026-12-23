@@ -12,9 +12,13 @@ namespace Pharmacy.UnitTests;
 /// carries the rules the Ef implementation carries - a code issued once, a row version that means what it says,
 /// and a payment that cannot exceed what the customer owes.
 ///
+/// It carries the receipt's own guards: a retry carrying the id of an attempt already written answers with that
+/// receipt instead of taking the money twice, cash needs an open shift, and the drawer movement is written.
+///
 /// What this fake deliberately does not enforce: the customers.manage and finance.manage_payments permissions,
-/// the branch scope, the drawer movement and shift state a cash payment writes, and the receipt number's
-/// per-branch sequence. Those live in EfCustomerWriteRepository and are proved by the API's own tests.
+/// the receipt number's per-branch sequence, and the database's unique index over a receipt's shape. Those live
+/// in EfCustomerWriteRepository and the migration; a fake that pretended to have them would pass while the real
+/// guard was gone.
 /// </summary>
 public sealed class CustomerWithoutServerTests
 {
@@ -136,6 +140,79 @@ public sealed class CustomerWithoutServerTests
     }
 
     /// <summary>
+    /// A press whose answer was lost is pressed again. The same request id must answer with the receipt already
+    /// written, not take the money twice and double the drawer.
+    /// </summary>
+    [Fact]
+    public async Task A_retry_with_the_same_request_id_returns_the_receipt_already_written()
+    {
+        var store = new FakeCustomers();
+        var customer = store.Seed("CUS-00001", "Mona Adel", owes: 320m);
+        var requestId = Guid.NewGuid();
+
+        var first = await store.TakePaymentAsync(new CustomerReceiptRequest(customer.Id, 100m, "CASH",
+            Guid.NewGuid(), Guid.NewGuid(), RequestId: requestId));
+        var retry = await store.TakePaymentAsync(new CustomerReceiptRequest(customer.Id, 100m, "CASH",
+            Guid.NewGuid(), Guid.NewGuid(), RequestId: requestId));
+
+        Assert.True(first.Success, first.ErrorMessage);
+        Assert.True(retry.Success, retry.ErrorMessage);
+        Assert.Equal(first.PaymentId, retry.PaymentId);
+        Assert.Equal(first.PaymentNumber, retry.PaymentNumber);
+        Assert.Single(store.Ledger);
+        Assert.Single(store.Drawer);
+        Assert.Equal(220m, store.Customers[customer.Id].Owes);
+    }
+
+    [Fact]
+    public async Task A_cash_receipt_with_no_open_shift_is_refused_and_writes_nothing()
+    {
+        var store = new FakeCustomers { OpenShiftId = null };
+        var customer = store.Seed("CUS-00001", "Mona Adel", owes: 320m);
+
+        var result = await store.TakePaymentAsync(new CustomerReceiptRequest(customer.Id, 100m, "CASH",
+            Guid.NewGuid(), Guid.NewGuid()));
+
+        Assert.False(result.Success);
+        Assert.Equal("NO_OPEN_SHIFT", result.ErrorCode);
+        Assert.Empty(store.Ledger);
+        Assert.Empty(store.Drawer);
+        Assert.Equal(320m, store.Customers[customer.Id].Owes);
+    }
+
+    [Fact]
+    public async Task A_cash_receipt_puts_the_money_in_the_open_shifts_drawer()
+    {
+        var store = new FakeCustomers();
+        var shift = store.OpenShiftId!.Value;
+        var customer = store.Seed("CUS-00001", "Mona Adel", owes: 320m);
+
+        var result = await store.TakePaymentAsync(new CustomerReceiptRequest(customer.Id, 100m, "CASH",
+            Guid.NewGuid(), Guid.NewGuid()));
+
+        Assert.True(result.Success, result.ErrorMessage);
+        var movement = Assert.Single(store.Drawer);
+        Assert.Equal(shift, movement.ShiftId);
+        Assert.Equal(100m, movement.Amount);
+        Assert.Equal(result.PaymentNumber, movement.Reference);
+    }
+
+    [Fact]
+    public async Task A_receipt_with_no_user_or_branch_is_refused_the_way_the_controller_refused_it()
+    {
+        var store = new FakeCustomers();
+        var customer = store.Seed("CUS-00001", "Mona Adel", owes: 320m);
+
+        var result = await store.TakePaymentAsync(new CustomerReceiptRequest(customer.Id, 100m, "CASH",
+            Guid.Empty, Guid.Empty));
+
+        Assert.False(result.Success);
+        Assert.Equal("NOT_ALLOWED", result.ErrorCode);
+        Assert.Equal(401, result.StatusCode);
+        Assert.Empty(store.Ledger);
+    }
+
+    /// <summary>
     /// The rule the till learned the hard way: a terminal with no database does not post to a server instead.
     /// The screen says nothing was saved, rather than a customer landing where this shop cannot read it.
     /// </summary>
@@ -174,9 +251,18 @@ public sealed class FakeCustomers : ICustomerWriteRepository
 
     public sealed record LedgerLine(Guid CustomerId, decimal Debit, decimal Credit, decimal BalanceAfter);
 
+    public sealed record DrawerMovement(Guid ShiftId, decimal Amount, string Reference);
+
     public Dictionary<Guid, Row> Customers { get; } = new();
     public List<LedgerLine> Ledger { get; } = new();
     public List<string> ReceiptNumbers { get; } = new();
+    public List<DrawerMovement> Drawer { get; } = new();
+
+    /// <summary>The shift a cash receipt is written into; null means nobody has opened one.</summary>
+    public Guid? OpenShiftId { get; set; } = Guid.NewGuid();
+
+    /// <summary>The receipts already written, by request id, so a retry answers with the first one.</summary>
+    private readonly Dictionary<Guid, CustomerReceiptResult> _byRequest = new();
 
     public string LastReceiptNumber => ReceiptNumbers.Count == 0 ? string.Empty : ReceiptNumbers[^1];
 
@@ -239,7 +325,10 @@ public sealed class FakeCustomers : ICustomerWriteRepository
                 "No customer exists with this identifier.", 404));
         }
 
-        if (request.RowVersion is not null && request.RowVersion != row.RowVersion)
+        // The version is read from the stored row, the way the UPDATE's WHERE clause reads it. A fake that
+        // trusted the version it was handed would stay green if the real UPDATE lost its guard.
+        var storedVersion = Customers[id].RowVersion;
+        if (request.RowVersion is not null && request.RowVersion != storedVersion)
         {
             return Task.FromResult(CustomerSaveResult.Fail("ROW_VERSION_CONFLICT",
                 "The customer changed since it was loaded.", 409));
@@ -257,6 +346,19 @@ public sealed class FakeCustomers : ICustomerWriteRepository
     public Task<CustomerReceiptResult> TakePaymentAsync(CustomerReceiptRequest request,
         CancellationToken cancellationToken = default)
     {
+        if (request.UserId == Guid.Empty || request.BranchId == Guid.Empty)
+        {
+            return Task.FromResult(CustomerReceiptResult.Fail("NOT_ALLOWED",
+                "A signed-in user and a branch are required.", 401));
+        }
+
+        // A retry carrying the id of an attempt already written answers with that receipt rather than writing
+        // a second payment, ledger line and drawer movement.
+        if (request.RequestId is { } requestId && _byRequest.TryGetValue(requestId, out var already))
+        {
+            return Task.FromResult(already);
+        }
+
         if (request.Amount <= 0m)
         {
             return Task.FromResult(CustomerReceiptResult.Fail("INVALID_REQUEST",
@@ -288,13 +390,34 @@ public sealed class FakeCustomers : ICustomerWriteRepository
                 $"The customer owes {row.Owes:0.00}; the payment is larger than that.", 409));
         }
 
+        // Cash goes into a drawer, and a drawer belongs to an open shift: without one the money has nowhere to
+        // be counted at closing, so the receipt is refused rather than written into nothing.
+        if (method == "CASH" && OpenShiftId is null)
+        {
+            return Task.FromResult(CustomerReceiptResult.Fail("NO_OPEN_SHIFT",
+                "No shift is open for this branch.", 409));
+        }
+
         row.Owes -= request.Amount;
         Ledger.Add(new LedgerLine(row.Id, 0m, request.Amount, row.Owes));
         var number = "RCP-BR-" + DateTime.UtcNow.Year + "-" + (ReceiptNumbers.Count + 1).ToString("D6");
         ReceiptNumbers.Add(number);
 
-        return Task.FromResult(new CustomerReceiptResult(true, Guid.NewGuid(), number, row.Id, row.FullName,
-            request.Amount, method, row.Owes + request.Amount, row.Owes, null));
+        if (method == "CASH" && OpenShiftId is { } shiftId)
+        {
+            Drawer.Add(new DrawerMovement(shiftId, request.Amount, number));
+        }
+
+        var receipt = new CustomerReceiptResult(true, Guid.NewGuid(), number, row.Id, row.FullName,
+            request.Amount, method, row.Owes + request.Amount, row.Owes,
+            method == "CASH" ? OpenShiftId : null);
+
+        if (request.RequestId is { } id)
+        {
+            _byRequest[id] = receipt;
+        }
+
+        return Task.FromResult(receipt);
     }
 
     private string NextCode()
