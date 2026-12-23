@@ -281,3 +281,51 @@ BEGIN
     VALUES (v_customer, v_branch, now() - interval '3 days', 'RECEIPT', gen_random_uuid(), 0, 120, 380);
   END IF;
 END $$;
+
+-- The expense screen reads categories and booked spending. Without them the frame shows an empty grid and
+-- "no expenses in this range", which reads like a fact about the pharmacy rather than a frame with nothing
+-- in it. One category per source, and three expenses inside the screen's default thirty day window.
+INSERT INTO expense_categories (name_en, name_ar)
+SELECT v.name_en, v.name_ar
+FROM (VALUES ('Cleaning and supplies', 'نظافة ومستلزمات'),
+             ('Utilities', 'مرافق'),
+             ('Delivery', 'توصيل'),
+             ('Rent', 'إيجار')) AS v(name_en, name_ar)
+WHERE NOT EXISTS (SELECT 1 FROM expense_categories c WHERE c.name_en = v.name_en);
+
+DO $$
+DECLARE
+  v_branch uuid; v_user uuid; v_container uuid; v_category uuid;
+BEGIN
+  SELECT id INTO v_branch FROM branches WHERE is_active ORDER BY name_en LIMIT 1;
+  SELECT id INTO v_user FROM users ORDER BY created_at LIMIT 1;
+  SELECT id INTO v_container FROM cash_containers WHERE branch_id = v_branch ORDER BY name_en LIMIT 1;
+  IF v_branch IS NULL OR v_user IS NULL THEN
+    RAISE NOTICE 'expenses skipped: no branch or no user to book them against';
+    RETURN;
+  END IF;
+
+  SELECT id INTO v_category FROM expense_categories WHERE name_en = 'Cleaning and supplies';
+  IF v_category IS NOT NULL AND NOT EXISTS (SELECT 1 FROM expenses WHERE expense_number = 'EXP-SEED-1') THEN
+    INSERT INTO expenses (branch_id, category_id, expense_number, description, amount, expense_date,
+                          payment_method, cash_container_id, created_by, status)
+    VALUES (v_branch, v_category, 'EXP-SEED-1', 'Packaging bags and receipt rolls', 35.00, CURRENT_DATE - 1,
+            'CASH', v_container, v_user, 'POSTED');
+  END IF;
+
+  SELECT id INTO v_category FROM expense_categories WHERE name_en = 'Utilities';
+  IF v_category IS NOT NULL AND NOT EXISTS (SELECT 1 FROM expenses WHERE expense_number = 'EXP-SEED-2') THEN
+    INSERT INTO expenses (branch_id, category_id, expense_number, description, amount, expense_date,
+                          payment_method, created_by, status)
+    VALUES (v_branch, v_category, 'EXP-SEED-2', 'Electricity meter top-up', 260.00, CURRENT_DATE - 4,
+            'INSTAPAY', v_user, 'POSTED');
+  END IF;
+
+  SELECT id INTO v_category FROM expense_categories WHERE name_en = 'Delivery';
+  IF v_category IS NOT NULL AND NOT EXISTS (SELECT 1 FROM expenses WHERE expense_number = 'EXP-SEED-3') THEN
+    INSERT INTO expenses (branch_id, category_id, expense_number, description, amount, expense_date,
+                          payment_method, created_by, status)
+    VALUES (v_branch, v_category, 'EXP-SEED-3', 'Motorbike delivery for three orders', 45.00, CURRENT_DATE - 6,
+            'WALLET', v_user, 'POSTED');
+  END IF;
+END $$;

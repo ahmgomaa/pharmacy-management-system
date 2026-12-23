@@ -43,6 +43,10 @@ public static class ModuleRegistry
 
         // The catalogue reads - the products list, the product editor, the customer directory - go to the
         // terminal's own database. One factory, so every screen that reads the catalogue reads it the same way.
+        Pharmacy.Desktop.Core.Data.ExpensesGateway ExpensesGateway() => new(
+            () => new Pharmacy.Infrastructure.Persistence.EfExpenseReadRepository(AppHost.Database.CreateContext()),
+            AppHost.Session);
+
         Pharmacy.Desktop.Core.Data.CatalogueGateway CatalogueGateway() => new(
             () => new Pharmacy.Infrastructure.Persistence.EfCatalogueRepository(AppHost.Database.CreateContext()),
             AppHost.Session);
@@ -178,7 +182,7 @@ public static class ModuleRegistry
         navigation.Register(new ScreenDefinition("finance.cash", "menu.cash",
             () => new CashMovementsView { DataContext = new CashMovementsViewModel(apiClient, loc, ShiftGateway()) }));
         navigation.Register(new ScreenDefinition("finance.expenses", "menu.expenses",
-            () => new ExpensesView { DataContext = new ExpensesViewModel(apiClient, loc) }));
+            () => new ExpensesView { DataContext = new ExpensesViewModel(apiClient, loc, null, ExpensesGateway()) }));
         navigation.Register(new ScreenDefinition("dashboard.home", "menu.dashboard",
             () => new DashboardView
             {

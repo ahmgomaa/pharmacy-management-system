@@ -1024,6 +1024,15 @@ public static class ScreenshotHarness
             if (expenseNavigation.CurrentContent is ExpensesView { DataContext: ExpensesViewModel expenses })
             {
                 await expenses.LoadAsync();
+
+                // An empty expenses grid photographs as "no expenses in this range", which reads like a fact
+                // about the pharmacy rather than a frame with nothing in it. The catalogue seeds expenses, so
+                // an empty grid here means the read is wrong, and it has to say so by name.
+                if (expenses.Expenses.Count == 0)
+                {
+                    throw new InvalidOperationException(
+                        "17-expenses: the expense grid came back empty against a catalogue that seeds expenses.");
+                }
             }
 
             await Task.Delay(100);
