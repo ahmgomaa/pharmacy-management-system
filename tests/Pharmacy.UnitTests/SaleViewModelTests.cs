@@ -29,6 +29,7 @@ public sealed class SaleViewModelTests
         var session = new SessionContext { UserId = Guid.NewGuid(), BranchId = Guid.NewGuid() };
         var store = FakeTerminal.WithOneProduct();
         store.AddProduct("RX-1", "Tramal 50", 60m, requiresRx: true, controlledClass: "SCHEDULE_2");
+        store.AddProduct("CATA-1", "Cataflam 50", 30m);
         var gateway = new SaleGateway(client, () => store, session, () => store);
         return (new SaleViewModel(client, loc, "tester", gateway), store, client);
     }

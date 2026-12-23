@@ -22,10 +22,27 @@ namespace Pharmacy.UnitTests;
 /// </summary>
 public sealed class SaleWithoutServerTests
 {
+    /// <summary>
+    /// The cart's own total, computed the way the till computes it: unit price from the pack, times the units.
+    /// A helper that passed a fixed amount would let a credit sale of 200.00 be tendered as 50.00 and prove
+    /// nothing about the limit.
+    /// </summary>
+    private static decimal Total(FakeTerminal terminal, params SaleWriteLine[] lines) =>
+        Math.Round(lines.Sum(line =>
+        {
+            var batch = terminal.Batches.Single(candidate => candidate.Id == line.BatchId);
+            var product = terminal.Products.Single(candidate => candidate.Id == batch.ProductId);
+            var unitPrice = Math.Round(product.SellingPrice / product.UnitsPerPack, 2, MidpointRounding.AwayFromZero);
+            return unitPrice * line.Units;
+        }), 2, MidpointRounding.AwayFromZero);
+
     private static SaleWriteRequest Sale(FakeTerminal terminal, Guid? customerId, string method,
-        params SaleWriteLine[] lines) =>
-        new(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), lines,
-            [new SaleWritePayment(method, 50m, 50m, 0m)], CustomerId: customerId);
+        params SaleWriteLine[] lines)
+    {
+        var total = Total(terminal, lines);
+        return new SaleWriteRequest(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), lines,
+            [new SaleWritePayment(method, total, total, 0m)], CustomerId: customerId);
+    }
 
     private static SaleWriteLine Line(FakeTerminal terminal, string sku, decimal units)
     {
@@ -351,6 +368,13 @@ public sealed class FakeTerminal : ISaleRepository, ISaleWriteRepository
         }
 
         var total = Math.Round(priced.Sum(line => line.UnitPrice * line.BaseQuantity), 2, MidpointRounding.AwayFromZero);
+
+        // The store refuses a sale whose payments do not cover it, before anything about credit is decided.
+        var paid = request.Payments.Sum(payment => payment.Amount);
+        if (paid < total)
+        {
+            return Refuse("INVALID_REQUEST", $"The payments cover {paid:0.00} of the {total:0.00} total.");
+        }
 
         var credit = request.Payments.Where(payment => payment.Method == "CREDIT").Sum(payment => payment.Amount);
         if (credit > 0m)
