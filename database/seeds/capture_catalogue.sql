@@ -90,9 +90,13 @@ INSERT INTO batches (medicine_id, batch_number, expiration_date, expiry_precisio
 SELECT m.id, 'TWO-B', DATE '2028-06-01', 'DAY', 5, 'ACTIVE' FROM medicines m WHERE m.sku = 'TWO-BATCH'
 ON CONFLICT DO NOTHING;
 
+-- On every active branch, not on whichever one a subquery happens to name first: the shelf has to be
+-- there wherever the shift opens, and the portable proof is exactly where a second branch can exist.
 INSERT INTO stock_balances (branch_id, batch_id, on_hand, reserved)
-SELECT (SELECT id FROM branches WHERE is_active ORDER BY name_en LIMIT 1), b.id, 10, 0
-FROM batches b WHERE b.batch_number IN ('TWO-A', 'TWO-B')
+SELECT br.id, b.id, 10, 0
+FROM batches b
+CROSS JOIN branches br
+WHERE b.batch_number IN ('TWO-A', 'TWO-B') AND br.is_active
 ON CONFLICT (branch_id, batch_id) DO NOTHING;
 
 -- One item whose minimum is above what is on the shelf, so the reorder screen has a line with a

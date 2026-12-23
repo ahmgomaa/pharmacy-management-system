@@ -169,14 +169,19 @@ public static class ScreenshotHarness
     public static async Task RunAsync(string directory)
     {
         Directory.CreateDirectory(directory);
+        _captureDirectory = directory;
         try
         {
             await CaptureAsync(directory);
             CheckProofFrames(directory);
+            CheckNoServerCalls(directory);
         }
         catch (Exception exception)
         {
             RecordFailure(Path.Combine(directory, "error.txt"), exception);
+            // A capture that dies still leaves the list of what it had already found. A run with no list is
+            // a run with no number, and the gate ratchets on that number.
+            CheckNoServerCalls(directory);
         }
     }
 
@@ -289,8 +294,12 @@ public static class ScreenshotHarness
             loginWindow.Close();
         }
 
+        // With no server to talk to, the client is a real one pointed at a closed port rather than a demo
+        // client. A demo client photographs canned data and calls it a working screen; a real one fails, and
+        // the failure is the list of screens that still need a server.
+        ApiClient.UnreachableCalls.Clear();
         var liveClient = await TryCreateLiveClientAsync();
-        var apiClient = liveClient ?? (IApiClient)new DemoApiClient();
+        var apiClient = liveClient ?? (IApiClient)new ApiClient(ClosedServerClient(), AppHost.Sessions);
 
         AppHost.Sessions.Set(session);
 
@@ -397,9 +406,14 @@ public static class ScreenshotHarness
                 await sale.EnsureShiftAsync();
                 sale.SearchText = "para";
                 await sale.SearchAsync();
-                foreach (var product in sale.Results.Take(3).ToList())
+                // The catalogue's own item, stocked at a hundred base units: the frame sells what the seed
+                // guarantees instead of whatever an import happens to contain. An imported item is sellable -
+                // 04h proves that - it is simply not stocked deeply enough to carry every frame.
+                var stocked = sale.Results.FirstOrDefault(row => row.Sku == "SEED-1")
+                    ?? sale.Results.FirstOrDefault();
+                if (stocked is not null)
                 {
-                    await sale.AddProductAsync(product);
+                    await sale.AddProductAsync(stocked);
                 }
 
                 // A cart that stayed empty is the reason the sale frame cannot post, and the till's own
@@ -511,6 +525,34 @@ public static class ScreenshotHarness
                 await ConfirmAndPayAsync(sale);
             }
         });
+
+        // One frame sells an item that only the import knows about, at a quantity the import actually covers:
+        // it is the evidence that a pharmacy can import its own catalogue and trade from it the same day, and
+        // it is the reason the other frames do not have to depend on the import at all.
+        var importedNavigation = new NavigationService();
+        ModuleRegistry.Register(importedNavigation, apiClient, loc);
+        var importedShell = new ShellViewModel(AppConfig.FromEnvironment(), session, importedNavigation, loc, new DemoApiClient());
+        var importedWindow = new ShellWindow { DataContext = importedShell };
+        await RenderAsync(importedWindow, 1280, 760, Path.Combine(directory, "04h-sale-imported-item-en.png"), async () =>
+        {
+            importedNavigation.Select("sales.pos");
+            if (importedNavigation.CurrentContent is SaleView { DataContext: SaleViewModel importedSale })
+            {
+                await importedSale.EnsureShiftAsync();
+                importedSale.SearchText = "para";
+                await importedSale.SearchAsync();
+                var imported = importedSale.Results.FirstOrDefault(row => !row.Sku.StartsWith("SEED-", StringComparison.Ordinal));
+                if (imported is null)
+                {
+                    throw new InvalidOperationException(
+                        "No imported item is on the till, so the frame that trades from the import has nothing to sell.");
+                }
+
+                await importedSale.AddProductAsync(imported);
+                await ConfirmAndPayAsync(importedSale);
+            }
+        });
+        importedShell.Dispose();
 
         saleShellViewModel.Dispose();
 
@@ -1949,6 +1991,12 @@ public static class ScreenshotHarness
         }
     }
 
+    /// <summary>
+    /// The menu bar as the program has it, one frame per top-level menu, each opened. The paths the manual
+    /// names are checked against these frames instead of against prose, and a path the program does not have
+    /// is exactly what they are for. A drop-down is a popup and a render of the window leaves it out, so each
+    /// frame is a screen capture of the window with that menu open.
+    /// </summary>
     private static void CaptureMenuBar(Loc loc, UserSession session, IApiClient apiClient, string directory)
     {
         var navigation = new NavigationService();
@@ -1962,18 +2010,48 @@ public static class ScreenshotHarness
             window.Height = 760;
             window.Show();
             window.UpdateLayout();
-            window.OpenMenu(0);
-            window.UpdateLayout();
+
+            if (window.FindName("MainMenu") is not System.Windows.Controls.Menu menu)
+            {
+                throw new InvalidOperationException(
+                    "The shell has no menu bar named MainMenu, so the manual's paths cannot be photographed.");
+            }
 
             var left = (int)window.Left;
             var top = (int)window.Top;
             var width = (int)window.ActualWidth;
             var height = (int)window.ActualHeight;
 
-            using var bitmap = new System.Drawing.Bitmap(width, height);
-            using var graphics = System.Drawing.Graphics.FromImage(bitmap);
-            graphics.CopyFromScreen(left, top, 0, 0, new System.Drawing.Size(width, height));
-            bitmap.Save(Path.Combine(directory, "08-shell-menu-en.png"), System.Drawing.Imaging.ImageFormat.Png);
+            for (var index = 0; index < menu.Items.Count; index++)
+            {
+                if (menu.ItemContainerGenerator.ContainerFromIndex(index) is not System.Windows.Controls.MenuItem item)
+                {
+                    continue;
+                }
+
+                // The menu's own word names the frame, so a reader can tell which menu is which.
+                var header = item.DataContext?.GetType().GetProperty("Header")?.GetValue(item.DataContext) as string
+                    ?? item.Header?.ToString()
+                    ?? string.Empty;
+                var slug = new string(header.ToLowerInvariant().Where(char.IsLetterOrDigit).ToArray());
+                var frame = $"08-menu-{index + 1:00}-{(slug.Length == 0 ? "menu" : slug)}-en.png";
+
+                item.IsSubmenuOpen = true;
+                PumpDispatcher();
+                window.UpdateLayout();
+                PumpDispatcher();
+
+                using (var bitmap = new System.Drawing.Bitmap(width, height))
+                using (var graphics = System.Drawing.Graphics.FromImage(bitmap))
+                {
+                    graphics.CopyFromScreen(left, top, 0, 0, new System.Drawing.Size(width, height));
+                    bitmap.Save(Path.Combine(directory, frame), System.Drawing.Imaging.ImageFormat.Png);
+                }
+
+                item.IsSubmenuOpen = false;
+                PumpDispatcher();
+            }
+
             window.Close();
         }
         catch (Exception exception)
@@ -2061,6 +2139,87 @@ public static class ScreenshotHarness
         File.AppendAllText(timings,
             $"01b-change-password-en.png\tseeded pharmacist: must-change flag {session.MustChangePassword}, " +
             $"wrong current password accepted {accepted}, shell would open {shellOpened}{Environment.NewLine}");
+    }
+
+    /// <summary>
+    /// One line per server call that failed, with the screen that made it, sorted so the same run twice
+    /// gives the same file. The count is the number the merge gate ratchets against.
+    /// </summary>
+    private static readonly SortedSet<string> ServerStillNeeded = new(StringComparer.Ordinal);
+
+    /// <summary>The screen being rendered, so a call can be named with the frame it broke.</summary>
+    private static string _screenBeingRendered = "(before the first screen)";
+
+    /// <summary>The directory this capture writes into, so the list can be kept current as it goes.</summary>
+    private static string? _captureDirectory;
+
+    /// <summary>
+    /// Paths carry ids that are new on every run, so two runs of the same code would never produce the same
+    /// file. The ids become {id} and the list becomes comparable: the count is the number the gate ratchets,
+    /// and it has to mean the same thing on two different databases.
+    /// </summary>
+    private static string NormaliseIds(string call)
+    {
+        return System.Text.RegularExpressions.Regex.Replace(
+            call,
+            "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}",
+            "{id}");
+    }
+
+    private static void DrainUnreachableCalls()
+    {
+        var added = false;
+        while (ApiClient.UnreachableCalls.TryTake(out var call))
+        {
+            added |= ServerStillNeeded.Add(_screenBeingRendered + "\t" + NormaliseIds(call));
+        }
+
+        // Written on every change, not only at the end: a capture that dies half way still leaves the list,
+        // and the number is what the merge gate reads.
+        if (added && _captureDirectory is not null)
+        {
+            File.WriteAllLines(Path.Combine(_captureDirectory, "server-still-needed.txt"), ServerStillNeeded);
+        }
+    }
+
+    /// <summary>
+    /// Every screen that still asked for a server, by the call it made. A capture with no server that renders
+    /// canned data is a green that means nothing, so the calls are named and the run goes red on them: the
+    /// list is the work, and it shrinks as the screens move onto the database.
+    /// </summary>
+    private static void CheckNoServerCalls(string directory)
+    {
+        DrainUnreachableCalls();
+        var calls = ServerStillNeeded.ToList();
+        if (calls.Count == 0)
+        {
+            return;
+        }
+
+        // The number is distinct calls, not lines: the same call can be made from two screens, and a call made
+        // outside any frame is recorded once for the gap and once for the frame that followed it. The file
+        // holds only the pairs - the message goes to the console - so a line count and a call count agree.
+        var distinct = calls.Select(line => line[(line.IndexOf('\t') + 1)..]).Distinct(StringComparer.Ordinal).Count();
+        var message = "This capture ran with no server, and " + distinct
+                      + " call(s) still went to one:" + Environment.NewLine
+                      + string.Join(Environment.NewLine, calls.Select(call => "  " + call));
+        Console.Error.WriteLine(message);
+        File.WriteAllLines(Path.Combine(directory, "server-still-needed.txt"), calls);
+        RecordFailure(Path.Combine(directory, "server-calls.txt"), new InvalidOperationException(message));
+    }
+
+    /// <summary>
+    /// A client aimed at the address the capture was told to use - a closed port in the serverless job - so
+    /// every call it makes is a real failure rather than a fabricated answer.
+    /// </summary>
+    private static HttpClient ClosedServerClient()
+    {
+        var address = Environment.GetEnvironmentVariable("PMS_API_URL") ?? "http://127.0.0.1:1/";
+        return new HttpClient
+        {
+            BaseAddress = new Uri(address.TrimEnd('/') + "/"),
+            Timeout = TimeSpan.FromSeconds(5)
+        };
     }
 
     private static async Task<IApiClient?> TryCreateLiveClientAsync()
@@ -2152,6 +2311,7 @@ public static class ScreenshotHarness
         bool keepOpen = false)
     {
         var screen = Path.GetFileName(path);
+        _screenBeingRendered = screen;
         var watchdog = new System.Windows.Threading.DispatcherTimer(
             ScreenBudget,
             System.Windows.Threading.DispatcherPriority.Send,
@@ -2211,6 +2371,12 @@ public static class ScreenshotHarness
             }
 
             watchdog.Stop();
+        }
+        finally
+        {
+            // Whatever the frame did, the calls it made belong to it by name.
+            DrainUnreachableCalls();
+            _screenBeingRendered = "(between screens)";
         }
     }
 
@@ -2276,6 +2442,20 @@ public static class ScreenshotHarness
         }
     }
 
+    /// <summary>
+    /// Lets the dispatcher finish laying out and painting what was just opened. A screen capture taken
+    /// before that shows the menu still closed.
+    /// </summary>
+    private static void PumpDispatcher()
+    {
+        var frame = new System.Windows.Threading.DispatcherFrame();
+        System.Windows.Threading.Dispatcher.CurrentDispatcher.BeginInvoke(
+            System.Windows.Threading.DispatcherPriority.Background,
+            new Action(() => frame.Continue = false));
+        System.Windows.Threading.Dispatcher.PushFrame(frame);
+        System.Threading.Thread.Sleep(150);
+    }
+
     private static void RenderElement(FrameworkElement element, int width, int height, string path, Brush? background = null)
     {
         var elapsed = System.Diagnostics.Stopwatch.StartNew();
@@ -2331,6 +2511,15 @@ public static class ScreenshotHarness
     /// </summary>
     private static async Task ConfirmAndPayAsync(SaleViewModel sale)
     {
+        // A launch that was told not to trade photographs the till without paying, whatever frame it is
+        // drawing. Gating only the two frames that name a sale was not enough: the discount, the journey and
+        // the two-batch frames pay as well, and one restore launch wrote thirteen sales after restoring,
+        // which is what turned "5 expected, 18 found" into a red run.
+        if (!CaptureTrades)
+        {
+            return;
+        }
+
         if (!sale.Confirm())
         {
             throw new InvalidOperationException(

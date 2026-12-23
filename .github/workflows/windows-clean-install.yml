@@ -169,6 +169,16 @@ jobs:
             if ($frameSize -lt 20000) { throw "$frame is only $frameSize bytes, which is not a screen with data" }
           }
 
+          # One frame per top-level menu, opened: the paths the manual names are checked against the
+          # program's own menu bar, so a path that does not exist shows up as a frame that does not exist.
+          # Five is the floor, not the count: the menu is the program's, and a frame per group is the point.
+          $menus = @(Get-ChildItem $out -Filter '08-menu-*.png' -File)
+          if ($menus.Count -lt 5) { throw "only $($menus.Count) menu frames were captured, so the menu bar was not photographed" }
+          foreach ($menu in $menus) {
+            if ($menu.Length -lt 20000) { throw "$($menu.Name) is only $($menu.Length) bytes, which is not a menu with items in it" }
+          }
+          Write-Host "the menu bar came out as $($menus.Count) frames: $(($menus | Select-Object -ExpandProperty Name) -join ', ')"
+
           $sidecars = @(Get-ChildItem $out -Filter *.txt -File)
           if ($sidecars.Count -gt 0) {
             foreach ($sidecar in $sidecars) {

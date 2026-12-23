@@ -1,4 +1,5 @@
 using System.Globalization;
+using Pharmacy.Desktop.Core.Data;
 using Pharmacy.Desktop.Core.Infrastructure;
 using Pharmacy.Desktop.Core.Localization;
 
@@ -12,6 +13,7 @@ namespace Pharmacy.Desktop.Core.Modules.Products;
 public sealed class ProductEditViewModel : ObservableObject
 {
     private readonly IApiClient _apiClient;
+    private readonly ProductGateway? _gateway;
     private readonly Loc _loc;
     private readonly Guid _id;
     private readonly int _rowVersion;
@@ -23,6 +25,8 @@ public sealed class ProductEditViewModel : ObservableObject
     private string _genericName = string.Empty;
     private string _dosageForm = string.Empty;
     private string _unitsPerPack = string.Empty;
+    private string _minimumStock = "0";
+    private string? _minimumStockError;
     private string _sellingPrice = string.Empty;
     private bool _requiresRx;
     private string _controlSchedule = "NONE";
@@ -36,9 +40,11 @@ public sealed class ProductEditViewModel : ObservableObject
     private string? _unitsError;
     private bool _isBusy;
 
-    public ProductEditViewModel(IApiClient apiClient, Loc loc, ProductEditDto product)
+    public ProductEditViewModel(IApiClient apiClient, Loc loc, ProductEditDto product,
+        ProductGateway? gateway = null)
     {
         _apiClient = apiClient;
+        _gateway = gateway;
         _loc = loc;
         _id = product.Id;
         _rowVersion = product.RowVersion;
@@ -52,6 +58,7 @@ public sealed class ProductEditViewModel : ObservableObject
         _genericName = product.GenericName ?? string.Empty;
         _dosageForm = product.DosageForm ?? string.Empty;
         _unitsPerPack = product.UnitsPerPack?.ToString(CultureInfo.InvariantCulture) ?? string.Empty;
+        _minimumStock = product.MinimumStock.ToString("0.###", CultureInfo.InvariantCulture);
         _sellingPrice = product.SellingPrice.ToString("0.00", CultureInfo.InvariantCulture);
         _requiresRx = product.RequiresRx;
         _controlSchedule = string.IsNullOrWhiteSpace(product.ControlSchedule) ? "NONE" : product.ControlSchedule!;
@@ -134,6 +141,37 @@ public sealed class ProductEditViewModel : ObservableObject
         get => _dosageForm;
         set => SetProperty(ref _dosageForm, value);
     }
+
+    /// <summary>
+    /// The level the shortages list watches: an item at or under this number is one the pharmacy has to buy.
+    /// It saves with the rest of the product, in the same write, so the field cannot be edited on a screen
+    /// whose save goes nowhere.
+    /// </summary>
+    public string MinimumStock
+    {
+        get => _minimumStock;
+        set
+        {
+            if (SetProperty(ref _minimumStock, value))
+            {
+                MinimumStockError = null;
+            }
+        }
+    }
+
+    public string? MinimumStockError
+    {
+        get => _minimumStockError;
+        private set
+        {
+            if (SetProperty(ref _minimumStockError, value))
+            {
+                OnPropertyChanged(nameof(HasMinimumStockError));
+            }
+        }
+    }
+
+    public bool HasMinimumStockError => !string.IsNullOrEmpty(_minimumStockError);
 
     public string UnitsPerPack
     {
@@ -361,9 +399,17 @@ public sealed class ProductEditViewModel : ObservableObject
                 IsActive,
                 _rowVersion,
                 RequiresPriceReason ? PriceChangeReason.Trim() : null,
-                Blank(DefaultLocationCode));
+                Blank(DefaultLocationCode),
+                decimal.TryParse(string.IsNullOrWhiteSpace(MinimumStock) ? "0" : MinimumStock, NumberStyles.Number,
+                    CultureInfo.InvariantCulture, out var minimumStock)
+                    ? minimumStock
+                    : 0m);
 
-            var result = await _apiClient.SaveProductAsync(write, CancellationToken.None);
+            // The database answers this when the terminal has one; the server is only the fallback for a
+            // copy that still points at one.
+            var result = _gateway is null
+                ? await _apiClient.SaveProductAsync(write, CancellationToken.None)
+                : await _gateway.SaveAsync(write, CancellationToken.None);
             if (!result.IsSuccess || result.Value is null)
             {
                 if (string.Equals(result.Error?.Code, "DUPLICATE_SKU", StringComparison.OrdinalIgnoreCase))
@@ -428,6 +474,13 @@ public sealed class ProductEditViewModel : ObservableObject
             valid = false;
         }
 
+        if (!decimal.TryParse(string.IsNullOrWhiteSpace(MinimumStock) ? "0" : MinimumStock, NumberStyles.Number,
+                CultureInfo.InvariantCulture, out var minimum) || minimum < 0m)
+        {
+            MinimumStockError = _loc["product.error.minimum"];
+            valid = false;
+        }
+
         if (!string.IsNullOrWhiteSpace(UnitsPerPack))
         {
             if (!int.TryParse(UnitsPerPack, NumberStyles.Integer, CultureInfo.InvariantCulture, out var pack) || pack <= 0)
@@ -453,6 +506,7 @@ public sealed class ProductEditViewModel : ObservableObject
         PriceError = null;
         UnitsError = null;
         PriceReasonError = null;
+        MinimumStockError = null;
     }
 
     private static string? Blank(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();

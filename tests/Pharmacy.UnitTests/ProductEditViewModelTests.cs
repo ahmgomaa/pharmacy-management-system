@@ -29,6 +29,27 @@ public sealed class ProductEditViewModelTests
     }
 
     [Fact]
+    public async Task A_negative_minimum_stock_is_refused_before_the_save()
+    {
+        var (viewModel, _) = CreateEditing();
+        viewModel.MinimumStock = "-5";
+
+        Assert.False(await viewModel.SaveAsync());
+        Assert.Equal("The minimum stock has to be zero or more.", viewModel.MinimumStockError);
+        Assert.True(viewModel.HasMinimumStockError);
+    }
+
+    [Fact]
+    public async Task The_minimum_stock_the_pharmacist_typed_goes_with_the_save()
+    {
+        var (viewModel, client) = CreateEditing();
+        viewModel.MinimumStock = "15";
+
+        Assert.True(await viewModel.SaveAsync(), viewModel.StatusMessage);
+        Assert.Equal(15m, client.LastMinimumStock);
+    }
+
+    [Fact]
     public async Task A_price_change_without_a_reason_is_refused_before_the_save()
     {
         var (viewModel, _) = CreateEditing();
