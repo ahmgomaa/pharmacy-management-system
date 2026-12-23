@@ -2250,12 +2250,14 @@ public static class ScreenshotHarness
             ?? throw new InvalidOperationException("The capture has no branch to write a prescription on.");
         var number = "RX-CAP-" + Guid.NewGuid().ToString("N")[..8];
 
-        var id = await db.Database.SqlQuery<Guid>($"""
-            INSERT INTO prescriptions (prescription_number, branch_id, patient_name, prescriber_name,
+        // The id is made here rather than returned by the insert: EF cannot compose a query over
+        // INSERT ... RETURNING, and the capture died on exactly that.
+        var id = Guid.NewGuid();
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO prescriptions (id, prescription_number, branch_id, patient_name, prescriber_name,
                                        issue_date, valid_until, refills_allowed, refills_used, status)
-            VALUES ({number}, {branchId}, 'Capture patient', 'Dr Capture', CURRENT_DATE, CURRENT_DATE + 30, 1, 0, 'PENDING')
-            RETURNING id AS "Value"
-            """).SingleAsync();
+            VALUES ({id}, {number}, {branchId}, 'Capture patient', 'Dr Capture', CURRENT_DATE, CURRENT_DATE + 30, 1, 0, 'PENDING')
+            """, CancellationToken.None);
 
         foreach (var (productId, units) in lines)
         {
