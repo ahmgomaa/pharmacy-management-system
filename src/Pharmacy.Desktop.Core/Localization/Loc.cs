@@ -622,6 +622,8 @@ public sealed class Loc : ObservableObject
         ["returns.detail.total"] = ("إجمالي المسترد", "Total refunded"),
         ["returns.detail.close"] = ("إغلاق", "Close"),
         ["return.method"] = ("طريقة الاسترداد", "Refund method"),
+        ["return.methodHint"] = ("المبلغ يرجع بنفس طريقة الدفع. غيّرها لو العميل استلم حاجة تانية.",
+            "The money goes back the way it was paid. Change it if the customer is taking it differently."),
         ["expenses.title"] = ("المصروفات", "Expenses"),
         ["expenses.from"] = ("من", "From"),
         ["expenses.to"] = ("إلى", "To"),

@@ -58,8 +58,11 @@ public sealed class EfSalesReturnWriteRepository(PmsDbContext db) : ISalesReturn
             : DrawerRefundMethods;
         if (!allowedMethods.Contains(refundMethod))
         {
+            // The pharmacist has to be able to say this to the customer across the counter: a card refund
+            // cannot be accounted for here, and the money has to come back outside the program.
             return SalesReturnWriteResult.Fail("INVALID_TENDER",
-                $"{request.RefundMethod} is not a refund method this till can account for. Use cash, or credit to the customer's account.",
+                $"{request.RefundMethod} cannot be refunded from this till. Cash, InstaPay, wallet or the customer's "
+                + "account can be refunded here; a card refund has to be made outside the program.",
                 400);
         }
 

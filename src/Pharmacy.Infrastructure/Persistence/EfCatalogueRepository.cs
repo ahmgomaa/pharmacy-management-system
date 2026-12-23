@@ -13,6 +13,29 @@ public sealed class EfCatalogueRepository(PmsDbContext db) : ICatalogueRepositor
     /// Sets the level the shortage list watches. Editing an item's figures is medicines.edit, asked of the roles
     /// table here because the write is the only place that can refuse it.
     /// </summary>
+    public Task<CataloguePriceChange?> GetLastPriceChangeAsync(Guid productId,
+        CancellationToken cancellationToken = default) =>
+        db.Database.SqlQuery<CataloguePriceChange>($"""
+            SELECT selling_price AS "LastPrice", previous_price AS "PreviousPrice", reason AS "Reason",
+                   effective_from AS "ChangedAt"
+            FROM medicine_price_history
+            WHERE medicine_id = {productId}
+            ORDER BY effective_from DESC
+            LIMIT 1
+            """).FirstOrDefaultAsync(cancellationToken);
+
+    public async Task<IReadOnlyList<ReceivableLedgerLine>> GetCustomerLedgerAsync(Guid customerId,
+        CancellationToken cancellationToken = default) =>
+        await db.Database.SqlQuery<ReceivableLedgerLine>($"""
+            SELECT l.customer_id AS "CustomerId", c.customer_code AS "CustomerCode", c.full_name AS "FullName",
+                   c.phone AS "Phone", c.credit_limit AS "CreditLimit", c.is_blacklisted AS "IsBlacklisted",
+                   l.created_at AS "EntryDate", l.debit AS "Debit", l.credit AS "Credit"
+            FROM customer_ledger l
+            JOIN customers c ON c.id = l.customer_id
+            WHERE l.customer_id = {customerId}
+            ORDER BY l.created_at
+            """).ToListAsync(cancellationToken);
+
     public async Task<MinimumStockResult> SetMinimumStockAsync(Guid productId, decimal minimum, Guid userId,
         CancellationToken cancellationToken = default)
     {

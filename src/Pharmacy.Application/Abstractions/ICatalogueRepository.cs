@@ -31,6 +31,20 @@ public interface ICatalogueRepository
     /// shortage list can never show an item on a fresh install: minimum_stock defaults to zero and zero means
     /// "never short".
     /// </summary>
+    /// <summary>
+    /// The last time an item's selling price moved, with the reason the pharmacist typed. The products screen
+    /// shows it under the grid, and it is read from the terminal's own history.
+    /// </summary>
+    Task<CataloguePriceChange?> GetLastPriceChangeAsync(Guid productId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// One customer's credit ledger, in the shape the receivables arithmetic reads. The till asks for it the
+    /// moment a customer is picked, and the answer goes through the same ReceivablesCalculator the receivables
+    /// screen uses: one place decides what a customer owes.
+    /// </summary>
+    Task<IReadOnlyList<ReceivableLedgerLine>> GetCustomerLedgerAsync(Guid customerId,
+        CancellationToken cancellationToken = default);
+
     Task<MinimumStockResult> SetMinimumStockAsync(Guid productId, decimal minimum, Guid userId,
         CancellationToken cancellationToken = default);
 
@@ -62,3 +76,7 @@ public sealed record CatalogueConsumption(Guid ProductId, string Sku, string Nam
 
 public sealed record CustomerSummary(Guid Id, string CustomerCode, string FullName, string? Phone, string? Address,
     decimal CreditLimit, bool IsActive, int RowVersion);
+
+/// <summary>One price change as the products screen shows it: both figures, the reason and the day.</summary>
+public sealed record CataloguePriceChange(decimal LastPrice, decimal? PreviousPrice, string? Reason,
+    DateTimeOffset? ChangedAt);

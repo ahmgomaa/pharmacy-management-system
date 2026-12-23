@@ -123,7 +123,7 @@ public sealed class SupplierCatalogueApiClient(HttpClient httpClient, SessionSto
             request.Content = JsonContent.Create(body, options: JsonOptions);
         }
 
-        return await httpClient.SendAsync(request, cancellationToken);
+        return await Infrastructure.NoServerAnswer.SendAsync(httpClient, request, method, path, cancellationToken);
     }
 
     private static async Task<ApiErrorBody> ReadErrorAsync(HttpResponseMessage response,

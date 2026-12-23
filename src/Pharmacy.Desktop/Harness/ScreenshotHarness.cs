@@ -489,6 +489,42 @@ public static class ScreenshotHarness
             }
         }, keepOpen: true);
 
+        // The till's two lookups, photographed: the customer search and the prescription search, both read from
+        // the terminal's own database. The frame fails by name if either finds nothing, because a conversion no
+        // frame exercises is a conversion the next person can undo without noticing.
+        var prescriptionNumber = await SeedPrescriptionAsync(
+            saleNavigation.CurrentContent is SaleView { DataContext: SaleViewModel till }
+                ? till.Cart.Select(line => (line.ProductId, line.Units)).ToList()
+                : []);
+
+        await RenderAsync(saleWindow, 1280, 760, Path.Combine(directory, "04f-sale-customer-and-prescription-en.png"), async () =>
+        {
+            if (saleNavigation.CurrentContent is SaleView { DataContext: SaleViewModel sale })
+            {
+                if (sale.CustomerPicker is { } picker)
+                {
+                    picker.SearchText = "Ahmed Gamal";
+                    await picker.SearchAsync();
+                    var picked = picker.Rows.FirstOrDefault()
+                        ?? throw new InvalidOperationException(
+                            "The till's customer search found nobody for Ahmed Gamal in its own database. The "
+                            + "capture catalogue seeds CUS-00001 for this frame; if it is missing, the seed did not run.");
+                    if (!sale.ApplyPickedCustomer(picked))
+                    {
+                        throw new InvalidOperationException("The till would not put the picked customer on the sale.");
+                    }
+                }
+
+                sale.PrescriptionQuery = prescriptionNumber;
+                if (!await sale.FindPrescriptionAsync())
+                {
+                    throw new InvalidOperationException(
+                        "The till could not attach the prescription " + prescriptionNumber + ": "
+                        + (sale.StatusMessage ?? "no reason given"));
+                }
+            }
+        }, keepOpen: true);
+
         // The OK covers the cart that was on the screen when it was pressed. This frame presses OK, scans one
         // more of the same item so the total moves, and presses save: nothing is written, and the band comes
         // back with the new total instead of the till posting a number nobody agreed to.
@@ -554,6 +590,7 @@ public static class ScreenshotHarness
         ModuleRegistry.Register(importedNavigation, apiClient, loc);
         var importedShell = new ShellViewModel(AppConfig.FromEnvironment(), session, importedNavigation, loc, new DemoApiClient());
         var importedWindow = new ShellWindow { DataContext = importedShell };
+        SaleViewModel? importedSaleInFrame = null;
         await RenderAsync(importedWindow, 1280, 760, Path.Combine(directory, "04h-sale-imported-item-en.png"), async () =>
         {
             importedNavigation.Select("sales.pos");
@@ -579,9 +616,35 @@ public static class ScreenshotHarness
                         "The imported item could not be added to the till, so the frame that trades from the import proves nothing.");
                 }
 
-                await ConfirmAndPayAsync(importedSale);
+                // The picture is taken with the item on the till and the money it carries, before the save. A
+                // frame drawn after the save shows an empty till at zero and a status line, and a sale of
+                // nothing at all would photograph the same way: it would prove that a sale happened, not which
+                // item made it.
+                if (importedSale.Cart.All(line => line.Sku.StartsWith("SEED-", StringComparison.Ordinal)))
+                {
+                    throw new InvalidOperationException(
+                        "The till holds only SEED items, so the frame would not show an imported one.");
+                }
+
+                if (importedSale.Total <= 0)
+                {
+                    throw new InvalidOperationException(
+                        "The till totals " + importedSale.Total.ToString("0.00") +
+                        ", so the frame would show a sale of nothing.");
+                }
+
+                importedSaleInFrame = importedSale;
             }
         });
+
+        // The save happens after the picture, and the invoice it writes has to carry the imported item's line:
+        // the status line naming an invoice proves a sale was written, not what was on it.
+        if (importedSaleInFrame is not null)
+        {
+            await ConfirmAndPayAsync(importedSaleInFrame);
+            await AssertInvoiceCarriesAsync(importedSaleInFrame, "IMP-0001");
+        }
+
         importedShell.Dispose();
 
         saleShellViewModel.Dispose();
@@ -816,10 +879,17 @@ public static class ScreenshotHarness
                     creditRow.Quantity = 1m;
                 }
 
-                var picker = new CustomerPickerViewModel(apiClient, loc) { SearchText = "Ahmed" };
+                // The customer search reads the terminal's database, which is the path the till takes with no
+                // server. It names the screen when nobody is found rather than photographing an empty sale.
+                var picker = new CustomerPickerViewModel(apiClient, loc,
+                    new Pharmacy.Desktop.Core.Data.CatalogueGateway(
+                        () => new Pharmacy.Infrastructure.Persistence.EfCatalogueRepository(AppHost.Database.CreateContext()),
+                        AppHost.Session)) { SearchText = "Ahmed" };
                 await picker.SearchAsync();
                 var pickedCustomer = picker.Rows.FirstOrDefault()
-                    ?? throw new InvalidOperationException("The customer search for Ahmed returned nobody.");
+                    ?? throw new InvalidOperationException(
+                        "The till's customer search found nobody for Ahmed in its own database: "
+                        + (picker.UnavailableReason ?? "no reason given"));
                 creditSale.ApplyCustomer(pickedCustomer);
 
                 // How many units it takes to pass the limit comes from the limit, not from a constant, so the
@@ -885,11 +955,16 @@ public static class ScreenshotHarness
             {
                 returns.ReceiptNo = "INV-2026-000001";
                 await returns.FindAsync();
-                if (returns.Lines.Count > 0)
+
+                // An empty form photographs as a working screen. This one used to reach the server for the
+                // sale, so on a machine with no server it found nothing and the frame still went green.
+                if (returns.Lines.Count == 0)
                 {
-                    returns.Lines[0].Quantity = 1;
+                    throw new InvalidOperationException(
+                        "The return screen could not load a sale for INV-2026-000001: " + returns.StatusMessage);
                 }
 
+                returns.Lines[0].Quantity = 1;
                 returns.Reason = "Customer returned a sealed pack";
             }
         });
@@ -2248,6 +2323,43 @@ public static class ScreenshotHarness
     }
 
     /// <summary>
+    /// A prescription in the terminal's database for the items the cart holds, so the till's search and its
+    /// pre-check both have something real to find. Written for this frame and left behind like the catalogue.
+    /// </summary>
+    private static async Task<string> SeedPrescriptionAsync(IReadOnlyList<(Guid ProductId, decimal Units)> lines)
+    {
+        if (lines.Count == 0)
+        {
+            throw new InvalidOperationException(
+                "The till has no lines, so there is nothing for a prescription to cover.");
+        }
+
+        await using var db = AppHost.Database.CreateContext();
+        var branchId = AppHost.Session.BranchId
+            ?? throw new InvalidOperationException("The capture has no branch to write a prescription on.");
+        var number = "RX-CAP-" + Guid.NewGuid().ToString("N")[..8];
+
+        // The id is made here rather than returned by the insert: EF cannot compose a query over
+        // INSERT ... RETURNING, and the capture died on exactly that.
+        var id = Guid.NewGuid();
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO prescriptions (id, prescription_number, branch_id, patient_name, prescriber_name,
+                                       issue_date, valid_until, refills_allowed, refills_used, status)
+            VALUES ({id}, {number}, {branchId}, 'Capture patient', 'Dr Capture', CURRENT_DATE, CURRENT_DATE + 30, 1, 0, 'PENDING')
+            """, CancellationToken.None);
+
+        foreach (var (productId, units) in lines)
+        {
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO prescription_items (prescription_id, medicine_id, prescribed_quantity, dispensed_quantity)
+                VALUES ({id}, {productId}, {units + 5}, 0)
+                """);
+        }
+
+        return number;
+    }
+
+    /// <summary>
     /// A client aimed at the address the capture was told to use - a closed port in the serverless job - so
     /// every call it makes is a real failure rather than a fabricated answer.
     /// </summary>
@@ -2541,6 +2653,54 @@ public static class ScreenshotHarness
     /// </summary>
     private static readonly bool CaptureTrades =
         !string.Equals(Environment.GetEnvironmentVariable("PMS_CAPTURE_TRADE"), "0", StringComparison.Ordinal);
+
+    /// <summary>
+    /// The invoice the till says it saved has to carry a line for the item the frame sold. A status line that
+    /// names an invoice number is proof that a sale was written and nothing more; this reads the sale back.
+    /// A run with no database behind it has nothing to read, so it keeps the status line as its evidence and
+    /// says so in the log rather than passing quietly.
+    /// </summary>
+    private static async Task AssertInvoiceCarriesAsync(SaleViewModel sale, string sku)
+    {
+        var message = sale.StatusMessage ?? string.Empty;
+        var marker = message.IndexOf("INV-", StringComparison.Ordinal);
+        if (marker < 0)
+        {
+            throw new InvalidOperationException(
+                "The till saved no invoice this frame can read back. It says: " + message);
+        }
+
+        var invoice = new string(message[marker..].TakeWhile(character => !char.IsWhiteSpace(character)).ToArray());
+        int lines;
+        try
+        {
+            await using var db = AppHost.Database.CreateContext();
+            if (!await db.Database.CanConnectAsync())
+            {
+                Console.Error.WriteLine(
+                    "no database behind this run, so " + invoice + " is taken at its word for " + sku);
+                return;
+            }
+
+            lines = await db.Database
+                .SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM sale_items si JOIN sales s ON s.id = si.sale_id JOIN medicines m ON m.id = si.medicine_id WHERE s.invoice_number = {invoice} AND m.sku = {sku}")
+                .FirstOrDefaultAsync();
+        }
+        catch (Exception exception)
+        {
+            Console.Error.WriteLine(
+                "the invoice " + invoice + " could not be read back (" + exception.Message +
+                "), so the status line is all this frame has");
+            return;
+        }
+
+        if (lines < 1)
+        {
+            throw new InvalidOperationException(
+                "The invoice " + invoice + " that the till saved carries no line for " + sku +
+                ", so this frame does not prove a sale of it.");
+        }
+    }
 
     /// <summary>
     /// The till writes nothing until the pharmacist has seen the total and pressed OK (a929652), so the

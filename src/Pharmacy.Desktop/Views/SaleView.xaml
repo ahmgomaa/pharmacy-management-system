@@ -100,7 +100,14 @@
 
                         <StackPanel Grid.Column="0" Orientation="Horizontal" Margin="0,0,10,0">
                             <TextBlock Style="{StaticResource Caption}" Margin="0,0,3,0" Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[sale.customer]}" />
-                            <TextBox x:Name="CustomerBox" Width="150" Text="{Binding CustomerName, UpdateSourceTrigger=PropertyChanged}" />
+                            <TextBox x:Name="CustomerBox" Width="150" TextChanged="OnCustomerTextChanged"
+                                     Text="{Binding CustomerName, UpdateSourceTrigger=PropertyChanged}" />
+                            <ListBox x:Name="CustomerMatches" Width="220" MaxHeight="140" Margin="4,0,0,0"
+                                     ItemsSource="{Binding CustomerPicker.Rows}"
+                                     Visibility="{Binding HasCustomerMatches, Converter={StaticResource BoolToVisibility}}"
+                                     MouseDoubleClick="OnCustomerMatchPicked"
+                                     KeyDown="OnCustomerMatchKeyDown"
+                                     DisplayMemberPath="FullName" />
                             <TextBlock Style="{StaticResource Caption}" Margin="8,0,0,0" VerticalAlignment="Center"
                                        TextTrimming="CharacterEllipsis" Text="{Binding CreditLabel}" />
                         </StackPanel>

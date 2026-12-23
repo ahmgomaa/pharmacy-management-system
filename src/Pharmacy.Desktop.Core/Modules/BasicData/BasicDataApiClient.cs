@@ -159,7 +159,7 @@ public sealed class BasicDataApiClient(HttpClient httpClient, SessionStore sessi
             request.Content = JsonContent.Create(body, body.GetType(), options: JsonOptions);
         }
 
-        return await httpClient.SendAsync(request, cancellationToken);
+        return await Infrastructure.NoServerAnswer.SendAsync(httpClient, request, method, path, cancellationToken);
     }
 
     private static async Task<ApiErrorBody> ReadErrorAsync(HttpResponseMessage response,

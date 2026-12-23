@@ -135,7 +135,7 @@ public partial class DemoApiClient : IApiClient
         return Task.FromResult(ApiResult<IReadOnlyList<BatchDto>>.Ok(batches, 200));
     }
 
-    public Task<ApiResult<IReadOnlyList<SaleSummaryDto>>> FindSalesAsync(string receiptNo, CancellationToken cancellationToken) =>
+    public virtual Task<ApiResult<IReadOnlyList<SaleSummaryDto>>> FindSalesAsync(string receiptNo, CancellationToken cancellationToken) =>
         Task.FromResult(ApiResult<IReadOnlyList<SaleSummaryDto>>.Ok(
             string.IsNullOrWhiteSpace(receiptNo)
                 ? Array.Empty<SaleSummaryDto>()
@@ -146,7 +146,7 @@ public partial class DemoApiClient : IApiClient
                 },
             200));
 
-    public Task<ApiResult<SaleDetailDto>> GetSaleAsync(Guid saleId, CancellationToken cancellationToken) =>
+    public virtual Task<ApiResult<SaleDetailDto>> GetSaleAsync(Guid saleId, CancellationToken cancellationToken) =>
         Task.FromResult(ApiResult<SaleDetailDto>.Ok(
             new SaleDetailDto(saleId, "INV-2026-000001", DateTimeOffset.Now.AddMinutes(-20), 12.50m, "PAID", "COMPLETED",
                 new List<SaleDetailLineDto>
@@ -1188,7 +1188,7 @@ public partial class DemoApiClient : IApiClient
             "Dr. Nabil Sadek", "EG-PH-2207", "Dr. Sherif Kamal", "RX-2026-000005", "INV-2026-000017")
     ];
 
-    public Task<ApiResult<IReadOnlyList<PrescriptionDto>>> GetPrescriptionsAsync(string? query, string? status,
+    public virtual Task<ApiResult<IReadOnlyList<PrescriptionDto>>> GetPrescriptionsAsync(string? query, string? status,
         CancellationToken cancellationToken)
     {
         IEnumerable<PrescriptionDto> matches = _prescriptions;
@@ -1401,7 +1401,7 @@ public partial class DemoApiClient : IApiClient
             201));
     }
 
-    public Task<ApiResult<PrescriptionCheckDto>> ValidatePrescriptionAsync(Guid prescriptionId,
+    public virtual Task<ApiResult<PrescriptionCheckDto>> ValidatePrescriptionAsync(Guid prescriptionId,
         IReadOnlyList<PrescriptionCartLineInput> lines, CancellationToken cancellationToken)
     {
         var found = FindPrescription(prescriptionId);

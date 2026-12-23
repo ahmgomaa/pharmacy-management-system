@@ -70,6 +70,9 @@ public sealed class ReturnViewModel : ObservableObject
 
     public string RefundMethodLabel => TenderLabels.Label(_loc, RefundMethod);
 
+    /// <summary>The four tenders the return write can account for. Card and Visa are not among them.</summary>
+    public IReadOnlyList<string> RefundMethods => TenderLabels.Methods;
+
     public string? StatusMessage
     {
         get => _statusMessage;
@@ -164,15 +167,9 @@ public sealed class ReturnViewModel : ObservableObject
             Sale = null;
             PostedRefund = 0;
 
-            var found = await _apiClient.FindSalesAsync(receiptNo, CancellationToken.None);
-            if (!found.IsSuccess || found.Value is null || found.Value.Count == 0)
-            {
-                StatusMessage = DescribeError(found.Error, "return.notFound");
-                return;
-            }
-
-            var summary = found.Value[0];
-            var detail = await _apiClient.GetSaleAsync(summary.Id, CancellationToken.None);
+            // The database answers this. Asking the server meant an installed machine could not find the
+            // sale it was about to return, and said so in front of the customer.
+            var detail = await _gateway.FindSaleAsync(receiptNo, CancellationToken.None);
             if (!detail.IsSuccess || detail.Value is null)
             {
                 StatusMessage = DescribeError(detail.Error, "return.notFound");
@@ -185,6 +182,14 @@ public sealed class ReturnViewModel : ObservableObject
             }
 
             Sale = detail.Value;
+
+            // The refund goes back the way the money came in. When a sale was split, the largest payment is
+            // the one that decides, and the pharmacist can still choose differently on the picker.
+            if (detail.Value.Tenders is { Count: > 0 } tenders)
+            {
+                RefundMethod = tenders[0];
+            }
+
             foreach (var line in detail.Value.Lines)
             {
                 var item = new ReturnLineItem(line);

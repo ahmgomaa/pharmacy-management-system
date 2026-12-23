@@ -25,6 +25,43 @@ public partial class SaleView : UserControl
 
     private SaleViewModel? ViewModel => DataContext as SaleViewModel;
 
+    /// <summary>
+    /// The customer search behind the name box: he types, the matches come from the terminal's own database,
+    /// and a pick puts the customer on the sale so a credit sale is not refused for a customer he can see.
+    /// </summary>
+    private async void OnCustomerTextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (ViewModel is not { CustomerPicker: { } picker } viewModel || sender is not TextBox box)
+        {
+            return;
+        }
+
+        picker.SearchText = box.Text;
+        await picker.SearchAsync();
+        viewModel.CustomerMatchesChanged();
+    }
+
+    private void OnCustomerMatchPicked(object sender, MouseButtonEventArgs e) => PickCustomerMatch();
+
+    private void OnCustomerMatchKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key is Key.Enter)
+        {
+            PickCustomerMatch();
+            e.Handled = true;
+        }
+    }
+
+    private void PickCustomerMatch()
+    {
+        if (ViewModel is { } viewModel && CustomerMatches.SelectedItem is CustomerDto customer
+            && viewModel.ApplyPickedCustomer(customer))
+        {
+            CustomerMatches.Visibility = Visibility.Collapsed;
+            CustomerBox.Focus();
+        }
+    }
+
     private async void OnPreviewKeyDown(object sender, KeyEventArgs e)
     {
         if (ViewModel is not { } viewModel)
