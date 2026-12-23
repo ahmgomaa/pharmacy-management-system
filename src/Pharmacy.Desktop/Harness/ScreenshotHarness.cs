@@ -405,9 +405,14 @@ public static class ScreenshotHarness
                 await sale.EnsureShiftAsync();
                 sale.SearchText = "para";
                 await sale.SearchAsync();
-                foreach (var product in sale.Results.Take(3).ToList())
+                // The catalogue's own item, stocked at a hundred base units: the frame sells what the seed
+                // guarantees instead of whatever an import happens to contain. An imported item is sellable -
+                // 04h proves that - it is simply not stocked deeply enough to carry every frame.
+                var stocked = sale.Results.FirstOrDefault(row => row.Sku == "SEED-1")
+                    ?? sale.Results.FirstOrDefault();
+                if (stocked is not null)
                 {
-                    await sale.AddProductAsync(product);
+                    await sale.AddProductAsync(stocked);
                 }
 
                 // A cart that stayed empty is the reason the sale frame cannot post, and the till's own
@@ -519,6 +524,34 @@ public static class ScreenshotHarness
                 await ConfirmAndPayAsync(sale);
             }
         });
+
+        // One frame sells an item that only the import knows about, at a quantity the import actually covers:
+        // it is the evidence that a pharmacy can import its own catalogue and trade from it the same day, and
+        // it is the reason the other frames do not have to depend on the import at all.
+        var importedNavigation = new NavigationService();
+        ModuleRegistry.Register(importedNavigation, apiClient, loc);
+        var importedShell = new ShellViewModel(AppConfig.FromEnvironment(), session, importedNavigation, loc, new DemoApiClient());
+        var importedWindow = new ShellWindow { DataContext = importedShell };
+        await RenderAsync(importedWindow, 1280, 760, Path.Combine(directory, "04h-sale-imported-item-en.png"), async () =>
+        {
+            importedNavigation.Select("sales.pos");
+            if (importedNavigation.CurrentContent is SaleView { DataContext: SaleViewModel importedSale })
+            {
+                await importedSale.EnsureShiftAsync();
+                importedSale.SearchText = "para";
+                await importedSale.SearchAsync();
+                var imported = importedSale.Results.FirstOrDefault(row => !row.Sku.StartsWith("SEED-", StringComparison.Ordinal));
+                if (imported is null)
+                {
+                    throw new InvalidOperationException(
+                        "No imported item is on the till, so the frame that trades from the import has nothing to sell.");
+                }
+
+                await importedSale.AddProductAsync(imported);
+                await ConfirmAndPayAsync(importedSale);
+            }
+        });
+        importedShell.Dispose();
 
         saleShellViewModel.Dispose();
 
