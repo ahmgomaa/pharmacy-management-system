@@ -232,6 +232,19 @@ public static class ModuleRegistry
                         () => new Pharmacy.Infrastructure.Persistence.EfExpiryRepository(AppHost.Database.CreateContext()),
                         AppHost.Session))
             }));
+        // The day close: the sheet a pharmacist prints at the end of the day and hands to the accountant, read
+        // from the terminal's own tables. Print opens the printer dialog; the capture gets the same sheet as a file.
+        navigation.Register(new ScreenDefinition("reports.dayclose", "menu.dayClose",
+            () => new DayCloseView
+            {
+                DataContext = new Pharmacy.Desktop.Core.Modules.DayClose.DayCloseViewModel(loc,
+                    new Pharmacy.Infrastructure.Persistence.EfDayCloseRepository(AppHost.Database.CreateContext()),
+                    new Pharmacy.Desktop.Printing.DayCloseScreenOutput())
+                {
+                    BranchId = AppHost.Session?.BranchId ?? Guid.Empty
+                }
+            }));
+
         navigation.Register(new ScreenDefinition("help.about", "menu.about", () => new PlaceholderView()));
 
         // The basic data screens keep the lists the whole program is built on: companies, categories, shelves,

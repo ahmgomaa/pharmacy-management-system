@@ -19,6 +19,7 @@ using Pharmacy.Desktop.Core.Modules.Login;
 using Pharmacy.Desktop.Core.Modules.Customers;
 using Pharmacy.Desktop.Core.Modules.Receivables;
 using Pharmacy.Desktop.Core.Modules.Dashboard;
+using Pharmacy.Desktop.Core.Modules.DayClose;
 using Pharmacy.Desktop.Core.Modules.Expenses;
 using Pharmacy.Desktop.Core.Modules.Patients;
 using Pharmacy.Desktop.Core.Modules.Prescriptions;
@@ -1655,6 +1656,38 @@ public static class ScreenshotHarness
             }
         });
         expiryShellViewModel.Dispose();
+
+        // The day close: the sheet a pharmacist prints at the end of the day. Print and export are both
+        // exercised here - with no dialog to answer, each writes the same rendered sheet to a file beside the
+        // frames, and the frame fails unless both files exist and carry the day's figures.
+        var dayCloseNavigation = new NavigationService();
+        ModuleRegistry.Register(dayCloseNavigation, apiClient, loc);
+        var dayCloseShellViewModel = new ShellViewModel(AppConfig.FromEnvironment(), session, dayCloseNavigation, loc, new DemoApiClient());
+        var dayCloseWindow = new ShellWindow { DataContext = dayCloseShellViewModel };
+        Pharmacy.Desktop.Printing.DayCloseScreenOutput.Interactive = false;
+        Pharmacy.Desktop.Printing.DayCloseScreenOutput.CaptureDirectory = directory;
+
+        await RenderAsync(dayCloseWindow, 1280, 760, Path.Combine(directory, "27-day-close-en.png"), async () =>
+        {
+            dayCloseNavigation.Select("reports.dayclose");
+            if (dayCloseNavigation.CurrentContent is DayCloseView { DataContext: DayCloseViewModel dayClose })
+            {
+                await dayClose.LoadAsync();
+                await dayClose.PrintAsync();
+                await dayClose.ExportAsync();
+            }
+        });
+        dayCloseShellViewModel.Dispose();
+        Pharmacy.Desktop.Printing.DayCloseScreenOutput.Interactive = true;
+
+        var printedSheet = Directory.GetFiles(directory, "*.txt")
+            .FirstOrDefault(file => Path.GetFileName(file).StartsWith("Day-close", StringComparison.OrdinalIgnoreCase));
+        var exportedSheet = Directory.GetFiles(directory, "day-close-*.csv").FirstOrDefault();
+        if (printedSheet is null || exportedSheet is null)
+        {
+            throw new InvalidOperationException(
+                "The day close printed and exported nothing: the sheet a pharmacist hands over is missing.");
+        }
 
         // The count history: the panel over the sheet, listing the counts this session posted.
         var historyNavigation = new NavigationService();

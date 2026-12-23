@@ -508,6 +508,7 @@ public sealed class Loc : ObservableObject
         ["menu.products"] = ("الأصناف والتشغيلات", "Products and batches"),
         ["menu.stockcount"] = ("الجرد", "Stock count"),
         ["menu.expiry"] = ("الصلاحية", "Expiry"),
+        ["menu.dayClose"] = ("إقفال اليوم", "Day close"),
         ["menu.orders"] = ("أوامر الشراء والموردون", "Orders and suppliers"),
         ["shortage.rates.title"] = ("معدلات الاستهلاك", "Consumption rates"),
         ["shortage.rates.hint"] = ("ما يخرج من الرف فعلاً، محسوباً من بنود البيع", "What actually leaves the shelf, computed from the sale lines"),
