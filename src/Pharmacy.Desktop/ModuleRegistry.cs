@@ -149,7 +149,14 @@ public static class ModuleRegistry
                 DataContext = new OrdersViewModel(PurchasingGatewayFactory.Create(AppHost.Sessions, AppHost.Config.ApiBaseUrl, () => AppHost.Database.CreateContext(), AppHost.Session.BranchId), apiClient, loc)
             }));
         navigation.Register(new ScreenDefinition("purchases.supplierPayments", "menu.supplierPayments",
-            () => new SupplierPaymentsView { DataContext = new SupplierPaymentsViewModel(apiClient, loc) }));
+            () => new SupplierPaymentsView
+            {
+                DataContext = new SupplierPaymentsViewModel(apiClient, loc, null,
+                    new Pharmacy.Desktop.Core.Data.SupplierBalancesGateway(
+                        () => new Pharmacy.Infrastructure.Persistence.EfSupplierBalanceRepository(
+                            AppHost.Database.CreateContext()),
+                        AppHost.Session))
+            }));
         // The shortage list is the reorder tab of the orders screen, opened on that tab: the same suggestions,
         // the same supplier grouping and the same editable quantities, so the menu never lands on a placeholder.
         navigation.Register(new ScreenDefinition("inventory.shortages", "menu.shortages",
