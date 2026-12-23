@@ -276,6 +276,7 @@ public sealed class ProductsViewModelTests
     {
         public Task<string> NextProductCodeAsync(CancellationToken cancellationToken) => Task.FromResult(code);
 
+        /// <summary>A reorder point saved against nothing: these tests do not touch a database.</summary>
         public Task<Pharmacy.Application.Abstractions.MinimumStockResult> SetMinimumStockAsync(Guid productId,
             decimal minimum, Guid userId, CancellationToken cancellationToken = default) =>
             Task.FromResult(new Pharmacy.Application.Abstractions.MinimumStockResult(true, minimum, 1));
