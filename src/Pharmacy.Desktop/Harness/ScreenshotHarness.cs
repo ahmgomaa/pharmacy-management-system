@@ -52,6 +52,52 @@ public static class ScreenshotHarness
     /// Screens that failed to render. A sidecar is written beside the picture when a screen throws, and
     /// the run must not pass on it: a blank frame with a green job is how the till went unnoticed.
     /// </summary>
+    /// <summary>
+    /// The least number of rows the seed puts in a frame. Declared here, beside nothing else, so the rule is
+    /// one rule: a frame that shows rows says how many it is showing, and a run that draws fewer fails with the
+    /// frame's name. Without this a frame passes with an empty grid and reads like a working screen - which is
+    /// how six basic-data frames stayed green while showing nothing at all.
+    /// </summary>
+    private static readonly Dictionary<string, int> RowFloor = new(StringComparer.Ordinal)
+    {
+        ["18-companies-en.png"] = 1,
+        ["19-categories-en.png"] = 1,
+        ["20-shelves-en.png"] = 1,
+        ["21-doctors-en.png"] = 1,
+        ["22-couriers-en.png"] = 1,
+        ["23-banks-en.png"] = 1
+    };
+
+    /// <summary>
+    /// Checks a frame against the count declared for it. A frame that declares nothing is not checked here;
+    /// the audit of which frames still declare nothing is the work, and this is the shape it is done in.
+    /// </summary>
+    private static void AssertRowFloor(string file, string screen, int actual)
+    {
+        if (!RowFloor.TryGetValue(file, out var floor))
+        {
+            return;
+        }
+
+        if (actual < floor)
+        {
+            throw new InvalidOperationException(
+                $"{file}: {screen} shows {actual} row(s); the catalogue puts at least {floor} there.");
+        }
+    }
+
+    /// <summary>The row count a basic-data screen is showing, read off its own rows so the frame cannot lie.</summary>
+    private static int BasicDataRowCount(object? content)
+    {
+        if (content is null)
+        {
+            return 0;
+        }
+
+        var rows = content.GetType().GetProperty("Rows")?.GetValue(content);
+        return rows is System.Collections.ICollection collection ? collection.Count : 0;
+    }
+
     public static int Failures { get; private set; }
 
     /// <summary>
@@ -1949,6 +1995,7 @@ public static class ScreenshotHarness
             {
                 basicNavigation.Select(screenId);
                 await LoadBasicDataAsync(basicNavigation.CurrentContent);
+                AssertRowFloor(file, screenId, BasicDataRowCount(basicNavigation.CurrentContent));
                 await Task.Delay(100);
             });
             basicShell.Dispose();
