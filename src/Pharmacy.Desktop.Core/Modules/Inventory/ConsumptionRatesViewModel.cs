@@ -89,7 +89,7 @@ public sealed class ConsumptionRatesViewModel : ObservableObject
             // server is what leaves this screen empty on an install that has none.
             if (_catalogue?.BranchId is { } branchId
                 && await _catalogue.GetConsumptionAsync(branchId, string.IsNullOrWhiteSpace(Search) ? null : Search.Trim(),
-                    200, CancellationToken.None) is { } local)
+                    200, CancellationToken.None) is { Count: > 0 } local)
             {
                 foreach (var row in local)
                 {
