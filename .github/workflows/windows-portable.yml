@@ -314,9 +314,14 @@ jobs:
           $env:PMS_BACKUP_MODE = 'take'
           $env:PMS_BACKUP_FOLDER = $backups
           $env:PMS_BACKUP_RESULT = $named
+          # This launch photographs the backup screen. It must not trade: a sale written here lands in the
+          # dump and the count taken just before it, so the restore check below would compare two different
+          # databases. The sale-after-backup launch is the only one that writes between the two counts.
+          $env:PMS_CAPTURE_TRADE = '0'
           $out = Join-Path $PWD 'shots-4'
           New-Item -ItemType Directory -Force -Path $out | Out-Null
           Invoke-Program 'backup' $out
+          Remove-Item Env:PMS_CAPTURE_TRADE
           Remove-Item Env:PMS_BACKUP_MODE
 
           if (-not (Test-Path $named)) { throw 'the backup button did not name the file it wrote' }
@@ -343,9 +348,13 @@ jobs:
           # The restore through the same screen: it picks the backup the button wrote and presses restore.
           $env:PMS_BACKUP_MODE = 'restore'
           $env:PMS_BACKUP_FOLDER = $backups
+          # Photographing the restore screen is not trading either: a sale here would land on top of the
+          # restored database and the count below would read one too many.
+          $env:PMS_CAPTURE_TRADE = '0'
           $out = Join-Path $PWD 'shots-6'
           New-Item -ItemType Directory -Force -Path $out | Out-Null
           Invoke-Program 'restore' $out
+          Remove-Item Env:PMS_CAPTURE_TRADE
           Remove-Item Env:PMS_BACKUP_MODE
 
           Start-Cluster
@@ -356,7 +365,10 @@ jobs:
 
           $out = Join-Path $PWD 'shots-7'
           New-Item -ItemType Directory -Force -Path $out | Out-Null
+          # The last launch only has to show that the program opens on the restored data.
+          $env:PMS_CAPTURE_TRADE = '0'
           Invoke-Program 'after-restore' $out
+          Remove-Item Env:PMS_CAPTURE_TRADE
           if (-not (Test-Path (Join-Path $out '04-sale-en.png'))) { throw 'the program after the restore did not reach the till' }
           Write-Host 'the button wrote a backup, the sale made after it is gone, and the program opens on it'
 
