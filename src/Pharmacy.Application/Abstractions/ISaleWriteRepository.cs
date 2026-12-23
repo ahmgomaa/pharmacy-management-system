@@ -30,6 +30,7 @@ public sealed record SaleWriteResult(bool Success, Guid SaleId, string InvoiceNu
     public int FailureStatusCode => ErrorCode switch
     {
         "NOT_FOUND" => 404,
+        "FORBIDDEN" => 403,
         "INVALID_REQUEST" or "INVALID_TENDER" or "CUSTOMER_REQUIRED" => 400,
         _ => 409
     };

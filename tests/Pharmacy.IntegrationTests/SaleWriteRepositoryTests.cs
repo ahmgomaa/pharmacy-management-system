@@ -122,6 +122,52 @@ public sealed class SaleWriteRepositoryTests(ApiFactory factory) : IClassFixture
     }
 
     [Fact]
+    public async Task An_account_without_sales_create_cannot_post_an_invoice_and_the_stock_stays_where_it_is()
+    {
+        await using var db = NewContext();
+        var branchId = await BranchIdAsync(db);
+        var adminId = await AdminIdAsync(db);
+        var shift = await new EfSaleRepository(db).GetCurrentShiftAsync(branchId, null)
+                    ?? await new EfSaleRepository(db).OpenShiftAsync(branchId, adminId, 0m, null);
+        var (batchId, _) = await StockedBatchAsync(db, branchId);
+        var before = await OnHandAsync(db, branchId, batchId);
+
+        // A stock keeper: they can look at the shelf and they cannot sell from it. On the server this method
+        // carried [RequirePermission("sales.create")]; in process the write has to ask the roles table itself.
+        var keeperId = Guid.NewGuid();
+        var username = "keeper-" + Guid.NewGuid().ToString("N")[..6];
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO users (id, username, password_hash, full_name, is_active)
+            VALUES ({keeperId}, {username}, 'x', 'Stock Keeper', TRUE)
+            """);
+        await PermissionGrants.GrantAsync(db, keeperId, "inventory.view", "medicines.view");
+
+        var repository = new EfSaleWriteRepository(db);
+        var refused = await repository.CreateAsync(new SaleWriteRequest(shift.Id, branchId, keeperId,
+            [new SaleWriteLine(batchId, 1)],
+            [new SaleWritePayment("CASH", 1000m)]));
+
+        Assert.False(refused.Success);
+        Assert.Equal("FORBIDDEN", refused.ErrorCode);
+        Assert.Equal(403, refused.FailureStatusCode);
+
+        // Nothing was written and nothing left the shelf: a refusal is not a sale that half happened.
+        var sales = await db.Database.SqlQuery<int>($"""
+            SELECT count(*)::int AS "Value" FROM sales WHERE cashier_id = {keeperId}
+            """).SingleAsync();
+        Assert.Equal(0, sales);
+        Assert.Equal(before, await OnHandAsync(db, branchId, batchId));
+
+        // The same invoice from an account that holds the permission goes through, so the refusal is the
+        // permission and not something else about the request.
+        var allowed = await repository.CreateAsync(new SaleWriteRequest(shift.Id, branchId, adminId,
+            [new SaleWriteLine(batchId, 1)],
+            [new SaleWritePayment("CASH", 1000m)]));
+        Assert.True(allowed.Success, allowed.ErrorMessage);
+        Assert.Equal(before - 1m, await OnHandAsync(db, branchId, batchId));
+    }
+
+    [Fact]
     public async Task A_cashier_without_sales_discount_cannot_give_one()
     {
         await using var db = NewContext();
