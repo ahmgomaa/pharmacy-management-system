@@ -11,6 +11,8 @@ namespace Pharmacy.Desktop.Core.Modules.Sales;
 public sealed class SaleViewModel : ObservableObject
 {
     private readonly IApiClient _apiClient;
+    // The name of the customer this sale was actually put on, so typing a different one is recognisable.
+    private string? _pickedCustomerName;
     private readonly SaleGateway _gateway;
     private readonly Loc _loc;
     private string _searchText = string.Empty;
@@ -121,10 +123,22 @@ public sealed class SaleViewModel : ObservableObject
         get => _customerName;
         set
         {
-            if (SetProperty(ref _customerName, value))
+            if (!SetProperty(ref _customerName, value))
             {
-                OnPropertyChanged(nameof(CustomerLabel));
+                return;
             }
+
+            // Typing a name is not picking an account. If the text no longer says the customer this sale was
+            // put on, the sale goes back to a walk-in: no id to charge and no credit to show, because the only
+            // thing that changed is what is written on the screen.
+            if (CustomerId is not null && !string.Equals(value, _pickedCustomerName, StringComparison.Ordinal))
+            {
+                CustomerId = null;
+                CreditAvailable = null;
+                _pickedCustomerName = null;
+            }
+
+            OnPropertyChanged(nameof(CustomerLabel));
         }
     }
 
@@ -209,6 +223,9 @@ public sealed class SaleViewModel : ObservableObject
     /// </summary>
     public async Task ApplyCustomerAsync(CustomerDto customer)
     {
+        // The name is remembered before it is written, so the setter above can tell a picked customer from a
+        // typed one without clearing what this method is about to set.
+        _pickedCustomerName = customer.FullName;
         CustomerName = customer.FullName;
         CustomerId = customer.Id;
         CreditAvailable = null;
