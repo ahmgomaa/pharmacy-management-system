@@ -3,7 +3,9 @@ name: CI
 on:
   push:
     # work is where changes land first; the doctor merges it to main only when CI here is green.
-    branches: [main, work]
+    # The per-agent branches carry their own work now, and the doctor merges them into work one at a
+    # time in the order their CI here completes green - so each of them needs a CI run of its own.
+    branches: [main, work, 'work-*']
   pull_request:
 
 jobs:
