@@ -66,6 +66,9 @@ public sealed class ConsumptionRatesViewModelTests
             CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<ReceivableLedgerLine>>(Array.Empty<ReceivableLedgerLine>());
 
+        public Task<CataloguePriceChange?> GetLastPriceChangeAsync(Guid productId,
+            CancellationToken cancellationToken = default) => Task.FromResult<CataloguePriceChange?>(null);
+
         public Task<decimal> GetCustomerBalanceAsync(Guid customerId, CancellationToken cancellationToken = default) =>
             Task.FromResult(0m);
 

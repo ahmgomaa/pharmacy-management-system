@@ -142,6 +142,19 @@ public sealed class ProductsViewModel : ObservableObject
     private async Task LoadLastPriceChangeAsync(Guid productId)
     {
         SelectedPriceChange = string.Empty;
+
+        // The terminal's own history answers this. It is the line under the grid, and it used to be a server
+        // read on a screen that otherwise reads its database.
+        if (_catalogue is { } catalogue
+            && await catalogue.GetLastPriceChangeAsync(productId, CancellationToken.None) is { } change)
+        {
+            SelectedPriceChange = string.Format(_loc["products.lastPrice"], change.LastPrice.ToString("0.00"),
+                (change.PreviousPrice ?? change.LastPrice).ToString("0.00"),
+                change.ChangedAt?.ToLocalTime().ToString("yyyy-MM-dd") ?? "-",
+                change.Reason ?? "-");
+            return;
+        }
+
         var result = await _apiClient.GetProductAsync(productId, CancellationToken.None);
         if (!result.IsSuccess || result.Value is not { } product)
         {
