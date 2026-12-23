@@ -51,7 +51,7 @@ public sealed record CatalogueBatch(Guid Id, Guid ProductId, string BatchNumber,
 
 public sealed record CatalogueConsumption(Guid ProductId, string Sku, string NameAr, string NameEn,
     decimal Units30, decimal Units90, decimal PerDay30, decimal PerDay90, DateTimeOffset? LastSaleDate,
-    decimal OnHand);
+    decimal OnHand, decimal Sold30 = 0m, decimal Returned30 = 0m);
 
 public sealed record CustomerSummary(Guid Id, string CustomerCode, string FullName, string? Phone, string? Address,
     decimal CreditLimit, bool IsActive, int RowVersion);

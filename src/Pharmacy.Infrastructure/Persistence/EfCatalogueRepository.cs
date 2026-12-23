@@ -84,6 +84,8 @@ public sealed class EfCatalogueRepository(PmsDbContext db) : ICatalogueRepositor
                    round(((coalesce(sold.qty30, 0) - coalesce(returned.qty30, 0)) / 30.0)::numeric, 3) AS "PerDay30",
                    round(((coalesce(sold.qty90, 0) - coalesce(returned.qty90, 0)) / 90.0)::numeric, 3) AS "PerDay90",
                    sold.last_sale AS "LastSaleDate",
+                   coalesce(sold.qty30, 0) AS "Sold30",
+                   coalesce(returned.qty30, 0) AS "Returned30",
                    coalesce((SELECT sum(sb.on_hand) FROM stock_balances sb
                              JOIN batches b ON b.id = sb.batch_id
                              WHERE b.medicine_id = m.id AND sb.branch_id = {branchId}), 0)::numeric AS "OnHand"
