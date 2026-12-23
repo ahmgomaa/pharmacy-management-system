@@ -1239,7 +1239,7 @@ public partial class DemoApiClient : IApiClient
         return Task.FromResult(ApiResult<PrescriptionDto>.Ok(created, 201));
     }
 
-    public Task<ApiResult<PrescriptionDetailDto>> DispensePrescriptionAsync(Guid prescriptionId, Guid saleId,
+    public virtual Task<ApiResult<PrescriptionDetailDto>> DispensePrescriptionAsync(Guid prescriptionId, Guid saleId,
         CancellationToken cancellationToken)
     {
         DispenseCallCount++;
