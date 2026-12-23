@@ -167,6 +167,6 @@ public sealed class ConsumptionRateRow(ConsumptionDto item)
     /// </summary>
     public string LastSaleLabel => item.LastSaleDate is { } sold
         ? sold.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) +
-          (Units30 <= 0 && Sold30 > 0 ? " (returned)" : string.Empty)
+          (Units30 <= 0 ? " (no demand)" : string.Empty)
         : "—";
 }
