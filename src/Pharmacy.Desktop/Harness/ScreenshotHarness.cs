@@ -1227,8 +1227,16 @@ public static class ScreenshotHarness
             var expenseWriter = new Pharmacy.Desktop.Core.Data.ExpenseGateway(apiClient,
                 () => new Pharmacy.Infrastructure.Persistence.EfExpenseWriteRepository(AppHost.Database.CreateContext()),
                 AppHost.Session);
-            var postedEditor = new ExpenseEditViewModel(demoReturns, loc, expenseCategories.Value!,
-                expenseContainers.Value!, null, expenseWriter)
+            // The categories the editor offers have to be the ones in this database: the demo client's ids
+            // exist only in the demo, and the write refuses a category it cannot find. The drawer is left to
+            // the write, which takes the open shift's.
+            var liveCategories = await new Pharmacy.Infrastructure.Persistence.EfExpenseReadRepository(
+                    AppHost.Database.CreateContext())
+                .GetCategoriesAsync(CancellationToken.None);
+            var postedEditor = new ExpenseEditViewModel(demoReturns, loc,
+                liveCategories.Select(category => new ExpenseCategoryDto(category.Id, category.NameEn, category.NameAr))
+                    .ToList(),
+                Array.Empty<CashContainerDto>(), null, expenseWriter)
             {
                 Description = "Packaging bags and receipt rolls",
                 Amount = 35m
