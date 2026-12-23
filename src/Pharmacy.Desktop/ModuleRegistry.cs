@@ -109,8 +109,10 @@ public static class ModuleRegistry
                     () => new Pharmacy.Infrastructure.Persistence.EfSaleRepository(AppHost.Database.CreateContext()),
                     AppHost.Session,
                     () => new Pharmacy.Infrastructure.Persistence.EfSaleWriteRepository(AppHost.Database.CreateContext())));
+            var catalogue = CatalogueGateway();
+            till.AttachCatalogue(catalogue);
             till.AttachCustomerPicker(new Pharmacy.Desktop.Core.Modules.Sales.CustomerPickerViewModel(apiClient, loc,
-                CatalogueGateway()));
+                catalogue));
             till.AttachPrescriptionGateway(PrescriptionGateway());
             return till;
         }

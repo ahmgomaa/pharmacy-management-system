@@ -141,6 +141,10 @@ public sealed class SaleViewModel : ObservableObject
     public CustomerPickerViewModel? CustomerPicker { get; private set; }
 
     private Pharmacy.Desktop.Core.Data.PrescriptionGateway? _prescriptions;
+    private Pharmacy.Desktop.Core.Data.CatalogueGateway? _catalogue;
+
+    /// <summary>The catalogue the till reads in process, for the credit balance behind a credit sale.</summary>
+    public void AttachCatalogue(Pharmacy.Desktop.Core.Data.CatalogueGateway catalogue) => _catalogue = catalogue;
 
     /// <summary>The prescription search reads the terminal's database: a pharmacy has to check a prescription
     /// at the counter with no server.</summary>
@@ -205,6 +209,19 @@ public sealed class SaleViewModel : ObservableObject
 
     private async Task RefreshCreditAsync(CustomerDto customer)
     {
+        // The terminal's own ledger answers this first: a credit sale that cannot work out the credit left is
+        // refused at the counter, in front of the customer.
+        if (_catalogue is { } catalogue
+            && await catalogue.GetCustomerBalanceAsync(customer.Id, CancellationToken.None) is { } owed)
+        {
+            if (CustomerId == customer.Id)
+            {
+                CreditAvailable = customer.CreditLimit - owed;
+            }
+
+            return;
+        }
+
         var to = DateOnly.FromDateTime(DateTime.Today);
         var statement = await _apiClient.GetCustomerStatementAsync(customer.Id, to.AddDays(-365), to, CancellationToken.None);
         if (statement.IsSuccess && statement.Value is { } value && CustomerId == customer.Id)

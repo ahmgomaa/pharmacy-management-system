@@ -274,6 +274,9 @@ public sealed class ProductsViewModelTests
 
     private sealed class FixedCatalogue(string code) : Pharmacy.Application.Abstractions.ICatalogueRepository
     {
+        public Task<decimal> GetCustomerBalanceAsync(Guid customerId, CancellationToken cancellationToken = default) =>
+            Task.FromResult(0m);
+
         public Task<string> NextProductCodeAsync(CancellationToken cancellationToken) => Task.FromResult(code);
 
         /// <summary>A reorder point saved against nothing: these tests do not touch a database.</summary>

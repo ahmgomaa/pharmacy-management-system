@@ -13,6 +13,12 @@ public sealed class EfCatalogueRepository(PmsDbContext db) : ICatalogueRepositor
     /// Sets the level the shortage list watches. Editing an item's figures is medicines.edit, asked of the roles
     /// table here because the write is the only place that can refuse it.
     /// </summary>
+    public async Task<decimal> GetCustomerBalanceAsync(Guid customerId, CancellationToken cancellationToken = default) =>
+        await db.Database.SqlQuery<decimal>($"""
+            SELECT coalesce(sum(debit) - sum(credit), 0)::numeric AS "Value"
+            FROM customer_ledger WHERE customer_id = {customerId}
+            """).SingleAsync(cancellationToken);
+
     public async Task<MinimumStockResult> SetMinimumStockAsync(Guid productId, decimal minimum, Guid userId,
         CancellationToken cancellationToken = default)
     {

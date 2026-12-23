@@ -72,6 +72,45 @@ public sealed class CustomerPickerTests
     }
 
     [Fact]
+    public async Task The_credit_left_comes_from_the_terminal_ledger_when_a_customer_is_picked()
+    {
+        // A credit sale is refused at the counter when the till cannot work out the credit left, so the balance
+        // has to come from the terminal's own ledger and not from a server that is not there.
+        await using var db = NewContext();
+        var branchId = await BranchIdAsync(db);
+        var (customerId, name) = await CustomerAsync(db, 500m);
+
+        // What they owe: one credit invoice, and a part payment against it.
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO customer_ledger (customer_id, branch_id, document_type, document_id, debit, credit, balance_after)
+            VALUES ({customerId}, {branchId}, 'SALE', {Guid.NewGuid()}, 500, 0, 500),
+                   ({customerId}, {branchId}, 'PAYMENT', {Guid.NewGuid()}, 0, 120, 380)
+            """);
+
+        var loc = new Loc();
+        loc.SetLanguage(false);
+        var session = new SessionContext { BranchId = branchId };
+        var catalogue = new CatalogueGateway(() => new EfCatalogueRepository(NewContext()), session);
+        var picker = new CustomerPickerViewModel(new ServerMustNotBeCalled(), loc, catalogue);
+        var sale = new SaleViewModel(new ServerMustNotBeCalled(), loc, "Cashier");
+        sale.AttachCatalogue(catalogue);
+        sale.AttachCustomerPicker(picker);
+
+        picker.SearchText = name;
+        await picker.SearchAsync();
+        var found = Assert.Single(picker.Rows);
+        Assert.True(sale.ApplyPickedCustomer(found));
+
+        // ApplyCustomer kicks the balance read off without awaiting it; give it the moment it needs.
+        for (var attempt = 0; attempt < 50 && sale.CreditAvailable is null or 500m; attempt++)
+        {
+            await Task.Delay(20);
+        }
+
+        Assert.Equal(120m, sale.CreditAvailable);
+    }
+
+    [Fact]
     public async Task A_search_that_matches_nobody_leaves_the_sale_on_a_walk_in()
     {
         await using var db = NewContext();

@@ -39,6 +39,29 @@ public sealed class CatalogueGateway(Func<ICatalogueRepository>? repositoryFacto
         }
     }
 
+    /// <summary>
+    /// What the picked customer owes, from the terminal's own ledger. Null when there is no database to read,
+    /// which is the one case the caller still takes to the server.
+    /// </summary>
+    public async Task<decimal?> GetCustomerBalanceAsync(Guid customerId, CancellationToken cancellationToken)
+    {
+        if (repositoryFactory is null)
+        {
+            UnavailableReason = "no database is configured";
+            return null;
+        }
+
+        try
+        {
+            return await repositoryFactory().GetCustomerBalanceAsync(customerId, cancellationToken);
+        }
+        catch (Exception exception)
+        {
+            UnavailableReason = exception.GetBaseException().Message;
+            return null;
+        }
+    }
+
     /// <summary>The customers the till knows, from its own database.</summary>
     public async Task<IReadOnlyList<CustomerSummary>?> SearchCustomersAsync(string? term, int limit,
         CancellationToken cancellationToken)

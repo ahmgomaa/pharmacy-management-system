@@ -31,6 +31,12 @@ public interface ICatalogueRepository
     /// shortage list can never show an item on a fresh install: minimum_stock defaults to zero and zero means
     /// "never short".
     /// </summary>
+    /// <summary>
+    /// What a customer owes: their credit ledger's debits less its credits. The till asks this the moment a
+    /// customer is picked, because a credit sale that cannot work out the credit left is refused at the counter.
+    /// </summary>
+    Task<decimal> GetCustomerBalanceAsync(Guid customerId, CancellationToken cancellationToken = default);
+
     Task<MinimumStockResult> SetMinimumStockAsync(Guid productId, decimal minimum, Guid userId,
         CancellationToken cancellationToken = default);
 
