@@ -1670,12 +1670,29 @@ public static class ScreenshotHarness
         await RenderAsync(dayCloseWindow, 1280, 760, Path.Combine(directory, "27-day-close-en.png"), async () =>
         {
             dayCloseNavigation.Select("reports.dayclose");
-            if (dayCloseNavigation.CurrentContent is DayCloseView { DataContext: DayCloseViewModel dayClose })
+
+            // A screen that failed to open is not a screen with no figures: say which one it was.
+            if (dayCloseNavigation.CurrentContent is not DayCloseView opened)
             {
-                await dayClose.LoadAsync();
-                await dayClose.PrintAsync();
-                await dayClose.ExportAsync();
+                throw new InvalidOperationException(
+                    "The day-close screen did not open: the shell is showing " +
+                    dayCloseNavigation.CurrentContent?.GetType().Name + ".");
             }
+
+            if (opened.DataContext is not DayCloseViewModel dayClose)
+            {
+                throw new InvalidOperationException("The day-close screen opened with no view model on it.");
+            }
+
+            await dayClose.LoadAsync();
+            if (!dayClose.HasReport)
+            {
+                throw new InvalidOperationException(
+                    "The day close read no figures for the day: " + dayClose.StatusMessage);
+            }
+
+            await dayClose.PrintAsync();
+            await dayClose.ExportAsync();
         });
         dayCloseShellViewModel.Dispose();
         Pharmacy.Desktop.Printing.DayCloseScreenOutput.Interactive = true;

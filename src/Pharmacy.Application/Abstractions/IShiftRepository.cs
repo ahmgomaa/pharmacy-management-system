@@ -22,6 +22,12 @@ public interface IShiftRepository
 
     Task<ShiftDetail?> GetAsync(Guid shiftId, CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// The last shift this register closed. The float a new shift opens with is the drawer it inherited, and a
+    /// shift that opened at zero asked the cashier to remember yesterday's count.
+    /// </summary>
+    Task<ShiftDetail?> GetLastClosedAsync(Guid branchId, Guid? registerId, CancellationToken cancellationToken = default);
+
     Task<CashMovementWriteResult> AddMovementAsync(Guid branchId, Guid userId, Guid? shiftId, string kind,
         decimal amount, string reason, CancellationToken cancellationToken = default);
 
