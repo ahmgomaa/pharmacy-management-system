@@ -160,3 +160,14 @@ what the supplier is owed afterwards, which is the same figure the balances list
 
 A terminal with no database of its own refuses with `NO_DATABASE` rather than posting the payment to a server:
 money that leaves a drawer this shop cannot read cannot be counted at closing.
+
+### The supplier's ledger had the payment on the wrong side
+
+Copying the controller's payment showed the ledger row it writes is inconsistent with itself: a payment was
+recorded as a **credit** of the amount with a `balance_after` that had **subtracted** it. The convention is set
+by the receipts - a delivery credits the supplier and raises what is owed, a return debits it and lowers it -
+so a payment belongs on the debit side, and `sum(credit - debit)`, which every later document reads to compute
+the balance before it, was inflated by every payment ever taken.
+
+Both paths now debit the payment, and the integration test asserts the row's own arithmetic: the debit is the
+amount, the credit is zero, and `balance_after` equals the ledger's running balance after it.

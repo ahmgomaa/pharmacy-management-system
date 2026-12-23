@@ -70,8 +70,9 @@ public sealed class SupplierPaymentWriteRepositoryTests(ApiFactory factory) : IC
             SELECT credit AS "Credit", debit AS "Debit", balance_after AS "BalanceAfter"
             FROM supplier_ledger WHERE document_id = {payment.Id}
             """).SingleAsync();
-        Assert.Equal(120m, ledger.Credit);
-        Assert.Equal(0m, ledger.Debit);
+        // A payment lowers what is owed, so it is a debit, the way a return is: a delivery is the credit.
+        Assert.Equal(120m, ledger.Debit);
+        Assert.Equal(0m, ledger.Credit);
         var runningBalance = await db.Database.SqlQuery<decimal>($"""
             SELECT (s.opening_balance + coalesce(sum(l.credit - l.debit), 0))::numeric AS "Value"
             FROM suppliers s LEFT JOIN supplier_ledger l ON l.supplier_id = s.id
