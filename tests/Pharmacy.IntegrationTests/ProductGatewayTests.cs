@@ -75,6 +75,35 @@ public sealed class ProductGatewayTests
     }
 
     [Fact]
+    public async Task The_minimum_stock_saves_with_the_product_and_comes_back_with_it()
+    {
+        // The shortage list stands on this number, and until now it could only be set in process with no
+        // field on any screen: a level nothing can reach is a level that is never right.
+        await using var db = NewContext();
+        var branchId = await BranchIdAsync(db);
+        var userId = await AdminIdAsync(db);
+        var session = new SessionContext { UserId = userId, BranchId = branchId };
+        var sku = "PM" + Guid.NewGuid().ToString("N")[..10];
+        var gateway = Gateway(new ServerMustNotBeCalled(), session);
+
+        var created = await gateway.SaveAsync(new ProductWrite(null, sku, "Stocked item", "صنف مخزون", null, null, 10,
+            25m, false, "NONE", true, 0, null, null, 15m), CancellationToken.None);
+        Assert.True(created.IsSuccess, created.Error?.Message);
+        Assert.Equal(15m, created.Value!.MinimumStock);
+
+        var stored = await db.Database.SqlQuery<decimal>($"""
+            SELECT minimum_stock AS "Value" FROM medicines WHERE id = {created.Value.Id}
+            """).SingleAsync();
+        Assert.Equal(15m, stored);
+
+        // Editing it down to zero is a real change and saves too, on the version the dialog was opened with.
+        var lowered = await gateway.SaveAsync(new ProductWrite(created.Value.Id, sku, "Stocked item", "صنف مخزون",
+            null, null, 10, 25m, false, "NONE", true, created.Value.RowVersion, null, null, 0m), CancellationToken.None);
+        Assert.True(lowered.IsSuccess, lowered.Error?.Message);
+        Assert.Equal(0m, lowered.Value!.MinimumStock);
+    }
+
+    [Fact]
     public async Task The_same_code_twice_is_refused_by_the_database_and_not_written()
     {
         await using var db = NewContext();

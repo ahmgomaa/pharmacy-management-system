@@ -47,6 +47,20 @@ public sealed class ProductGateway(IApiClient apiClient, Func<PmsDbContext>? con
 
         await using var db = contextFactory!();
 
+        // The controller carried these as attributes; in process the write asks the roles table itself.
+        var required = write.Id is null ? InProcessPermissions.MedicinesCreate : InProcessPermissions.MedicinesEdit;
+        if (!await InProcessPermissions.HasAsync(db, userId, required, cancellationToken))
+        {
+            return ApiResult<ProductEditDto>.Fail(
+                new ApiErrorBody("FORBIDDEN", $"Saving a product needs the {required} permission.", null), 403);
+        }
+
+        if (write.MinimumStock < 0m)
+        {
+            return ApiResult<ProductEditDto>.Fail(
+                new ApiErrorBody("INVALID_REQUEST", "A minimum stock cannot be negative.", null), 400);
+        }
+
         var taxRateId = await db.Database.SqlQuery<Guid?>($"""
             SELECT id AS "Value" FROM tax_rates
             WHERE tax_code = 'EG-EXEMPT' AND is_active
@@ -77,12 +91,12 @@ public sealed class ProductGateway(IApiClient apiClient, Func<PmsDbContext>? con
             await db.Database.ExecuteSqlInterpolatedAsync($"""
                 INSERT INTO medicines (id, sku, name_en, name_ar, generic_name, pharmaceutical_form,
                                        units_per_pack, tax_rate_id, selling_price, prescription_required,
-                                       controlled_class, is_active, created_by, default_location_id)
+                                       controlled_class, is_active, created_by, default_location_id, minimum_stock)
                 VALUES ({id}, {write.Sku.Trim()}, {write.NameEn.Trim()}, {write.NameAr.Trim()},
                         {Blank(write.GenericName)}, {Blank(write.DosageForm)}, {write.UnitsPerPack},
                         {taxRateId.Value}, {write.SellingPrice}, {write.RequiresRx},
                         {(string.IsNullOrWhiteSpace(write.ControlSchedule) ? "NONE" : write.ControlSchedule.Trim())},
-                        {write.IsActive}, {userId}, {defaultLocationId})
+                        {write.IsActive}, {userId}, {defaultLocationId}, {write.MinimumStock})
                 """, cancellationToken);
 
             // A pack of more than one piece gets its units here, so the till can sell a box, a strip or a
@@ -165,6 +179,7 @@ public sealed class ProductGateway(IApiClient apiClient, Func<PmsDbContext>? con
                 prescription_required = {write.RequiresRx},
                 controlled_class = {(string.IsNullOrWhiteSpace(write.ControlSchedule) ? "NONE" : write.ControlSchedule.Trim())},
                 is_active = {write.IsActive},
+                minimum_stock = {write.MinimumStock},
                 default_location_id = {defaultLocationId},
                 row_version = row_version + 1,
                 updated_at = NOW(),
@@ -239,7 +254,7 @@ public sealed class ProductGateway(IApiClient apiClient, Func<PmsDbContext>? con
                    m.generic_name AS "GenericName", m.pharmaceutical_form AS "DosageForm",
                    m.units_per_pack::int AS "UnitsPerPack", m.selling_price AS "SellingPrice",
                    m.prescription_required AS "RequiresRx", m.controlled_class AS "ControlSchedule",
-                   m.is_active AS "IsActive", m.row_version AS "RowVersion",
+                   m.is_active AS "IsActive", m.row_version AS "RowVersion", m.minimum_stock AS "MinimumStock",
                    location.location_code AS "DefaultLocationCode",
                    history.selling_price AS "LastPrice", history.previous_price AS "PreviousPrice",
                    history.reason AS "LastPriceReason", history.effective_from AS "LastPriceChangedAt"
@@ -260,13 +275,13 @@ public sealed class ProductGateway(IApiClient apiClient, Func<PmsDbContext>? con
             : new ProductEditDto(row.Id, row.Sku, row.NameEn, row.NameAr, row.GenericName, row.DosageForm,
                 row.UnitsPerPack, row.SellingPrice, row.RequiresRx, row.ControlSchedule, row.IsActive, row.RowVersion,
                 null, row.LastPrice, row.PreviousPrice, row.LastPriceReason, row.LastPriceChangedAt,
-                row.DefaultLocationCode);
+                row.DefaultLocationCode, row.MinimumStock);
     }
 
     private sealed record ProductRow(Guid Id, string Sku, string NameEn, string NameAr, string? GenericName,
         string? DosageForm, int? UnitsPerPack, decimal SellingPrice, bool RequiresRx, string? ControlSchedule,
-        bool IsActive, int RowVersion, string? DefaultLocationCode, decimal? LastPrice, decimal? PreviousPrice,
-        string? LastPriceReason, DateTimeOffset? LastPriceChangedAt);
+        bool IsActive, int RowVersion, decimal MinimumStock, string? DefaultLocationCode, decimal? LastPrice,
+        decimal? PreviousPrice, string? LastPriceReason, DateTimeOffset? LastPriceChangedAt);
 
     private static string? Blank(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 }

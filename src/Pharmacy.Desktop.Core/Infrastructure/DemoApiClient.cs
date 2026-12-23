@@ -700,6 +700,9 @@ public partial class DemoApiClient : IApiClient
     /// <summary>The reason the last demo product save carried, so a test can see the dialog collected one.</summary>
     public string? LastPriceChangeReason { get; private set; }
 
+    /// <summary>The minimum stock the last demo product save carried, so a test can see the field saved.</summary>
+    public decimal LastMinimumStock { get; private set; }
+
     public virtual Task<ApiResult<ProductEditDto>> SaveProductAsync(ProductWrite product, CancellationToken cancellationToken)
     {
         var store = ProductStore();
@@ -732,6 +735,7 @@ public partial class DemoApiClient : IApiClient
         }
 
         LastPriceChangeReason = product.PriceChangeReason;
+        LastMinimumStock = product.MinimumStock;
         var priceMoved = product.SellingPrice != existing.SellingPrice;
 
         var updated = existing with
@@ -747,6 +751,7 @@ public partial class DemoApiClient : IApiClient
             ControlSchedule = product.ControlSchedule,
             IsActive = product.IsActive,
             DefaultLocationCode = product.DefaultLocationCode,
+            MinimumStock = product.MinimumStock,
             RowVersion = existing.RowVersion + 1,
             LastPrice = priceMoved ? product.SellingPrice : existing.LastPrice,
             PreviousPrice = priceMoved ? existing.SellingPrice : existing.PreviousPrice,

@@ -137,6 +137,14 @@
                           SelectedItem="{Binding SelectedControlSchedule, Mode=TwoWay}" />
             </StackPanel>
 
+            <StackPanel Grid.Row="4" Grid.Column="0" Margin="0,0,0,8">
+                <TextBlock Style="{StaticResource FieldLabel}"
+                           Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[product.minimum]}" />
+                <TextBox Text="{Binding MinimumStock, UpdateSourceTrigger=PropertyChanged}"
+                         ToolTip="{Binding Source={x:Static loc:Loc.Instance}, Path=[product.minimumHint]}" />
+                <TextBlock Style="{StaticResource FieldError}" Text="{Binding MinimumStockError}"
+                           Visibility="{Binding HasMinimumStockError, Converter={StaticResource BoolToVisibility}}" />
+            </StackPanel>
             <StackPanel Grid.Row="4" Grid.Column="2" Margin="0,0,0,8">
                 <TextBlock Style="{StaticResource FieldLabel}"
                            Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[product.shelf]}" />
