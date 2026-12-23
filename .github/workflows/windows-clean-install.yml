@@ -16,9 +16,13 @@ on:
   schedule:
     - cron: '0 2 * * *'
   push:
-    # On main as well as on a branch: the install path is what he will follow on his own machine, so a
-    # change to main that breaks the installer has to fail on main.
+    # Every push to main and to work: the install path is what he will follow on his own machine, so a
+    # change that breaks the installer has to fail there whatever file it touched. A branch keeps the
+    # narrower path list below, where CI is the cheaper proof.
     branches: ['main', 'work']
+  # A branch or a pull request keeps the narrower list: the install path is only one of the ways the
+  # installer can break, and CI is the cheaper proof on a branch.
+  pull_request:
     paths:
       - 'scripts/windows/**'
       - 'docs/windows-install.md'
