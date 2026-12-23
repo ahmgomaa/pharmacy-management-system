@@ -86,5 +86,8 @@ public sealed class ConsumptionRatesViewModelTests
 
         public Task<MinimumStockResult> SetMinimumStockAsync(Guid productId, decimal minimum, Guid userId,
             CancellationToken cancellationToken = default) => Task.FromResult(new MinimumStockResult(true, minimum, 1));
+
+        public Task<IReadOnlyList<ReceivableLedgerLine>> GetReceivableLinesAsync(Guid branchId,
+            CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<ReceivableLedgerLine>>([]);
     }
 }

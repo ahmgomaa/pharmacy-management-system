@@ -281,6 +281,11 @@ public sealed class ProductsViewModelTests
             decimal minimum, Guid userId, CancellationToken cancellationToken = default) =>
             Task.FromResult(new Pharmacy.Application.Abstractions.MinimumStockResult(true, minimum, 1));
 
+        /// <summary>No ledger behind this stub: the receivables read is not what these tests exercise.</summary>
+        public Task<IReadOnlyList<Pharmacy.Application.Abstractions.ReceivableLedgerLine>> GetReceivableLinesAsync(
+            Guid branchId, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<Pharmacy.Application.Abstractions.ReceivableLedgerLine>>([]);
+
         public Task<IReadOnlyList<Pharmacy.Application.Abstractions.CustomerSummary>> SearchCustomersAsync(string? term,
             int limit, CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<Pharmacy.Application.Abstractions.CustomerSummary>>([]);

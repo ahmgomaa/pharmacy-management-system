@@ -142,7 +142,7 @@ public static class ModuleRegistry
             () => new CustomersView { DataContext = new CustomersViewModel(apiClient, loc, CatalogueGateway()) }));
 
         navigation.Register(new ScreenDefinition("customers.receivables", "menu.receivables",
-            () => new ReceivablesView { DataContext = new ReceivablesViewModel(apiClient, loc) }));
+            () => new ReceivablesView { DataContext = new ReceivablesViewModel(apiClient, loc, CatalogueGateway()) }));
 
         navigation.Register(new ScreenDefinition("delivery.orders", "menu.delivery",
             () => new DeliveryOrdersView { DataContext = new DeliveryOrdersViewModel(apiClient, loc) }));
