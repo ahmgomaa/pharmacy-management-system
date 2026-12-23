@@ -59,10 +59,24 @@ public sealed class ReportsGatewayTests(ApiFactory factory) : IClassFixture<ApiF
         Assert.True(stock.IsSuccess, stock.Error?.Message);
         Assert.True(expiry.IsSuccess, expiry.Error?.Message);
 
-        // The stock figure is the table's own count of active items, not a page of somebody else's answer.
-        var active = await db.Database.SqlQuery<int>(
-            $"SELECT count(*)::int AS \"Value\" FROM medicines WHERE is_active").SingleAsync();
-        Assert.Equal(active, stock.Value!.Count);
+        // The stock figure comes from the tables, not from a page of somebody else's answer. Proved with an
+        // item this test created: a count of every active medicine is a moving target, because the suite runs
+        // other tests beside this one and one of them can delete the last medicine between the two reads -
+        // which is exactly how this assertion went red on an unchanged tree.
+        var sku = "RPT-" + Guid.NewGuid().ToString("N")[..8].ToUpperInvariant();
+        await db.Database.ExecuteSqlRawAsync(
+            $"INSERT INTO medicines (sku, name_en, name_ar, is_active) VALUES ('{sku}', 'Report probe', 'فحص', TRUE)");
+        try
+        {
+            var reread = await gateway.GetStockOnHandAsync(CancellationToken.None);
+            Assert.True(reread.IsSuccess, reread.Error?.Message);
+            var probe = reread.Value!.Single(row => row.Sku == sku);
+            Assert.Equal(0m, probe.OnHand);
+        }
+        finally
+        {
+            await db.Database.ExecuteSqlRawAsync($"DELETE FROM medicines WHERE sku = '{sku}'");
+        }
 
         // And the dashboard draws it: the screen the pharmacist opens first.
         var loc = new Loc();
