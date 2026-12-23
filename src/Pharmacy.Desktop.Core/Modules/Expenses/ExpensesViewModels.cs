@@ -351,7 +351,7 @@ public sealed class ExpenseEditViewModel : ObservableObject
 {
     private readonly IApiClient _apiClient;
     // The expense is written in process; a terminal with no database refuses it rather than posting it.
-    private readonly Pharmacy.Desktop.Core.Data.ExpenseGateway? _gateway;
+    private readonly Pharmacy.Desktop.Core.Data.ExpenseGateway _gateway;
     private readonly Loc _loc;
     private readonly Guid? _expenseId;
     private readonly int? _rowVersion;
@@ -369,7 +369,9 @@ public sealed class ExpenseEditViewModel : ObservableObject
         Pharmacy.Desktop.Core.Data.ExpenseGateway? gateway = null)
     {
         _apiClient = apiClient;
-        _gateway = gateway;
+        // No gateway means no database behind it: the default refuses rather than posting to a server.
+        _gateway = gateway ?? new Pharmacy.Desktop.Core.Data.ExpenseGateway(apiClient, null,
+            Pharmacy.Desktop.Core.Data.SessionContext.Current);
         _loc = loc;
         _expenseId = existing?.Id;
         _rowVersion = existing?.RowVersion;
@@ -518,9 +520,7 @@ public sealed class ExpenseEditViewModel : ObservableObject
             var write = new ExpenseWriteInput(Category.Id, Description.Trim(), Amount, date, Method,
                 Method == "CASH" ? Container?.Id : null, _rowVersion);
 
-            var result = _gateway is null
-                ? await _apiClient.SaveExpenseAsync(_expenseId, write, CancellationToken.None)
-                : await _gateway.SaveAsync(_expenseId, write, CancellationToken.None);
+            var result = await _gateway.SaveAsync(_expenseId, write, CancellationToken.None);
             if (!result.IsSuccess || result.Value is null)
             {
                 StatusMessage = DescribeError(result.Error, "expense.failed");
