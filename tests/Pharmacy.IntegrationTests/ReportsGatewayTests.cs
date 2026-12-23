@@ -76,6 +76,35 @@ public sealed class ReportsGatewayTests(ApiFactory factory) : IClassFixture<ApiF
     }
 
     [Fact]
+    public async Task The_patient_list_is_read_from_the_terminal_and_asks_for_its_permission()
+    {
+        await using var db = NewContext();
+        var branchId = await BranchIdAsync(db);
+        var userId = await NewUserAsync(db);
+        await PermissionGrants.GrantAsync(db, userId, "prescriptions.view");
+
+        var session = new SessionContext { UserId = userId, BranchId = branchId };
+        var gateway = new PatientsGateway(new DemoApiClient(), NewContext, session);
+
+        var read = await gateway.SearchAsync(null, 100, CancellationToken.None);
+        Assert.True(read.IsSuccess, read.Error?.Message);
+
+        // The card's own people: every live customer, which is what the terminal's customers table holds.
+        var customers = await db.Database.SqlQuery<int>(
+            $"SELECT count(*)::int AS \"Value\" FROM customers WHERE deleted_at IS NULL").SingleAsync();
+        Assert.True(read.Value!.Count(row => row.CustomerId is not null) <= customers);
+        Assert.Contains(read.Value!, row => row.CustomerId is not null);
+
+        var refusedId = await NewUserAsync(db);
+        var refused = new PatientsGateway(new DemoApiClient(), NewContext,
+            new SessionContext { UserId = refusedId, BranchId = branchId });
+        var denied = await refused.SearchAsync(null, 100, CancellationToken.None);
+
+        Assert.False(denied.IsSuccess);
+        Assert.Equal(403, denied.StatusCode);
+    }
+
+    [Fact]
     public async Task The_profit_report_is_read_from_the_terminal_and_asks_for_the_finance_permission()
     {
         await using var db = NewContext();
