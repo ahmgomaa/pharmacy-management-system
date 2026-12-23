@@ -141,7 +141,7 @@ public sealed class CustomersViewModel : ObservableObject, IDisposable
             if (_catalogue is { } catalogue && await catalogue.SearchCustomersAsync(query, 200, CancellationToken.None) is { } rows)
             {
                 local = rows.Select(row => new CustomerDto(row.Id, row.CustomerCode, row.FullName, row.Phone,
-                    row.Address, row.CreditLimit, row.IsActive, row.RowVersion)).ToList();
+                    row.Address, row.CreditLimit, row.IsActive, row.RowVersion, row.IsBlacklisted)).ToList();
             }
 
             var result = local is not null

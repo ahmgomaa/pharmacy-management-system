@@ -165,7 +165,9 @@ public sealed class ReceivablesViewModel : ObservableObject
                 && await catalogue.GetReceivablesAsync(branchId, CancellationToken.None) is { } owed)
             {
                 var rows = owed.Select(row => new ReceivableRowDto(row.CustomerId, row.CustomerCode, row.FullName,
-                    row.Phone, row.Balance, row.CreditLimit, row.CreditLimit - row.Balance, row.IsBlacklisted,
+                    row.Phone, row.Balance, row.CreditLimit,
+                    Pharmacy.Application.Abstractions.CreditPolicy.Available(row.CreditLimit, row.Balance),
+                    row.IsBlacklisted,
                     row.OldestOpenDate, row.DaysOutstanding, row.Current, row.Days31To60, row.Days61To90,
                     row.Over90)).ToList();
                 local = new ReceivablesPageDto(rows.Sum(row => row.Balance), rows.Count, rows);

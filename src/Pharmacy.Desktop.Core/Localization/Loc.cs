@@ -508,6 +508,11 @@ public sealed class Loc : ObservableObject
         ["sale.creditLimit"] = ("هذه البيعة تتجاوز حد الائتمان.", "This sale is over the credit limit."),
         ["sale.creditAvailable"] = ("المتاح", "Available"),
         ["sale.creditNeedsCustomer"] = ("اختر عميلاً أولاً للبيع الآجل.", "Pick a customer first for a credit sale."),
+        ["sale.blacklisted"] = ("محظور: لا بيع بالأجل", "Blacklisted: no credit"),
+        // The same sentence the write refuses with, from the same place: a cashier told one thing and a
+        // receipt saying another is how the two screens drifted apart in the first place.
+        ["sale.creditBlacklisted"] = ("هذا العميل محظور ولا يمكنه الشراء بالأجل.",
+                                      "This customer is blacklisted and cannot buy on credit."),
         ["sale.disc"] = ("خصم", "Disc"),
         ["sale.net"] = ("الصافي", "Net"),
         ["sale.shiftFailed"] = ("تعذر تجهيز الوردية:", "The shift could not be prepared:"),
