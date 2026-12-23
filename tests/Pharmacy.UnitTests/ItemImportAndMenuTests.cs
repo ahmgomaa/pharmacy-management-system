@@ -63,6 +63,22 @@ public sealed class ItemImportAndMenuTests
     }
 
     [Fact]
+    public void A_row_the_preview_cannot_take_carries_the_reason()
+    {
+        // The preview is the last thing a pharmacist sees before an import commits, so a row it will refuse
+        // has to say why on the same sheet - not be counted and left to be guessed at.
+        var rows = CsvReader.ReadAll(new StringReader(File));
+        var header = ItemImportPreview.ReadHeader(rows[0]);
+
+        var preview = ItemImportPreview.Build(header, rows,
+            new KnownData([], [], []), ItemClassifier.BarcodeStore);
+
+        var refused = preview.Samples.Where(sample => sample.Status == ItemClassifier.ErrorStatus).ToList();
+        Assert.NotEmpty(refused);
+        Assert.All(refused, row => Assert.False(string.IsNullOrWhiteSpace(row.Reason)));
+    }
+
+    [Fact]
     public void The_preview_refuses_a_file_with_no_price_column()
     {
         var rows = CsvReader.ReadAll(new StringReader("product_id,trade_name_en\nPMS-1,Thing\n"));
