@@ -11,8 +11,14 @@ public interface IExpenseWriteRepository
     Task<ExpenseSaveResult> SaveAsync(ExpenseSaveRequest request, CancellationToken cancellationToken = default);
 }
 
+/// <summary>
+/// One expense. The date is optional on a correction - omitting it keeps the date the expense already has
+/// rather than writing a default over it - and the request id is minted by the caller for one attempt and
+/// repeated on a retry, so a lost response cannot book the money twice.
+/// </summary>
 public sealed record ExpenseSaveRequest(Guid? Id, Guid CategoryId, string Description, decimal Amount,
-    DateOnly ExpenseDate, string PaymentMethod, Guid? CashContainerId, int? RowVersion, Guid BranchId, Guid UserId);
+    DateOnly? ExpenseDate, string PaymentMethod, Guid? CashContainerId, int? RowVersion, Guid BranchId, Guid UserId,
+    Guid? RequestId = null);
 
 public sealed record ExpenseSaved(Guid Id, string Number, DateOnly ExpenseDate, Guid CategoryId,
     string CategoryNameEn, string CategoryNameAr, string Description, decimal Amount, string PaymentMethod,

@@ -355,6 +355,12 @@ public sealed class ExpenseEditViewModel : ObservableObject
     private readonly Loc _loc;
     private readonly Guid? _expenseId;
     private readonly int? _rowVersion;
+
+    /// <summary>
+    /// One id for this dialog, minted when it opens and sent with every press. A press whose answer was lost is
+    /// pressed again with the same id, and the expense already written comes back instead of a second one.
+    /// </summary>
+    private readonly Guid _requestId = Guid.NewGuid();
     private MoneyOption? _category;
     private string _description = string.Empty;
     private decimal _amount;
@@ -501,8 +507,21 @@ public sealed class ExpenseEditViewModel : ObservableObject
             return false;
         }
 
-        if (!DateOnly.TryParseExact(DateText.Trim(), "yyyy-MM-dd", CultureInfo.InvariantCulture,
-                DateTimeStyles.None, out var date))
+        // A correction may leave the date out, and then the date the expense already has stays. A new expense
+        // needs one: an expense with no date cannot be counted in a month.
+        DateOnly? date = null;
+        if (!string.IsNullOrWhiteSpace(DateText))
+        {
+            if (!DateOnly.TryParseExact(DateText.Trim(), "yyyy-MM-dd", CultureInfo.InvariantCulture,
+                    DateTimeStyles.None, out var parsed))
+            {
+                StatusMessage = _loc["expense.badDate"];
+                return false;
+            }
+
+            date = parsed;
+        }
+        else if (IsNew)
         {
             StatusMessage = _loc["expense.badDate"];
             return false;
@@ -518,7 +537,7 @@ public sealed class ExpenseEditViewModel : ObservableObject
         try
         {
             var write = new ExpenseWriteInput(Category.Id, Description.Trim(), Amount, date, Method,
-                Method == "CASH" ? Container?.Id : null, _rowVersion);
+                Method == "CASH" ? Container?.Id : null, _rowVersion, _requestId);
 
             var result = await _gateway.SaveAsync(_expenseId, write, CancellationToken.None);
             if (!result.IsSuccess || result.Value is null)

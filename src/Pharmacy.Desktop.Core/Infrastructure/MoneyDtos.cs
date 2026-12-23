@@ -20,7 +20,11 @@ public sealed record ExpenseRowDto(Guid Id, string Number, DateOnly ExpenseDate,
 
 public sealed record ExpenseCategoryDto(Guid Id, string NameEn, string NameAr);
 
-public sealed record ExpenseWriteInput(Guid CategoryId, string Description, decimal Amount, DateOnly ExpenseDate,
-    string PaymentMethod, Guid? CashContainerId = null, int? RowVersion = null);
+/// <summary>
+/// One expense on its way to the write. The date may be left out of a correction, which keeps the date the
+/// expense already has; the request id is one per dialog, so a press whose answer was lost is not booked twice.
+/// </summary>
+public sealed record ExpenseWriteInput(Guid CategoryId, string Description, decimal Amount, DateOnly? ExpenseDate,
+    string PaymentMethod, Guid? CashContainerId = null, int? RowVersion = null, Guid? RequestId = null);
 
 public sealed record CashContainerDto(Guid Id, string NameEn, string NameAr, string ContainerType);

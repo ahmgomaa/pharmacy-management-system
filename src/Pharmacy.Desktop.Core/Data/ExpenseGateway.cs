@@ -28,7 +28,7 @@ public sealed class ExpenseGateway(
         var repository = writeRepositoryFactory();
         var result = await repository.SaveAsync(
             new ExpenseSaveRequest(expenseId, write.CategoryId, write.Description, write.Amount, write.ExpenseDate,
-                write.PaymentMethod, write.CashContainerId, write.RowVersion, branchId, userId),
+                write.PaymentMethod, write.CashContainerId, write.RowVersion, branchId, userId, write.RequestId),
             cancellationToken);
 
         if (!result.Success || result.Expense is not { } saved)
