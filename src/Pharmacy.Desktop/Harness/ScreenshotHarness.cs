@@ -164,6 +164,14 @@ public static class ScreenshotHarness
         }
     }
 
+    /// <summary>
+    /// The invoice number the last sale the harness posted came back with. Frames that look an invoice up later -
+    /// the returns screen, the prescription list - read it from here instead of typing a number that only this
+    /// capture's own sequence produces. A typed number is a blind spot: the frame finds nothing on a database
+    /// whose numbering started elsewhere, and until something checked what it drew it passed on an empty screen.
+    /// </summary>
+    private static string? LastSavedInvoice { get; set; }
+
     private static void RecordFailure(string path, Exception exception)
     {
         File.AppendAllText(path, exception + Environment.NewLine);
@@ -1048,7 +1056,11 @@ public static class ScreenshotHarness
             returnNavigation.Select("sales.returns");
             if (returnNavigation.CurrentContent is ReturnView { DataContext: ReturnViewModel returns })
             {
-                returns.ReceiptNo = "INV-2026-000001";
+                // The invoice the sale frame actually saved, not a number typed here: a literal only exists in a
+                // database whose numbering started where ours did, and this frame used to pass on an empty form
+                // because of it. The fallback is the first invoice this database issued, which is what a till
+                // that has only just been installed writes.
+                returns.ReceiptNo = LastSavedInvoice ?? "INV-2026-000001";
                 await returns.FindAsync();
 
                 // An empty form photographs as a working screen. This one used to reach the server for the
@@ -1996,7 +2008,10 @@ public static class ScreenshotHarness
                     await prescriptions.LoadItemsAsync(force: true);
                 }
 
-                prescriptions.ReceiptNo = "INV-2026-000031";
+                // The invoice the harness last posted, for the same reason as the returns frame: 31 was a number
+                // only this capture's own sequence could produce, so on any other database this frame looked up
+                // nothing at all.
+                prescriptions.ReceiptNo = LastSavedInvoice ?? "INV-2026-000031";
             }
         });
         prescriptionShell.Dispose();
@@ -2982,6 +2997,14 @@ public static class ScreenshotHarness
         {
             throw new InvalidOperationException(
                 "The till refused the sale after the OK. It says: " + (sale.StatusMessage ?? "(nothing)"));
+        }
+
+        // What the till says it saved, kept for the frames that look an invoice up afterwards.
+        var saved = sale.StatusMessage ?? string.Empty;
+        var marker = saved.IndexOf("INV-", StringComparison.Ordinal);
+        if (marker >= 0)
+        {
+            LastSavedInvoice = new string(saved[marker..].TakeWhile(character => !char.IsWhiteSpace(character)).ToArray());
         }
 
         // The cart is the honest answer to whether anything was written: a sale that did not post leaves it
