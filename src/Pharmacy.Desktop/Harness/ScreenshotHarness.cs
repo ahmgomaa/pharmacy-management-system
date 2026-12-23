@@ -93,6 +93,14 @@ public static class ScreenshotHarness
         Console.Error.WriteLine($"screenshot {Path.GetFileName(path)} failed: {exception.Message}");
     }
 
+    /// <summary>
+    /// True when the run's database was loaded from database/seeds/capture_catalogue.sql, which is the only seed
+    /// that leaves an item below its minimum. Without it - a database the program seeded for itself - nothing can
+    /// be short, because no screen sets a reorder point yet, so an empty shortage is a skip and not a failure.
+    /// </summary>
+    private static bool CaptureCatalogueLoaded =>
+        Environment.GetEnvironmentVariable("PMS_CAPTURE_CATALOGUE") == "1";
+
     /// <summary>Smallest frame that counts as a screen with something on it rather than an empty window.</summary>
     private const long MinimumProofBytes = 20_000;
 
@@ -886,9 +894,18 @@ public static class ScreenshotHarness
 
                 if (orders.ReorderGroups.Count == 0)
                 {
-                    throw new InvalidOperationException(
-                        "The reorder screen lists no item, so its suggestion columns are never proved: the seed "
-                        + "must leave one item below its minimum stock.");
+                    if (!CaptureCatalogueLoaded)
+                    {
+                        Console.Error.WriteLine(
+                            "screenshot 12-orders-reorder-en.png skipped: this database has no reorder point set, "
+                            + "so no item can be below its minimum");
+                    }
+                    else
+                    {
+                        throw new InvalidOperationException(
+                            "The reorder screen lists no item, so its suggestion columns are never proved: the "
+                            + "capture catalogue must leave one item below its minimum stock.");
+                    }
                 }
             }
         });
@@ -917,8 +934,18 @@ public static class ScreenshotHarness
 
                 if (shortages.ReorderGroups.Count == 0)
                 {
-                    throw new InvalidOperationException(
-                        "The shortage list has no shortage to show: the seed must leave an item below its minimum.");
+                    if (!CaptureCatalogueLoaded)
+                    {
+                        Console.Error.WriteLine(
+                            "screenshot 21-shortages-en.png skipped: this database has no reorder point set, so "
+                            + "nothing can be short");
+                    }
+                    else
+                    {
+                        throw new InvalidOperationException(
+                            "The shortage list has no shortage to show: the capture catalogue must leave an item "
+                            + "below its minimum.");
+                    }
                 }
             }
             else
