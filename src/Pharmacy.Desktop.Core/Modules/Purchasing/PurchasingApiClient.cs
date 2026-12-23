@@ -514,7 +514,7 @@ public sealed class PurchasingApiClient(HttpClient httpClient, SessionStore sess
         }
 
         return DateTimeOffset.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.None, out var moment)
-            ? DateOnly.FromDateTime(moment.LocalDateTime)
+            ? CairoTime.DayOf(moment)
             : null;
     }
 }

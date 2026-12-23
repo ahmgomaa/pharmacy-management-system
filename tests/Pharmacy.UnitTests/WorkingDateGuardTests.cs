@@ -16,7 +16,7 @@ namespace Pharmacy.UnitTests;
 public sealed class WorkingDateGuardTests
 {
     private static readonly Regex MachineClock = new(
-        @"DateTime\.(Today|Now)\b|DateOnly\.FromDateTime\(\s*DateTime\.(Today|Now)",
+        @"DateTime\.(Today|Now)\b|DateOnly\.FromDateTime\(\s*DateTime\.(Today|Now)|\.LocalDateTime\b",
         RegexOptions.Compiled);
 
     [Fact]

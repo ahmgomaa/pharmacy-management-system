@@ -194,8 +194,8 @@ public partial class DemoApiClient : IApiClient
         string? invoiceNumber, CancellationToken cancellationToken)
     {
         var matches = _returns
-            .Where(row => DateOnly.FromDateTime(row.ReturnedAt.LocalDateTime) >= from
-                          && DateOnly.FromDateTime(row.ReturnedAt.LocalDateTime) <= to)
+            .Where(row => CairoTime.DayOf(row.ReturnedAt) >= from
+                          && CairoTime.DayOf(row.ReturnedAt) <= to)
             .Where(row => string.IsNullOrWhiteSpace(invoiceNumber)
                           || row.InvoiceNumber.Contains(invoiceNumber.Trim(), StringComparison.OrdinalIgnoreCase))
             .ToList();
@@ -388,8 +388,8 @@ public partial class DemoApiClient : IApiClient
     {
         var matches = _supplierPayments
             .Where(row => supplierId is null || row.SupplierId == supplierId)
-            .Where(row => DateOnly.FromDateTime(row.PaidAt.LocalDateTime) >= from
-                          && DateOnly.FromDateTime(row.PaidAt.LocalDateTime) <= to)
+            .Where(row => CairoTime.DayOf(row.PaidAt) >= from
+                          && CairoTime.DayOf(row.PaidAt) <= to)
             .ToList();
 
         return Task.FromResult(ApiResult<IReadOnlyList<SupplierPaymentDto>>.Ok(matches, 200));
@@ -894,12 +894,12 @@ public partial class DemoApiClient : IApiClient
 
         if (from is { } fromDate)
         {
-            rows = rows.Where(row => DateOnly.FromDateTime(row.CreatedAt.LocalDateTime) >= fromDate);
+            rows = rows.Where(row => CairoTime.DayOf(row.CreatedAt) >= fromDate);
         }
 
         if (to is { } toDate)
         {
-            rows = rows.Where(row => DateOnly.FromDateTime(row.CreatedAt.LocalDateTime) <= toDate);
+            rows = rows.Where(row => CairoTime.DayOf(row.CreatedAt) <= toDate);
         }
 
         var items = rows.ToList();

@@ -489,7 +489,7 @@ public sealed class SupplierPaymentRow(SupplierPaymentDto row, Loc loc)
 
     public string SupplierName { get; } = row.SupplierName;
 
-    public DateTime PaidAt { get; } = row.PaidAt.LocalDateTime;
+    public DateTime PaidAt { get; } = CairoTime.AsPharmacyTime(row.PaidAt);
 
     public decimal Amount { get; } = row.Amount;
 

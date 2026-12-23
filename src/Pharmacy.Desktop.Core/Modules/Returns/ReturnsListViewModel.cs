@@ -249,7 +249,7 @@ public sealed class ReturnRow(SalesReturnRowDto row, string methodLabel, Loc loc
 
     public string InvoiceNumber { get; } = row.InvoiceNumber;
 
-    public DateTime ReturnedAt { get; } = row.ReturnedAt.LocalDateTime;
+    public DateTime ReturnedAt { get; } = CairoTime.AsPharmacyTime(row.ReturnedAt);
 
     public string Reason { get; } = row.Reason;
 
