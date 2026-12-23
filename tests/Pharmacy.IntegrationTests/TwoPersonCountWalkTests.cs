@@ -86,6 +86,16 @@ public sealed class TwoPersonCountWalkTests(ApiFactory factory) : IClassFixture<
             """).SingleAsync();
         Assert.Equal("ADJUSTMENT_LOSS", movement.MovementType);
         Assert.Equal(-3m, movement.Quantity);
+
+        // And the shelf the walk touched reconciles: what the balance says is what the movements behind it sum
+        // to. Only this shelf - the whole database is the nightly check's job - but this is the line that would
+        // have failed locally instead of in CI, where a balance with no trail behind it looked like a program
+        // defect for one run.
+        var ledger = await db.Database.SqlQuery<decimal>($"""
+            SELECT coalesce(sum(quantity_change), 0)::numeric AS "Value" FROM stock_movements
+            WHERE branch_id = {branchId} AND batch_id = {shelf.BatchId}
+            """).SingleAsync();
+        Assert.Equal(await OnHandAsync(db, branchId, shelf.BatchId), ledger);
     }
 
     /// <summary>
