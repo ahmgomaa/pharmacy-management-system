@@ -11,6 +11,8 @@ namespace Pharmacy.Desktop.Core.Modules.Sales;
 public sealed class SaleViewModel : ObservableObject
 {
     private readonly IApiClient _apiClient;
+    // The name of the customer this sale was actually put on, so typing a different one is recognisable.
+    private string? _pickedCustomerName;
     private readonly SaleGateway _gateway;
     private readonly Loc _loc;
     private string _searchText = string.Empty;
@@ -121,10 +123,22 @@ public sealed class SaleViewModel : ObservableObject
         get => _customerName;
         set
         {
-            if (SetProperty(ref _customerName, value))
+            if (!SetProperty(ref _customerName, value))
             {
-                OnPropertyChanged(nameof(CustomerLabel));
+                return;
             }
+
+            // Typing a name is not picking an account. If the text no longer says the customer this sale was
+            // put on, the sale goes back to a walk-in: no id to charge and no credit to show, because the only
+            // thing that changed is what is written on the screen.
+            if (CustomerId is not null && !string.Equals(value, _pickedCustomerName, StringComparison.Ordinal))
+            {
+                CustomerId = null;
+                CreditAvailable = null;
+                _pickedCustomerName = null;
+            }
+
+            OnPropertyChanged(nameof(CustomerLabel));
         }
     }
 
@@ -199,12 +213,23 @@ public sealed class SaleViewModel : ObservableObject
         ? _loc["sale.creditAvailable"] + ": " + _loc.FormatMoney(left)
         : string.Empty;
 
-    public void ApplyCustomer(CustomerDto customer)
+    public void ApplyCustomer(CustomerDto customer) => _ = ApplyCustomerAsync(customer);
+
+    /// <summary>
+    /// Puts the sale on a customer and settles their credit before anything can be charged to it. The credit
+    /// starts unknown rather than at the limit: a till that shows the whole limit while the ledger is still
+    /// being read will take a sale the customer cannot cover, and the pharmacy carries the difference. A caller
+    /// that needs the figure - a screen, or the capture - awaits this instead of racing it.
+    /// </summary>
+    public async Task ApplyCustomerAsync(CustomerDto customer)
     {
+        // The name is remembered before it is written, so the setter above can tell a picked customer from a
+        // typed one without clearing what this method is about to set.
+        _pickedCustomerName = customer.FullName;
         CustomerName = customer.FullName;
         CustomerId = customer.Id;
-        CreditAvailable = customer.CreditLimit;
-        _ = RefreshCreditAsync(customer);
+        CreditAvailable = null;
+        await RefreshCreditAsync(customer);
     }
 
     private async Task RefreshCreditAsync(CustomerDto customer)
@@ -950,7 +975,15 @@ public sealed class SaleViewModel : ObservableObject
                 return false;
             }
 
-            if (CreditAvailable is { } left && total > left)
+            // Unknown is not "the whole limit": until the ledger has answered, this sale cannot be allowed to
+            // put money on the account, because nobody knows what is already on it.
+            if (CreditAvailable is not { } left)
+            {
+                StatusMessage = _loc["sale.creditUnknown"];
+                return false;
+            }
+
+            if (total > left)
             {
                 StatusMessage = _loc["sale.creditLimit"] + " " + _loc["sale.creditAvailable"] + ": "
                     + _loc.FormatMoney(left);
