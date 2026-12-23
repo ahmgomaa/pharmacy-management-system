@@ -726,11 +726,16 @@ public static class ScreenshotHarness
             {
                 returns.ReceiptNo = "INV-2026-000001";
                 await returns.FindAsync();
-                if (returns.Lines.Count > 0)
+
+                // An empty form photographs as a working screen. This one used to reach the server for the
+                // sale, so on a machine with no server it found nothing and the frame still went green.
+                if (returns.Lines.Count == 0)
                 {
-                    returns.Lines[0].Quantity = 1;
+                    throw new InvalidOperationException(
+                        "The return screen could not load a sale for INV-2026-000001: " + returns.StatusMessage);
                 }
 
+                returns.Lines[0].Quantity = 1;
                 returns.Reason = "Customer returned a sealed pack";
             }
         });

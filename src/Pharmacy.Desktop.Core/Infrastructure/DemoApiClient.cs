@@ -135,7 +135,7 @@ public partial class DemoApiClient : IApiClient
         return Task.FromResult(ApiResult<IReadOnlyList<BatchDto>>.Ok(batches, 200));
     }
 
-    public Task<ApiResult<IReadOnlyList<SaleSummaryDto>>> FindSalesAsync(string receiptNo, CancellationToken cancellationToken) =>
+    public virtual Task<ApiResult<IReadOnlyList<SaleSummaryDto>>> FindSalesAsync(string receiptNo, CancellationToken cancellationToken) =>
         Task.FromResult(ApiResult<IReadOnlyList<SaleSummaryDto>>.Ok(
             string.IsNullOrWhiteSpace(receiptNo)
                 ? Array.Empty<SaleSummaryDto>()
@@ -146,7 +146,7 @@ public partial class DemoApiClient : IApiClient
                 },
             200));
 
-    public Task<ApiResult<SaleDetailDto>> GetSaleAsync(Guid saleId, CancellationToken cancellationToken) =>
+    public virtual Task<ApiResult<SaleDetailDto>> GetSaleAsync(Guid saleId, CancellationToken cancellationToken) =>
         Task.FromResult(ApiResult<SaleDetailDto>.Ok(
             new SaleDetailDto(saleId, "INV-2026-000001", DateTimeOffset.Now.AddMinutes(-20), 12.50m, "PAID", "COMPLETED",
                 new List<SaleDetailLineDto>

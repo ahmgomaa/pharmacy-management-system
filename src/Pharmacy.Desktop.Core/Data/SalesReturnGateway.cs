@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using Pharmacy.Application.Abstractions;
 using Pharmacy.Desktop.Core.Infrastructure;
 
@@ -11,9 +12,82 @@ namespace Pharmacy.Desktop.Core.Data;
 public sealed class SalesReturnGateway(
     IApiClient apiClient,
     Func<ISalesReturnWriteRepository>? repositoryFactory,
-    SessionContext session)
+    SessionContext session,
+    Func<Pharmacy.Infrastructure.Persistence.PmsDbContext>? contextFactory = null)
 {
     public string? UnavailableReason { get; private set; }
+
+    /// <summary>
+    /// The sale behind a receipt number, read from the terminal's own database. The screen used to ask the
+    /// server for this, so on an installed machine the pharmacist typed a receipt number and got nothing back
+    /// in front of the customer - the return screen could not even find the sale it was returning.
+    /// </summary>
+    public async Task<ApiResult<SaleDetailDto>> FindSaleAsync(string receipt, CancellationToken cancellationToken)
+    {
+        if (contextFactory is null || session.BranchId is not { } branchId)
+        {
+            return await FindSaleOverHttpAsync(receipt, cancellationToken);
+        }
+
+        try
+        {
+            await using var db = contextFactory();
+            var sale = await db.Database.SqlQuery<SaleRow>($"""
+                SELECT s.id AS "Id", s.invoice_number AS "InvoiceNumber", s.sale_date AS "SaleDate",
+                       s.total_amount AS "TotalAmount", s.payment_status AS "PaymentStatus", s.status AS "Status"
+                FROM sales s
+                WHERE s.branch_id = {branchId} AND s.invoice_number = {receipt.Trim()}
+                ORDER BY s.sale_date DESC
+                LIMIT 1
+                """).FirstOrDefaultAsync(cancellationToken);
+
+            if (sale is null)
+            {
+                return ApiResult<SaleDetailDto>.Fail(
+                    new ApiErrorBody("NOT_FOUND", "No sale matches that receipt number at this branch.", null), 404);
+            }
+
+            var lines = await db.Database.SqlQuery<SaleDetailLineDto>($"""
+                SELECT si.id AS "Id", si.medicine_id AS "ProductId", m.name_ar AS "NameAr", m.name_en AS "NameEn",
+                       si.quantity AS "Units", si.unit_price AS "UnitPrice", si.tax_amount AS "TaxAmount",
+                       si.line_total AS "LineTotal"
+                FROM sale_items si
+                JOIN medicines m ON m.id = si.medicine_id
+                WHERE si.sale_id = {sale.Id}
+                ORDER BY m.name_en
+                """).ToListAsync(cancellationToken);
+
+            var tenders = await db.Database.SqlQuery<string>($"""
+                SELECT payment_method AS "Value" FROM sale_payments
+                WHERE sale_id = {sale.Id}
+                ORDER BY amount DESC
+                """).ToListAsync(cancellationToken);
+
+            UnavailableReason = null;
+            return ApiResult<SaleDetailDto>.Ok(new SaleDetailDto(sale.Id, sale.InvoiceNumber, sale.SaleDate,
+                sale.TotalAmount, sale.PaymentStatus, sale.Status, lines, tenders), 200);
+        }
+        catch (Exception exception)
+        {
+            UnavailableReason = "the database did not answer: " + exception.Message;
+            return await FindSaleOverHttpAsync(receipt, cancellationToken);
+        }
+    }
+
+    private async Task<ApiResult<SaleDetailDto>> FindSaleOverHttpAsync(string receipt, CancellationToken cancellationToken)
+    {
+        var found = await apiClient.FindSalesAsync(receipt, cancellationToken);
+        if (!found.IsSuccess || found.Value is null || found.Value.Count == 0)
+        {
+            return ApiResult<SaleDetailDto>.Fail(
+                found.Error ?? new ApiErrorBody("NOT_FOUND", "No sale matches that receipt number.", null), 404);
+        }
+
+        return await apiClient.GetSaleAsync(found.Value[0].Id, cancellationToken);
+    }
+
+    private sealed record SaleRow(Guid Id, string InvoiceNumber, DateTimeOffset SaleDate, decimal TotalAmount,
+        string PaymentStatus, string Status);
 
     /// <summary>Whether the database answered the first time this gateway asked.</summary>
     private bool? _databaseAnswered;

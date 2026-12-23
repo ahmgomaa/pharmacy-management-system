@@ -38,7 +38,8 @@ public static class ModuleRegistry
         // fallback while the rest of the screens move over.
         Pharmacy.Desktop.Core.Data.SalesReturnGateway SalesReturnGateway() => new(apiClient,
             () => new Pharmacy.Infrastructure.Persistence.EfSalesReturnWriteRepository(AppHost.Database.CreateContext()),
-            AppHost.Session);
+            AppHost.Session,
+            () => AppHost.Database.CreateContext());
 
         // The catalogue reads - the products list, the product editor, the customer directory - go to the
         // terminal's own database. One factory, so every screen that reads the catalogue reads it the same way.

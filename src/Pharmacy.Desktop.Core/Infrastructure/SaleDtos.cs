@@ -21,7 +21,10 @@ public sealed record SaleDetailLineDto(Guid Id, Guid ProductId, string NameAr, s
     decimal UnitPrice, decimal TaxAmount, decimal LineTotal);
 
 public sealed record SaleDetailDto(Guid Id, string InvoiceNumber, DateTimeOffset SaleDate, decimal TotalAmount,
-    string PaymentStatus, string Status, IReadOnlyList<SaleDetailLineDto> Lines);
+    string PaymentStatus, string Status, IReadOnlyList<SaleDetailLineDto> Lines,
+    // The tenders the customer actually paid with, largest first: the return screen refunds the way the money
+    // came in rather than assuming cash out of a drawer that never took it.
+    IReadOnlyList<string>? Tenders = null);
 
 public sealed record ReturnLineInput(Guid SaleLineId, decimal Quantity, bool Restockable);
 
