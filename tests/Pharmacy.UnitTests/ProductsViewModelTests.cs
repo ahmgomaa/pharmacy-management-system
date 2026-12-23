@@ -296,14 +296,46 @@ public sealed class ProductsViewModelTests
         Assert.Contains("Supplier increase", viewModel.SelectedPriceChange);
     }
 
-    private sealed class FixedCatalogue(string code, CataloguePriceChange? priceChange = null)
+    [Fact]
+    public async Task The_batch_read_survives_the_grid_clearing_its_selection_mid_read()
+    {
+        // The capture's products frame threw a null reference on this read and drew blank: the item was read
+        // again after the price-change await, and the grid had cleared the selection while that was in flight.
+        var loc = new Loc();
+        loc.SetLanguage(false);
+        ProductsViewModel? viewModel = null;
+        var catalogue = new Pharmacy.Desktop.Core.Data.CatalogueGateway(() =>
+            new ClearingCatalogue(() => viewModel!.Selected = null),
+            new Pharmacy.Desktop.Core.Data.SessionContext { BranchId = Guid.NewGuid() });
+        viewModel = new ProductsViewModel(new DemoApiClient(), loc, catalogue);
+        var seed = Create();
+        await seed.LoadAsync();
+        viewModel.Selected = seed.Products.First();
+
+        await viewModel.LoadBatchesAsync();
+
+        Assert.Empty(viewModel.Batches);
+    }
+
+    /// <summary>A catalogue that clears the grid's selection the way a refresh does, mid-read.</summary>
+    private sealed class ClearingCatalogue(Action clearSelection) : FixedCatalogue("MED-0042")
+    {
+        public override Task<CataloguePriceChange?> GetLastPriceChangeAsync(Guid productId,
+            CancellationToken cancellationToken = default)
+        {
+            clearSelection();
+            return Task.FromResult<CataloguePriceChange?>(null);
+        }
+    }
+
+    private class FixedCatalogue(string code, CataloguePriceChange? priceChange = null)
         : Pharmacy.Application.Abstractions.ICatalogueRepository
     {
         public Task<IReadOnlyList<ReceivableLedgerLine>> GetCustomerLedgerAsync(Guid customerId,
             CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<ReceivableLedgerLine>>(Array.Empty<ReceivableLedgerLine>());
 
-        public Task<CataloguePriceChange?> GetLastPriceChangeAsync(Guid productId,
+        public virtual Task<CataloguePriceChange?> GetLastPriceChangeAsync(Guid productId,
             CancellationToken cancellationToken = default) => Task.FromResult(priceChange);
 
         public Task<decimal> GetCustomerBalanceAsync(Guid customerId, CancellationToken cancellationToken = default) =>
@@ -329,8 +361,8 @@ public sealed class ProductsViewModelTests
             CancellationToken cancellationToken) =>
             Task.FromResult<Pharmacy.Application.Abstractions.CatalogueProduct?>(null);
 
-        public Task<IReadOnlyList<Pharmacy.Application.Abstractions.CatalogueBatch>> GetBatchesAsync(Guid productId,
-            Guid branchId, CancellationToken cancellationToken) =>
+        public virtual Task<IReadOnlyList<Pharmacy.Application.Abstractions.CatalogueBatch>> GetBatchesAsync(
+            Guid productId, Guid branchId, CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<Pharmacy.Application.Abstractions.CatalogueBatch>>([]);
 
         /// <summary>No database in these tests: the screen is exercised against the fake client.</summary>
