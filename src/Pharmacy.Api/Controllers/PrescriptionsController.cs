@@ -584,23 +584,9 @@ public sealed class PrescriptionsController(PmsDbContext db, ICurrentRequestCont
 
     private static (string Code, string Detail)? CheckState(PrescriptionState prescription)
     {
-        if (prescription.Status == "REJECTED")
-        {
-            return ("PRESCRIPTION_REJECTED", "This prescription was rejected and cannot be dispensed.");
-        }
-
-        if (prescription.Status == "EXHAUSTED")
-        {
-            return ("PRESCRIPTION_EXHAUSTED",
-                $"No refills left: {prescription.RefillsUsed} of {prescription.RefillsAllowed} refills used and everything on it was dispensed.");
-        }
-
-        if (prescription.Status == "EXPIRED" || prescription.ValidUntil < CairoTime.Today)
-        {
-            return ("PRESCRIPTION_EXPIRED", "This prescription is past its validity date.");
-        }
-
-        return null;
+        var refusal = Pharmacy.Domain.Rules.PrescriptionRules.CheckState(prescription.Status, prescription.ValidUntil,
+            prescription.RefillsUsed, prescription.RefillsAllowed, CairoTime.Today);
+        return refusal is null ? null : (refusal.Code, refusal.Detail);
     }
 
     /// <summary>
@@ -609,31 +595,12 @@ public sealed class PrescriptionsController(PmsDbContext db, ICurrentRequestCont
     /// </summary>
     private static (string Code, string Detail)? CheckCart(IReadOnlyList<PrescriptionItemState> items, IReadOnlyList<CartLine> lines)
     {
-        var offPrescription = lines
-            .Where(line => items.All(item => item.MedicineId != line.MedicineId))
-            .Select(line => string.IsNullOrWhiteSpace(line.NameEn) ? line.MedicineId.ToString() : line.NameEn)
-            .Distinct()
-            .ToList();
-
-        if (offPrescription.Count > 0)
-        {
-            return ("PRESCRIPTION_MISMATCH",
-                "These items are not on this prescription: " + string.Join(", ", offPrescription) + ".");
-        }
-
-        foreach (var group in lines.GroupBy(line => line.MedicineId))
-        {
-            var item = items.First(candidate => candidate.MedicineId == group.Key);
-            var wanted = group.Sum(line => line.Quantity);
-            var prescribed = item.PrescribedQuantity ?? item.DispensedQuantity + wanted;
-            if (item.DispensedQuantity + wanted > prescribed)
-            {
-                return ("OVER_DISPENSED",
-                    $"{item.DispensedQuantity + wanted:0.###} units of one item are being taken against {prescribed:0.###} prescribed.");
-            }
-        }
-
-        return null;
+        var refusal = Pharmacy.Domain.Rules.PrescriptionRules.CheckCart(
+            items.Select(item => new Pharmacy.Domain.Rules.PrescriptionItem(item.MedicineId, item.PrescribedQuantity,
+                item.DispensedQuantity)).ToList(),
+            lines.Select(line => new Pharmacy.Domain.Rules.PrescriptionCartLine(line.MedicineId, line.Quantity,
+                line.NameEn)).ToList());
+        return refusal is null ? null : (refusal.Code, refusal.Detail);
     }
 
     private async Task<string> NextNumberAsync(Guid branchId, CancellationToken cancellationToken)

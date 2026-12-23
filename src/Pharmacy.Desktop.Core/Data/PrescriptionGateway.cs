@@ -68,7 +68,82 @@ public sealed class PrescriptionGateway(IApiClient apiClient, Func<PmsDbContext>
         }
     }
 
+    /// <summary>
+    /// The pre-check the till runs before it takes the money: the prescription may be dispensed at all, and the
+    /// cart fits what it prescribes. It applies the same rules as the server, from the same file, so a till and
+    /// a server cannot disagree about whether a customer may take the medicine.
+    /// </summary>
+    public async Task<ApiResult<PrescriptionCheckDto>> ValidateAsync(Guid prescriptionId,
+        IReadOnlyList<PrescriptionCartLineInput> lines, CancellationToken cancellationToken)
+    {
+        if (contextFactory is null || session.BranchId is not { } branchId)
+        {
+            UnavailableReason = "No database connection on this terminal.";
+            return await apiClient.ValidatePrescriptionAsync(prescriptionId, lines, cancellationToken);
+        }
+
+        if (lines.Count == 0)
+        {
+            return ApiResult<PrescriptionCheckDto>.Fail(
+                new ApiErrorBody("INVALID_REQUEST", "There is nothing to check.", null), 400);
+        }
+
+        if (lines.Any(line => line.Quantity <= 0m))
+        {
+            return ApiResult<PrescriptionCheckDto>.Fail(
+                new ApiErrorBody("INVALID_REQUEST", "Every line needs a quantity above zero.", null), 400);
+        }
+
+        await using var database = contextFactory();
+
+        var state = await database.Database.SqlQuery<PrescriptionStateRow>($"""
+            SELECT p.id AS "Id", p.status AS "Status", p.valid_until AS "ValidUntil",
+                   p.patient_name AS "PatientName", p.refills_allowed::int AS "RefillsAllowed",
+                   p.refills_used::int AS "RefillsUsed"
+            FROM prescriptions p
+            WHERE p.id = {prescriptionId} AND p.branch_id = {branchId}
+            """).FirstOrDefaultAsync(cancellationToken);
+
+        if (state is null)
+        {
+            return ApiResult<PrescriptionCheckDto>.Fail(
+                new ApiErrorBody("NOT_FOUND", "No prescription exists with this identifier for this branch.", null), 404);
+        }
+
+        var refusal = Pharmacy.Domain.Rules.PrescriptionRules.CheckState(state.Status, state.ValidUntil,
+            state.RefillsUsed, state.RefillsAllowed, Pharmacy.Domain.Rules.CairoTime.Today);
+        if (refusal is not null)
+        {
+            return ApiResult<PrescriptionCheckDto>.Fail(new ApiErrorBody(refusal.Code, refusal.Detail, null), 409);
+        }
+
+        var items = (await database.Database.SqlQuery<PrescriptionItemRow>($"""
+            SELECT pi.medicine_id AS "MedicineId", pi.prescribed_quantity AS "PrescribedQuantity",
+                   pi.dispensed_quantity AS "DispensedQuantity"
+            FROM prescription_items pi
+            WHERE pi.prescription_id = {prescriptionId}
+            """).ToListAsync(cancellationToken))
+            .Select(row => new Pharmacy.Domain.Rules.PrescriptionItem(row.MedicineId, row.PrescribedQuantity,
+                row.DispensedQuantity))
+            .ToList();
+
+        var cartRefusal = Pharmacy.Domain.Rules.PrescriptionRules.CheckCart(items,
+            lines.Select(line => new Pharmacy.Domain.Rules.PrescriptionCartLine(line.MedicineId, line.Quantity)).ToList());
+        if (cartRefusal is not null)
+        {
+            return ApiResult<PrescriptionCheckDto>.Fail(new ApiErrorBody(cartRefusal.Code, cartRefusal.Detail, null), 409);
+        }
+
+        return ApiResult<PrescriptionCheckDto>.Ok(
+            new PrescriptionCheckDto(true, state.Id, state.PatientName, state.Status), 200);
+    }
+
     private static PmsDbContext db(Func<PmsDbContext> factory) => factory();
+
+    private sealed record PrescriptionStateRow(Guid Id, string Status, DateOnly ValidUntil, string PatientName,
+        int RefillsAllowed, int RefillsUsed);
+
+    private sealed record PrescriptionItemRow(Guid MedicineId, decimal? PrescribedQuantity, decimal DispensedQuantity);
 
     private sealed record PrescriptionRow(Guid Id, string PrescriptionNumber, Guid? CustomerId, string? CustomerName,
         string PatientName, string PrescriberName, string? PrescriberLicense, DateOnly IssueDate, DateOnly ValidUntil,

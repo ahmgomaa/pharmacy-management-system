@@ -960,7 +960,9 @@ public sealed class SaleViewModel : ObservableObject
                     .GroupBy(line => line.ProductId)
                     .Select(group => new PrescriptionCartLineInput(group.Key, group.Sum(line => line.Units)))
                     .ToList();
-                var check = await _apiClient.ValidatePrescriptionAsync(attached.Id, cartLines, CancellationToken.None);
+                var check = _prescriptions is null
+                    ? await _apiClient.ValidatePrescriptionAsync(attached.Id, cartLines, CancellationToken.None)
+                    : await _prescriptions.ValidateAsync(attached.Id, cartLines, CancellationToken.None);
                 if (!check.IsSuccess)
                 {
                     StatusMessage = _loc["sale.prescriptionCheckFailed"] + " " + DescribeError(check.Error);

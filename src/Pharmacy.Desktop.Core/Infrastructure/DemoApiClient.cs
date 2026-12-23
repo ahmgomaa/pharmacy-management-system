@@ -1401,7 +1401,7 @@ public partial class DemoApiClient : IApiClient
             201));
     }
 
-    public Task<ApiResult<PrescriptionCheckDto>> ValidatePrescriptionAsync(Guid prescriptionId,
+    public virtual Task<ApiResult<PrescriptionCheckDto>> ValidatePrescriptionAsync(Guid prescriptionId,
         IReadOnlyList<PrescriptionCartLineInput> lines, CancellationToken cancellationToken)
     {
         var found = FindPrescription(prescriptionId);
