@@ -40,7 +40,8 @@ public partial class ExpensesView : UserControl
 
         var categories = await viewModel.CategoriesAsync();
         var containers = await viewModel.ContainersAsync();
-        var editor = new ExpenseEditViewModel(viewModel.Api, Loc.Instance, categories, containers, existing);
+        var editor = new ExpenseEditViewModel(viewModel.Api, Loc.Instance, categories, containers, existing,
+            viewModel.Writer);
         var dialog = new ExpenseDialog { DataContext = editor, Owner = Window.GetWindow(this) };
 
         var accepted = dialog.ShowDialog() == true;
