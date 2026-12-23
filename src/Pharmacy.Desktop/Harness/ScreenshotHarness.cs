@@ -946,12 +946,32 @@ public static class ScreenshotHarness
         // like every other screen, and the cart is built through the row the way a cashier builds it.
         // The frame needs something to sell and somebody to owe it. A mode without either says so in the
         // timings and moves on, because a blank frame fails that mode's own guard.
-        var tillProbe = await apiClient.GetPageAsync("para", 1, 5, CancellationToken.None);
-        var customerProbe = await apiClient.GetCustomersAsync(null, CancellationToken.None);
-        if (tillProbe.Value is not { Items.Count: > 0 } || customerProbe.Value is not { Count: > 0 })
+        // The probe asks the question the screen asks, and the program answers it from its own tables: the
+        // catalogue and the customers are rows in the database this capture loaded. Asking the server here
+        // made the frame a reason for the program to reach for one - the picture proving itself with a call
+        // the screen never makes. A copy with no database still asks the server, which is the only case where
+        // the question cannot be answered locally.
+        var probeCatalogue = new Pharmacy.Desktop.Core.Data.CatalogueGateway(
+            () => new Pharmacy.Infrastructure.Persistence.EfCatalogueRepository(AppHost.Database.CreateContext()),
+            AppHost.Session);
+        var localProducts = await probeCatalogue.SearchProductsAsync("para", 5, CancellationToken.None);
+        var localCustomers = await probeCatalogue.SearchCustomersAsync(null, 200, CancellationToken.None);
+        var hasSomethingToSell = localProducts is { Count: > 0 };
+        var hasSomebodyToOwe = localCustomers is { Count: > 0 };
+        if (localProducts is null || localCustomers is null)
+        {
+            var tillProbe = await apiClient.GetPageAsync("para", 1, 5, CancellationToken.None);
+            var customerProbe = await apiClient.GetCustomersAsync(null, CancellationToken.None);
+            hasSomethingToSell = hasSomethingToSell || tillProbe.Value is { Items.Count: > 0 };
+            hasSomebodyToOwe = hasSomebodyToOwe || customerProbe.Value is { Count: > 0 };
+        }
+
+        if (!hasSomethingToSell || !hasSomebodyToOwe)
         {
             File.AppendAllText(Path.Combine(directory, "timings.log"),
-                "04b-sale-credit-limit-en.png\tskipped, no catalogue or no customers in this mode" + Environment.NewLine);
+                "04b-sale-credit-limit-en.png\tskipped, nothing to sell or nobody to owe it: products "
+                + (localProducts?.Count.ToString() ?? "no database") + ", customers "
+                + (localCustomers?.Count.ToString() ?? "no database") + Environment.NewLine);
         }
         else
         {
@@ -1369,12 +1389,23 @@ public static class ScreenshotHarness
             }
         });
         ordersShellViewModel.Dispose();
-        var statementCustomer = (await apiClient.GetCustomersAsync(null, CancellationToken.None)).Value?.FirstOrDefault();
+        // The statement frame needs a customer, and the customers are rows in the terminal's own tables; a
+        // copy with no database asks the server, as before.
+        var statementCatalogue = new Pharmacy.Desktop.Core.Data.CatalogueGateway(
+            () => new Pharmacy.Infrastructure.Persistence.EfCatalogueRepository(AppHost.Database.CreateContext()),
+            AppHost.Session);
+        var statementRows = await statementCatalogue.SearchCustomersAsync(null, 200, CancellationToken.None);
+        var statementCustomer = statementRows is null
+            ? (await apiClient.GetCustomersAsync(null, CancellationToken.None)).Value?.FirstOrDefault()
+            : statementRows.Count > 0 ? ToCustomerDto(statementRows[0]) : null;
         if (statementCustomer is not null)
         {
             var statementEditor = new CustomerEditViewModel(apiClient, loc, statementCustomer);
             statementEditor.TabIndex = 4;
-            statementEditor.LoadStatementAsync().GetAwaiter().GetResult();
+            // Awaited, not blocked on: the statement reads the terminal's database, and waiting on that task
+            // from the dispatcher thread deadlocks it. This line never ran before - the customer it needs was
+            // always null when the probe asked a server that was not there - so the block had never been hit.
+            await statementEditor.LoadStatementAsync();
             var statementDialog = new CustomerDialog { DataContext = statementEditor };
             Render(statementDialog, 640, 430, Path.Combine(directory, "10b-customer-statement-en.png"));
         }
@@ -3021,5 +3052,11 @@ public static class ScreenshotHarness
                 (sale.StatusMessage ?? "(nothing)"));
         }
     }
+
+    /// <summary>The screen's own customer shape, from the row the terminal's database returns.</summary>
+    private static Pharmacy.Desktop.Core.Infrastructure.CustomerDto ToCustomerDto(
+        Pharmacy.Application.Abstractions.CustomerSummary row) =>
+        new(row.Id, row.CustomerCode, row.FullName, row.Phone, row.Address, row.CreditLimit, row.IsActive,
+            row.RowVersion);
 
 }
