@@ -1968,6 +1968,79 @@ public static class ScreenshotHarness
                 await Task.Delay(50);
             });
         orderListShell.Dispose();
+
+        // The supplier return the terminal writes, and the list it lands in. Same reason as the order above: a
+        // return that was never written looks exactly like the frame of the form, so the write is made here and
+        // the units come off a shelf the terminal's own tables name.
+        var supplierReturnNavigation = new NavigationService();
+        ModuleRegistry.Register(supplierReturnNavigation, apiClient, loc);
+        var supplierReturnShell = new ShellViewModel(AppConfig.FromEnvironment(), session, supplierReturnNavigation, loc,
+            new DemoApiClient());
+        var supplierReturnWindow = new ShellWindow { DataContext = supplierReturnShell };
+        string? postedReturnNumber = null;
+        await RenderAsync(supplierReturnWindow, 1280, 760,
+            Path.Combine(directory, "12d-supplier-return-posted-en.png"), async () =>
+            {
+                supplierReturnNavigation.Select("purchases.orders");
+                if (supplierReturnNavigation.CurrentContent is not OrdersView { DataContext: OrdersViewModel returnsVm })
+                {
+                    throw new InvalidOperationException(
+                        "12d-supplier-return-posted: the purchases.orders screen did not open, so no return was written.");
+                }
+
+                await returnsVm.LoadAsync();
+                returnsVm.SelectedTab = 2;
+                var returnBatch = await ReturnBatchAsync(3m);
+                returnsVm.SelectedReturnSupplier = returnsVm.Suppliers.FirstOrDefault()
+                    ?? throw new InvalidOperationException(
+                        "12d-supplier-return-posted: this terminal has no supplier, so a return has nobody to credit.");
+                returnsVm.ReturnLines.Add(new Pharmacy.Desktop.Core.Modules.Purchasing.ReturnLineItem(
+                    returnBatch.Sku, returnBatch.ProductName, returnBatch.Batch, 3m));
+                returnsVm.ReturnReason = "3 boxes crushed in transit";
+
+                if (!await returnsVm.PostReturnAsync())
+                {
+                    throw new InvalidOperationException(
+                        "12d-supplier-return-posted: the return was not posted. The screen says: " +
+                        (returnsVm.StatusMessage ?? "(nothing)"));
+                }
+
+                postedReturnNumber = returnsVm.Returns.FirstOrDefault()?.Number
+                    ?? throw new InvalidOperationException(
+                        "12d-supplier-return-posted: the screen accepted the return but lists none.");
+                await Task.Delay(50);
+            });
+        supplierReturnShell.Dispose();
+
+        var supplierReturnListNavigation = new NavigationService();
+        ModuleRegistry.Register(supplierReturnListNavigation, apiClient, loc);
+        var supplierReturnListShell = new ShellViewModel(AppConfig.FromEnvironment(), session, supplierReturnListNavigation, loc,
+            new DemoApiClient());
+        var supplierReturnListWindow = new ShellWindow { DataContext = supplierReturnListShell };
+        await RenderAsync(supplierReturnListWindow, 1280, 760,
+            Path.Combine(directory, "12e-supplier-return-in-the-list-en.png"), async () =>
+            {
+                supplierReturnListNavigation.Select("purchases.orders");
+                if (supplierReturnListNavigation.CurrentContent is not OrdersView { DataContext: OrdersViewModel returnListVm })
+                {
+                    throw new InvalidOperationException(
+                        "12e-supplier-return-in-the-list: the purchases.orders screen did not open.");
+                }
+
+                await returnListVm.LoadAsync();
+                returnListVm.SelectedTab = 2;
+                var landed = returnListVm.Returns.FirstOrDefault(row => row.Number == postedReturnNumber);
+                if (landed is null)
+                {
+                    throw new InvalidOperationException(
+                        "12e-supplier-return-in-the-list: the return the terminal wrote (" + postedReturnNumber +
+                        ") is not in the list. The screen shows " + returnListVm.Returns.Count + " return(s).");
+                }
+
+                returnListVm.SelectedReturn = landed;
+                await Task.Delay(50);
+            });
+        supplierReturnListShell.Dispose();
         // The statement frame needs a customer, and the customers are rows in the terminal's own tables; a
         // copy with no database asks the server, as before.
         var statementCatalogue = new Pharmacy.Desktop.Core.Data.CatalogueGateway(
@@ -4132,5 +4205,41 @@ public static class ScreenshotHarness
         Pharmacy.Application.Abstractions.CustomerSummary row) =>
         new(row.Id, row.CustomerCode, row.FullName, row.Phone, row.Address, row.CreditLimit, row.IsActive,
             row.RowVersion);
+
+    /// <summary>
+    /// A batch the return can go back from: one the terminal's own tables say holds the units, on the branch the
+    /// session is signed in at, because the write takes them off that shelf and nowhere else. A frame that asked
+    /// a server would find no shelf at all, which is why it reads the tables the write reads.
+    /// </summary>
+    private static async Task<ReturnBatch> ReturnBatchAsync(decimal units)
+    {
+        var branch = AppHost.Session.BranchId
+            ?? throw new InvalidOperationException(
+                "the harness has no branch, so there is no shelf to send anything back from.");
+        await using var context = AppHost.Database.CreateContext();
+        var row = await context.Database.SqlQuery<ReturnBatchRow>($"""
+            SELECT b.id AS "BatchId", b.medicine_id AS "ProductId", b.batch_number AS "Number",
+                   b.expiration_date AS "Expiry", b.effective_unit_cost AS "UnitCost",
+                   m.sku AS "Sku", m.name_en AS "ProductName", sb.on_hand AS "OnHand"
+            FROM batches b
+            JOIN medicines m ON m.id = b.medicine_id
+            JOIN stock_balances sb ON sb.batch_id = b.id
+            WHERE sb.branch_id = {branch} AND sb.on_hand >= {units}
+            ORDER BY sb.on_hand DESC, b.batch_number
+            LIMIT 1
+            """).FirstOrDefaultAsync()
+            ?? throw new InvalidOperationException(
+                "no batch on this branch holds " + units + " units, so there is nothing to send back.");
+
+        return new ReturnBatch(row.Sku, row.ProductName,
+            new Pharmacy.Desktop.Core.Infrastructure.BatchDto(row.BatchId, row.ProductId, row.Number, row.Expiry,
+                "ACTIVE", row.OnHand, row.UnitCost));
+    }
+
+    private sealed record ReturnBatchRow(Guid BatchId, Guid ProductId, string Number, DateOnly Expiry,
+        decimal UnitCost, string Sku, string ProductName, decimal OnHand);
+
+    private sealed record ReturnBatch(string Sku, string ProductName,
+        Pharmacy.Desktop.Core.Infrastructure.BatchDto Batch);
 
 }
