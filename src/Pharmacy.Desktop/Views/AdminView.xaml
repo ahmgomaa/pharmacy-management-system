@@ -79,18 +79,19 @@
                         </StackPanel>
 
                         <DataGrid x:Name="UsersGrid" Grid.Row="1" AutoGenerateColumns="False" IsReadOnly="True"
+                                  HorizontalScrollBarVisibility="Auto"
                                   ItemsSource="{Binding Users}" SelectedItem="{Binding SelectedUser}">
                             <DataGrid.Columns>
                                 <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[admin.column.username]}"
-                                                    Binding="{Binding Username}" Width="120" />
+                                                    Binding="{Binding Username}" Width="140" MinWidth="140" />
                                 <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[admin.column.fullName]}"
-                                                    Binding="{Binding FullName}" Width="*" MinWidth="180" />
+                                                    Binding="{Binding FullName}" Width="*" MinWidth="200" />
                                 <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[admin.column.phone]}"
-                                                    Binding="{Binding Phone}" Width="110" />
+                                                    Binding="{Binding Phone}" Width="120" MinWidth="120" />
                                 <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[admin.column.roles]}"
-                                                    Binding="{Binding RolesLabel}" Width="190" />
+                                                    Binding="{Binding RolesLabel}" Width="200" MinWidth="200" />
                                 <DataGridTemplateColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[admin.column.active]}"
-                                                        Width="70">
+                                                        Width="80" MinWidth="80">
                                     <DataGridTemplateColumn.CellTemplate>
                                         <DataTemplate>
                                             <TextBlock Style="{StaticResource ActiveText}" Text="{Binding ActiveLabel}" />
@@ -98,11 +99,11 @@
                                     </DataGridTemplateColumn.CellTemplate>
                                 </DataGridTemplateColumn>
                                 <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[admin.column.mustChange]}"
-                                                    Binding="{Binding MustChangeLabel}" Width="130" />
+                                                    Binding="{Binding MustChangeLabel}" Width="140" MinWidth="140" />
                                 <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[admin.column.lastLogin]}"
-                                                    Binding="{Binding LastLoginLabel}" Width="120" />
+                                                    Binding="{Binding LastLoginLabel}" Width="130" MinWidth="130" />
                                 <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[admin.column.lockedUntil]}"
-                                                    Binding="{Binding LockedLabel}" Width="120" />
+                                                    Binding="{Binding LockedLabel}" Width="130" MinWidth="130" />
                             </DataGrid.Columns>
                         </DataGrid>
 
@@ -283,8 +284,16 @@
 
                 <!-- The three printers, chosen from what Windows reports -->
                 <TabItem Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[admin.tab.printers]}">
-                    <ScrollViewer VerticalScrollBarVisibility="Auto">
-                        <StackPanel Margin="12">
+                    <!-- The save bar is docked below the scroller: inside it, the button sat half under the
+                         footer strip in the capture, which is not a picture of a screen anybody can press. -->
+                    <DockPanel>
+                        <Border DockPanel.Dock="Bottom" Padding="12,8,12,8">
+                            <Button MinWidth="110" HorizontalAlignment="Left" Style="{StaticResource PrimaryButton}"
+                                    Command="{Binding SaveClientSettingsCommand}"
+                                    Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[admin.save]}" />
+                        </Border>
+                        <ScrollViewer VerticalScrollBarVisibility="Auto">
+                            <StackPanel Margin="12">
                             <DockPanel Margin="0,0,0,8">
                                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                                     <TextBlock VerticalAlignment="Center" Margin="0,0,8,0"
@@ -419,13 +428,10 @@
                                     </StackPanel>
                                 </Border>
 
-                                <Button Grid.Row="3" Grid.Column="0" Grid.ColumnSpan="2" MinWidth="110"
-                                        HorizontalAlignment="Left" Style="{StaticResource PrimaryButton}"
-                                        Command="{Binding SaveClientSettingsCommand}"
-                                        Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[admin.save]}" />
                             </Grid>
-                        </StackPanel>
-                    </ScrollViewer>
+                            </StackPanel>
+                        </ScrollViewer>
+                    </DockPanel>
                 </TabItem>
 
                 <!-- The two things allowed to reach outside the shop -->
