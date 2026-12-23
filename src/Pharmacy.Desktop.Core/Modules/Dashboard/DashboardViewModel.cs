@@ -23,9 +23,13 @@ public sealed class DashboardViewModel : ObservableObject
     private decimal _todayTotal;
     private string _updatedLabel = string.Empty;
 
-    public DashboardViewModel(IApiClient apiClient, Loc loc, Func<DateOnly>? today = null)
+    private readonly Pharmacy.Desktop.Core.Data.ReportsGateway? _reports;
+
+    public DashboardViewModel(IApiClient apiClient, Loc loc, Func<DateOnly>? today = null,
+        Pharmacy.Desktop.Core.Data.ReportsGateway? reports = null)
     {
         _apiClient = apiClient;
+        _reports = reports;
         _loc = loc;
         _today = today ?? (() => DateOnly.FromDateTime(DateTime.Today));
 
@@ -105,7 +109,11 @@ public sealed class DashboardViewModel : ObservableObject
         {
             var today = _today();
 
-            var expiry = await _apiClient.GetExpiryAlertsAsync(ExpiryWindowDays, CancellationToken.None);
+            // The terminal's own tables answer this: the dashboard is the first screen opened, and on an
+            // installed machine there is no server to ask.
+            var expiry = _reports is { } reports
+                ? await reports.GetExpiryAlertsAsync(ExpiryWindowDays, CancellationToken.None)
+                : await _apiClient.GetExpiryAlertsAsync(ExpiryWindowDays, CancellationToken.None);
             Expiring.Clear();
             if (expiry.IsSuccess && expiry.Value is not null)
             {
@@ -122,7 +130,9 @@ public sealed class DashboardViewModel : ObservableObject
                 failures++;
             }
 
-            var stock = await _apiClient.GetStockOnHandAsync(CancellationToken.None);
+            var stock = _reports is { } stockReports
+                ? await stockReports.GetStockOnHandAsync(CancellationToken.None)
+                : await _apiClient.GetStockOnHandAsync(CancellationToken.None);
             LowStock.Clear();
             if (stock.IsSuccess && stock.Value is not null)
             {
@@ -143,7 +153,9 @@ public sealed class DashboardViewModel : ObservableObject
                 failures++;
             }
 
-            var sales = await _apiClient.GetSalesSummaryAsync(today.AddDays(-6), today, CancellationToken.None);
+            var sales = _reports is { } salesReports
+                ? await salesReports.GetSalesSummaryAsync(today.AddDays(-6), today, CancellationToken.None)
+                : await _apiClient.GetSalesSummaryAsync(today.AddDays(-6), today, CancellationToken.None);
             SalesDays.Clear();
             _todayReceipts = 0;
             _todayTotal = 0m;

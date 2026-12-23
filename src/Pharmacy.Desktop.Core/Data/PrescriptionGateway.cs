@@ -254,7 +254,88 @@ public sealed class PrescriptionGateway(IApiClient apiClient, Func<PmsDbContext>
             : ApiResult<PrescriptionDetailDto>.Ok(new PrescriptionDetailDto(detail, []), 200);
     }
 
+    /// <summary>
+    /// The controlled register: every controlled unit dispensed, with its patient, prescriber, batch and the
+    /// pharmacist who released it. The screen that chases it is a legal record, and it was a server read.
+    /// </summary>
+    public async Task<ApiResult<IReadOnlyList<ControlledRegisterEntryDto>>> GetRegisterAsync(string? query,
+        DateOnly? from, DateOnly? to, CancellationToken cancellationToken)
+    {
+        if (contextFactory is null || session.BranchId is not { } branchId)
+        {
+            UnavailableReason = "No database connection on this terminal.";
+            return await apiClient.GetControlledRegisterAsync(query, from, to, cancellationToken);
+        }
+
+        if (session.UserId is not { } userId)
+        {
+            return ApiResult<IReadOnlyList<ControlledRegisterEntryDto>>.Fail(
+                new ApiErrorBody("NOT_ALLOWED", "A signed-in user is required.", null), 401);
+        }
+
+        try
+        {
+            await using var database = contextFactory();
+
+            if (!await InProcessPermissions.HasAsync(database, userId, "clinical.view_controlled", cancellationToken))
+            {
+                return ApiResult<IReadOnlyList<ControlledRegisterEntryDto>>.Fail(
+                    new ApiErrorBody("NOT_ALLOWED", "This needs the clinical.view_controlled permission.", null), 403);
+            }
+
+            var term = string.IsNullOrWhiteSpace(query) ? null : query.Trim();
+
+            var rows = await database.Database.SqlQuery<RegisterRow>($"""
+                SELECT e.id AS "Id", e.register_seq AS "RegisterSeq", e.dispensed_at AS "DispensedAt",
+                       e.controlled_class AS "ControlledClass", e.quantity_dispensed AS "QuantityDispensed",
+                       m.sku AS "Sku", m.name_ar AS "MedicineNameAr", m.name_en AS "MedicineNameEn",
+                       b.batch_number AS "BatchNumber", e.patient_name AS "PatientName",
+                       e.prescriber_name AS "PrescriberName", e.prescriber_license AS "PrescriberLicense",
+                       u.full_name AS "PharmacistName", p.prescription_number AS "PrescriptionNumber",
+                       s.invoice_number AS "InvoiceNumber"
+                FROM controlled_register_entries e
+                JOIN medicines m ON m.id = e.medicine_id
+                JOIN batches b ON b.id = e.batch_id
+                JOIN users u ON u.id = e.pharmacist_id
+                JOIN prescriptions p ON p.id = e.prescription_id
+                JOIN sales s ON s.id = e.sale_id
+                WHERE e.branch_id = {branchId}
+                  AND (CAST({from} AS date) IS NULL
+                       OR (e.dispensed_at AT TIME ZONE 'Africa/Cairo')::date >= CAST({from} AS date))
+                  AND (CAST({to} AS date) IS NULL
+                       OR (e.dispensed_at AT TIME ZONE 'Africa/Cairo')::date <= CAST({to} AS date))
+                  AND (CAST({term} AS text) IS NULL
+                       OR m.name_en ILIKE '%' || CAST({term} AS text) || '%'
+                       OR m.name_ar ILIKE '%' || CAST({term} AS text) || '%'
+                       OR m.sku ILIKE '%' || CAST({term} AS text) || '%'
+                       OR e.patient_name ILIKE '%' || CAST({term} AS text) || '%'
+                       OR p.prescription_number ILIKE '%' || CAST({term} AS text) || '%'
+                       OR s.invoice_number ILIKE '%' || CAST({term} AS text) || '%')
+                ORDER BY e.dispensed_at DESC, e.register_seq DESC
+                LIMIT 200
+                """).ToListAsync(cancellationToken);
+
+            UnavailableReason = null;
+            return ApiResult<IReadOnlyList<ControlledRegisterEntryDto>>.Ok(rows
+                .Select(row => new ControlledRegisterEntryDto(row.Id, row.RegisterSeq, row.DispensedAt,
+                    row.ControlledClass, row.QuantityDispensed, row.Sku, row.MedicineNameAr, row.MedicineNameEn,
+                    row.BatchNumber, row.PatientName, row.PrescriberName, row.PrescriberLicense, row.PharmacistName,
+                    row.PrescriptionNumber, row.InvoiceNumber))
+                .ToList(), 200);
+        }
+        catch (Exception exception)
+        {
+            UnavailableReason = "the database did not answer: " + exception.GetBaseException().Message;
+            return await apiClient.GetControlledRegisterAsync(query, from, to, cancellationToken);
+        }
+    }
+
     private static PmsDbContext db(Func<PmsDbContext> factory) => factory();
+
+    private sealed record RegisterRow(Guid Id, long RegisterSeq, DateTimeOffset DispensedAt, string ControlledClass,
+        decimal QuantityDispensed, string Sku, string MedicineNameAr, string MedicineNameEn, string BatchNumber,
+        string PatientName, string PrescriberName, string? PrescriberLicense, string PharmacistName,
+        string PrescriptionNumber, string InvoiceNumber);
 
     private sealed record PrescriptionLineRow(Guid MedicineId, decimal? PrescribedQuantity, decimal DispensedQuantity);
 
