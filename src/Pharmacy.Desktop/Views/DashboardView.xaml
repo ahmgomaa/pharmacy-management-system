@@ -169,7 +169,7 @@
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-                <TextBlock Grid.Column="0" VerticalAlignment="Center" Foreground="{StaticResource ErrorBrush}"
+                <TextBlock Grid.Column="0" VerticalAlignment="Center" Foreground="{Binding StatusTone, Converter={StaticResource StatusToneToBrush}}"
                            Text="{Binding StatusMessage}"
                            Visibility="{Binding HasStatus, Converter={StaticResource BoolToVisibility}}" />
                 <TextBlock Grid.Column="1" VerticalAlignment="Center" Foreground="{StaticResource OnSurfaceVariantBrush}"

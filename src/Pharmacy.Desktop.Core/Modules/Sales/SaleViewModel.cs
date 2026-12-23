@@ -832,6 +832,7 @@ public sealed class SaleViewModel : ObservableObject
 
         _held = Cart.ToList();
         Cart.Clear();
+        StatusTone = StatusToneOf.Saved;
         StatusMessage = _loc["sale.held"];
         OnPropertyChanged(nameof(CanResume));
         ResumeCommand.RaiseCanExecuteChanged();
@@ -852,6 +853,7 @@ public sealed class SaleViewModel : ObservableObject
             Cart.Add(line);
         }
 
+        StatusTone = StatusToneOf.Saved;
         StatusMessage = _loc["sale.resumed"];
         OnPropertyChanged(nameof(CanResume));
         ResumeCommand.RaiseCanExecuteChanged();
@@ -894,6 +896,7 @@ public sealed class SaleViewModel : ObservableObject
         // What he confirmed, not just that he confirmed something: the lines, what they cost, the discount, the
         // tender and the money in hand. A cart that moves after this no longer matches, and the OK goes back up.
         _confirmedFingerprint = Fingerprint();
+        StatusTone = StatusToneOf.Saved;
         StatusMessage = _loc["sale.confirmed"];
         return true;
     }
@@ -1090,6 +1093,7 @@ public sealed class SaleViewModel : ObservableObject
                 var dispense = _prescriptions is null
                     ? await _apiClient.DispensePrescriptionAsync(dispensed.Id, result.Value.Id, CancellationToken.None)
                     : await _prescriptions.DispenseAsync(dispensed.Id, result.Value.Id, CancellationToken.None);
+                StatusTone = StatusToneOf.Info;
                 StatusMessage = dispense.IsSuccess
                     ? StatusMessage + " · " + _loc["sale.prescriptionAttached"] + " " + dispensed.PrescriptionNumber
                     : StatusMessage + " · " + _loc["sale.dispenseFailed"] + " " + DescribeError(dispense.Error);
@@ -1220,6 +1224,7 @@ public sealed class SaleViewModel : ObservableObject
                 Results.Add(match);
             }
 
+            StatusTone = StatusToneOf.Info;
             StatusMessage = _loc["sale.barcodeShared"];
             row.Error = StatusMessage;
             return false;
@@ -1351,6 +1356,7 @@ public sealed class SaleViewModel : ObservableObject
     {
         _prescription = prescription;
         PrescriptionQuery = prescription.PrescriptionNumber;
+        StatusTone = StatusToneOf.Info;
         StatusMessage = _loc["sale.prescriptionAttached"] + " " + prescription.PrescriptionNumber +
                         " · " + prescription.PatientName;
         OnPropertyChanged(nameof(PrescriptionId));

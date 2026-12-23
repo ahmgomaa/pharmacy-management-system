@@ -127,6 +127,8 @@ public sealed class ReturnsListViewModel : ObservableObject
 
         if (!TryReadRange(out var from, out var to))
         {
+            // status-tone: refusals only - every message this screen writes is a refusal or a warning, which is the
+            // tone these have always been drawn in; a save or a note must name its tone instead of relying on this.
             StatusMessage = _loc["returns.list.badDate"];
             return;
         }

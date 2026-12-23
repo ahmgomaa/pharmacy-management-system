@@ -121,3 +121,25 @@ Two behaviours differ from the controller, on purpose:
 
 `FakePurchaseOrders` in the unit tests carries the same refusals and names what it does not enforce: the
 audit line and the per-branch order number.
+
+## The status line's colour is decided in one place, and now nothing skips it
+
+`StatusTone` lives on the base view model and defaults to Refusal, which is the safe direction: a message
+nobody classified keeps the red it always had. The cost of that default showed up in the orders frame -
+"Purchase order saved: PO-20261223-C8BE32" was drawn in the refusal colour, because the screen set the
+message and never set the tone.
+
+The fix is not the three screens that were visibly wrong. Every screen that writes a status line now names
+its tone at the point it writes it - Saved for a write that landed, Warned for one the pharmacist should
+look at, Info for a count or a note - and every view paints the line from the tone instead of from a brush
+of its own. Thirteen screens that only ever report refusals say so once, in the file, with the comment
+`status-tone: refusals only`, so the statement is explicit rather than implied by silence.
+
+Two tests walk the sources and fail the build rather than trusting a sweep:
+
+- `Every_screen_that_writes_a_status_line_names_its_tone` fails naming any view model under
+  `Pharmacy.Desktop.Core` that writes a `StatusMessage` and neither names a tone nor declares the
+  refusals-only comment. A screen added tomorrow cannot inherit the silent red.
+- `Every_view_that_shows_a_status_line_paints_it_by_its_tone` fails naming any XAML element bound to
+  `StatusMessage` whose `Foreground` is not `StatusToneToBrush`, including a hardcoded hex colour, which is
+  what four views had.

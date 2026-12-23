@@ -394,6 +394,7 @@ public sealed class StockCountViewModel : ObservableObject
 
         var line = new StockCountLine(pending.Product, pending.Batch);
         Lines.Add(line);
+        StatusTone = StatusToneOf.Saved;
         StatusMessage = _loc["stockcount.batchAdded"];
         return true;
     }
@@ -549,6 +550,7 @@ public sealed class StockCountViewModel : ObservableObject
             }
 
             Apply(result.Value);
+            StatusTone = StatusToneOf.Saved;
             StatusMessage = _loc["stockcount.started"] + " " + CountNumber;
             return true;
         }
@@ -608,6 +610,7 @@ public sealed class StockCountViewModel : ObservableObject
             }
 
             Apply(result.Value);
+            StatusTone = StatusToneOf.Saved;
             StatusMessage = IsPendingApproval
                 ? _loc["stockcount.waitingApproval"] + " " + ApproverLabel
                 : _loc["stockcount.posted"] + " " + CountNumber;
@@ -647,6 +650,7 @@ public sealed class StockCountViewModel : ObservableObject
             }
 
             Apply(result.Value);
+            StatusTone = StatusToneOf.Saved;
             StatusMessage = _loc["stockcount.approved"] + " " + CountNumber;
             return true;
         }
@@ -682,6 +686,7 @@ public sealed class StockCountViewModel : ObservableObject
         CountId = null;
         CountNumber = string.Empty;
         Status = string.Empty;
+        StatusTone = StatusToneOf.Saved;
         StatusMessage = _loc["stockcount.recountReady"] + " " + parentNumber;
         Note = null;
         RaiseTotals();

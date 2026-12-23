@@ -184,6 +184,7 @@ public abstract class MasterEditViewModel : ObservableObject
                 return false;
             }
 
+            StatusTone = StatusToneOf.Saved;
             StatusMessage = Loc["basicdata.saved"];
             Saved?.Invoke();
             return true;
@@ -470,6 +471,7 @@ public abstract class MasterListViewModel<TRow> : ObservableObject where TRow : 
             return;
         }
 
+        StatusTone = StatusToneOf.Saved;
         StatusMessage = Loc[active ? "basicdata.activated" : "basicdata.deactivated"];
         await LoadAsync();
     }

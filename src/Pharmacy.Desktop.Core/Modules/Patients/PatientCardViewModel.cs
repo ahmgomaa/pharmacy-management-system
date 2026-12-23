@@ -357,6 +357,7 @@ public sealed class PatientCardViewModel : ObservableObject
 
         ReceiptNo = string.Empty;
         await OpenKeyAsync(_patient.Key);
+        StatusTone = StatusToneOf.Saved;
         StatusMessage = _loc["patient.refillDispensed"];
         StatusIsError = false;
     }
@@ -385,6 +386,7 @@ public sealed class PatientCardViewModel : ObservableObject
         }
 
         Patient = _patient with { Note = Note };
+        StatusTone = StatusToneOf.Saved;
         StatusMessage = _loc["patient.noteSaved"];
         StatusIsError = false;
     }

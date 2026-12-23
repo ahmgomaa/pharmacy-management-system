@@ -105,6 +105,8 @@ public sealed class ConsumptionRatesViewModel : ObservableObject
 
             if (!result.IsSuccess || result.Value is null)
             {
+                // status-tone: refusals only - every message this screen writes is a refusal or a warning, which is the
+                // tone these have always been drawn in; a save or a note must name its tone instead of relying on this.
                 StatusMessage = _loc["shortage.rates.failed"] +
                     (result.Error?.Message is { Length: > 0 } message ? " " + message : string.Empty);
             }

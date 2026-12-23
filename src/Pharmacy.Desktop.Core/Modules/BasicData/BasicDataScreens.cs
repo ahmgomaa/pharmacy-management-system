@@ -149,6 +149,8 @@ public sealed class CompanyEditViewModel : MasterEditViewModel
         var result = await Gateway.SaveCompanyAsync(write, CancellationToken.None);
         if (!result.IsSuccess)
         {
+            // status-tone: refusals only - every message this screen writes is a refusal or a warning, which is the
+            // tone these have always been drawn in; a save or a note must name its tone instead of relying on this.
             StatusMessage = DescribeError(result.Error, "basicdata.failed");
             return false;
         }

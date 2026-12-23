@@ -241,6 +241,7 @@ public sealed class PurchaseInvoicesViewModel : ObservableObject
             }
 
             Opened = result.Value;
+            StatusTone = StatusToneOf.Saved;
             StatusMessage = _loc["purchase.invoiceSaved"];
             await LoadAsync();
             return true;

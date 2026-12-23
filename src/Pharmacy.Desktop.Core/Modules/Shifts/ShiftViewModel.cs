@@ -290,6 +290,7 @@ public sealed class ShiftViewModel : ObservableObject
             // The session carries the shift and the register so the till's own reads know where they are.
             SessionBinder.ApplyShift(SessionContext.Current, opened.Value.Id, opened.Value.RegisterId);
             ClosingAmount = 0;
+            StatusTone = StatusToneOf.Saved;
             StatusMessage = _loc["shift.opened"];
             return true;
         }
@@ -323,6 +324,7 @@ public sealed class ShiftViewModel : ObservableObject
                 return false;
             }
 
+            StatusTone = StatusToneOf.Saved;
             StatusMessage = _loc["drawer.opened"];
             MovementReason = string.Empty;
             await LoadAsync();
@@ -363,6 +365,7 @@ public sealed class ShiftViewModel : ObservableObject
             Movements.Insert(0, new MovementRow(movement.Value, KindLabel(movement.Value), _loc));
             MovementAmount = 0;
             MovementReason = string.Empty;
+            StatusTone = StatusToneOf.Saved;
             StatusMessage = _loc["shift.movementSaved"];
             RaiseTotals();
             return true;
@@ -400,6 +403,7 @@ public sealed class ShiftViewModel : ObservableObject
             Shift = closed.Value;
             _justClosed = closed.Value;
             _hasClosingAmount = false;
+            StatusTone = StatusToneOf.Saved;
             StatusMessage = _loc["shift.closed"];
             RaiseTotals();
             return true;
