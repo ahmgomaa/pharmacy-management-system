@@ -532,7 +532,7 @@ public sealed class EmbeddedEngine
     /// this program holding the block. Refusing to start because of that is a program a pharmacist cannot use,
     /// and an error they cannot act on.
     /// </summary>
-    private static int FindFreePort()
+    private int FindFreePort()
     {
         for (var attempt = 0; attempt < PortSearchAttempts; attempt++)
         {
