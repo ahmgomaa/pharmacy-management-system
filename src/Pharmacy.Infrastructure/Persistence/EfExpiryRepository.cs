@@ -11,6 +11,19 @@ namespace Pharmacy.Infrastructure.Persistence;
 /// </summary>
 public sealed class EfExpiryRepository(PmsDbContext db) : IExpiryRepository
 {
+    public async Task<bool> BranchExistsAsync(Guid branchId, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            return await db.Database.SqlQuery<int>(
+                $"SELECT count(*)::int AS \"Value\" FROM branches WHERE id = {branchId}").SingleAsync(cancellationToken) > 0;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
     public async Task<bool> CanReadAsync(CancellationToken cancellationToken = default)
     {
         try

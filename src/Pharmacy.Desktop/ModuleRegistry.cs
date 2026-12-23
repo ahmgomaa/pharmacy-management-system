@@ -171,7 +171,12 @@ public static class ModuleRegistry
         navigation.Register(new ScreenDefinition("clinical.prescriptions", "prescription.title",
             () => new PrescriptionsView { DataContext = new PrescriptionsViewModel(apiClient, loc, PrescriptionGateway()) }));
         navigation.Register(new ScreenDefinition("patients.card", "patient.title",
-            () => new PatientCardView { DataContext = new PatientCardViewModel(apiClient, loc, SaleGatewayForCard()) }));
+            () => new PatientCardView
+            {
+                DataContext = new PatientCardViewModel(apiClient, loc, SaleGatewayForCard(),
+                    new Pharmacy.Desktop.Core.Data.PatientsGateway(apiClient, () => AppHost.Database.CreateContext(),
+                        AppHost.Session))
+            }));
         navigation.Register(new ScreenDefinition("reports.controlled", "report.controlled.title",
             () => new ControlledReportView
             {
@@ -196,7 +201,12 @@ public static class ModuleRegistry
                     apiClient, () => AppHost.Database.CreateContext(), AppHost.Session))
             }));
         navigation.Register(new ScreenDefinition("settings.general", "menu.settings",
-            () => new AdminView { DataContext = new AdminViewModel(apiClient, loc, AppHost.Config.ApiBaseUrl, AppHost.Config.Version) }));
+            () => new AdminView
+            {
+                DataContext = new AdminViewModel(apiClient, loc, AppHost.Config.ApiBaseUrl, AppHost.Config.Version,
+                    admin: new Pharmacy.Desktop.Core.Data.AdminGateway(apiClient, () => AppHost.Database.CreateContext(),
+                        AppHost.Session))
+            }));
         navigation.Register(new ScreenDefinition("system.backup", "backup.title", () => new BackupView
         {
             DataContext = new BackupViewModel(BackupGateway(), loc)
