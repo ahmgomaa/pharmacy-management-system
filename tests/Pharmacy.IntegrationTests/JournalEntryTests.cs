@@ -181,6 +181,113 @@ public sealed class JournalEntryTests(ApiFactory factory) : IClassFixture<ApiFac
         Assert.NotEqual(Guid.Empty, seed.BranchId);
     }
 
+    /// <summary>
+    /// A correction used to move the drawer and leave the books alone, so the two disagreed from the first
+    /// correction on. The journal is append-only like the cash ledger: the old entry is reversed and the
+    /// corrected one posted, and what the two add up to is the corrected expense.
+    /// </summary>
+    [Fact]
+    public async Task A_correction_of_an_expense_posts_the_reversal_and_the_corrected_entry()
+    {
+        using var client = await SignedInClientAsync();
+        await SaleSeed.CreateAsync(NewContext());
+
+        var categories = await client.GetAsync("/expense-categories");
+        categories.EnsureSuccessStatusCode();
+        using var categoriesPayload = JsonDocument.Parse(await categories.Content.ReadAsStringAsync());
+        var categoryId = categoriesPayload.RootElement.GetProperty("items")[0].GetProperty("id").GetGuid();
+
+        var created = await client.PostAsJsonAsync("/expenses", new
+        {
+            categoryId,
+            description = "Cleaning the shelves",
+            amount = 120m,
+            paymentMethod = "CASH",
+            requestId = Guid.NewGuid()
+        });
+        created.EnsureSuccessStatusCode();
+        using var createdPayload = JsonDocument.Parse(await created.Content.ReadAsStringAsync());
+        var expenseId = createdPayload.RootElement.GetProperty("id").GetGuid();
+        var openedOn = createdPayload.RootElement.GetProperty("expenseDate").GetDateTime();
+        var rowVersion = createdPayload.RootElement.GetProperty("rowVersion").GetInt32();
+
+        // The correction sends no date: the date the expense already has stays.
+        var corrected = await client.PutAsJsonAsync($"/expenses/{expenseId}", new
+        {
+            categoryId,
+            description = "Cleaning the shelves, corrected",
+            amount = 100m,
+            paymentMethod = "CASH",
+            rowVersion
+        });
+        corrected.EnsureSuccessStatusCode();
+        using var correctedPayload = JsonDocument.Parse(await corrected.Content.ReadAsStringAsync());
+        Assert.Equal(openedOn, correctedPayload.RootElement.GetProperty("expenseDate").GetDateTime());
+
+        await using var db = NewContext();
+        var lines = await LinesAsync(db, "EXPENSE", expenseId);
+        Assert.Equal(lines.Sum(line => line.Debit), lines.Sum(line => line.Credit));
+        // The reversal and the correction cancel out to the corrected expense: 120 out, 120 back, 100 out.
+        Assert.Equal(100m, lines.Where(line => line.AccountCode == JournalWriter.Cash).Sum(line => line.Credit)
+                         - lines.Where(line => line.AccountCode == JournalWriter.Cash).Sum(line => line.Debit));
+        Assert.Equal(100m, lines.Where(line => line.AccountCode != JournalWriter.Cash).Sum(line => line.Debit)
+                         - lines.Where(line => line.AccountCode != JournalWriter.Cash).Sum(line => line.Credit));
+
+        var drawer = await db.Database.SqlQuery<decimal>($"""
+            SELECT coalesce(sum(amount), 0) AS "Value" FROM cash_movements
+            WHERE reference_type = 'EXPENSE' AND reference_id = {expenseId}
+            """).SingleAsync();
+        Assert.Equal(-100m, drawer);
+    }
+
+    /// <summary>
+    /// A press whose answer was lost is pressed again with the same request id, and the expense already
+    /// written comes back instead of a second expense, a second drawer movement and a second entry.
+    /// </summary>
+    [Fact]
+    public async Task An_expense_retried_with_the_same_request_id_is_booked_once()
+    {
+        using var client = await SignedInClientAsync();
+        await SaleSeed.CreateAsync(NewContext());
+
+        var categories = await client.GetAsync("/expense-categories");
+        categories.EnsureSuccessStatusCode();
+        using var categoriesPayload = JsonDocument.Parse(await categories.Content.ReadAsStringAsync());
+        var categoryId = categoriesPayload.RootElement.GetProperty("items")[0].GetProperty("id").GetGuid();
+        var requestId = Guid.NewGuid();
+
+        var body = new
+        {
+            categoryId,
+            description = "Packaging bags",
+            amount = 35m,
+            paymentMethod = "CASH",
+            requestId
+        };
+
+        var first = await client.PostAsJsonAsync("/expenses", body);
+        first.EnsureSuccessStatusCode();
+        using var firstPayload = JsonDocument.Parse(await first.Content.ReadAsStringAsync());
+        var expenseId = firstPayload.RootElement.GetProperty("id").GetGuid();
+
+        var second = await client.PostAsJsonAsync("/expenses", body);
+        second.EnsureSuccessStatusCode();
+        using var secondPayload = JsonDocument.Parse(await second.Content.ReadAsStringAsync());
+        Assert.Equal(expenseId, secondPayload.RootElement.GetProperty("id").GetGuid());
+
+        await using var db = NewContext();
+        var booked = await db.Database.SqlQuery<int>($"""
+            SELECT count(*)::int AS "Value" FROM expenses WHERE request_id = {requestId}
+            """).SingleAsync();
+        Assert.Equal(1, booked);
+
+        var movements = await db.Database.SqlQuery<int>($"""
+            SELECT count(*)::int AS "Value" FROM cash_movements
+            WHERE reference_type = 'EXPENSE' AND reference_id = {expenseId}
+            """).SingleAsync();
+        Assert.Equal(1, movements);
+    }
+
     private async Task<HttpClient> SignedInClientAsync()
     {
         var client = factory.CreateClient();

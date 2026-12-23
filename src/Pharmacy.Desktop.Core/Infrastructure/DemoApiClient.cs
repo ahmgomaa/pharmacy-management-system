@@ -335,7 +335,8 @@ public partial class DemoApiClient : IApiClient
         var existing = expenseId is { } id ? _expenses.FirstOrDefault(row => row.Id == id) : null;
         var saved = new ExpenseRowDto(existing?.Id ?? Guid.NewGuid(),
             existing?.Number ?? $"EXP-{DateTime.Now:yyyyMMdd}-{(_expenses.Count + 42).ToString("000000")}",
-            write.ExpenseDate, category.Id, category.NameEn, category.NameAr, write.Description, write.Amount,
+            write.ExpenseDate ?? existing?.ExpenseDate ?? DateOnly.FromDateTime(DateTime.Today), category.Id,
+            category.NameEn, category.NameAr, write.Description, write.Amount,
             write.PaymentMethod, container, existing?.CreatedByName ?? "System Administrator", "POSTED",
             (existing?.RowVersion ?? 0) + 1);
 
