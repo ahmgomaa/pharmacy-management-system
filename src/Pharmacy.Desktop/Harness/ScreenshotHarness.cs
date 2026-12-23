@@ -447,6 +447,14 @@ public static class ScreenshotHarness
             {
                 sale.Tendered = 2000m;
                 await sale.PayAsync();
+
+                // A sale that did not post leaves the cart where it was. Saying so here is what turns a proof
+                // that counts zero sales into a log line that names the reason.
+                if (sale.Cart.Count > 0)
+                {
+                    throw new InvalidOperationException(
+                        "The sale did not post. The till says: " + (sale.StatusMessage ?? "(nothing)"));
+                }
             }
         });
 
