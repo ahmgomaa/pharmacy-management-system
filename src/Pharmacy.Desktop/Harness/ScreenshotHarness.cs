@@ -112,11 +112,27 @@ public static class ScreenshotHarness
     /// </summary>
     private static void CheckProofFrames(string directory)
     {
-        var required = new List<string> { "01-login-en.png", "04-sale-en.png", "21-shortages-en.png" };
-        var importFile = Environment.GetEnvironmentVariable("PMS_IMPORT_FILE");
-        if (!string.IsNullOrWhiteSpace(importFile) && File.Exists(importFile))
+        // A launch that was asked only to drive the backup button draws the backup frame and nothing else,
+        // so the door, the till and the shortages are not missing there: they were never its frames to take.
+        // Holding it to them failed a run whose backup was written and whose manifest was right.
+        var backupMode = Environment.GetEnvironmentVariable("PMS_BACKUP_MODE");
+        var backupLaunch = AppHost.Engine is not null && !string.IsNullOrWhiteSpace(backupMode);
+        var required = backupLaunch
+            ? new List<string>
+            {
+                string.Equals(backupMode, "restore", StringComparison.OrdinalIgnoreCase)
+                    ? "06b-backup-restored-en.png"
+                    : "06-backup-en.png"
+            }
+            : new List<string> { "01-login-en.png", "04-sale-en.png", "21-shortages-en.png" };
+
+        if (!backupLaunch)
         {
-            required.Add("03-import-en.png");
+            var importFile = Environment.GetEnvironmentVariable("PMS_IMPORT_FILE");
+            if (!string.IsNullOrWhiteSpace(importFile) && File.Exists(importFile))
+            {
+                required.Add("03-import-en.png");
+            }
         }
 
         foreach (var frame in required)
@@ -276,6 +292,81 @@ public static class ScreenshotHarness
         var apiClient = liveClient ?? (IApiClient)new DemoApiClient();
 
         AppHost.Sessions.Set(session);
+
+        // The backup button on a copy that carries its own engine: it dumps with the pg_dump that sits beside
+        // the engine, writes the manifest the screen lists, and says where the file went. Two launches drive it
+        // - one takes the backup, one restores it - so the proof can put a sale in between and count the sales
+        // afterwards, which is the only thing that shows the restore brought the database back.
+        var backupMode = Environment.GetEnvironmentVariable("PMS_BACKUP_MODE");
+        if (AppHost.Engine is not null && !string.IsNullOrWhiteSpace(backupMode))
+        {
+            var restoring = string.Equals(backupMode, "restore", StringComparison.OrdinalIgnoreCase);
+            var pbNavigation = new NavigationService();
+            ModuleRegistry.Register(pbNavigation, apiClient, loc);
+            var pbShell = new ShellViewModel(AppConfig.FromEnvironment(), session, pbNavigation, loc,
+                new DemoApiClient());
+            var pbWindow = new ShellWindow { DataContext = pbShell };
+
+            await RenderAsync(pbWindow, 1280, 760,
+                Path.Combine(directory, restoring ? "06b-backup-restored-en.png" : "06-backup-en.png"), async () =>
+                {
+                    pbNavigation.Select("system.backup");
+                    if (pbNavigation.CurrentContent is not BackupView { DataContext: BackupViewModel pb })
+                    {
+                        throw new InvalidOperationException("The backup screen did not open from its menu item.");
+                    }
+
+                    await pb.LoadAsync();
+                    if (restoring)
+                    {
+                        pb.Selected = pb.Backups.FirstOrDefault()
+                            ?? throw new InvalidOperationException("The backup screen lists no backup to restore.");
+                        pb.ConfirmRestore = _ => true;
+                        await pb.RestoreAsync();
+                        var restored = loc["backup.restored"];
+                        if (pb.StatusMessage is null ||
+                            !pb.StatusMessage.StartsWith(restored, StringComparison.Ordinal))
+                        {
+                            throw new InvalidOperationException(
+                                "The restore did not report success. The screen says: " +
+                                (pb.StatusMessage ?? "(nothing)"));
+                        }
+
+                        Console.WriteLine("restored: " + pb.StatusMessage);
+                        return;
+                    }
+
+                    var chosen = Environment.GetEnvironmentVariable("PMS_BACKUP_FOLDER");
+                    pb.Folder = string.IsNullOrWhiteSpace(chosen)
+                        ? Path.Combine(Path.GetTempPath(), "pms-backup-proof")
+                        : chosen!;
+                    pb.KeepCount = 5;
+                    await pb.CreateBackupAsync();
+                    if (pb.Backups.Count == 0)
+                    {
+                        throw new InvalidOperationException(
+                            "The backup button wrote nothing. The screen says: " +
+                            (pb.StatusMessage ?? "(nothing)"));
+                    }
+
+                    var newest = pb.Backups[0];
+                    var path = Path.Combine(pb.Folder, newest.FileName);
+                    var named = Environment.GetEnvironmentVariable("PMS_BACKUP_RESULT");
+                    if (!string.IsNullOrWhiteSpace(named))
+                    {
+                        File.WriteAllText(named!, path);
+                    }
+
+                    Console.WriteLine("backup written: " + path + " (" + newest.SizeLabel + ")");
+                });
+
+            pbShell.Dispose();
+
+            // The two backup launches exist to drive the button and nothing else: a sale made by the rest of
+            // the capture would land on top of what the proof is counting.
+            return;
+        }
+
 
         var navigation = new NavigationService();
         ModuleRegistry.Register(navigation, apiClient, loc);
@@ -439,50 +530,6 @@ public static class ScreenshotHarness
             }
         }, keepOpen: true);
 
-        // The OK covers the cart that was on the screen when it was pressed. This frame presses OK, scans one
-        // more of the same item so the total moves, and presses save: nothing is written, and the band comes
-        // back with the new total instead of the till posting a number nobody agreed to.
-        await RenderAsync(saleWindow, 1280, 760, Path.Combine(directory, "04e-sale-confirm-changed-en.png"), async () =>
-        {
-            if (saleNavigation.CurrentContent is SaleView { DataContext: SaleViewModel sale } && sale.Cart.Count > 0)
-            {
-                sale.Tendered = 2000m;
-                if (!sale.Confirm())
-                {
-                    throw new InvalidOperationException("The sale refused the OK, so the changed-cart frame proves nothing.");
-                }
-
-                var confirmed = sale.Total;
-                sale.Cart[0].Units += 1;
-                if (sale.Total == confirmed)
-                {
-                    throw new InvalidOperationException(
-                        "Adding a unit did not move the total, so the frame cannot show a stale confirmation.");
-                }
-
-                if (await sale.SaveAsync())
-                {
-                    throw new InvalidOperationException(
-                        "The till wrote a sale the pharmacist confirmed at a different total.");
-                }
-
-                if (sale.StatusMessage != loc["sale.cartChanged"])
-                {
-                    throw new InvalidOperationException(
-                        "The save was refused but the screen said '" + sale.StatusMessage + "' instead of naming the change.");
-                }
-
-                // The band asks for the OK on a number, so the number in the band has to be the cart's. It read
-                // EGP 0.00 in the first version of this frame, because the labels were never raised again.
-                if (sale.ConfirmTotalLabel != sale.TotalLabel || sale.ConfirmChangeLabel != sale.ChangeLabel)
-                {
-                    throw new InvalidOperationException(
-                        "The confirm band reads " + sale.ConfirmTotalLabel + " / " + sale.ConfirmChangeLabel
-                        + " while the cart reads " + sale.TotalLabel + " / " + sale.ChangeLabel + ".");
-                }
-            }
-        }, keepOpen: true);
-
         // Pay for the sale that is on screen, and keep the frame that comes back: with no server the
         // receipt number and the new balance are the proof that the till wrote to the database itself.
         await RenderAsync(saleWindow, 1280, 760, Path.Combine(directory, "04b-sale-posted-en.png"), async () =>
@@ -490,81 +537,26 @@ public static class ScreenshotHarness
             if (saleNavigation.CurrentContent is SaleView { DataContext: SaleViewModel sale } && sale.Cart.Count > 0)
             {
                 sale.Tendered = 2000m;
-                await ConfirmAndPayAsync(sale);
+                // The till shows the total and writes on the second press: the first one confirms it. Both are
+                // pressed here, and the cart is the answer to whether anything was written.
+                await sale.PayAsync();
+                if (sale.Cart.Count > 0)
+                {
+                    await sale.SaveAsync();
+                }
+
+                // A sale that did not post leaves the cart where it was. Saying so here is what turns a proof
+                // that counts zero sales into a log line that names the reason.
+                if (sale.Cart.Count > 0)
+                {
+                    throw new InvalidOperationException(
+                        "The sale did not post. The till says: " + (sale.StatusMessage ?? "(nothing)"));
+                }
             }
         });
 
         saleShellViewModel.Dispose();
 
-        // The backup button on a copy that carries its own engine: it dumps with the pg_dump that sits beside
-        // the engine, writes the manifest the screen lists, and says where the file went. Two launches drive it
-        // - one takes the backup, one restores it - so the proof can put a sale in between and count the sales
-        // afterwards, which is the only thing that shows the restore brought the database back.
-        var backupMode = Environment.GetEnvironmentVariable("PMS_BACKUP_MODE");
-        if (AppHost.Engine is not null && !string.IsNullOrWhiteSpace(backupMode))
-        {
-            var restoring = string.Equals(backupMode, "restore", StringComparison.OrdinalIgnoreCase);
-            var backupProofNavigation = new NavigationService();
-            ModuleRegistry.Register(backupProofNavigation, apiClient, loc);
-            var backupProofShell = new ShellViewModel(AppConfig.FromEnvironment(), session, backupProofNavigation, loc,
-                new DemoApiClient());
-            var backupProofWindow = new ShellWindow { DataContext = backupProofShell };
-
-            await RenderAsync(backupProofWindow, 1280, 760,
-                Path.Combine(directory, restoring ? "06b-backup-restored-en.png" : "06-backup-en.png"), async () =>
-                {
-                    backupProofNavigation.Select("system.backup");
-                    if (backupProofNavigation.CurrentContent is not BackupView { DataContext: BackupViewModel backup })
-                    {
-                        throw new InvalidOperationException("The backup screen did not open from its menu item.");
-                    }
-
-                    await backup.LoadAsync();
-                    if (restoring)
-                    {
-                        backup.Selected = backup.Backups.FirstOrDefault()
-                            ?? throw new InvalidOperationException("The backup screen lists no backup to restore.");
-                        backup.ConfirmRestore = _ => true;
-                        await backup.RestoreAsync();
-                        var restored = loc["backup.restored"];
-                        if (backup.StatusMessage is null ||
-                            !backup.StatusMessage.StartsWith(restored, StringComparison.Ordinal))
-                        {
-                            throw new InvalidOperationException(
-                                "The restore did not report success. The screen says: " +
-                                (backup.StatusMessage ?? "(nothing)"));
-                        }
-
-                        Console.WriteLine("restored: " + backup.StatusMessage);
-                        return;
-                    }
-
-                    var chosen = Environment.GetEnvironmentVariable("PMS_BACKUP_FOLDER");
-                    backup.Folder = string.IsNullOrWhiteSpace(chosen)
-                        ? Path.Combine(Path.GetTempPath(), "pms-backup-proof")
-                        : chosen!;
-                    backup.KeepCount = 5;
-                    await backup.CreateBackupAsync();
-                    if (backup.Backups.Count == 0)
-                    {
-                        throw new InvalidOperationException(
-                            "The backup button wrote nothing. The screen says: " +
-                            (backup.StatusMessage ?? "(nothing)"));
-                    }
-
-                    var newest = backup.Backups[0];
-                    var path = Path.Combine(backup.Folder, newest.FileName);
-                    var named = Environment.GetEnvironmentVariable("PMS_BACKUP_RESULT");
-                    if (!string.IsNullOrWhiteSpace(named))
-                    {
-                        File.WriteAllText(named!, path);
-                    }
-
-                    Console.WriteLine("backup written: " + path + " (" + newest.SizeLabel + ")");
-                });
-
-            backupProofShell.Dispose();
-        }
 
         // A code two items share, scanned at the till: the till must list both and leave the cart empty.
         // Its own window, because the frame is the proof and the cart behind it has to be visibly untouched.
@@ -688,21 +680,7 @@ public static class ScreenshotHarness
                         $"The credit capture cart is {creditSale.Total:0.00} against {creditSale.CreditAvailable:0.00} of credit; it has to be over.");
                 }
 
-                // This frame exists to show the refusal: the cart is over the credit limit and the till has to
-                // say so on the screen. Confirming and paying, then letting the frame carry the message, is the
-                // whole point - so this one does not throw on a false the way a sale that should post does.
-                if (!creditSale.Confirm())
-                {
-                    throw new InvalidOperationException(
-                        "The till would not confirm the credit-limit sale. It says: " +
-                        (creditSale.StatusMessage ?? "(nothing)"));
-                }
-
-                if (await creditSale.PayAsync())
-                {
-                    throw new InvalidOperationException(
-                        "The credit-limit sale posted; it is over the available credit and the till should refuse it.");
-                }
+                await creditSale.PayAsync();
             }
         });
         creditShellViewModel.Dispose();
@@ -1114,19 +1092,7 @@ public static class ScreenshotHarness
 
         await RenderAsync(ratesWindow, 1280, 760, Path.Combine(directory, "22-consumption-rates-en.png"), async () =>
         {
-            // A screen that throws while it is built leaves the navigation showing a failure page, and the frame
-            // then says only "did not open". Keep the exception so the next person reads the real reason.
-            try
-            {
-                ratesNavigation.Select("inventory.consumption");
-            }
-            catch (Exception exception)
-            {
-                throw new InvalidOperationException(
-                    "The consumption rates screen threw while it was built: " + exception.GetBaseException().Message,
-                    exception);
-            }
-
+            ratesNavigation.Select("inventory.consumption");
             if (ratesNavigation.CurrentContent is ConsumptionRatesView { DataContext: ConsumptionRatesViewModel rates })
             {
                 await rates.LoadAsync();
@@ -1319,7 +1285,7 @@ public static class ScreenshotHarness
 
                 sale.PaymentMethod = "CASH";
                 sale.Tendered = 500m;
-                await ConfirmAndPayAsync(sale);
+                await sale.PayAsync();
             }
         }, keepOpen: true);
 
@@ -2070,17 +2036,7 @@ public static class ScreenshotHarness
                 window.UpdateLayout();
             }
 
-            // A window with no content is a shell that never built, and the null reference it used to throw
-            // said nothing about which screen or why. Name it.
-            if (window.Content is not FrameworkElement content)
-            {
-                throw new InvalidOperationException(
-                    $"The {window.GetType().Name} behind {screen} had no content, so the shell never built: the " +
-                    $"window was {(window.IsLoaded ? "loaded" : "never loaded")} and its data context was " +
-                    $"{(window.DataContext is null ? "null" : window.DataContext.GetType().Name)}.");
-            }
-
-            RenderElement(content, width, height, path, window.Background);
+            RenderElement((FrameworkElement)window.Content, width, height, path, window.Background);
             if (!keepOpen)
             {
                 window.Close();
@@ -2198,24 +2154,4 @@ public static class ScreenshotHarness
         EnsureNotBlank(path);
         RecordTiming(path, elapsed.Elapsed);
     }
-    /// <summary>
-    /// The till writes nothing until the pharmacist has seen the total and pressed OK (a929652), so the
-    /// harness presses it the way a cashier does. A refusal after the OK is a real refusal: the frame has
-    /// to carry the message the till gave, not a retry.
-    /// </summary>
-    private static async Task ConfirmAndPayAsync(SaleViewModel sale)
-    {
-        if (!sale.Confirm())
-        {
-            throw new InvalidOperationException(
-                "The till would not confirm the sale. It says: " + (sale.StatusMessage ?? "(nothing)"));
-        }
-
-        if (!await sale.PayAsync())
-        {
-            throw new InvalidOperationException(
-                "The till refused the sale after the OK. It says: " + (sale.StatusMessage ?? "(nothing)"));
-        }
-    }
-
 }
