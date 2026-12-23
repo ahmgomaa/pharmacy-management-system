@@ -162,7 +162,7 @@ public sealed class BasicDataGatewayTests(ApiFactory factory) : IClassFixture<Ap
         // class can add one between the two reads, which is how a count comparison goes red on a clean tree.
         var listed = companies.Rows.Select(row => row.Name).ToList();
         var inTable = await db.Database.SqlQuery<string>(
-            $"SELECT name_en AS \"Value\" FROM manufacturers").ToListAsync();
+            $"SELECT name AS \"Value\" FROM manufacturers").ToListAsync();
         Assert.All(listed, name => Assert.Contains(name, inTable));
         Assert.InRange(companies.Rows.Count, manufacturersBefore, inTable.Count);
         Assert.Equal(locations, shelves.Rows.Count);
