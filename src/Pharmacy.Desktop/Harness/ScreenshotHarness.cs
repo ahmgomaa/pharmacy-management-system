@@ -969,7 +969,9 @@ public static class ScreenshotHarness
         if (!hasSomethingToSell || !hasSomebodyToOwe)
         {
             File.AppendAllText(Path.Combine(directory, "timings.log"),
-                "04b-sale-credit-limit-en.png\tskipped, no catalogue or no customers in this mode" + Environment.NewLine);
+                "04b-sale-credit-limit-en.png\tskipped, nothing to sell or nobody to owe it: products "
+                + (localProducts?.Count.ToString() ?? "no database") + ", customers "
+                + (localCustomers?.Count.ToString() ?? "no database") + Environment.NewLine);
         }
         else
         {
@@ -1400,7 +1402,10 @@ public static class ScreenshotHarness
         {
             var statementEditor = new CustomerEditViewModel(apiClient, loc, statementCustomer);
             statementEditor.TabIndex = 4;
-            statementEditor.LoadStatementAsync().GetAwaiter().GetResult();
+            // Awaited, not blocked on: the statement reads the terminal's database, and waiting on that task
+            // from the dispatcher thread deadlocks it. This line never ran before - the customer it needs was
+            // always null when the probe asked a server that was not there - so the block had never been hit.
+            await statementEditor.LoadStatementAsync();
             var statementDialog = new CustomerDialog { DataContext = statementEditor };
             Render(statementDialog, 640, 430, Path.Combine(directory, "10b-customer-statement-en.png"));
         }
