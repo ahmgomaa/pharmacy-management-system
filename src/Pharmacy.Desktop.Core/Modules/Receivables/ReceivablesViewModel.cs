@@ -264,6 +264,12 @@ public sealed class CustomerPaymentViewModel : ObservableObject
     private readonly ReceivableRow _row;
     private decimal _amount;
     private string _method = "CASH";
+
+    /// <summary>
+    /// One id for this dialog, minted when it opens and sent with every press. A press whose answer was lost is
+    /// pressed again with the same id, and the receipt already written comes back instead of a second one.
+    /// </summary>
+    private readonly Guid _requestId = Guid.NewGuid();
     private string? _statusMessage;
     private bool _isBusy;
 
@@ -396,7 +402,8 @@ public sealed class CustomerPaymentViewModel : ObservableObject
         IsBusy = true;
         try
         {
-            var result = await _customers.TakePaymentAsync(_row.CustomerId, Amount, Method, CancellationToken.None);
+            var result = await _customers.TakePaymentAsync(_row.CustomerId, Amount, Method, CancellationToken.None,
+                _requestId);
             if (!result.IsSuccess || result.Value is null)
             {
                 StatusMessage = DescribeError(result.Error);

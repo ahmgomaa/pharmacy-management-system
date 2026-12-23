@@ -129,6 +129,15 @@ public sealed class CustomerCreditController(PmsDbContext db, ICurrentRequestCon
         }
 
         var branchId = requestContext.BranchId.Value;
+
+        // A press whose answer was lost is pressed again. The same request id answers with the receipt already
+        // written instead of taking the money twice and doubling the drawer movement.
+        if (request.RequestId is { } requestId
+            && await ExistingReceiptAsync(branchId, requestId, cancellationToken) is { } already)
+        {
+            return Ok(already);
+        }
+
         var paymentId = Guid.NewGuid();
 
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
@@ -204,10 +213,11 @@ public sealed class CustomerCreditController(PmsDbContext db, ICurrentRequestCon
 
         await db.Database.ExecuteSqlInterpolatedAsync($"""
             INSERT INTO payments (id, branch_id, payment_number, payment_direction, customer_id, amount,
-                                  payment_method, cash_container_id, cash_session_id, reference_number, notes, created_by)
+                                  payment_method, cash_container_id, cash_session_id, reference_number, notes,
+                                  created_by, request_id)
             VALUES ({paymentId}, {branchId}, {paymentNumber}, 'CUSTOMER_IN', {id}, {request.Amount}, {method},
                     {(Guid?)shift?.ContainerId}, {(Guid?)shift?.Id}, {request.Reference}, {request.Notes},
-                    {requestContext.UserId.Value})
+                    {requestContext.UserId.Value}, {request.RequestId})
             """, cancellationToken);
 
         await db.Database.ExecuteSqlInterpolatedAsync($"""
@@ -231,6 +241,21 @@ public sealed class CustomerCreditController(PmsDbContext db, ICurrentRequestCon
         return Ok(new CustomerPaymentResult(paymentId, paymentNumber, id, customer.FullName, request.Amount, method,
             balance, balanceAfter, shift?.Id));
     }
+
+    /// <summary>The receipt already written for this request id, or null.</summary>
+    private async Task<CustomerPaymentResult?> ExistingReceiptAsync(Guid branchId, Guid requestId,
+        CancellationToken cancellationToken) =>
+        await db.Database.SqlQuery<CustomerPaymentResult>($"""
+            SELECT p.id AS "PaymentId", p.payment_number AS "PaymentNumber", p.customer_id AS "CustomerId",
+                   c.full_name AS "CustomerName", p.amount AS "Amount", p.payment_method AS "Method",
+                   l.balance_after + p.amount AS "BalanceBefore", l.balance_after AS "BalanceAfter",
+                   p.cash_session_id AS "ShiftId"
+            FROM payments p
+            JOIN customers c ON c.id = p.customer_id
+            LEFT JOIN customer_ledger l ON l.document_id = p.id AND l.document_type = 'RECEIPT'
+            WHERE p.payment_direction = 'CUSTOMER_IN' AND p.branch_id = {branchId} AND p.request_id = {requestId}
+            LIMIT 1
+            """).FirstOrDefaultAsync(cancellationToken);
 
     private async Task<CustomerHead?> LoadCustomerAsync(Guid id, CancellationToken cancellationToken) =>
         await db.Database.SqlQuery<CustomerHead>($"""
@@ -257,7 +282,7 @@ public sealed record ReceivableRow(Guid CustomerId, string CustomerCode, string 
     int DaysOutstanding, decimal Current, decimal Days31To60, decimal Days61To90, decimal Over90);
 
 public sealed record CustomerPaymentRequest(decimal Amount, string? Method = "CASH", string? Reference = null,
-    string? Notes = null);
+    string? Notes = null, Guid? RequestId = null);
 
 public sealed record CustomerPaymentResult(Guid PaymentId, string PaymentNumber, Guid CustomerId, string CustomerName,
     decimal Amount, string Method, decimal BalanceBefore, decimal BalanceAfter, Guid? ShiftId);
