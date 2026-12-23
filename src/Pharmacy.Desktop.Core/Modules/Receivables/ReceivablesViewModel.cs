@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
+using Pharmacy.Desktop.Core.Data;
 using Pharmacy.Desktop.Core.Infrastructure;
 using Pharmacy.Desktop.Core.Localization;
 
@@ -59,6 +60,7 @@ public sealed class ReceivableRow
 public sealed class ReceivablesViewModel : ObservableObject
 {
     private readonly IApiClient _apiClient;
+    private readonly CatalogueGateway? _catalogue;
     private readonly Loc _loc;
     private string _searchText = string.Empty;
     private string? _statusMessage;
@@ -67,9 +69,10 @@ public sealed class ReceivablesViewModel : ObservableObject
     private decimal _totalOwed;
     private int _count;
 
-    public ReceivablesViewModel(IApiClient apiClient, Loc loc)
+    public ReceivablesViewModel(IApiClient apiClient, Loc loc, CatalogueGateway? catalogue = null)
     {
         _apiClient = apiClient;
+        _catalogue = catalogue;
         _loc = loc;
 
         AllRows = new ObservableCollection<ReceivableRow>();
@@ -155,7 +158,22 @@ public sealed class ReceivablesViewModel : ObservableObject
         IsBusy = true;
         try
         {
-            var result = await _apiClient.GetReceivablesAsync(CancellationToken.None);
+            // The terminal's own ledger first: a pharmacy chases what its own counter sold, and this screen has
+            // to answer on an install with no server.
+            ReceivablesPageDto? local = null;
+            if (_catalogue is { } catalogue && catalogue.BranchId is { } branchId
+                && await catalogue.GetReceivablesAsync(branchId, CancellationToken.None) is { } owed)
+            {
+                var rows = owed.Select(row => new ReceivableRowDto(row.CustomerId, row.CustomerCode, row.FullName,
+                    row.Phone, row.Balance, row.CreditLimit, row.CreditLimit - row.Balance, row.IsBlacklisted,
+                    row.OldestOpenDate, row.DaysOutstanding, row.Current, row.Days31To60, row.Days61To90,
+                    row.Over90)).ToList();
+                local = new ReceivablesPageDto(rows.Sum(row => row.Balance), rows.Count, rows);
+            }
+
+            var result = local is not null
+                ? ApiResult<ReceivablesPageDto>.Ok(local, 200)
+                : await _apiClient.GetReceivablesAsync(CancellationToken.None);
             AllRows.Clear();
 
             if (!result.IsSuccess || result.Value is null)

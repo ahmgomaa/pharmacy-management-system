@@ -59,6 +59,27 @@ public sealed class CatalogueGateway(Func<ICatalogueRepository>? repositoryFacto
         }
     }
 
+    /// <summary>Who owes this branch what, aged, from the terminal's own ledger. Null when there is no database.</summary>
+    public async Task<IReadOnlyList<ReceivableSummary>?> GetReceivablesAsync(Guid branchId,
+        CancellationToken cancellationToken)
+    {
+        if (repositoryFactory is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            var lines = await repositoryFactory().GetReceivableLinesAsync(branchId, cancellationToken);
+            return ReceivablesCalculator.Compute(lines, DateTimeOffset.UtcNow);
+        }
+        catch (Exception exception)
+        {
+            UnavailableReason = exception.GetBaseException().Message;
+            return null;
+        }
+    }
+
     /// <summary>One product as the editor opens it. Null when there is no database or the product is gone.</summary>
     public async Task<CatalogueProduct?> GetProductAsync(Guid productId, CancellationToken cancellationToken)
     {

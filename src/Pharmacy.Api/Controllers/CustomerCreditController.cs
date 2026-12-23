@@ -86,53 +86,17 @@ public sealed class CustomerCreditController(PmsDbContext db, ICurrentRequestCon
             """).ToListAsync(cancellationToken);
 
         var today = DateTimeOffset.UtcNow;
-        var customers = new List<ReceivableRow>();
+        var customers = Pharmacy.Application.Abstractions.ReceivablesCalculator.Compute(
+                lines.Select(line => new Pharmacy.Application.Abstractions.ReceivableLedgerLine(line.CustomerId,
+                    line.CustomerCode, line.FullName, line.Phone, line.CreditLimit, line.IsBlacklisted,
+                    line.EntryDate, line.Debit, line.Credit)).ToList(),
+                today)
+            .Select(row => new ReceivableRow(row.CustomerId, row.CustomerCode, row.FullName, row.Phone,
+                row.Balance, row.CreditLimit, row.CreditLimit - row.Balance, row.IsBlacklisted,
+                row.OldestOpenDate, row.DaysOutstanding, row.Current, row.Days31To60, row.Days61To90, row.Over90))
+            .ToList();
 
-        foreach (var group in lines.GroupBy(x => x.CustomerId))
-        {
-            var open = new List<(DateTimeOffset Date, decimal Remaining)>();
-            foreach (var line in group)
-            {
-                if (line.Debit > 0)
-                {
-                    open.Add((line.EntryDate, line.Debit));
-                    continue;
-                }
-
-                var toApply = line.Credit;
-                for (var index = 0; index < open.Count && toApply > 0; index++)
-                {
-                    var applied = Math.Min(open[index].Remaining, toApply);
-                    open[index] = (open[index].Date, open[index].Remaining - applied);
-                    toApply -= applied;
-                }
-            }
-
-            var outstanding = open.Where(x => x.Remaining > 0).ToList();
-            var balance = outstanding.Sum(x => x.Remaining);
-            if (balance <= 0)
-            {
-                continue;
-            }
-
-            var first = group.First();
-            // Whole days, because the buckets are 0-30, 31-60, 61-90 and 90+: a fractional age of 30.5 days used
-            // to fall in no bucket at all and the bucket totals came out below the balance.
-            decimal Bucket(int minDays, int maxDays) => outstanding
-                .Where(x =>
-                {
-                    var age = (int)(today - x.Date).TotalDays;
-                    return age >= minDays && age <= maxDays;
-                })
-                .Sum(x => x.Remaining);
-
-            customers.Add(new ReceivableRow(first.CustomerId, first.CustomerCode, first.FullName, first.Phone,
-                balance, first.CreditLimit, first.CreditLimit - balance, first.IsBlacklisted,
-                outstanding.Min(x => x.Date), (int)(today - outstanding.Min(x => x.Date)).TotalDays,
-                Bucket(0, 30), Bucket(31, 60), Bucket(61, 90), Bucket(91, 36500)));
-        }
-
-        var ordered = customers.OrderByDescending(x => x.Balance).ToList();
+        var ordered = customers;
         return Ok(new { asOf = today, totalOwed = ordered.Sum(x => x.Balance), count = ordered.Count, customers = ordered });
     }
 
