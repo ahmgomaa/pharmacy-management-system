@@ -69,6 +69,81 @@ public sealed class PrescriptionGateway(IApiClient apiClient, Func<PmsDbContext>
     }
 
     /// <summary>
+    /// One prescription and its items, from the terminal's own copy. The pane under the list used to be a server
+    /// read, so on an installed machine it was empty while the prescription and its lines sat in the database.
+    /// </summary>
+    public async Task<ApiResult<PrescriptionDetailDto>> GetDetailAsync(Guid prescriptionId,
+        CancellationToken cancellationToken)
+    {
+        if (contextFactory is null || session.BranchId is not { } branchId)
+        {
+            UnavailableReason = "No database connection on this terminal.";
+            return await apiClient.GetPrescriptionAsync(prescriptionId, cancellationToken);
+        }
+
+        try
+        {
+            await using var database = contextFactory();
+
+            var header = await database.Database.SqlQuery<PrescriptionRow>($"""
+                SELECT p.id AS "Id", p.prescription_number AS "PrescriptionNumber", p.customer_id AS "CustomerId",
+                       c.full_name AS "CustomerName", p.patient_name AS "PatientName",
+                       p.prescriber_name AS "PrescriberName", p.prescriber_license AS "PrescriberLicense",
+                       p.issue_date AS "IssueDate", p.valid_until AS "ValidUntil", p.status AS "Status",
+                       p.refills_allowed::int AS "RefillsAllowed", p.refills_used::int AS "RefillsUsed",
+                       (SELECT count(*)::int FROM prescription_items pi WHERE pi.prescription_id = p.id) AS "ItemCount",
+                       (SELECT count(*)::int FROM prescription_items pi
+                        WHERE pi.prescription_id = p.id
+                          AND pi.prescribed_quantity IS NOT NULL
+                          AND pi.dispensed_quantity >= pi.prescribed_quantity) AS "ItemsComplete",
+                       p.created_at AS "CreatedAt"
+                FROM prescriptions p
+                LEFT JOIN customers c ON c.id = p.customer_id
+                WHERE p.id = {prescriptionId} AND p.branch_id = {branchId}
+                """).FirstOrDefaultAsync(cancellationToken);
+
+            if (header is null)
+            {
+                return ApiResult<PrescriptionDetailDto>.Fail(
+                    new ApiErrorBody("NOT_FOUND", "No prescription exists with this identifier for this branch.", null),
+                    404);
+            }
+
+            var items = await database.Database.SqlQuery<PrescriptionItemRow>($"""
+                SELECT pi.id AS "Id", pi.medicine_id AS "MedicineId", m.sku AS "Sku", m.name_ar AS "NameAr",
+                       m.name_en AS "NameEn", m.controlled_class AS "ControlledClass",
+                       m.prescription_required AS "RequiresPrescription",
+                       pi.prescribed_quantity AS "PrescribedQuantity", pi.dispensed_quantity AS "DispensedQuantity",
+                       pi.instructions AS "Instructions", pi.dose AS "Dose", pi.frequency AS "Frequency",
+                       pi.duration AS "Duration",
+                       coalesce((SELECT sum(sb.on_hand) FROM stock_balances sb
+                                 JOIN batches b ON b.id = sb.batch_id
+                                 WHERE b.medicine_id = m.id AND sb.branch_id = {branchId}), 0)::numeric AS "OnHand"
+                FROM prescription_items pi
+                JOIN medicines m ON m.id = pi.medicine_id
+                WHERE pi.prescription_id = {prescriptionId}
+                ORDER BY m.name_en
+                """).ToListAsync(cancellationToken);
+
+            UnavailableReason = null;
+            var dto = new PrescriptionDto(header.Id, header.PrescriptionNumber, header.CustomerId,
+                header.CustomerName, header.PatientName, header.PrescriberName, header.PrescriberLicense,
+                header.IssueDate, header.ValidUntil, header.Status, header.RefillsAllowed, header.RefillsUsed,
+                header.ItemCount, header.ItemsComplete, header.CreatedAt);
+            return ApiResult<PrescriptionDetailDto>.Ok(new PrescriptionDetailDto(dto,
+                items.Select(item => new PrescriptionItemDto(item.Id, item.MedicineId, item.Sku, item.NameAr,
+                    item.NameEn, item.ControlledClass, item.RequiresPrescription, item.PrescribedQuantity,
+                    item.DispensedQuantity, item.Instructions, item.Dose, item.Frequency, item.Duration,
+                    item.OnHand)).ToList()), 200);
+        }
+        catch (Exception exception)
+        {
+            UnavailableReason = "the database did not answer: " + exception.Message;
+            return await apiClient.GetPrescriptionAsync(prescriptionId, cancellationToken);
+        }
+    }
+
+    /// <summary>
     /// The pre-check the till runs before it takes the money: the prescription may be dispensed at all, and the
     /// cart fits what it prescribes. It applies the same rules as the server, from the same file, so a till and
     /// a server cannot disagree about whether a customer may take the medicine.
@@ -117,7 +192,7 @@ public sealed class PrescriptionGateway(IApiClient apiClient, Func<PmsDbContext>
             return ApiResult<PrescriptionCheckDto>.Fail(new ApiErrorBody(refusal.Code, refusal.Detail, null), 409);
         }
 
-        var items = (await database.Database.SqlQuery<PrescriptionItemRow>($"""
+        var items = (await database.Database.SqlQuery<PrescriptionLineRow>($"""
             SELECT pi.medicine_id AS "MedicineId", pi.prescribed_quantity AS "PrescribedQuantity",
                    pi.dispensed_quantity AS "DispensedQuantity"
             FROM prescription_items pi
@@ -181,10 +256,14 @@ public sealed class PrescriptionGateway(IApiClient apiClient, Func<PmsDbContext>
 
     private static PmsDbContext db(Func<PmsDbContext> factory) => factory();
 
+    private sealed record PrescriptionLineRow(Guid MedicineId, decimal? PrescribedQuantity, decimal DispensedQuantity);
+
     private sealed record PrescriptionStateRow(Guid Id, string Status, DateOnly ValidUntil, string PatientName,
         int RefillsAllowed, int RefillsUsed);
 
-    private sealed record PrescriptionItemRow(Guid MedicineId, decimal? PrescribedQuantity, decimal DispensedQuantity);
+    private sealed record PrescriptionItemRow(Guid Id, Guid MedicineId, string Sku, string NameAr, string NameEn,
+        string ControlledClass, bool RequiresPrescription, decimal? PrescribedQuantity, decimal DispensedQuantity,
+        string? Instructions, string? Dose, string? Frequency, string? Duration, decimal OnHand);
 
     private sealed record PrescriptionRow(Guid Id, string PrescriptionNumber, Guid? CustomerId, string? CustomerName,
         string PatientName, string PrescriberName, string? PrescriberLicense, DateOnly IssueDate, DateOnly ValidUntil,

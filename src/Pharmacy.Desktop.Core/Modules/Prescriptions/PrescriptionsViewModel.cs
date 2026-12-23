@@ -247,7 +247,11 @@ public sealed class PrescriptionsViewModel : ObservableObject
             return;
         }
 
-        var result = await _apiClient.GetPrescriptionAsync(Selected.Id, CancellationToken.None);
+        // The terminal's own copy first: the pane under the list has to fill on an installed machine, where the
+        // prescription and its lines are in the database and there is no server to ask.
+        var result = _prescriptions is { } prescriptions
+            ? await prescriptions.GetDetailAsync(Selected.Id, CancellationToken.None)
+            : await _apiClient.GetPrescriptionAsync(Selected.Id, CancellationToken.None);
         Items.Clear();
 
         if (!result.IsSuccess || result.Value is null)

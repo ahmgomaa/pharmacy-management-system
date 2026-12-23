@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Pharmacy.Desktop.Core.Data;
 using Pharmacy.Desktop.Core.Infrastructure;
 using Pharmacy.Desktop.Core.Localization;
+using Pharmacy.Desktop.Core.Modules.Prescriptions;
 using Pharmacy.Desktop.Core.Modules.Sales;
 using Pharmacy.Infrastructure.Persistence;
 
@@ -94,6 +95,44 @@ public sealed class PrescriptionSearchTests
     }
 
     /// <summary>A client that fails the test if the search reaches for a server that is not there.</summary>
+    [Fact]
+    public async Task The_detail_pane_fills_from_the_terminal_and_not_from_a_server()
+    {
+        // The pane under the list used to be a server read, so on an installed machine the prescription showed
+        // no lines at all while they sat in prescription_items.
+        await using var db = NewContext();
+        var branchId = await BranchIdAsync(db);
+        var (id, number, _) = await PrescriptionAsync(db, branchId);
+
+        var medicine = await db.Database.SqlQuery<MedicinePick>($"""
+            SELECT m.id AS "Id", m.name_en AS "NameEn" FROM medicines m WHERE m.is_active ORDER BY m.name_en LIMIT 1
+            """).SingleAsync();
+
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO prescription_items (id, prescription_id, medicine_id, prescribed_quantity, dispensed_quantity)
+            VALUES ({Guid.NewGuid()}, {id}, {medicine.Id}, 10, 0)
+            """);
+
+        var loc = new Loc();
+        loc.SetLanguage(false);
+        var session = new SessionContext { BranchId = branchId };
+        // The demo client knows nothing about this prescription, so a line carrying this medicine can only have
+        // come from the terminal's own tables.
+        var gateway = new PrescriptionGateway(new DemoApiClient(), NewContext, session);
+        var viewModel = new PrescriptionsViewModel(new DemoApiClient(), loc, gateway);
+
+        await viewModel.LoadAsync();
+        viewModel.Selected = Assert.Single(viewModel.Prescriptions, row => row.Id == id);
+        await viewModel.LoadItemsAsync();
+
+        var line = Assert.Single(viewModel.Items);
+        Assert.Equal(medicine.Id, line.MedicineId);
+        Assert.Equal(medicine.NameEn, line.MedicineName);
+        Assert.Equal(10m, line.PrescribedQuantity);
+    }
+
+    private sealed record MedicinePick(Guid Id, string NameEn);
+
     private sealed class ServerMustNotBeCalled : DemoApiClient
     {
         public override Task<ApiResult<IReadOnlyList<PrescriptionDto>>> GetPrescriptionsAsync(string? query,
