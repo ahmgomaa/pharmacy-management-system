@@ -64,6 +64,10 @@ public sealed class SaleWriteIdempotencyTests(ApiFactory factory) : IClassFixtur
         var userId = await db.Database.SqlQuery<Guid>(
             $"SELECT id AS \"Value\" FROM users ORDER BY id LIMIT 1").SingleAsync();
 
+        // Posting a sale asks the roles table for sales.create, so the test's till account holds it the way the
+        // program gives it: through a role.
+        await PermissionGrants.GrantAsync(db, userId, "sales.create");
+
         var registerId = await db.Database.SqlQuery<Guid>($"""
             SELECT id AS "Value" FROM registers WHERE branch_id = {branchId} AND is_active ORDER BY register_code LIMIT 1
             """).FirstOrDefaultAsync();

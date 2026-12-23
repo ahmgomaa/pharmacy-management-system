@@ -25,6 +25,21 @@ public interface ICatalogueRepository
 
     /// <summary>The batches of a product on this branch's shelf, with what is left of each.</summary>
     Task<IReadOnlyList<CatalogueBatch>> GetBatchesAsync(Guid productId, Guid branchId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The level below which the item is short. Nothing else in the program sets it, and without it the
+    /// shortage list can never show an item on a fresh install: minimum_stock defaults to zero and zero means
+    /// "never short".
+    /// </summary>
+    Task<MinimumStockResult> SetMinimumStockAsync(Guid productId, decimal minimum, Guid userId,
+        CancellationToken cancellationToken = default);
+}
+
+public sealed record MinimumStockResult(bool Success, decimal MinimumStock, int RowVersion, string? ErrorCode = null,
+    string? ErrorMessage = null, int StatusCode = 200)
+{
+    public static MinimumStockResult Fail(string code, string message, int statusCode) =>
+        new(false, 0m, 0, code, message, statusCode);
 }
 
 public sealed record CatalogueProduct(Guid Id, string Sku, string NameEn, string NameAr, string? GenericName,
