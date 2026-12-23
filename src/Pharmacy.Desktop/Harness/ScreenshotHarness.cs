@@ -2033,9 +2033,15 @@ public static class ScreenshotHarness
         catch (Exception exception)
         {
             RecordFailure(Path.ChangeExtension(path, ".txt"), exception);
-            var content = (FrameworkElement)window.Content;
-            window.Content = null;
-            RenderElement(content, width, height, path, window.Background);
+
+            // The content stays on the window. Taking it off to photograph the failure left every later frame
+            // of that window with nothing to render, which is the null reference that only appeared after a
+            // frame had already failed - on a restored database, the sale that would not post.
+            if (window.Content is FrameworkElement content)
+            {
+                RenderElement(content, width, height, path, window.Background);
+            }
+
             watchdog.Stop();
         }
     }
