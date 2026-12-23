@@ -20,6 +20,9 @@ public sealed class SupplierPaymentsViewModel : ObservableObject
     private static readonly string[] AllowedMethods = ["CASH", "INSTAPAY", "WALLET"];
 
     private readonly IApiClient _apiClient;
+    // The terminal's own database, when this copy of the program sits on one. Null on a machine that only
+    // talks to a server, and then the screen asks the server as it always did.
+    private readonly Pharmacy.Desktop.Core.Data.SupplierBalancesGateway? _balances;
     private readonly Loc _loc;
     private readonly Func<DateOnly> _today;
     private string _searchText = string.Empty;
@@ -33,10 +36,12 @@ public sealed class SupplierPaymentsViewModel : ObservableObject
     private string? _statusMessage;
     private bool _isBusy;
 
-    public SupplierPaymentsViewModel(IApiClient apiClient, Loc loc, Func<DateOnly>? today = null)
+    public SupplierPaymentsViewModel(IApiClient apiClient, Loc loc, Func<DateOnly>? today = null,
+        Pharmacy.Desktop.Core.Data.SupplierBalancesGateway? balances = null)
     {
         _apiClient = apiClient;
         _loc = loc;
+        _balances = balances;
         _today = today ?? (() => DateOnly.FromDateTime(DateTime.Today));
 
         var todayValue = _today();
@@ -200,9 +205,31 @@ public sealed class SupplierPaymentsViewModel : ObservableObject
                 }
             }
 
-            var balances = await _apiClient.GetSupplierBalancesAsync(SearchText, CancellationToken.None);
+            // The terminal's own tables first: the pharmacy's machine holds every supplier it deals with, and
+            // asking the server for what is already here is the debt the capture counts. The server is the
+            // fallback for a copy of the program that has no database of its own.
             var keep = Selected?.Id;
             Suppliers.Clear();
+
+            var local = _balances is null
+                ? null
+                : await _balances.GetBalancesAsync(SearchText, 200, CancellationToken.None);
+            if (local is not null)
+            {
+                foreach (var summary in local)
+                {
+                    Suppliers.Add(new SupplierBalanceRow(
+                        new SupplierBalanceDto(summary.Id, summary.SupplierCode, summary.Name, summary.Phone,
+                            summary.OpeningBalance, summary.Purchased, summary.Paid, summary.Owed), _loc));
+                }
+
+                Selected = Suppliers.FirstOrDefault(row => row.Id == keep) ?? Suppliers.FirstOrDefault();
+                StatusMessage = null;
+                RaiseTotals();
+                return;
+            }
+
+            var balances = await _apiClient.GetSupplierBalancesAsync(SearchText, CancellationToken.None);
             if (!balances.IsSuccess || balances.Value is null)
             {
                 StatusMessage = DescribeError(balances.Error, "supplier.payments.failed");
