@@ -17,6 +17,7 @@ using Pharmacy.Desktop.Core.Modules.Catalog;
 using Pharmacy.Desktop.Core.Modules.Labels;
 using Pharmacy.Desktop.Core.Modules.Login;
 using Pharmacy.Desktop.Core.Modules.Customers;
+using Pharmacy.Desktop.Core.Modules.Receivables;
 using Pharmacy.Desktop.Core.Modules.Dashboard;
 using Pharmacy.Desktop.Core.Modules.Expenses;
 using Pharmacy.Desktop.Core.Modules.Patients;
@@ -944,9 +945,37 @@ public static class ScreenshotHarness
             if (customerNavigation.CurrentContent is CustomersView { DataContext: CustomersViewModel customers })
             {
                 await customers.LoadAsync();
+
+                // A directory frame with no directory proves nothing: it passed for a while showing
+                // "No customers match this search" over an empty grid.
+                if (customers.Customers.Count == 0)
+                {
+                    throw new InvalidOperationException("09-customers: the customer directory came back empty.");
+                }
             }
         });
         customerShellViewModel.Dispose();
+
+        // Receivables is the screen a pharmacy opens to see who owes it, and it was never photographed:
+        // its balance comes from the credit ledger, so a seeded ledger is what makes the frame mean anything.
+        var receivablesNavigation = new NavigationService();
+        ModuleRegistry.Register(receivablesNavigation, apiClient, loc);
+        var receivablesShellViewModel = new ShellViewModel(AppConfig.FromEnvironment(), session, receivablesNavigation, loc, new DemoApiClient());
+        var receivablesWindow = new ShellWindow { DataContext = receivablesShellViewModel };
+
+        await RenderAsync(receivablesWindow, 1280, 760, Path.Combine(directory, "10d-receivables-en.png"), async () =>
+        {
+            receivablesNavigation.Select("customers.receivables");
+            if (receivablesNavigation.CurrentContent is ReceivablesView { DataContext: ReceivablesViewModel receivables })
+            {
+                await receivables.LoadAsync();
+                if (receivables.Customers.Count == 0)
+                {
+                    throw new InvalidOperationException("10d-receivables: no customer on file owes anything.");
+                }
+            }
+        });
+        receivablesShellViewModel.Dispose();
 
         var dialogEditor = new CustomerEditViewModel(apiClient, loc)
         {

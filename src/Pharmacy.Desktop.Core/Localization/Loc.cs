@@ -262,6 +262,7 @@ public sealed class Loc : ObservableObject
         ["customer.tab.extra"] = ("بيانات إضافية", "Extra data"),
         ["customer.tab.empty"] = ("لا توجد بيانات لهذا التبويب بعد.", "Nothing recorded on this tab yet."),
         ["customer.empty"] = ("لا يوجد عملاء مطابقون لهذا البحث.", "No customers match this search."),
+        ["customer.none"] = ("لا يوجد عملاء على هذا الفرع بعد.", "No customers on file yet."),
         ["customer.saveKey"] = ("حفظ (F9)", "Save (F9)"),
         ["customer.cancelKey"] = ("إلغاء (Esc)", "Cancel (Esc)"),
         ["customer.tab.statement"] = ("كشف الحساب", "Statement"),

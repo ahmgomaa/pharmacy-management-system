@@ -7,8 +7,9 @@
 -- What the frames need from it: items to sell and import, a pack as well as loose pieces, one barcode printed on
 -- two items, a batch expiring inside the ninety days the expiry screen reports, two purchase orders, a register
 -- and a drawer for the till to open a shift against, one item below its minimum with a month of sales behind it
--- so the shortage screen computes a rate instead of showing dashes, and a supplier on the batch so the
--- suggestions group under a real supplier.
+-- so the shortage screen computes a rate instead of showing dashes, a supplier on the batch so the
+-- suggestions group under a real supplier, and customers with a credit ledger so the directory, the
+-- statement and the receivables screen all carry rows instead of empty grids.
 
 INSERT INTO tax_rates (tax_code, name_en, name_ar, rate, effective_from)
 VALUES ('STD14', 'Standard 14%', 'ضريبة 14%', 0.14, DATE '2020-01-01')
@@ -156,4 +157,64 @@ BEGIN
     INSERT INTO sale_items (sale_id, medicine_id, unit_id, quantity, unit_price, tax_rate_id, tax_rate, line_total)
     VALUES (v_sale, v_medicine, v_unit, 10, 2.5, v_tax, 0, 25);
   END LOOP;
+END $$;
+
+-- The customer directory, the receivables screen and the customer statement all read customers, and the
+-- last two read them through the credit ledger. Seeded here so the directory frame shows a directory
+-- instead of "No customers match this search", a balance has somewhere to come from, and the statement
+-- has lines inside its own default thirty-day window.
+INSERT INTO customers (customer_code, full_name, phone, address, credit_limit, is_active)
+VALUES
+  ('CUS-00001', 'Ahmed Gamal', '01001234567', 'Dokki, Giza', 500.00, TRUE),
+  ('CUS-00002', 'Nour El Din Hassan', '01112223344', 'Mohandessin, Giza', 750.00, TRUE),
+  ('CUS-00003', 'Salma Abdel Rahman', '01223334455', 'Haram, Giza', 0.00, TRUE),
+  ('CUS-00004', 'Mostafa Kamel', '01098887766', 'Faisal, Giza', 300.00, TRUE),
+  ('CUS-00005', 'Hoda Ibrahim', '01555667788', 'Zamalek, Cairo', 1000.00, TRUE)
+ON CONFLICT (customer_code) DO NOTHING;
+
+DO $$
+DECLARE
+  v_branch uuid; v_register uuid; v_user uuid; v_session uuid; v_customer uuid; v_sale uuid;
+BEGIN
+  SELECT id INTO v_branch FROM branches WHERE is_active ORDER BY name_en LIMIT 1;
+  SELECT id INTO v_register FROM registers WHERE branch_id = v_branch ORDER BY register_code LIMIT 1;
+  SELECT id INTO v_user FROM users ORDER BY created_at LIMIT 1;
+  SELECT id INTO v_customer FROM customers WHERE customer_code = 'CUS-00001';
+  SELECT id INTO v_session FROM cash_sessions WHERE branch_id = v_branch ORDER BY opened_at DESC LIMIT 1;
+  IF v_customer IS NULL OR v_session IS NULL OR v_user IS NULL THEN
+    RAISE NOTICE 'customer credit history skipped: no customer, no shift or no user to hang it on';
+    RETURN;
+  END IF;
+
+  -- Two credit invoices and one part payment, all inside the last thirty days: the statement's default
+  -- window carries them, and the receivables screen has a balance to bucket by age.
+  IF NOT EXISTS (SELECT 1 FROM sales WHERE invoice_number = 'SEED-CREDIT-1') THEN
+    INSERT INTO sales (invoice_number, branch_id, register_id, cash_session_id, customer_id, cashier_id,
+                       sale_date, subtotal, total_amount, amount_due, payment_status, status, posted_at)
+    VALUES ('SEED-CREDIT-1', v_branch, v_register, v_session, v_customer, v_user,
+            now() - interval '12 days', 320, 320, 320, 'UNPAID', 'COMPLETED', now() - interval '12 days')
+    RETURNING id INTO v_sale;
+
+    INSERT INTO customer_ledger (customer_id, branch_id, entry_date, document_type, document_id,
+                                 debit, credit, balance_after)
+    VALUES (v_customer, v_branch, now() - interval '12 days', 'SALE', v_sale, 320, 0, 320);
+  END IF;
+
+  IF NOT EXISTS (SELECT 1 FROM sales WHERE invoice_number = 'SEED-CREDIT-2') THEN
+    INSERT INTO sales (invoice_number, branch_id, register_id, cash_session_id, customer_id, cashier_id,
+                       sale_date, subtotal, total_amount, amount_due, payment_status, status, posted_at)
+    VALUES ('SEED-CREDIT-2', v_branch, v_register, v_session, v_customer, v_user,
+            now() - interval '5 days', 180, 180, 180, 'UNPAID', 'COMPLETED', now() - interval '5 days')
+    RETURNING id INTO v_sale;
+
+    INSERT INTO customer_ledger (customer_id, branch_id, entry_date, document_type, document_id,
+                                 debit, credit, balance_after)
+    VALUES (v_customer, v_branch, now() - interval '5 days', 'SALE', v_sale, 180, 0, 500);
+  END IF;
+
+  IF NOT EXISTS (SELECT 1 FROM customer_ledger WHERE customer_id = v_customer AND document_type = 'RECEIPT') THEN
+    INSERT INTO customer_ledger (customer_id, branch_id, entry_date, document_type, document_id,
+                                 debit, credit, balance_after)
+    VALUES (v_customer, v_branch, now() - interval '3 days', 'RECEIPT', gen_random_uuid(), 0, 120, 380);
+  END IF;
 END $$;
