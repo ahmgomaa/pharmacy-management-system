@@ -1425,7 +1425,10 @@ public static class ScreenshotHarness
                 {
                     throw new InvalidOperationException(
                         "20c-supplier-payment-in-the-list: the payment the terminal booked (" + bookedPaymentNumber +
-                        ") is not in the supplier's payments. The screen lists " + paid.Payments.Count + ".");
+                        ") is not in the supplier's payments. The screen lists " + paid.Payments.Count +
+                        ", for supplier " + paid.Selected?.Id + " (paid to " + bookedSupplierId + ") over " +
+                        paid.FromText + " to " + paid.ToText + "; the local reason is " +
+                        (paid.LocalUnavailableReason ?? "(none)") + ".");
                 }
 
                 await Task.Delay(100);

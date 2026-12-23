@@ -99,6 +99,9 @@ public sealed class SupplierPaymentsViewModel : ObservableObject
         }
     }
 
+    /// <summary>Why the terminal's own database did not answer the last read, or null when it did.</summary>
+    public string? LocalUnavailableReason => _local?.UnavailableReason;
+
     public string SelectedLabel => Selected is null ? _loc["supplier.payments.noSelection"] : Selected.Name;
 
     public string OwedLabel => Selected is null
