@@ -159,7 +159,26 @@ public sealed class BasicDataApiClient(HttpClient httpClient, SessionStore sessi
             request.Content = JsonContent.Create(body, body.GetType(), options: JsonOptions);
         }
 
-        return await httpClient.SendAsync(request, cancellationToken);
+        try
+        {
+            return await httpClient.SendAsync(request, cancellationToken);
+        }
+        catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException)
+        {
+            // The same answer the main client gives: a machine with no server shows a sentence on the screen
+            // and records the path, instead of throwing out of the window.
+            Infrastructure.ApiClient.UnreachableCalls.Add(method + " " + path);
+            var noServerBody = System.Text.Json.JsonSerializer.Serialize(new
+            {
+                code = Infrastructure.ApiClient.NoServerCode,
+                message = "The program could not reach its server, and this screen has no in-process path yet: " + path,
+                messageAr = "البرنامج مش قادر يوصل للسيرفر، والشاشة دي لسه مالهاش طريق مباشر لقاعدة البيانات."
+            });
+            return new HttpResponseMessage(System.Net.HttpStatusCode.ServiceUnavailable)
+            {
+                Content = new StringContent(noServerBody, System.Text.Encoding.UTF8, "application/json")
+            };
+        }
     }
 
     private static async Task<ApiErrorBody> ReadErrorAsync(HttpResponseMessage response,
