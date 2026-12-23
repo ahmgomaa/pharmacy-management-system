@@ -21,9 +21,13 @@ public sealed class ControlledReportViewModel : ObservableObject
     private bool _statusIsError;
     private bool _isBusy;
 
-    public ControlledReportViewModel(IApiClient apiClient, Loc loc)
+    private readonly Pharmacy.Desktop.Core.Data.PrescriptionGateway? _register;
+
+    public ControlledReportViewModel(IApiClient apiClient, Loc loc,
+        Pharmacy.Desktop.Core.Data.PrescriptionGateway? register = null)
     {
         _apiClient = apiClient;
+        _register = register;
         _loc = loc;
         Entries = new ObservableCollection<ControlledRegisterEntryDto>();
         LoadCommand = new AsyncRelayCommand(LoadAsync, () => !IsBusy);
@@ -103,7 +107,9 @@ public sealed class ControlledReportViewModel : ObservableObject
                 return;
             }
 
-            var result = await _apiClient.GetControlledRegisterAsync(null, from, to, CancellationToken.None);
+            var result = _register is { } register
+                ? await register.GetRegisterAsync(null, from, to, CancellationToken.None)
+                : await _apiClient.GetControlledRegisterAsync(null, from, to, CancellationToken.None);
             Entries.Clear();
 
             if (!result.IsSuccess || result.Value is null)

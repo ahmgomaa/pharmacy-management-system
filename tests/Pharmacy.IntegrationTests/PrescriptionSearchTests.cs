@@ -139,6 +139,39 @@ public sealed class PrescriptionSearchTests
         Assert.Equal(10m, line.PrescribedQuantity);
     }
 
+    [Fact]
+    public async Task The_controlled_register_is_read_from_the_terminal_and_asks_for_its_permission()
+    {
+        // The register is a legal record and the screen that shows it is where a pharmacist answers an
+        // inspection. It was a server read.
+        await using var db = NewContext();
+        var branchId = await BranchIdAsync(db);
+
+        var pharmacistId = Guid.NewGuid();
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO users (id, username, password_hash, full_name, is_active)
+            VALUES ({pharmacistId}, {"reg-" + Guid.NewGuid().ToString("N")[..8]}, 'x', 'Register Pharmacist', TRUE)
+            """);
+        await PermissionGrants.GrantAsync(db, pharmacistId, "clinical.view_controlled");
+
+        var allowed = new PrescriptionGateway(new DemoApiClient(), NewContext,
+            new SessionContext { UserId = pharmacistId, BranchId = branchId });
+        var read = await allowed.GetRegisterAsync(null, null, null, CancellationToken.None);
+        Assert.True(read.IsSuccess, read.Error?.Message);
+
+        var refusedId = Guid.NewGuid();
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO users (id, username, password_hash, full_name, is_active)
+            VALUES ({refusedId}, {"reg-" + Guid.NewGuid().ToString("N")[..8]}, 'x', 'No Register', TRUE)
+            """);
+        var refused = new PrescriptionGateway(new DemoApiClient(), NewContext,
+            new SessionContext { UserId = refusedId, BranchId = branchId });
+        var denied = await refused.GetRegisterAsync(null, null, null, CancellationToken.None);
+
+        Assert.False(denied.IsSuccess);
+        Assert.Equal(403, denied.StatusCode);
+    }
+
     private sealed record MedicinePick(Guid Id, string NameEn);
 
     private sealed class ServerMustNotBeCalled : DemoApiClient

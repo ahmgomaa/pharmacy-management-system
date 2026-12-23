@@ -169,7 +169,11 @@ public static class ModuleRegistry
         navigation.Register(new ScreenDefinition("patients.card", "patient.title",
             () => new PatientCardView { DataContext = new PatientCardViewModel(apiClient, loc, SaleGatewayForCard()) }));
         navigation.Register(new ScreenDefinition("reports.controlled", "report.controlled.title",
-            () => new ControlledReportView { DataContext = new ControlledReportViewModel(apiClient, loc) }));
+            () => new ControlledReportView
+            {
+                DataContext = new ControlledReportViewModel(apiClient, loc, new Pharmacy.Desktop.Core.Data.PrescriptionGateway(
+                    apiClient, () => AppHost.Database.CreateContext(), AppHost.Session))
+            }));
         navigation.Register(new ScreenDefinition("suppliers.master", "menu.suppliers", () => new PlaceholderView()));
         navigation.Register(new ScreenDefinition("finance.cash", "menu.cash",
             () => new CashMovementsView { DataContext = new CashMovementsViewModel(apiClient, loc, ShiftGateway()) }));
