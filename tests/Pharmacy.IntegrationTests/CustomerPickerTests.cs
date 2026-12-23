@@ -1,3 +1,4 @@
+using Pharmacy.Application.Abstractions;
 using Microsoft.EntityFrameworkCore;
 using Pharmacy.Desktop.Core.Data;
 using Pharmacy.Desktop.Core.Infrastructure;
@@ -130,6 +131,47 @@ public sealed class CustomerPickerTests
         Assert.False(sale.HasCustomerMatches);
         Assert.Null(sale.CustomerId);
         Assert.False(sale.ApplyPickedCustomer(null));
+    }
+
+    [Fact]
+    public async Task A_customer_in_credit_owes_nothing_and_keeps_the_whole_limit()
+    {
+        // The receivables screen shows no balance for a customer who has paid ahead, and the till has to say the
+        // same thing: one arithmetic decides what a customer owes, so an overpayment cannot hand the counter
+        // more credit than the limit.
+        await using var db = NewContext();
+        var branchId = await BranchIdAsync(db);
+        var (customerId, name) = await CustomerAsync(db, 300m);
+
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO customer_ledger (customer_id, branch_id, document_type, document_id, debit, credit, balance_after)
+            VALUES ({customerId}, {branchId}, 'SALE', {Guid.NewGuid()}, 100, 0, 100),
+                   ({customerId}, {branchId}, 'PAYMENT', {Guid.NewGuid()}, 0, 250, 0)
+            """);
+
+        var loc = new Loc();
+        loc.SetLanguage(false);
+        var session = new SessionContext { BranchId = branchId };
+        var catalogue = new CatalogueGateway(() => new EfCatalogueRepository(NewContext()), session);
+        var picker = new CustomerPickerViewModel(new ServerMustNotBeCalled(), loc, catalogue);
+        var sale = new SaleViewModel(new ServerMustNotBeCalled(), loc, "Cashier");
+        sale.AttachCatalogue(catalogue);
+        sale.AttachCustomerPicker(picker);
+
+        picker.SearchText = name;
+        await picker.SearchAsync();
+        Assert.True(sale.ApplyPickedCustomer(Assert.Single(picker.Rows)));
+
+        for (var attempt = 0; attempt < 50 && sale.CreditAvailable is null; attempt++)
+        {
+            await Task.Delay(20);
+        }
+
+        // The receivables screen's own answer for this customer, read the way the screen reads it.
+        var ledger = await new EfCatalogueRepository(NewContext()).GetCustomerLedgerAsync(customerId);
+        var screenBalance = ReceivablesCalculator.Compute(ledger, DateTimeOffset.Now).Sum(x => x.Balance);
+        Assert.Equal(0m, screenBalance);
+        Assert.Equal(300m, sale.CreditAvailable);
     }
 
     /// <summary>A client that fails the test if the till reaches for a server that is not there.</summary>

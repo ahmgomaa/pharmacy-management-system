@@ -39,6 +39,26 @@ public sealed class CatalogueGateway(Func<ICatalogueRepository>? repositoryFacto
         }
     }
 
+    /// <summary>The last price change of an item, from the terminal's own history. Null when there is no database.</summary>
+    public async Task<CataloguePriceChange?> GetLastPriceChangeAsync(Guid productId, CancellationToken cancellationToken)
+    {
+        if (repositoryFactory is null)
+        {
+            UnavailableReason = "no database is configured";
+            return null;
+        }
+
+        try
+        {
+            return await repositoryFactory().GetLastPriceChangeAsync(productId, cancellationToken);
+        }
+        catch (Exception exception)
+        {
+            UnavailableReason = exception.GetBaseException().Message;
+            return null;
+        }
+    }
+
     /// <summary>
     /// What the picked customer owes, from the terminal's own ledger. Null when there is no database to read,
     /// which is the one case the caller still takes to the server.
@@ -53,7 +73,11 @@ public sealed class CatalogueGateway(Func<ICatalogueRepository>? repositoryFacto
 
         try
         {
-            return await repositoryFactory().GetCustomerBalanceAsync(customerId, cancellationToken);
+            // The same arithmetic the receivables screen uses. The till must not decide what a customer owes
+            // in its own way: a customer refused at the counter with a balance the statement does not show is
+            // an argument nobody can win.
+            var ledger = await repositoryFactory().GetCustomerLedgerAsync(customerId, cancellationToken);
+            return ReceivablesCalculator.Compute(ledger, DateTimeOffset.Now).Sum(summary => summary.Balance);
         }
         catch (Exception exception)
         {

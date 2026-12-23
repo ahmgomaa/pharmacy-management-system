@@ -1,3 +1,4 @@
+using Pharmacy.Application.Abstractions;
 using Pharmacy.Desktop.Core.Infrastructure;
 using Pharmacy.Desktop.Core.Localization;
 using Pharmacy.Desktop.Core.Modules.Products;
@@ -274,6 +275,10 @@ public sealed class ProductsViewModelTests
 
     private sealed class FixedCatalogue(string code) : Pharmacy.Application.Abstractions.ICatalogueRepository
     {
+        public Task<IReadOnlyList<ReceivableLedgerLine>> GetCustomerLedgerAsync(Guid customerId,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<ReceivableLedgerLine>>(Array.Empty<ReceivableLedgerLine>());
+
         public Task<decimal> GetCustomerBalanceAsync(Guid customerId, CancellationToken cancellationToken = default) =>
             Task.FromResult(0m);
 

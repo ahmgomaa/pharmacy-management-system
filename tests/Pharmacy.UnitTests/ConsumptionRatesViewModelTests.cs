@@ -62,6 +62,10 @@ public sealed class ConsumptionRatesViewModelTests
 
     private sealed class StubCatalogue : ICatalogueRepository
     {
+        public Task<IReadOnlyList<ReceivableLedgerLine>> GetCustomerLedgerAsync(Guid customerId,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<ReceivableLedgerLine>>(Array.Empty<ReceivableLedgerLine>());
+
         public Task<decimal> GetCustomerBalanceAsync(Guid customerId, CancellationToken cancellationToken = default) =>
             Task.FromResult(0m);
 
