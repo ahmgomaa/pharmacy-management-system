@@ -1539,6 +1539,39 @@ public static class ScreenshotHarness
                 (rxEditor.SkuError ?? rxEditor.NameError ?? rxEditor.PriceError ?? "no message on the dialog"));
         }
 
+        // Sellable stock, or the till refuses for the wrong reason. A frame that showed "no sellable stock"
+        // and called it the prescription rule would pass even if prescription-only were ignored altogether.
+        await using (var rxDb = AppHost.Database.CreateContext())
+        {
+            var rxProductId = await rxDb.Database
+                .SqlQuery<Guid>($"SELECT id AS \"Value\" FROM medicines WHERE sku = {rxSku}").FirstOrDefaultAsync();
+            if (rxProductId == Guid.Empty)
+            {
+                throw new InvalidOperationException(
+                    "The prescription-only item was saved and cannot be found by its code " + rxSku + ".");
+            }
+
+            var rxBranchId = await rxDb.Database
+                .SqlQuery<Guid>($"SELECT id AS \"Value\" FROM branches WHERE is_active ORDER BY created_at, id LIMIT 1")
+                .FirstAsync();
+            var rxUserId = await rxDb.Database
+                .SqlQuery<Guid>($"SELECT id AS \"Value\" FROM users WHERE username = 'admin' LIMIT 1").FirstAsync();
+            var rxBatchId = Guid.NewGuid();
+            await rxDb.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO batches (id, medicine_id, batch_number, expiration_date, expiry_precision, effective_unit_cost, status)
+                VALUES ({rxBatchId}, {rxProductId}, {rxSku + "-B"}, DATE '2030-01-01', 'DAY', 10, 'ACTIVE')
+                """);
+            await rxDb.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO stock_balances (branch_id, batch_id, on_hand, reserved)
+                VALUES ({rxBranchId}, {rxBatchId}, 20, 0)
+                """);
+            await rxDb.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO stock_movements (branch_id, batch_id, movement_type, quantity_change, unit_cost,
+                                             reference_type, reference_id, created_by)
+                VALUES ({rxBranchId}, {rxBatchId}, 'OPENING_BALANCE', 20, 10, 'TEST', {rxBatchId}, {rxUserId})
+                """);
+        }
+
         var rxNavigation = new NavigationService();
         ModuleRegistry.Register(rxNavigation, apiClient, loc);
         var rxShell = new ShellViewModel(AppConfig.FromEnvironment(), session, rxNavigation, loc, new DemoApiClient());
@@ -1575,6 +1608,15 @@ public static class ScreenshotHarness
                 throw new InvalidOperationException(
                     "The till sold a prescription-only item with no prescription attached, which the write is " +
                     "supposed to refuse.");
+            }
+
+            // Refused for the right reason: the prescription sentence, not "no stock" or anything else that
+            // would have stopped the sale anyway.
+            var refusal = sale.StatusMessage ?? "(nothing)";
+            if (!refusal.Contains("prescription", StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidOperationException(
+                    "The till refused the prescription-only item for some other reason: " + refusal);
             }
         });
         rxShell.Dispose();
@@ -3504,6 +3546,15 @@ public static class ScreenshotHarness
                     $"The {window.GetType().Name} behind {screen} had no content, so the shell never built: the " +
                     $"window was {(window.IsLoaded ? "loaded" : "never loaded")} and its data context was " +
                     $"{(window.DataContext is null ? "null" : window.DataContext.GetType().Name)}.");
+            }
+
+            // A screen that threw leaves the shell on the failure view, and the frame then says only that the
+            // screen did not open. Name the cause on the frame's own sidecar instead of leaving the reader to
+            // guess which of a hundred reasons it was.
+            if (content.DataContext is Pharmacy.Desktop.Core.Navigation.ScreenFailureViewModel failure)
+            {
+                throw new InvalidOperationException(
+                    "The " + failure.ScreenId + " screen failed to build: " + failure.Detail + ": " + failure.Message);
             }
 
             RenderElement(content, width, height, path, window.Background);
