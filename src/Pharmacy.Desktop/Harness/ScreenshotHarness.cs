@@ -554,6 +554,7 @@ public static class ScreenshotHarness
         ModuleRegistry.Register(importedNavigation, apiClient, loc);
         var importedShell = new ShellViewModel(AppConfig.FromEnvironment(), session, importedNavigation, loc, new DemoApiClient());
         var importedWindow = new ShellWindow { DataContext = importedShell };
+        SaleViewModel? importedSaleInFrame = null;
         await RenderAsync(importedWindow, 1280, 760, Path.Combine(directory, "04h-sale-imported-item-en.png"), async () =>
         {
             importedNavigation.Select("sales.pos");
@@ -579,9 +580,35 @@ public static class ScreenshotHarness
                         "The imported item could not be added to the till, so the frame that trades from the import proves nothing.");
                 }
 
-                await ConfirmAndPayAsync(importedSale);
+                // The picture is taken with the item on the till and the money it carries, before the save. A
+                // frame drawn after the save shows an empty till at zero and a status line, and a sale of
+                // nothing at all would photograph the same way: it would prove that a sale happened, not which
+                // item made it.
+                if (importedSale.Cart.All(line => line.Sku.StartsWith("SEED-", StringComparison.Ordinal)))
+                {
+                    throw new InvalidOperationException(
+                        "The till holds only SEED items, so the frame would not show an imported one.");
+                }
+
+                if (importedSale.Total <= 0)
+                {
+                    throw new InvalidOperationException(
+                        "The till totals " + importedSale.Total.ToString("0.00") +
+                        ", so the frame would show a sale of nothing.");
+                }
+
+                importedSaleInFrame = importedSale;
             }
         });
+
+        // The save happens after the picture, and the invoice it writes has to carry the imported item's line:
+        // the status line naming an invoice proves a sale was written, not what was on it.
+        if (importedSaleInFrame is not null)
+        {
+            await ConfirmAndPayAsync(importedSaleInFrame);
+            await AssertInvoiceCarriesAsync(importedSaleInFrame, "IMP-0001");
+        }
+
         importedShell.Dispose();
 
         saleShellViewModel.Dispose();
@@ -2541,6 +2568,57 @@ public static class ScreenshotHarness
     /// </summary>
     private static readonly bool CaptureTrades =
         !string.Equals(Environment.GetEnvironmentVariable("PMS_CAPTURE_TRADE"), "0", StringComparison.Ordinal);
+
+    /// <summary>
+    /// The invoice the till says it saved has to carry a line for the item the frame sold. A status line that
+    /// names an invoice number is proof that a sale was written and nothing more; this reads the sale back.
+    /// A run with no database behind it has nothing to read, so it keeps the status line as its evidence and
+    /// says so in the log rather than passing quietly.
+    /// </summary>
+    private static async Task AssertInvoiceCarriesAsync(SaleViewModel sale, string sku)
+    {
+        var message = sale.StatusMessage ?? string.Empty;
+        var marker = message.IndexOf("INV-", StringComparison.Ordinal);
+        if (marker < 0)
+        {
+            throw new InvalidOperationException(
+                "The till saved no invoice this frame can read back. It says: " + message);
+        }
+
+        var invoice = new string(message[marker..].TakeWhile(character => !char.IsWhiteSpace(character)).ToArray());
+        int lines;
+        try
+        {
+            await using var db = AppHost.Database.CreateContext();
+            if (!await db.Database.CanConnectAsync())
+            {
+                Console.Error.WriteLine(
+                    "no database behind this run, so " + invoice + " is taken at its word for " + sku);
+                return;
+            }
+
+            lines = await db.Database
+                .SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM sale_items si " +
+                               "JOIN sales s ON s.id = si.sale_id " +
+                               "JOIN medicines m ON m.id = si.medicine_id " +
+                               $"WHERE s.invoice_number = {invoice} AND m.sku = {sku}")
+                .FirstOrDefaultAsync();
+        }
+        catch (Exception exception)
+        {
+            Console.Error.WriteLine(
+                "the invoice " + invoice + " could not be read back (" + exception.Message +
+                "), so the status line is all this frame has");
+            return;
+        }
+
+        if (lines < 1)
+        {
+            throw new InvalidOperationException(
+                "The invoice " + invoice + " that the till saved carries no line for " + sku +
+                ", so this frame does not prove a sale of it.");
+        }
+    }
 
     /// <summary>
     /// The till writes nothing until the pharmacist has seen the total and pressed OK (a929652), so the
