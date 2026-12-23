@@ -14,7 +14,8 @@ namespace Pharmacy.Desktop.Core.Modules.Purchasing;
 public sealed class PurchasingDbGateway(Func<PmsDbContext> contextFactory, Guid? branchId,
     IPurchasingGateway fallback, Func<IPurchaseOrderWriteRepository>? writeRepositoryFactory = null,
     Pharmacy.Desktop.Core.Data.SessionContext? session = null,
-    Func<ISupplierReturnWriteRepository>? returnWriteRepositoryFactory = null)
+    Func<ISupplierReturnWriteRepository>? returnWriteRepositoryFactory = null,
+    Func<IReceivingWriteRepository>? receivingWriteRepositoryFactory = null)
     : IPurchasingGateway
 {
     public string? UnavailableReason { get; private set; }
@@ -107,8 +108,56 @@ public sealed class PurchasingDbGateway(Func<PmsDbContext> contextFactory, Guid?
         return ApiResult<PurchaseOrderDto>.Ok(order, 200);
     }
 
-    public Task<ApiResult<PurchaseReceiptResultDto>> PostGoodsReceiptAsync(PurchaseReceiptInput input,
-        CancellationToken cancellationToken) => fallback.PostGoodsReceiptAsync(input, cancellationToken);
+    /// <summary>
+    /// The delivery booked into the terminal's own tables. The rules are the receiving write's, not this
+    /// adapter's: it hands the lines to the same repository the receiving screen uses, so an order booked from
+    /// here and one booked from there put the same rows on the shelf, in the supplier's ledger and in the books.
+    /// </summary>
+    public async Task<ApiResult<PurchaseReceiptResultDto>> PostGoodsReceiptAsync(PurchaseReceiptInput input,
+        CancellationToken cancellationToken)
+    {
+        if (receivingWriteRepositoryFactory is null || branchId is not { } branch
+            || (session ?? Pharmacy.Desktop.Core.Data.SessionContext.Current).UserId is not { } userId)
+        {
+            return ApiResult<PurchaseReceiptResultDto>.Fail(
+                new ApiErrorBody("NO_DATABASE",
+                    "This terminal has no database of its own, so the delivery was not booked. Nothing was written.",
+                    null), 503);
+        }
+
+        var repository = receivingWriteRepositoryFactory();
+        var request = new GoodsReceiptWriteRequest(branch, userId, input.SupplierId,
+            input.Lines.Select(line => new GoodsReceiptWriteLine(line.ProductId, line.BatchNumber, line.Expiry,
+                line.Quantity, line.UnitCost, line.ExpiryPrecision, line.BonusQuantity, line.LocationCode))
+                .ToList(),
+            PurchaseOrderNumber: input.PurchaseOrderNumber,
+            SupplierInvoiceNumber: input.SupplierInvoiceNumber,
+            SupplierInvoiceDate: input.SupplierInvoiceDate);
+
+        try
+        {
+            var result = await repository.PostAsync(request, cancellationToken);
+            if (!result.Success)
+            {
+                return ApiResult<PurchaseReceiptResultDto>.Fail(
+                    new ApiErrorBody(result.ErrorCode, result.ErrorMessage, null), result.StatusCode);
+            }
+
+            return ApiResult<PurchaseReceiptResultDto>.Ok(
+                new PurchaseReceiptResultDto(result.ReceiptId, result.ReceiptNumber, result.Status, result.LineCount),
+                200);
+        }
+        catch (Exception exception)
+        {
+            // The same rule the receiving screen follows: a receipt whose answer was lost is not a receipt to
+            // post again, because the stock, the invoice and the money owed may already be written.
+            return ApiResult<PurchaseReceiptResultDto>.Fail(
+                new ApiErrorBody("OUTCOME_UNKNOWN",
+                    "The goods receipt may have been posted: the write reached the terminal's own database and the "
+                    + "answer was lost. Check the receiving history before posting it again. " +
+                    exception.GetBaseException().Message, null), 500);
+        }
+    }
 
     public async Task<ApiResult<IReadOnlyList<SupplierReturnDto>>> GetReturnsAsync(OrderFilter filter,
         CancellationToken cancellationToken)
