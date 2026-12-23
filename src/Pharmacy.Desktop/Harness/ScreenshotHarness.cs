@@ -1289,8 +1289,15 @@ public static class ScreenshotHarness
         });
         productShellViewModel.Dispose();
 
+        // The file this frame imports is written here. It used to name a file on one developer's machine, so
+        // the frame either read that file or threw, and in CI it threw.
+        var sampleImportFile = Path.Combine(directory, "import-sample.csv");
+        File.WriteAllText(sampleImportFile,
+            "code,name,form,price,pack\n" +
+            "IMP-0001,Import sample one,Tablet,25.00,20\n" +
+            "IMP-0002,Import sample two,Box,40.00,10\n");
         var importViewModel = new ProductImportViewModel(apiClient, loc);
-        importViewModel.SetFile("DOC-20261222-WA0012.csv");
+        importViewModel.SetFile(sampleImportFile);
         await importViewModel.PreviewAsync();
         importViewModel.AskImportCommand.Execute(null);
         // Named apart from the import frame taken from the menu, which lives in this same method.

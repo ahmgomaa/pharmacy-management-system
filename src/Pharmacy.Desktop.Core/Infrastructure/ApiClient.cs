@@ -1186,6 +1186,14 @@ public sealed partial class ApiClient : IApiClient
     public async Task<ApiResult<ImportPreviewDto>> ImportPreviewAsync(string filePath, string barcodePolicy,
         CancellationToken cancellationToken)
     {
+        // A path the pharmacist typed that is not there has to come back as a sentence on the screen. It used
+        // to throw out of the window and take the capture with it.
+        if (!File.Exists(filePath))
+        {
+            return ApiResult<ImportPreviewDto>.Fail(
+                new ApiErrorBody("FILE_NOT_FOUND", "The file was not found: " + filePath, null), 404);
+        }
+
         using var content = ImportForm(filePath, barcodePolicy);
         var response = await SendAsync(HttpMethod.Post, "/products/import/preview", content, cancellationToken);
         if (!response.IsSuccessStatusCode)
