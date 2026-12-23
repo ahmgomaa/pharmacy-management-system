@@ -300,10 +300,10 @@ jobs:
           }
 
           Start-Cluster
-          $before = Get-SaleCount
+          $programSales = Get-SaleCount
           Stop-Cluster
-          Write-Host "sales in the database before the backup: $before"
-          if ($before -lt 1) { throw 'there was no sale to back up' }
+          Write-Host "sales the program had written before the backup: $programSales"
+          if ($programSales -lt 1) { throw 'there was no sale to back up' }
 
           $backups = Join-Path $PWD 'backups'
           if (Test-Path $backups) { Remove-Item $backups -Recurse -Force }
@@ -327,6 +327,12 @@ jobs:
           & $psql -w -h 127.0.0.1 -p $port -U postgres -d pms -c "select m.sku, b.batch_number, b.status, sb.on_hand, br.name_en as branch from batches b join stock_balances sb on sb.batch_id = b.id join medicines m on m.id = b.medicine_id join branches br on br.id = sb.branch_id where m.sku = 'TWO-BATCH' order by br.name_en, b.batch_number"
           $shelf = & $psql -w -h 127.0.0.1 -p $port -U postgres -d pms -tAc "select coalesce(sum(sb.on_hand), 0) from batches b join stock_balances sb on sb.batch_id = b.id join medicines m on m.id = b.medicine_id where m.sku = 'TWO-BATCH'"
           if ([decimal]($shelf | Select-Object -Last 1) -le 0) { throw 'the two-batch item has no stock in this database after the catalogue load' }
+          # The count the restore is judged against, taken after the catalogue and not before it. The catalogue
+          # seeds sales of its own - fourteen of them - so a count taken before it compares the dump with a
+          # database that never existed, and reports "the restore did not bring the database back" when the
+          # restore was right and the number was wrong. That is a proof failing in the program's favour.
+          $before = Get-SaleCount
+          Write-Host "sales in the database before the backup, after the catalogue: $before"
           Stop-Cluster
 
           $env:PMS_BACKUP_MODE = 'take'
