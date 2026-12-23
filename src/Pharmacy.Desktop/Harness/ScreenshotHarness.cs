@@ -452,6 +452,76 @@ public static class ScreenshotHarness
 
         saleShellViewModel.Dispose();
 
+        // The backup button on a copy that carries its own engine: it dumps with the pg_dump that sits beside
+        // the engine, writes the manifest the screen lists, and says where the file went. Two launches drive it
+        // - one takes the backup, one restores it - so the proof can put a sale in between and count the sales
+        // afterwards, which is the only thing that shows the restore brought the database back.
+        var backupMode = Environment.GetEnvironmentVariable("PMS_BACKUP_MODE");
+        if (AppHost.Engine is not null && !string.IsNullOrWhiteSpace(backupMode))
+        {
+            var restoring = string.Equals(backupMode, "restore", StringComparison.OrdinalIgnoreCase);
+            var backupNavigation = new NavigationService();
+            ModuleRegistry.Register(backupNavigation, apiClient, loc);
+            var backupShell = new ShellViewModel(AppConfig.FromEnvironment(), session, backupNavigation, loc,
+                new DemoApiClient());
+            var backupWindow = new ShellWindow { DataContext = backupShell };
+
+            await RenderAsync(backupWindow, 1280, 760,
+                Path.Combine(directory, restoring ? "06b-backup-restored-en.png" : "06-backup-en.png"), async () =>
+                {
+                    backupNavigation.Select("system.backup");
+                    if (backupNavigation.CurrentContent is not BackupView { DataContext: BackupViewModel backup })
+                    {
+                        throw new InvalidOperationException("The backup screen did not open from its menu item.");
+                    }
+
+                    await backup.LoadAsync();
+                    if (restoring)
+                    {
+                        backup.Selected = backup.Backups.FirstOrDefault()
+                            ?? throw new InvalidOperationException("The backup screen lists no backup to restore.");
+                        backup.ConfirmRestore = _ => true;
+                        await backup.RestoreAsync();
+                        var restored = loc["backup.restored"];
+                        if (backup.StatusMessage is null ||
+                            !backup.StatusMessage.StartsWith(restored, StringComparison.Ordinal))
+                        {
+                            throw new InvalidOperationException(
+                                "The restore did not report success. The screen says: " +
+                                (backup.StatusMessage ?? "(nothing)"));
+                        }
+
+                        Console.WriteLine("restored: " + backup.StatusMessage);
+                        return;
+                    }
+
+                    var chosen = Environment.GetEnvironmentVariable("PMS_BACKUP_FOLDER");
+                    backup.Folder = string.IsNullOrWhiteSpace(chosen)
+                        ? Path.Combine(Path.GetTempPath(), "pms-backup-proof")
+                        : chosen!;
+                    backup.KeepCount = 5;
+                    await backup.CreateBackupAsync();
+                    if (backup.Backups.Count == 0)
+                    {
+                        throw new InvalidOperationException(
+                            "The backup button wrote nothing. The screen says: " +
+                            (backup.StatusMessage ?? "(nothing)"));
+                    }
+
+                    var newest = backup.Backups[0];
+                    var path = Path.Combine(backup.Folder, newest.FileName);
+                    var named = Environment.GetEnvironmentVariable("PMS_BACKUP_RESULT");
+                    if (!string.IsNullOrWhiteSpace(named))
+                    {
+                        File.WriteAllText(named!, path);
+                    }
+
+                    Console.WriteLine("backup written: " + path + " (" + newest.SizeLabel + ")");
+                });
+
+            backupShell.Dispose();
+        }
+
         // A code two items share, scanned at the till: the till must list both and leave the cart empty.
         // Its own window, because the frame is the proof and the cart behind it has to be visibly untouched.
         var sharedBarcode = Environment.GetEnvironmentVariable("PMS_SHARED_BARCODE");
