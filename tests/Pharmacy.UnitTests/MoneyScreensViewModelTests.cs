@@ -150,7 +150,12 @@ public sealed class MoneyScreensViewModelTests
         var client = new DemoApiClient();
         var categories = await client.GetExpenseCategoriesAsync(CancellationToken.None);
         var containers = await client.GetCashContainersAsync(CancellationToken.None);
-        var editor = new ExpenseEditViewModel(client, Loc(), categories.Value!, containers.Value!)
+        // The expense is written into the terminal's own store, which is where the save goes now; the store is
+        // told which category the screen is showing, so the category check is answered by the same id.
+        var store = new FakeExpenses { CategoryId = categories.Value![0].Id };
+        var gateway = new Pharmacy.Desktop.Core.Data.ExpenseGateway(client, () => store,
+            new Pharmacy.Desktop.Core.Data.SessionContext { UserId = Guid.NewGuid(), BranchId = Guid.NewGuid() });
+        var editor = new ExpenseEditViewModel(client, Loc(), categories.Value!, containers.Value!, null, gateway)
         {
             Description = "Packaging bags",
             Amount = 35m,
