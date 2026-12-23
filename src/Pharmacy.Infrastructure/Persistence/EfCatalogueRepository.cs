@@ -165,6 +165,27 @@ public sealed class EfCatalogueRepository(PmsDbContext db) : ICatalogueRepositor
             FROM medicines WHERE id = {productId}
             """).FirstOrDefaultAsync(cancellationToken);
 
+    public async Task<IReadOnlyList<CatalogueProduct>> SearchProductsAsync(string? term, int limit,
+        CancellationToken cancellationToken)
+    {
+        var wanted = string.IsNullOrWhiteSpace(term) ? null : term.Trim();
+        return await db.Database.SqlQuery<CatalogueProduct>($"""
+            SELECT m.id AS "Id", m.sku AS "Sku", m.name_en AS "NameEn", m.name_ar AS "NameAr",
+                   m.generic_name AS "GenericName", m.dosage_form AS "DosageForm",
+                   m.units_per_pack AS "UnitsPerPack", m.selling_price AS "SellingPrice",
+                   m.prescription_required AS "RequiresRx", m.controlled_class AS "ControlSchedule",
+                   m.is_active AS "IsActive", m.row_version AS "RowVersion"
+            FROM medicines m
+            WHERE m.is_active
+              AND (CAST({wanted} AS text) IS NULL
+                   OR m.sku ILIKE '%' || CAST({wanted} AS text) || '%'
+                   OR m.name_en ILIKE '%' || CAST({wanted} AS text) || '%'
+                   OR m.name_ar ILIKE '%' || CAST({wanted} AS text) || '%')
+            ORDER BY m.name_en
+            LIMIT {Math.Clamp(limit, 1, 50)}
+            """).ToListAsync(cancellationToken);
+    }
+
     public async Task<IReadOnlyList<CatalogueBatch>> GetBatchesAsync(Guid productId, Guid branchId,
         CancellationToken cancellationToken) =>
         await db.Database.SqlQuery<CatalogueBatch>($"""

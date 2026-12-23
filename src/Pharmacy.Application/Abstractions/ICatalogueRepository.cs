@@ -27,6 +27,14 @@ public interface ICatalogueRepository
     Task<IReadOnlyList<CatalogueBatch>> GetBatchesAsync(Guid productId, Guid branchId, CancellationToken cancellationToken);
 
     /// <summary>
+    /// Items matching what was typed, for the screen that has to name a medicine before it can prescribe or
+    /// receive one. The fields are the ones the prescription dialog reads: the code, both names, the price, and
+    /// whether the medicine is prescription-only or controlled.
+    /// </summary>
+    Task<IReadOnlyList<CatalogueProduct>> SearchProductsAsync(string? term, int limit,
+        CancellationToken cancellationToken);
+
+    /// <summary>
     /// The level below which the item is short. Nothing else in the program sets it, and without it the
     /// shortage list can never show an item on a fresh install: minimum_stock defaults to zero and zero means
     /// "never short".

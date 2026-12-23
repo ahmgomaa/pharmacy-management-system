@@ -165,7 +165,13 @@ public static class ModuleRegistry
         navigation.Register(new ScreenDefinition("delivery.orders", "menu.delivery",
             () => new DeliveryOrdersView { DataContext = new DeliveryOrdersViewModel(apiClient, loc) }));
         navigation.Register(new ScreenDefinition("clinical.prescriptions", "prescription.title",
-            () => new PrescriptionsView { DataContext = new PrescriptionsViewModel(apiClient, loc, PrescriptionGateway()) }));
+            () => new PrescriptionsView
+            {
+                DataContext = new PrescriptionsViewModel(apiClient, loc, PrescriptionGateway(),
+                    new Pharmacy.Desktop.Core.Data.CatalogueGateway(
+                        () => new Pharmacy.Infrastructure.Persistence.EfCatalogueRepository(AppHost.Database.CreateContext()),
+                        AppHost.Session))
+            }));
         navigation.Register(new ScreenDefinition("patients.card", "patient.title",
             () => new PatientCardView
             {
