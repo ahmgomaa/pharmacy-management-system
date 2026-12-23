@@ -1661,7 +1661,11 @@ public static class ScreenshotHarness
             "code,name,form,price,pack\n" +
             "IMP-0001,Paracetamol imported 500,Tablet,60.00,20\n" +
             "IMP-0002,Import sample two,Box,40.00,10\n");
-        var importViewModel = new ProductImportViewModel(apiClient, loc);
+        // The import screen previews in process on the same classifier the API uses, so the frame asks the
+        // same way the menu's screen does. With the server gateway it drew nothing here and counted a call.
+        var importViewModel = new ProductImportViewModel(apiClient, loc,
+            new Pharmacy.Desktop.Core.Data.LocalItemImportGateway(() => AppHost.Database.CreateContext(),
+                AppHost.Session));
         importViewModel.SetFile(sampleImportFile);
         await importViewModel.PreviewAsync();
         importViewModel.AskImportCommand.Execute(null);
