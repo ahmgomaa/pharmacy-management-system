@@ -126,8 +126,9 @@ public sealed class SaleGateway(IApiClient apiClient, Func<ISaleRepository>? rep
     }
 
     /// <summary>
-    /// Posts the sale. In process when the database answers, on the server when it does not, so a terminal
-    /// without one keeps working while the conversion is finished.
+    /// Posts the sale, in the terminal's own database. A terminal with no database does not post to a server
+    /// instead: the sale would be written somewhere this shop cannot read, the stock here would never move, and
+    /// the cashier would have a receipt for a sale the shelf knows nothing about.
     /// </summary>
     public async Task<ApiResult<SaleResultDto>> CreateSaleAsync(Guid shiftId, IReadOnlyList<SaleLineInput> lines,
         IReadOnlyList<SalePaymentInput> payments, Guid? prescriptionId, Guid? customerId,
@@ -135,8 +136,10 @@ public sealed class SaleGateway(IApiClient apiClient, Func<ISaleRepository>? rep
     {
         if (writeRepositoryFactory is null || session.BranchId is not { } branchId || session.UserId is not { } userId)
         {
-            return await apiClient.CreateSaleAsync(shiftId, lines, payments, prescriptionId, customerId,
-                cancellationToken, discountPercent, attemptId);
+            return ApiResult<SaleResultDto>.Fail(
+                new ApiErrorBody("NO_DATABASE",
+                    "This terminal has no database of its own, so the sale was not posted. Nothing was written.",
+                    null), 503);
         }
 
         try
