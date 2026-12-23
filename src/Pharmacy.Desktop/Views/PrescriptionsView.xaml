@@ -216,10 +216,16 @@
                             <Button Grid.Column="2" MinWidth="110" Margin="6,0,0,0" Style="{StaticResource PrimaryButton}"
                                     Command="{Binding DispenseCommand}"
                                     Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[prescription.dispense]}" />
+                            <!-- The whole sentence, wrapped, or none of it. A status line cut at the column edge
+                                 read "The receipt was dispensed agai..." and a pharmacist took "against the
+                                 prescription" for "again" - the difference between worked and refused. -->
                             <TextBlock Grid.Column="3" Style="{StaticResource InlineMessage}" Margin="10,0,10,0"
+                                       TextWrapping="Wrap" VerticalAlignment="Center"
+                                       ToolTip="{Binding StatusMessage}"
                                        Text="{Binding StatusMessage}"
                                        Visibility="{Binding HasStatus, Converter={StaticResource BoolToVisibility}}" />
                             <TextBlock Grid.Column="4" VerticalAlignment="Center" Foreground="{StaticResource MutedTextBrush}"
+                                       TextTrimming="CharacterEllipsis"
                                        Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[prescription.hint]}" />
                         </Grid>
                     </Border>
@@ -333,9 +339,12 @@
                             <Button Grid.Column="0" MinWidth="110" Command="{Binding RefreshCommand}"
                                     Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[prescription.refresh]}" />
                             <TextBlock Grid.Column="1" Style="{StaticResource InlineMessage}" Margin="10,0,10,0"
+                                       TextWrapping="Wrap" VerticalAlignment="Center"
+                                       ToolTip="{Binding StatusMessage}"
                                        Text="{Binding StatusMessage}"
                                        Visibility="{Binding HasStatus, Converter={StaticResource BoolToVisibility}}" />
                             <TextBlock Grid.Column="2" VerticalAlignment="Center" Foreground="{StaticResource MutedTextBrush}"
+                                       TextTrimming="CharacterEllipsis"
                                        Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[prescription.register.hint]}" />
                         </Grid>
                     </Border>
