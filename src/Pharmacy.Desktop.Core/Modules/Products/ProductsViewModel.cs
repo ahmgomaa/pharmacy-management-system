@@ -238,7 +238,7 @@ public sealed class ProductsViewModel : ObservableObject
 
     public string SelectionLabel => SelectedProducts.Count == 0
         ? _loc["label.none"]
-        : SelectedProducts.Count + " " + _loc["medicines.items"];
+        : _loc.Counted(SelectedProducts.Count, "medicines.items", "medicines.itemsOne");
 
     /// <summary>
     /// The labels for the chosen items, with the barcode each one prints. An item without a barcode gets

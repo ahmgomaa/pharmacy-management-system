@@ -183,9 +183,9 @@ public sealed class PrescriptionsViewModel : ObservableObject
         }
     }
 
-    public string CountLabel => Prescriptions.Count + " " + _loc["prescription.count"];
+    public string CountLabel => _loc.Counted(Prescriptions.Count, "prescription.count", "prescription.countOne");
 
-    public string ItemsLabel => Items.Count + " " + _loc["prescription.itemsUnit"];
+    public string ItemsLabel => _loc.Counted(Items.Count, "prescription.itemsUnit", "prescription.itemsUnitOne");
 
     public string DispensedLabel => Items.Count(item => item.DispensedQuantity > 0) + "/" + Items.Count;
 
@@ -193,7 +193,7 @@ public sealed class PrescriptionsViewModel : ObservableObject
 
     public string RefillsLabel => _selected?.Refills ?? "-";
 
-    public string RegisterCountLabel => Register.Count + " " + _loc["prescription.register.count"];
+    public string RegisterCountLabel => _loc.Counted(Register.Count, "prescription.register.count", "prescription.register.countOne");
 
     public string RegisterQuantityLabel => Register.Sum(entry => entry.QuantityDispensed).ToString("0.###");
 
