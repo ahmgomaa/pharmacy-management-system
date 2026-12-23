@@ -191,6 +191,9 @@ public static class ModuleRegistry
                 DataContext = new PrescriptionsViewModel(apiClient, loc, PrescriptionGateway(),
                     new Pharmacy.Desktop.Core.Data.CatalogueGateway(
                         () => new Pharmacy.Infrastructure.Persistence.EfCatalogueRepository(AppHost.Database.CreateContext()),
+                        AppHost.Session),
+                    new Pharmacy.Desktop.Core.Data.SaleGateway(apiClient,
+                        () => new Pharmacy.Infrastructure.Persistence.EfSaleRepository(AppHost.Database.CreateContext()),
                         AppHost.Session))
             }));
         navigation.Register(new ScreenDefinition("patients.card", "patient.title",

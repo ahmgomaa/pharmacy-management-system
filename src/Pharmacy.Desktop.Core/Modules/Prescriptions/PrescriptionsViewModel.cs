@@ -29,15 +29,18 @@ public sealed class PrescriptionsViewModel : ObservableObject
 
     private readonly Pharmacy.Desktop.Core.Data.PrescriptionGateway? _prescriptions;
     private readonly Pharmacy.Desktop.Core.Data.CatalogueGateway? _catalogue;
+    private readonly Pharmacy.Desktop.Core.Data.SaleGateway? _sales;
 
     public PrescriptionsViewModel(IApiClient apiClient, Loc loc,
         Pharmacy.Desktop.Core.Data.PrescriptionGateway? prescriptions = null,
-        Pharmacy.Desktop.Core.Data.CatalogueGateway? catalogue = null)
+        Pharmacy.Desktop.Core.Data.CatalogueGateway? catalogue = null,
+        Pharmacy.Desktop.Core.Data.SaleGateway? sales = null)
     {
         _apiClient = apiClient;
         _loc = loc;
         _prescriptions = prescriptions;
         _catalogue = catalogue;
+        _sales = sales;
 
         Prescriptions = new ObservableCollection<PrescriptionDto>();
         Items = new ObservableCollection<PrescriptionItemDto>();
@@ -338,14 +341,40 @@ public sealed class PrescriptionsViewModel : ObservableObject
             return;
         }
 
-        var sales = await _apiClient.FindSalesAsync(ReceiptNo.Trim(), CancellationToken.None);
-        if (!sales.IsSuccess || sales.Value is null || sales.Value.Count == 0)
+        // The receipt is the one this terminal printed a moment ago, so it is looked up in this terminal's own
+        // database. Asking the server for it is how a dispense failed on a sale the program had just written:
+        // the till posts in process, the receipt search went to the API, and with no server the patient's
+        // receipt "did not exist". On a terminal the search is local and a miss stays a miss - the reason the
+        // database could not be read is shown instead of being hidden behind a server that is not there.
+        IReadOnlyList<SaleSummaryDto>? receiptSales;
+        if (_sales is { } sales && sales.BranchId is { } branchId)
+        {
+            var local = await sales.SearchSalesAsync(branchId, ReceiptNo.Trim(), null, 10, CancellationToken.None);
+            if (local is null)
+            {
+                SetError("This terminal could not read its own sales to find receipt " + ReceiptNo.Trim() + ": " +
+                    (sales.UnavailableReason ?? "the database did not answer") + ". Nothing was dispensed.");
+                return;
+            }
+
+            receiptSales = local
+                .Select(row => new SaleSummaryDto(row.Id, row.InvoiceNumber, row.SaleDate, row.TotalAmount, "PAID",
+                    row.Status))
+                .ToList();
+        }
+        else
+        {
+            var fromServer = await _apiClient.FindSalesAsync(ReceiptNo.Trim(), CancellationToken.None);
+            receiptSales = fromServer.IsSuccess ? fromServer.Value : null;
+        }
+
+        if (receiptSales is null || receiptSales.Count == 0)
         {
             SetError(_loc["prescription.receiptNotFound"]);
             return;
         }
 
-        var result = await _apiClient.DispensePrescriptionAsync(Selected.Id, sales.Value[0].Id, CancellationToken.None);
+        var result = await _apiClient.DispensePrescriptionAsync(Selected.Id, receiptSales[0].Id, CancellationToken.None);
         if (!result.IsSuccess || result.Value is null)
         {
             SetError(DescribeError(result.Error));

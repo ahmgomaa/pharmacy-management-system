@@ -325,7 +325,17 @@ public sealed class PatientCardViewModel : ObservableObject
         if (_sales is { } gateway && _sales.BranchId is { } branchId)
         {
             var local = await gateway.SearchSalesAsync(branchId, ReceiptNo.Trim(), null, 10, CancellationToken.None);
-            found = local?.Select(row => new SaleSummaryDto(row.Id, row.InvoiceNumber, row.SaleDate, row.TotalAmount,
+            if (local is null)
+            {
+                // On a terminal the search is this database's, and it stays that way: falling through to a
+                // server that is not there would report the patient's receipt as missing when the truth is
+                // that this terminal could not read its own sales.
+                SetError("This terminal could not read its own sales to find receipt " + ReceiptNo.Trim() + ": " +
+                    (gateway.UnavailableReason ?? "the database did not answer") + ". Nothing was dispensed.");
+                return;
+            }
+
+            found = local.Select(row => new SaleSummaryDto(row.Id, row.InvoiceNumber, row.SaleDate, row.TotalAmount,
                 "PAID", row.Status)).ToList();
         }
 
