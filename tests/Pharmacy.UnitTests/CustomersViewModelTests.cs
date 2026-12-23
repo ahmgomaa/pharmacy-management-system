@@ -80,8 +80,12 @@ public sealed class CustomersViewModelTests
 
         loc.SetLanguage(true);
 
-        Assert.Equal("لا يوجد عملاء مطابقون لهذا البحث.", viewModel.EmptyMessage);
+        Assert.Equal("لا يوجد عملاء على هذا الفرع بعد.", viewModel.EmptyMessage);
         Assert.Equal("نعم", viewModel.Customers[0].ActiveLabel);
+
+        // Typing a term switches the message back to the one about the search, not the directory.
+        viewModel.SearchText = "nobody";
+        Assert.Equal("لا يوجد عملاء مطابقون لهذا البحث.", viewModel.EmptyMessage);
     }
 
     [Fact]
@@ -284,6 +288,20 @@ public sealed class CustomersViewModelTests
         await viewModel.LoadAsync();
 
         Assert.Equal("نعم", viewModel.Customers[0].ActiveLabel);
-        Assert.Equal("لا يوجد عملاء مطابقون لهذا البحث.", viewModel.EmptyMessage);
+        Assert.Equal("لا يوجد عملاء على هذا الفرع بعد.", viewModel.EmptyMessage);
+    }
+
+    [Fact]
+    public async Task An_empty_directory_says_nobody_is_on_file_rather_than_nothing_matched_a_search()
+    {
+        var viewModel = Create();
+
+        await viewModel.LoadAsync();
+        viewModel.SearchText = "nobody";
+        await viewModel.LoadAsync();
+        Assert.Equal("No customers match this search.", viewModel.EmptyMessage);
+
+        viewModel.SearchText = string.Empty;
+        Assert.Equal("No customers on file yet.", viewModel.EmptyMessage);
     }
 }

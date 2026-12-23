@@ -49,7 +49,13 @@ public sealed class CustomersViewModel : ObservableObject, IDisposable
     public string SearchText
     {
         get => _searchText;
-        set => SetProperty(ref _searchText, value);
+        set
+        {
+            if (SetProperty(ref _searchText, value))
+            {
+                OnPropertyChanged(nameof(EmptyMessage));
+            }
+        }
     }
 
     public CustomerRow? Selected
@@ -111,7 +117,11 @@ public sealed class CustomersViewModel : ObservableObject, IDisposable
     /// <summary>Only a load that came back is allowed to say there is no match; a failed load has its own message.</summary>
     public bool IsEmpty => _loaded && Customers.Count == 0;
 
-    public string EmptyMessage => _loc["customer.empty"];
+    /// <summary>
+    /// "Match this search" is wrong over an empty search box: on a fresh install nothing has been searched
+    /// for, there is simply nobody on file yet.
+    /// </summary>
+    public string EmptyMessage => string.IsNullOrWhiteSpace(SearchText) ? _loc["customer.none"] : _loc["customer.empty"];
 
     private int _loadVersion;
 
