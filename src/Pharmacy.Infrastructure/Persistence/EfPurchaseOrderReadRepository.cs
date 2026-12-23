@@ -116,14 +116,14 @@ public sealed class EfPurchaseOrderReadRepository(PmsDbContext db) : IPurchaseOr
         var skip = (Math.Max(page, 1) - 1) * Math.Max(pageSize, 1);
         return await db.Database.SqlQuery<SupplierReturnSummary>($"""
             SELECT pr.id AS "Id", pr.return_number AS "Number", pr.return_type AS "ReturnType",
-                   pr.supplier_id AS "SupplierId", s.name AS "SupplierName", pr.created_at::date AS "ReturnDate",
+                   pr.supplier_id AS "SupplierId", s.name AS "SupplierName", (pr.created_at AT TIME ZONE 'Africa/Cairo')::date AS "ReturnDate",
                    pr.status AS "Status", pr.total_credit_amount AS "TotalCredit"
             FROM purchase_returns pr
             JOIN suppliers s ON s.id = pr.supplier_id
             WHERE pr.branch_id = {branchId}
               AND (CAST({supplierId} AS uuid) IS NULL OR pr.supplier_id = CAST({supplierId} AS uuid))
-              AND (CAST({from} AS date) IS NULL OR pr.created_at::date >= CAST({from} AS date))
-              AND (CAST({to} AS date) IS NULL OR pr.created_at::date <= CAST({to} AS date))
+              AND (CAST({from} AS date) IS NULL OR (pr.created_at AT TIME ZONE 'Africa/Cairo')::date >= CAST({from} AS date))
+              AND (CAST({to} AS date) IS NULL OR (pr.created_at AT TIME ZONE 'Africa/Cairo')::date <= CAST({to} AS date))
             ORDER BY pr.created_at DESC
             LIMIT {Math.Max(pageSize, 1)} OFFSET {skip}
             """).ToListAsync(cancellationToken);

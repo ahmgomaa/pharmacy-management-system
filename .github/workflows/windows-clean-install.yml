@@ -114,6 +114,23 @@ jobs:
       # The launcher the guide names, with the same argument the harness takes. The API address points
       # at a closed port on purpose: if a screen still needs a server it renders empty and the run
       # goes red instead of shipping a picture of nothing.
+      # The same catalogue every other capture runs against, from the one file, so the clean install photographs
+      # the same data as the with-server capture instead of whatever the installer happened to seed.
+      - name: Load the capture catalogue
+        shell: pwsh
+        timeout-minutes: 5
+        run: |
+          $bin = (Get-ChildItem 'C:\Program Files\PostgreSQL' -Directory |
+            Where-Object { Test-Path (Join-Path $_.FullName 'bin\psql.exe') } |
+            Sort-Object { [int]($_.Name -replace '\D', '') } -Descending |
+            Select-Object -First 1).FullName
+          if (-not $bin) { $bin = 'C:\pms\pgsql' }
+          $psql = Join-Path $bin 'bin\psql.exe'
+          $env:PGPASSWORD = (Get-Content 'C:\pms\pg-superuser.txt' -Raw).Trim()
+          & $psql -h 127.0.0.1 -p 55432 -U postgres -d pms -v ON_ERROR_STOP=1 -f database\seeds\capture_catalogue.sql
+          if ($LASTEXITCODE -ne 0) { throw 'the capture catalogue failed' }
+          & $psql -h 127.0.0.1 -p 55432 -U postgres -d pms -c "select m.sku, m.minimum_stock from medicines m where m.minimum_stock > 0"
+
       - name: Open the program and capture the till
         id: capture
         shell: pwsh
@@ -125,6 +142,8 @@ jobs:
           PMS_SHARED_BARCODE: '6221023010013'
           # The password the installer set, so the capture signs in through the login screen the way the
           # pharmacy will, and the second item file, so Inventory -> Import items from a file has rows to add.
+          # This database carries the capture catalogue, so the shortage screens must show a shortage.
+          PMS_CAPTURE_CATALOGUE: '1'
           PMS_ADMIN_USER: admin
           PMS_ADMIN_PASSWORD: 'Madina#2026'
           PMS_IMPORT_FILE: ${{ github.workspace }}\database\seeds\sample-stock-more.csv

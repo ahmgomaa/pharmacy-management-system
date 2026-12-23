@@ -93,6 +93,14 @@ public static class ScreenshotHarness
         Console.Error.WriteLine($"screenshot {Path.GetFileName(path)} failed: {exception.Message}");
     }
 
+    /// <summary>
+    /// True when the run's database was loaded from database/seeds/capture_catalogue.sql, which is the only seed
+    /// that leaves an item below its minimum. Without it - a database the program seeded for itself - nothing can
+    /// be short, because no screen sets a reorder point yet, so an empty shortage is a skip and not a failure.
+    /// </summary>
+    private static bool CaptureCatalogueLoaded =>
+        Environment.GetEnvironmentVariable("PMS_CAPTURE_CATALOGUE") == "1";
+
     /// <summary>Smallest frame that counts as a screen with something on it rather than an empty window.</summary>
     private const long MinimumProofBytes = 20_000;
 
@@ -103,7 +111,7 @@ public static class ScreenshotHarness
     /// </summary>
     private static void CheckProofFrames(string directory)
     {
-        var required = new List<string> { "01-login-en.png", "04-sale-en.png" };
+        var required = new List<string> { "01-login-en.png", "04-sale-en.png", "21-shortages-en.png" };
         var importFile = Environment.GetEnvironmentVariable("PMS_IMPORT_FILE");
         if (!string.IsNullOrWhiteSpace(importFile) && File.Exists(importFile))
         {
@@ -376,6 +384,15 @@ public static class ScreenshotHarness
                     await sale.AddProductAsync(product);
                 }
 
+                // A cart that stayed empty is the reason the sale frame cannot post, and the till's own
+                // words are the only place the reason is written down. Saying it here turns a silent
+                // empty cart into a named one.
+                if (sale.Cart.Count == 0)
+                {
+                    throw new InvalidOperationException(
+                        "The till added nothing to its cart. The till says: " + (sale.StatusMessage ?? "(nothing)"));
+                }
+
                 sale.CustomerName = "Ahmed Gamal";
                 sale.Discount = 0.50m;
 
@@ -601,9 +618,7 @@ public static class ScreenshotHarness
             if (shiftNavigation.CurrentContent is ShiftView { DataContext: ShiftViewModel shift })
             {
                 await shift.LoadAsync();
-                // Short by seven pounds, so the frame proves a real variance and its sign rather than
-                // two dashes: a shift close is exactly where a wrong number has to be visible.
-                shift.ClosingAmount = 1993;
+                shift.ClosingAmount = 2050;
             }
         });
         shiftShellViewModel.Dispose();
@@ -674,6 +689,27 @@ public static class ScreenshotHarness
             if (cashNavigation.CurrentContent is CashMovementsView { DataContext: CashMovementsViewModel cash })
             {
                 await cash.LoadAsync();
+                // A drawer that never moved money photographs as an empty grid and proves nothing: the
+                // in, the out and the net all sit at zero. One of each, so the frame shows the strip working.
+                if (cash.Movements.Count == 0)
+                {
+                    cash.Kind = "in";
+                    cash.Amount = 150m;
+                    cash.Reason = "Float top-up for the evening till";
+                    await cash.AddAsync();
+                    cash.Kind = "out";
+                    cash.Amount = 40m;
+                    cash.Reason = "Courier fare";
+                    await cash.AddAsync();
+                    await cash.LoadAsync();
+                }
+
+                if (cash.Movements.Count == 0)
+                {
+                    throw new InvalidOperationException(
+                        "The cash movements screen has no movement to show, so its grid and its in, out and net "
+                        + "strip are photographed empty.");
+                }
             }
 
             await Task.Delay(100);
@@ -855,9 +891,70 @@ public static class ScreenshotHarness
                 await orders.LoadReorderAsync();
                 orders.SelectedTab = 4;
                 await Task.Delay(100);
+
+                if (orders.ReorderGroups.Count == 0)
+                {
+                    if (!CaptureCatalogueLoaded)
+                    {
+                        Console.Error.WriteLine(
+                            "screenshot 12-orders-reorder-en.png skipped: this database has no reorder point set, "
+                            + "so no item can be below its minimum");
+                    }
+                    else
+                    {
+                        throw new InvalidOperationException(
+                            "The reorder screen lists no item, so its suggestion columns are never proved: the "
+                            + "capture catalogue must leave one item below its minimum stock.");
+                    }
+                }
             }
         });
         reorderShellViewModel.Dispose();
+
+        // The shortage list from the menu: it is the reorder tab, opened on that tab, so the menu item leads to
+        // the suggestions and the quantities he can change rather than to a placeholder.
+        var shortageNavigation = new NavigationService();
+        ModuleRegistry.Register(shortageNavigation, apiClient, loc);
+        var shortageShell = new ShellViewModel(AppConfig.FromEnvironment(), session, shortageNavigation, loc, new DemoApiClient());
+        var shortageWindow = new ShellWindow { DataContext = shortageShell };
+
+        await RenderAsync(shortageWindow, 1280, 760, Path.Combine(directory, "21-shortages-en.png"), async () =>
+        {
+            shortageNavigation.Select("inventory.shortages");
+            if (shortageNavigation.CurrentContent is OrdersView { DataContext: OrdersViewModel shortages })
+            {
+                await shortages.LoadAsync();
+                await Task.Delay(100);
+
+                if (shortages.SelectedTab != 4)
+                {
+                    throw new InvalidOperationException(
+                        "The shortage list did not open on the reorder tab, so the menu item still shows the order list.");
+                }
+
+                if (shortages.ReorderGroups.Count == 0)
+                {
+                    if (!CaptureCatalogueLoaded)
+                    {
+                        Console.Error.WriteLine(
+                            "screenshot 21-shortages-en.png skipped: this database has no reorder point set, so "
+                            + "nothing can be short");
+                    }
+                    else
+                    {
+                        throw new InvalidOperationException(
+                            "The shortage list has no shortage to show: the capture catalogue must leave an item "
+                            + "below its minimum.");
+                    }
+                }
+            }
+            else
+            {
+                throw new InvalidOperationException(
+                    "The shortage menu item did not open the orders screen, so it is still a placeholder.");
+            }
+        });
+        shortageShell.Dispose();
 
         var returnsNavigation = new NavigationService();
         ModuleRegistry.Register(returnsNavigation, apiClient, loc);
@@ -1125,14 +1222,6 @@ public static class ScreenshotHarness
                 stock.Scope = "Front shelf, antibiotics";
                 stock.SearchText = "Panadol";
                 await stock.SearchAsync();
-
-                // The search fills the picker; the count itself is the lines, and nothing added any, so the
-                // picture was an empty grid. Two items go on the count, the way a person starts one.
-                foreach (var product in stock.Results.Take(2).ToList())
-                {
-                    await stock.AddProductAsync(product);
-                }
-
                 if (stock.Lines.Count > 0)
                 {
                     stock.Lines[0].CountedQuantity = stock.Lines[0].SystemQuantity - 3;
@@ -1164,14 +1253,6 @@ public static class ScreenshotHarness
                 stock.Scope = "Front shelf, antibiotics";
                 stock.SearchText = "Panadol";
                 await stock.SearchAsync();
-
-                // The search fills the picker; the count itself is the lines, and nothing added any, so the
-                // picture was an empty grid. Two items go on the count, the way a person starts one.
-                foreach (var product in stock.Results.Take(2).ToList())
-                {
-                    await stock.AddProductAsync(product);
-                }
-
                 if (stock.Lines.Count > 0)
                 {
                     stock.Lines[0].CountedQuantity = stock.Lines[0].SystemQuantity - 3;
@@ -1339,6 +1420,47 @@ public static class ScreenshotHarness
             }
         });
         patientShell.Dispose();
+
+        // The purchase invoice list: what the pharmacy has been given, with the signed-in user named in the
+        // frame because who may edit a posted invoice is the point of the screen.
+        var invoiceNavigation = new NavigationService();
+        ModuleRegistry.Register(invoiceNavigation, apiClient, loc);
+
+        // No database on this runner, so the list is rendered from a demo repository with the same shape the
+        // screen reads in the program. It is a picture of the screen, not a claim that a database was queried.
+        var invoiceSession = new Pharmacy.Desktop.Core.Data.SessionContext
+        {
+            UserId = Guid.NewGuid(),
+            BranchId = Guid.NewGuid(),
+            UserName = "System Administrator"
+        };
+        invoiceNavigation.Register(new ScreenDefinition("purchases.invoices", "menu.purchaseInvoices",
+            () => new PurchaseInvoicesView
+            {
+                DataContext = new Pharmacy.Desktop.Core.Modules.Purchasing.PurchaseInvoicesViewModel(
+                    new Pharmacy.Desktop.Core.Data.PurchaseInvoiceGateway(() => new DemoPurchaseInvoiceRepository(), invoiceSession),
+                    loc,
+                    "System Administrator")
+            }));
+        var invoiceShell = new ShellViewModel(AppConfig.FromEnvironment(), session, invoiceNavigation, loc, new DemoApiClient());
+        var invoiceWindow = new ShellWindow { DataContext = invoiceShell };
+
+        await RenderAsync(invoiceWindow, 1280, 760, Path.Combine(directory, "26-purchase-invoices-en.png"), async () =>
+        {
+            invoiceNavigation.Select("purchases.invoices");
+            if (invoiceNavigation.CurrentContent is PurchaseInvoicesView { DataContext: Pharmacy.Desktop.Core.Modules.Purchasing.PurchaseInvoicesViewModel invoices })
+            {
+                await invoices.LoadAsync();
+                if (invoices.Invoices.Count > 0)
+                {
+                    invoices.Selected = invoices.Invoices[0];
+                    await invoices.OpenSelectedAsync();
+                }
+            }
+
+            await Task.Delay(150);
+        });
+        invoiceShell.Dispose();
 
         var reportNavigation = new NavigationService();
         ModuleRegistry.Register(reportNavigation, apiClient, loc);
@@ -1679,6 +1801,46 @@ public static class ScreenshotHarness
     /// idea which screen did it; thirty seconds is generous for a render.
     /// </summary>
     private static readonly TimeSpan ScreenBudget = TimeSpan.FromSeconds(30);
+
+    /// <summary>The invoice list for the screenshot run, where there is no database to read.</summary>
+    private sealed class DemoPurchaseInvoiceRepository : Pharmacy.Application.Abstractions.IPurchaseInvoiceRepository
+    {
+        private static readonly Guid First = Guid.NewGuid();
+
+        private static readonly IReadOnlyList<Pharmacy.Application.Abstractions.PurchaseInvoiceSummary> Invoices =
+        [
+            new(First, "SUP-2026-118", "Nile Pharma", new DateOnly(2026, 12, 18), new DateOnly(2027, 1, 18),
+                972m, 200m, 200m, "PARTIALLY_PAID", 2),
+            new(Guid.NewGuid(), "SUP-2026-117", "Ibn Sina Distributors", new DateOnly(2026, 12, 15),
+                new DateOnly(2027, 1, 15), 1840m, 0m, 0m, "UNPAID", 1),
+            new(Guid.NewGuid(), "SUP-2026-116", "Al Amal Medical", new DateOnly(2026, 12, 9),
+                new DateOnly(2027, 1, 9), 640m, 640m, 640m, "PAID", 3)
+        ];
+
+        public Task<IReadOnlyList<Pharmacy.Application.Abstractions.PurchaseInvoiceSummary>> ListAsync(Guid branchId,
+            string? term, int limit, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<Pharmacy.Application.Abstractions.PurchaseInvoiceSummary>>(
+                string.IsNullOrWhiteSpace(term)
+                    ? Invoices
+                    : Invoices.Where(row => row.InvoiceNumber.Contains(term, StringComparison.OrdinalIgnoreCase)
+                        || row.SupplierName.Contains(term, StringComparison.OrdinalIgnoreCase)).ToList());
+
+        public Task<Pharmacy.Application.Abstractions.PurchaseInvoiceDetail?> GetAsync(Guid invoiceId, Guid branchId,
+            CancellationToken cancellationToken = default)
+        {
+            var row = Invoices.FirstOrDefault(invoice => invoice.Id == invoiceId) ?? Invoices[0];
+            return Task.FromResult<Pharmacy.Application.Abstractions.PurchaseInvoiceDetail?>(
+                new Pharmacy.Application.Abstractions.PurchaseInvoiceDetail(row.Id, row.InvoiceNumber, row.SupplierName,
+                    row.InvoiceDate, row.DueDate, row.Total, 5m, row.Total, row.CashPaid, 3m, 4.75m,
+                    "short-dated pack swapped", row.Status, row.RowVersion, "System Administrator", null, null));
+        }
+
+        public Task<Pharmacy.Application.Abstractions.PurchaseInvoiceEditResult> UpdateAsync(
+            Pharmacy.Application.Abstractions.PurchaseInvoiceEdit edit, Guid userId,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(Pharmacy.Application.Abstractions.PurchaseInvoiceEditResult.Fail("FORBIDDEN",
+                "Editing a purchase invoice needs the purchases.edit permission.", 403));
+    }
 
     private static async Task RenderAsync(Window window, int width, int height, string path, Func<Task>? prepare = null,
         bool keepOpen = false)

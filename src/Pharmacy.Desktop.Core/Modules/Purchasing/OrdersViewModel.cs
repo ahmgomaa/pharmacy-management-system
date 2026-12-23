@@ -542,6 +542,13 @@ public sealed class OrdersViewModel : ObservableObject
             await LoadSuppliersAsync();
             await LoadOrdersAsync();
             await LoadReturnsAsync();
+            // Opened from the shortage list, the screen lands on the reorder tab with the suggestions read,
+            // so a shortage is one click from the quantities that turn it into an order.
+            if (OpenOnReorder)
+            {
+                SelectedTab = 4;
+            }
+
             if (SelectedTab == 4)
             {
                 await FetchReorderAsync();
@@ -554,6 +561,9 @@ public sealed class OrdersViewModel : ObservableObject
             IsBusy = false;
         }
     }
+
+    /// <summary>True when the screen was opened from the shortage list rather than the order list.</summary>
+    public bool OpenOnReorder { get; init; }
 
     public async Task LoadOrdersAsync()
     {
@@ -1273,7 +1283,23 @@ public sealed class OrdersViewModel : ObservableObject
                          .OrderBy(group => group.Key.Name, StringComparer.CurrentCultureIgnoreCase))
             {
                 var lines = group.Select(item => new ReorderSuggestion(item)).ToList();
-                ReorderGroups.Add(new ReorderGroup(group.Key.LastSupplierId, group.Key.Name, lines));
+                var suggestion = new ReorderGroup(group.Key.LastSupplierId, group.Key.Name, lines);
+
+                // A quantity he changes has to move the supplier's value and the order total with it: a value
+                // left at the suggested figure while the quantity says otherwise is the number he would trust.
+                foreach (var line in lines)
+                {
+                    line.PropertyChanged += (_, changed) =>
+                    {
+                        if (changed.PropertyName is nameof(ReorderSuggestion.Quantity))
+                        {
+                            suggestion.RefreshTotals();
+                            OnPropertyChanged(nameof(ReorderTotalLabel));
+                        }
+                    };
+                }
+
+                ReorderGroups.Add(suggestion);
             }
 
             SelectedReorderGroup = ReorderGroups.FirstOrDefault();

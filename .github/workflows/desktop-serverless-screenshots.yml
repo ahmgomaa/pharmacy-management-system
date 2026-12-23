@@ -106,95 +106,28 @@ jobs:
       # A catalogue of our own, not the demo seed: that file runs in a transaction, aborts on one
       # foreign key and reports success while inserting nothing, which is how an empty database
       # reaches a capture looking healthy. ON_ERROR_STOP is on everywhere here.
-      - name: Load a starter catalogue
+      # One file, called by every workflow that photographs the program. The catalogue, the register and the
+      # drawer used to be three copies of the same SQL in three workflows, and they drifted apart: a seed change
+      # was green in one capture and red in another. Edit database/seeds/capture_catalogue.sql and nowhere else.
+      - name: Load the capture catalogue
         timeout-minutes: 3
         shell: pwsh
         env:
           PGPASSWORD: postgres
         run: |
-          $sql = @'
-          INSERT INTO tax_rates (tax_code, name_en, name_ar, rate, effective_from)
-          VALUES ('STD14', 'Standard 14%', 'ضريبة 14%', 0.14, DATE '2020-01-01')
-          ON CONFLICT (tax_code, effective_from) DO NOTHING;
-
-          INSERT INTO medicines (sku, name_en, name_ar, units_per_pack, selling_price, tax_rate_id)
-          SELECT 'SEED-' || g, 'Paracetamol ' || g, 'باراسيتامول ' || g, 20, 50 + g, t.id
-          FROM generate_series(1, 12) AS g
-          CROSS JOIN LATERAL (
-              SELECT id FROM tax_rates WHERE tax_code = 'STD14' ORDER BY effective_from DESC LIMIT 1
-          ) t
-          ON CONFLICT (sku) DO NOTHING;
-
-          INSERT INTO medicine_units (medicine_id, unit_name_en, unit_name_ar, conversion_to_base, is_base_unit, is_default_sale_unit)
-          SELECT m.id, 'Piece', 'قطعة', 1, TRUE, TRUE
-          FROM medicines m WHERE m.sku LIKE 'SEED-%'
-          ON CONFLICT DO NOTHING;
-
-          -- A real pack of 20. Without it every frame shows the unusual case - a pharmacy that
-          -- sells only loose pieces - and hides the one a cashier actually meets at the counter.
-          INSERT INTO medicine_units (medicine_id, unit_name_en, unit_name_ar, conversion_to_base, is_base_unit, is_default_sale_unit)
-          SELECT m.id, 'Box', 'علبة', 20, FALSE, FALSE
-          FROM medicines m WHERE m.sku LIKE 'SEED-%'
-          ON CONFLICT DO NOTHING;
-
-          -- One distributor code printed on two different items: the till has to list both and add neither.
-          INSERT INTO medicine_barcodes (id, medicine_id, barcode, barcode_type, source, is_primary)
-          SELECT gen_random_uuid(), m.id, '2000000000017', 'EAN13', 'TEST', FALSE
-          FROM medicines m WHERE m.sku IN ('SEED-1', 'SEED-2')
-          ON CONFLICT DO NOTHING;
-
-          INSERT INTO batches (medicine_id, batch_number, expiration_date, expiry_precision, effective_unit_cost, status)
-          SELECT m.id, 'SEED-1', DATE '2028-01-01', 'DAY', 10, 'ACTIVE'
-          FROM medicines m WHERE m.sku LIKE 'SEED-%'
-          ON CONFLICT DO NOTHING;
-
-          INSERT INTO stock_balances (branch_id, batch_id, on_hand, reserved)
-          SELECT (SELECT id FROM branches WHERE is_active ORDER BY name_en LIMIT 1), b.id, 100, 0
-          FROM batches b WHERE b.batch_number = 'SEED-1'
-          ON CONFLICT (branch_id, batch_id) DO NOTHING;
-
-          -- One item whose minimum is above what is on the shelf, so the reorder and shortage
-          -- screens have a line with a suggestion instead of an empty grid. The server-side
-          -- workflow seeds this and this one did not, so the harness refused both frames.
-          UPDATE medicines SET minimum_stock = 150 WHERE sku = 'SEED-2';
-          '@
-          $sql | psql -h 127.0.0.1 -p 55432 -U postgres -d pms -v ON_ERROR_STOP=1
-          if ($LASTEXITCODE -ne 0) { throw "catalogue failed" }
+          psql -h 127.0.0.1 -p 55432 -U postgres -d pms -v ON_ERROR_STOP=1 -f database/seeds/capture_catalogue.sql
+          if ($LASTEXITCODE -ne 0) { throw "the capture catalogue failed" }
           psql -h 127.0.0.1 -p 55432 -U postgres -d pms -v ON_ERROR_STOP=1 -c "SELECT count(*) AS medicines FROM medicines"
           psql -h 127.0.0.1 -p 55432 -U postgres -d pms -v ON_ERROR_STOP=1 -c "SELECT count(*) AS balances FROM stock_balances"
-          psql -h 127.0.0.1 -p 55432 -U postgres -d pms -v ON_ERROR_STOP=1 -c "SELECT count(*) AS units FROM medicine_units"
-
-      # The till cannot open a shift without a register and a drawer, and the seeder creates neither.
-      # This is the same state a pharmacy sets up once when the terminal arrives.
-      - name: Give the branch a register and a drawer
-        timeout-minutes: 3
-        shell: pwsh
-        env:
-          PGPASSWORD: postgres
-        run: |
-          $sql = @'
-          INSERT INTO registers (branch_id, register_code, register_name)
-          SELECT b.id, 'POS-1', 'Main drawer'
-          FROM branches b
-          WHERE b.is_active
-          ORDER BY b.name_en
-          LIMIT 1
-          ON CONFLICT DO NOTHING;
-
-          INSERT INTO cash_containers (branch_id, register_id, container_type, name_en, name_ar)
-          SELECT r.branch_id, r.id, 'DRAWER', 'Main drawer', 'درج رئيسي'
-          FROM registers r
-          WHERE r.register_code = 'POS-1'
-            AND NOT EXISTS (SELECT 1 FROM cash_containers c WHERE c.register_id = r.id);
-          '@
-          $sql | psql -h 127.0.0.1 -p 55432 -U postgres -d pms -v ON_ERROR_STOP=1
-          if ($LASTEXITCODE -ne 0) { throw "register setup failed" }
-          psql -h 127.0.0.1 -p 55432 -U postgres -d pms -c "SELECT r.register_code, c.container_type FROM registers r LEFT JOIN cash_containers c ON c.register_id = r.id"
+          psql -h 127.0.0.1 -p 55432 -U postgres -d pms -v ON_ERROR_STOP=1 -c "SELECT m.sku, m.minimum_stock FROM medicines m WHERE m.minimum_stock > 0"
+          psql -h 127.0.0.1 -p 55432 -U postgres -d pms -v ON_ERROR_STOP=1 -c "SELECT count(*) AS register FROM registers"
 
       - name: Capture with no API running
         timeout-minutes: 8
         shell: pwsh
         env:
+          # Loaded from database/seeds/capture_catalogue.sql, so the shortage screens must show a shortage.
+          PMS_CAPTURE_CATALOGUE: '1'
           ConnectionStrings__Pms: Host=127.0.0.1;Port=55432;Database=pms;Username=postgres;Password=postgres
           # Point the API address at a closed port on purpose: if a screen still needs the
           # server, it renders empty and the guard turns this run red instead of shipping it.

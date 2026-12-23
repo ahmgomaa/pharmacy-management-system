@@ -118,141 +118,29 @@ jobs:
       # foreign key and reports success while inserting nothing, which is how an empty database
       # reaches a capture looking healthy. ON_ERROR_STOP is on everywhere here.
 
-      - name: Load a starter catalogue
+      # One file, called by every workflow that photographs the program. The catalogue, the register and the
+      # drawer used to be three copies of the same SQL in three workflows, and they drifted apart: a seed change
+      # was green in one capture and red in another. Edit database/seeds/capture_catalogue.sql and nowhere else.
+      - name: Load the capture catalogue
         timeout-minutes: 3
         shell: pwsh
         env:
           PGPASSWORD: postgres
         run: |
-          $sql = @'
-          INSERT INTO tax_rates (tax_code, name_en, name_ar, rate, effective_from)
-          VALUES ('STD14', 'Standard 14%', 'ضريبة 14%', 0.14, DATE '2020-01-01')
-          ON CONFLICT (tax_code, effective_from) DO NOTHING;
-
-          INSERT INTO medicines (sku, name_en, name_ar, units_per_pack, selling_price, tax_rate_id)
-          SELECT 'SEED-' || g, 'Paracetamol ' || g, 'باراسيتامول ' || g, 20, 50 + g, t.id
-          FROM generate_series(1, 12) AS g
-          CROSS JOIN LATERAL (
-              SELECT id FROM tax_rates WHERE tax_code = 'STD14' ORDER BY effective_from DESC LIMIT 1
-          ) t
-          ON CONFLICT (sku) DO NOTHING;
-
-          INSERT INTO medicine_units (medicine_id, unit_name_en, unit_name_ar, conversion_to_base, is_base_unit, is_default_sale_unit)
-          SELECT m.id, 'Piece', 'قطعة', 1, TRUE, TRUE
-          FROM medicines m WHERE m.sku LIKE 'SEED-%'
-          ON CONFLICT DO NOTHING;
-
-          -- A real pack of 20. Without it every frame shows the unusual case - a pharmacy that
-          -- sells only loose pieces - and hides the one a cashier actually meets at the counter.
-          INSERT INTO medicine_units (medicine_id, unit_name_en, unit_name_ar, conversion_to_base, is_base_unit, is_default_sale_unit)
-          SELECT m.id, 'Box', 'علبة', 20, FALSE, FALSE
-          FROM medicines m WHERE m.sku LIKE 'SEED-%'
-          ON CONFLICT DO NOTHING;
-
-          -- One distributor code printed on two different items: the till has to list both and add neither.
-          INSERT INTO medicine_barcodes (id, medicine_id, barcode, barcode_type, source, is_primary)
-          SELECT gen_random_uuid(), m.id, '2000000000017', 'EAN13', 'TEST', FALSE
-          FROM medicines m WHERE m.sku IN ('SEED-1', 'SEED-2')
-          ON CONFLICT DO NOTHING;
-
-          INSERT INTO batches (medicine_id, batch_number, expiration_date, expiry_precision, effective_unit_cost, status)
-          SELECT m.id, 'SEED-1', DATE '2028-01-01', 'DAY', 10, 'ACTIVE'
-          FROM medicines m WHERE m.sku LIKE 'SEED-%'
-          ON CONFLICT DO NOTHING;
-
-          INSERT INTO stock_balances (branch_id, batch_id, on_hand, reserved)
-          SELECT (SELECT id FROM branches WHERE is_active ORDER BY name_en LIMIT 1), b.id, 100, 0
-          FROM batches b WHERE b.batch_number = 'SEED-1'
-          ON CONFLICT (branch_id, batch_id) DO NOTHING;
-
-          -- Two purchase orders, one approved and one part received: without them the orders screen is
-          -- photographed with no order at all, and nothing on it - the batch box included - is proved.
-          -- One batch that expires inside the ninety days the expiry screen reports on, so that screen
-          -- shows a row and its window, instead of three empty tables and a zero at the top.
-          INSERT INTO batches (medicine_id, batch_number, expiration_date, expiry_precision, effective_unit_cost, status)
-          SELECT m.id, 'SEED-NEAR', CURRENT_DATE + 21, 'DAY', 9, 'ACTIVE'
-          FROM medicines m WHERE m.sku = 'SEED-1'
-          ON CONFLICT DO NOTHING;
-
-          INSERT INTO stock_balances (branch_id, batch_id, on_hand, reserved)
-          SELECT (SELECT id FROM branches WHERE is_active ORDER BY name_en LIMIT 1), b.id, 40, 0
-          FROM batches b WHERE b.batch_number = 'SEED-NEAR'
-          ON CONFLICT (branch_id, batch_id) DO NOTHING;
-
-          INSERT INTO purchase_orders (id, order_number, supplier_id, branch_id, order_date, expected_date, status, created_by, created_at, updated_at)
-          SELECT gen_random_uuid(), 'PO-SEED-1',
-                 (SELECT id FROM suppliers WHERE is_active ORDER BY name LIMIT 1),
-                 (SELECT id FROM branches WHERE is_active ORDER BY name_en LIMIT 1),
-                 CURRENT_DATE, CURRENT_DATE + 2, 'APPROVED',
-                 (SELECT id FROM users ORDER BY created_at LIMIT 1),
-                 now(), now()
-          WHERE NOT EXISTS (SELECT 1 FROM purchase_orders WHERE order_number = 'PO-SEED-1');
-
-          INSERT INTO purchase_order_items (id, purchase_order_id, medicine_id, unit_id, quantity, unit_cost)
-          SELECT gen_random_uuid(), o.id, m.id,
-                 (SELECT u.id FROM medicine_units u WHERE u.medicine_id = m.id AND u.is_base_unit LIMIT 1),
-                 100, 10
-          FROM purchase_orders o
-          JOIN medicines m ON m.sku IN ('SEED-1', 'SEED-2')
-          WHERE o.order_number = 'PO-SEED-1'
-            AND NOT EXISTS (SELECT 1 FROM purchase_order_items i WHERE i.purchase_order_id = o.id AND i.medicine_id = m.id);
-
-          INSERT INTO purchase_orders (id, order_number, supplier_id, branch_id, order_date, expected_date, status, created_by, created_at, updated_at)
-          SELECT gen_random_uuid(), 'PO-SEED-2',
-                 (SELECT id FROM suppliers WHERE is_active ORDER BY name LIMIT 1),
-                 (SELECT id FROM branches WHERE is_active ORDER BY name_en LIMIT 1),
-                 CURRENT_DATE - 3, CURRENT_DATE - 1, 'PARTIALLY_RECEIVED',
-                 (SELECT id FROM users ORDER BY created_at LIMIT 1),
-                 now(), now()
-          WHERE NOT EXISTS (SELECT 1 FROM purchase_orders WHERE order_number = 'PO-SEED-2');
-
-          INSERT INTO purchase_order_items (id, purchase_order_id, medicine_id, unit_id, quantity, unit_cost)
-          SELECT gen_random_uuid(), o.id, m.id,
-                 (SELECT u.id FROM medicine_units u WHERE u.medicine_id = m.id AND u.is_base_unit LIMIT 1),
-                 200, 9.5
-          FROM purchase_orders o
-          JOIN medicines m ON m.sku IN ('SEED-1', 'SEED-2')
-          WHERE o.order_number = 'PO-SEED-2'
-            AND NOT EXISTS (SELECT 1 FROM purchase_order_items i WHERE i.purchase_order_id = o.id AND i.medicine_id = m.id);
-          '@
-          $sql | psql -h 127.0.0.1 -p 55432 -U postgres -d pms -v ON_ERROR_STOP=1
-          if ($LASTEXITCODE -ne 0) { throw "catalogue failed" }
+          psql -h 127.0.0.1 -p 55432 -U postgres -d pms -v ON_ERROR_STOP=1 -f database/seeds/capture_catalogue.sql
+          if ($LASTEXITCODE -ne 0) { throw "the capture catalogue failed" }
           psql -h 127.0.0.1 -p 55432 -U postgres -d pms -v ON_ERROR_STOP=1 -c "SELECT count(*) AS medicines FROM medicines"
           psql -h 127.0.0.1 -p 55432 -U postgres -d pms -v ON_ERROR_STOP=1 -c "SELECT count(*) AS balances FROM stock_balances"
-          psql -h 127.0.0.1 -p 55432 -U postgres -d pms -v ON_ERROR_STOP=1 -c "SELECT count(*) AS units FROM medicine_units"
-
-      # The till cannot open a shift without a register and a drawer, and the seeder creates neither.
-      # This is the same state a pharmacy sets up once when the terminal arrives.
-
-      - name: Give the branch a register and a drawer
-        timeout-minutes: 3
-        shell: pwsh
-        env:
-          PGPASSWORD: postgres
-        run: |
-          $sql = @'
-          INSERT INTO registers (branch_id, register_code, register_name)
-          SELECT b.id, 'POS-1', 'Main drawer'
-          FROM branches b
-          WHERE b.is_active
-          ORDER BY b.name_en
-          LIMIT 1
-          ON CONFLICT DO NOTHING;
-
-          INSERT INTO cash_containers (branch_id, register_id, container_type, name_en, name_ar)
-          SELECT r.branch_id, r.id, 'DRAWER', 'Main drawer', 'درج رئيسي'
-          FROM registers r
-          WHERE r.register_code = 'POS-1'
-            AND NOT EXISTS (SELECT 1 FROM cash_containers c WHERE c.register_id = r.id);
-          '@
-          $sql | psql -h 127.0.0.1 -p 55432 -U postgres -d pms -v ON_ERROR_STOP=1
-          if ($LASTEXITCODE -ne 0) { throw "register setup failed" }
-          psql -h 127.0.0.1 -p 55432 -U postgres -d pms -c "SELECT r.register_code, c.container_type FROM registers r LEFT JOIN cash_containers c ON c.register_id = r.id"
+          psql -h 127.0.0.1 -p 55432 -U postgres -d pms -v ON_ERROR_STOP=1 -c "SELECT m.sku, m.minimum_stock FROM medicines m WHERE m.minimum_stock > 0"
+          psql -h 127.0.0.1 -p 55432 -U postgres -d pms -v ON_ERROR_STOP=1 -c "SELECT count(*) AS register FROM registers"
 
       - name: Capture screenshots
         timeout-minutes: 8
         shell: pwsh
         env:
+          # This database was loaded from database/seeds/capture_catalogue.sql, so the shortage screens must
+          # have a shortage to show and the capture fails if they do not.
+          PMS_CAPTURE_CATALOGUE: '1'
           ConnectionStrings__Pms: Host=127.0.0.1;Port=55432;Database=pms;Username=postgres;Password=postgres
           Jwt__Key: ci-only-signing-key-0123456789abcdef0123456789
         run: |

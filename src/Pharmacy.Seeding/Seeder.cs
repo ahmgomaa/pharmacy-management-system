@@ -21,6 +21,65 @@ namespace Pharmacy.Seeding;
 /// </remarks>
 public static class Seeder
 {
+
+    /// <summary>
+    /// Every permission the installer seeds, in one place. The catalogue is what the installer writes and what
+    /// the tests check against, so adding a permission is one edit rather than an edit and a broken count.
+    /// </summary>
+    public static readonly (string Code, string Module, string Description)[] Catalog =
+    [
+        // Sales & POS
+        ("sales.view", "Sales", "View sales and invoice history"),
+        ("sales.create", "Sales", "Create and commit POS sales"),
+        ("sales.discount", "Sales", "Apply or request discounts above threshold"),
+        ("sales.refund", "Sales", "Process or request sales returns and refunds"),
+        ("sales.cancel", "Sales", "Reverse or cancel committed sales"),
+        ("sales.override_credit_limit", "Sales", "Override customer credit limit with reason"),
+        ("sales.refund_override_tender", "Sales", "Refund using a different tender than original sale"),
+        // Catalog & Pricing
+        ("medicines.view", "Catalog", "View medicines, prices, and equivalents"),
+        ("medicines.create", "Catalog", "Create medicines"),
+        ("medicines.edit", "Catalog", "Edit medicines, units, barcodes, and equivalents"),
+        ("medicines.change_price", "Catalog", "Change selling price with mandatory reason"),
+        // Inventory & Shortages
+        ("inventory.view", "Inventory", "View stock balances, expiry, and shortages"),
+        ("inventory.view_cost", "Inventory", "View purchase costs and margins"),
+        ("inventory.adjust", "Inventory", "Submit stock counts, shelf locations, and adjustments"),
+        ("inventory.approve_adjustment", "Inventory", "Approve stock counts and adjustments (SoD enforced)"),
+        // Purchasing
+        ("purchases.view", "Purchasing", "View suppliers, purchase orders, and receipts"),
+        ("purchases.create", "Purchasing", "Create suppliers, purchase orders, and returns"),
+        ("purchases.receive", "Purchasing", "Receive goods and post supplier invoices"),
+        ("purchases.approve", "Purchasing", "Approve purchase orders and purchase/expiry returns"),
+        ("purchases.edit", "Purchasing", "Edit a posted purchase invoice"),
+        // Customers
+        ("customers.view", "Customers", "View customer profiles"),
+        ("customers.manage", "Customers", "Create and update customers, credit limits, and PDPL consent"),
+        // Prescriptions & Clinical
+        ("prescriptions.view", "Clinical", "View prescriptions and 180-day medication history"),
+        ("prescriptions.manage", "Clinical", "Create and attach prescriptions"),
+        ("prescriptions.validate", "Clinical", "Validate prescriptions for dispensing"),
+        ("clinical.override_interaction", "Clinical", "Override blocked drug interactions with audit reason"),
+        ("clinical.view_controlled", "Clinical", "View MED-014 controlled-substance register"),
+        // Basic data
+        ("basicdata.view", "Basic data", "View companies, categories, shelves, doctors, couriers and payment accounts"),
+        ("basicdata.manage", "Basic data", "Create, update and deactivate companies, categories, shelves, doctors, couriers and payment accounts"),
+        // Finance & Approvals
+        ("finance.view", "Finance", "View cash containers, statements, and journal entries"),
+        ("finance.manage_payments", "Finance", "Record payments, allocations, and cash transfers"),
+        ("finance.manage_expenses", "Finance", "Record pharmacy expenses"),
+        ("finance.view_profit", "Finance", "View gross and operating profit reports"),
+        ("approvals.view", "Approvals", "View approval inbox"),
+        // Identity & Operations
+        ("users.manage", "Identity", "Create, update, disable users, and assign roles"),
+        ("settings.manage", "Identity", "Change system settings and run imports"),
+        ("backup.create", "Operations", "Run a database backup"),
+        ("backup.restore", "Operations", "Restore from a backup"),
+        ("audit.view", "Operations", "Read the append-only audit log"),
+        // R2 Owner Read-Only View
+        ("owner.view_summary", "Owner", "Read-only branch summary over HTTPS (R2)")
+    ];
+
     public static async Task<int> RunAsync(string[] args)
     {
     const string AdminUsername = "admin";
@@ -61,58 +120,8 @@ public static class Seeder
     var options = new DbContextOptionsBuilder<PmsDbContext>().UseNpgsql(connectionString).Options;
     await using var db = new PmsDbContext(options);
 
-    var catalog = new (string Code, string Module, string Description)[]
-    {
-        // Sales & POS
-        ("sales.view", "Sales", "View sales and invoice history"),
-        ("sales.create", "Sales", "Create and commit POS sales"),
-        ("sales.discount", "Sales", "Apply or request discounts above threshold"),
-        ("sales.refund", "Sales", "Process or request sales returns and refunds"),
-        ("sales.cancel", "Sales", "Reverse or cancel committed sales"),
-        ("sales.override_credit_limit", "Sales", "Override customer credit limit with reason"),
-        ("sales.refund_override_tender", "Sales", "Refund using a different tender than original sale"),
-        // Catalog & Pricing
-        ("medicines.view", "Catalog", "View medicines, prices, and equivalents"),
-        ("medicines.create", "Catalog", "Create medicines"),
-        ("medicines.edit", "Catalog", "Edit medicines, units, barcodes, and equivalents"),
-        ("medicines.change_price", "Catalog", "Change selling price with mandatory reason"),
-        // Inventory & Shortages
-        ("inventory.view", "Inventory", "View stock balances, expiry, and shortages"),
-        ("inventory.view_cost", "Inventory", "View purchase costs and margins"),
-        ("inventory.adjust", "Inventory", "Submit stock counts, shelf locations, and adjustments"),
-        ("inventory.approve_adjustment", "Inventory", "Approve stock counts and adjustments (SoD enforced)"),
-        // Purchasing
-        ("purchases.view", "Purchasing", "View suppliers, purchase orders, and receipts"),
-        ("purchases.create", "Purchasing", "Create suppliers, purchase orders, and returns"),
-        ("purchases.receive", "Purchasing", "Receive goods and post supplier invoices"),
-        ("purchases.approve", "Purchasing", "Approve purchase orders and purchase/expiry returns"),
-        // Customers
-        ("customers.view", "Customers", "View customer profiles"),
-        ("customers.manage", "Customers", "Create and update customers, credit limits, and PDPL consent"),
-        // Prescriptions & Clinical
-        ("prescriptions.view", "Clinical", "View prescriptions and 180-day medication history"),
-        ("prescriptions.manage", "Clinical", "Create and attach prescriptions"),
-        ("prescriptions.validate", "Clinical", "Validate prescriptions for dispensing"),
-        ("clinical.override_interaction", "Clinical", "Override blocked drug interactions with audit reason"),
-        ("clinical.view_controlled", "Clinical", "View MED-014 controlled-substance register"),
-        // Basic data
-        ("basicdata.view", "Basic data", "View companies, categories, shelves, doctors, couriers and payment accounts"),
-        ("basicdata.manage", "Basic data", "Create, update and deactivate companies, categories, shelves, doctors, couriers and payment accounts"),
-        // Finance & Approvals
-        ("finance.view", "Finance", "View cash containers, statements, and journal entries"),
-        ("finance.manage_payments", "Finance", "Record payments, allocations, and cash transfers"),
-        ("finance.manage_expenses", "Finance", "Record pharmacy expenses"),
-        ("finance.view_profit", "Finance", "View gross and operating profit reports"),
-        ("approvals.view", "Approvals", "View approval inbox"),
-        // Identity & Operations
-        ("users.manage", "Identity", "Create, update, disable users, and assign roles"),
-        ("settings.manage", "Identity", "Change system settings and run imports"),
-        ("backup.create", "Operations", "Run a database backup"),
-        ("backup.restore", "Operations", "Restore from a backup"),
-        ("audit.view", "Operations", "Read the append-only audit log"),
-        // R2 Owner Read-Only View
-        ("owner.view_summary", "Owner", "Read-only branch summary over HTTPS (R2)")
-    };
+    var catalog = Catalog;
+
 
     var roleGrants = new Dictionary<string, string[]>
     {
@@ -147,7 +156,7 @@ public static class Seeder
             "sales.override_credit_limit", "sales.refund_override_tender",
             "medicines.view", "medicines.create", "medicines.edit", "medicines.change_price",
             "inventory.view", "inventory.view_cost", "inventory.adjust", "inventory.approve_adjustment",
-            "purchases.view", "purchases.create", "purchases.receive", "purchases.approve",
+            "purchases.view", "purchases.create", "purchases.receive", "purchases.approve", "purchases.edit",
             "customers.view", "customers.manage",
             "prescriptions.view", "clinical.override_interaction", "clinical.view_controlled",
             "finance.view", "finance.manage_payments", "finance.manage_expenses", "finance.view_profit",

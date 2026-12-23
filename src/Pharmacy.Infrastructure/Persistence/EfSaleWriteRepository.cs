@@ -359,17 +359,21 @@ public sealed class EfSaleWriteRepository(PmsDbContext db) : ISaleWriteRepositor
 
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
 
+        // The invoice number is unique across the program, not only within a branch, so it is taken from the
+        // highest number any branch has printed this year, under a lock that keeps two tills from taking the
+        // same one. A per-branch counter printed INV-2026-000001 in two branches and the second was refused.
         var periodKey = CairoTime.Now.Year.ToString();
+        var invoicePrefix = "INV-" + periodKey + "-%";
+        var lockKey = "SALE-" + periodKey;
+
         await db.Database.ExecuteSqlInterpolatedAsync($"""
-            INSERT INTO number_sequences (document_type, branch_id, period_key, prefix, last_value)
-            VALUES ('SALE', {request.BranchId}, {periodKey}, 'INV-', 1)
-            ON CONFLICT (document_type, branch_id, period_key)
-            DO UPDATE SET last_value = number_sequences.last_value + 1
+            SELECT pg_advisory_xact_lock(hashtext({lockKey}))
             """, cancellationToken);
 
         var sequence = await db.Database.SqlQuery<long>($"""
-            SELECT last_value AS "Value" FROM number_sequences
-            WHERE document_type = 'SALE' AND branch_id = {request.BranchId} AND period_key = {periodKey}
+            SELECT (coalesce(max(nullif(regexp_replace(s.invoice_number, '^INV-[0-9][0-9][0-9][0-9]-', ''), '')::bigint), 0) + 1)::bigint AS "Value"
+            FROM sales s
+            WHERE s.invoice_number LIKE {invoicePrefix}
             """).SingleAsync(cancellationToken);
 
         var invoiceNumber = $"INV-{CairoTime.Now.Year}-{sequence:D6}";

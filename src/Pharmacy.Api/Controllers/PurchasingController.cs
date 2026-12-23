@@ -628,20 +628,20 @@ public sealed class PurchasingController(PmsDbContext db, ICurrentRequestContext
             FROM purchase_returns pr
             WHERE pr.branch_id = {branchId.Value}
               AND ({supplierId}::uuid IS NULL OR pr.supplier_id = {supplierId}::uuid)
-              AND ({from}::date IS NULL OR pr.created_at::date >= {from}::date)
-              AND ({to}::date IS NULL OR pr.created_at::date <= {to}::date)
+              AND ({from}::date IS NULL OR (pr.created_at AT TIME ZONE 'Africa/Cairo')::date >= {from}::date)
+              AND ({to}::date IS NULL OR (pr.created_at AT TIME ZONE 'Africa/Cairo')::date <= {to}::date)
             """).SingleAsync(cancellationToken);
 
         var rows = await db.Database.SqlQuery<SupplierReturnRow>($"""
             SELECT pr.id AS "Id", pr.return_number AS "Number", pr.return_type AS "ReturnType",
-                   pr.supplier_id AS "SupplierId", s.name AS "SupplierName", pr.created_at::date AS "ReturnDate",
+                   pr.supplier_id AS "SupplierId", s.name AS "SupplierName", (pr.created_at AT TIME ZONE 'Africa/Cairo')::date AS "ReturnDate",
                    pr.status AS "Status", pr.total_credit_amount AS "TotalCredit"
             FROM purchase_returns pr
             JOIN suppliers s ON s.id = pr.supplier_id
             WHERE pr.branch_id = {branchId.Value}
               AND ({supplierId}::uuid IS NULL OR pr.supplier_id = {supplierId}::uuid)
-              AND ({from}::date IS NULL OR pr.created_at::date >= {from}::date)
-              AND ({to}::date IS NULL OR pr.created_at::date <= {to}::date)
+              AND ({from}::date IS NULL OR (pr.created_at AT TIME ZONE 'Africa/Cairo')::date >= {from}::date)
+              AND ({to}::date IS NULL OR (pr.created_at AT TIME ZONE 'Africa/Cairo')::date <= {to}::date)
             ORDER BY pr.created_at DESC
             LIMIT {pageSize} OFFSET {skip}
             """).ToListAsync(cancellationToken);

@@ -385,6 +385,32 @@ function Get-PsqlValue {
     return "$($lines[-1])".Trim()
 }
 
+# What Windows and the engine said about the last attempt, in words the pharmacist can act on. A message
+# that only names a folder leaves them with nothing to do and us with nothing to read.
+function Get-StartFailureText {
+    $said = New-Object System.Collections.Generic.List[string]
+    $service = Get-Service -Name $ServiceName -ErrorAction SilentlyContinue
+    if ($service) {
+        $said.Add("the service $ServiceName is $($service.Status)")
+        $query = (& sc.exe queryex $ServiceName 2>&1 | Out-String)
+        foreach ($code in @('WIN32_EXIT_CODE', 'SERVICE_EXIT_CODE')) {
+            if ($query -match ($code + '\s*:\s*(\d+)')) {
+                $said.Add(("{0} {1}" -f $code.ToLower(), $Matches[1]))
+            }
+        }
+    }
+
+    $log = Join-Path $LogDirectory 'postgres.log'
+    if (Test-Path $log) {
+        $tail = @(Get-Content $log -Tail 12 -ErrorAction SilentlyContinue)
+        if ($tail.Count -gt 0) { $said.Add('the engine log says: ' + ($tail -join ' | ')) }
+    }
+
+    $detail = ($said -join '; ')
+    if (-not $detail) { $detail = "nothing was written to $LogDirectory" }
+    return $detail
+}
+
 function Wait-Postgres {
     $ready = Join-Path $script:PgBin 'pg_isready.exe'
     for ($attempt = 1; $attempt -le 30; $attempt++) {
@@ -564,21 +590,47 @@ function Ensure-Cluster {
         if ($service.Status -ne 'Running') {
             Write-Note "starting $ServiceName"
             try { Start-Service -Name $ServiceName -ErrorAction Stop; $started = $true }
-            catch { Write-Warn "the service did not start: $($_.Exception.Message)" }
+            catch { Write-Warn "the service did not report itself started: $($_.Exception.Message)" }
         }
         else { $started = $true }
     }
 
+    # A service that is on its way up and a service that failed look the same at the moment Start-Service
+    # throws. The engine is given the full minute to answer before anything else is decided, because
+    # concluding too early is what started a second server against a data directory the first one held.
     if (-not $started) {
+        Write-Note "waiting up to a minute for the engine on port $PostgresPort to answer"
+        if (Wait-Postgres) {
+            Write-Done 'the engine answered; the service is up'
+            $started = $true
+        }
+    }
+
+    if (-not $started) {
+        # Before a second server is started: is one already there? A live port or a lock file left by the
+        # service's own attempt means the fallback would fight it, and the fight is what hides the cause.
+        if (Test-PortListening $PostgresPort) {
+            Stop-WithError (("port {0} is already listening but the database there does not answer. " -f $PostgresPort) +
+                (Get-StartFailureText))
+        }
+
+        $pidFile = Join-Path $DataDirectory 'postmaster.pid'
+        if (Test-Path $pidFile) {
+            Write-Warn ("removing the lock file {0} left by the attempt that did not finish" -f $pidFile)
+            Remove-Item $pidFile -Force -ErrorAction SilentlyContinue
+        }
+
         $pgctl = Join-Path $script:PgBin 'pg_ctl.exe'
         Write-Note 'starting PostgreSQL directly'
         $started = Invoke-Native -Exe $pgctl -Arguments @(
             'start', '-D', $DataDirectory, '-l', (Join-Path $LogDirectory 'postgres.log'),
             '-o', "-p $PostgresPort", '-w')
-        if ($started.Code -ne 0) { Stop-WithError "PostgreSQL would not start. Its log is in $LogDirectory." }
+        if ($started.Code -ne 0) { Stop-WithError ("PostgreSQL would not start. " + (Get-StartFailureText)) }
     }
 
-    if (-not (Wait-Postgres)) { Stop-WithError "PostgreSQL did not answer on 127.0.0.1:$PostgresPort. Check the service $ServiceName and the log in $LogDirectory." }
+    if (-not (Wait-Postgres)) {
+        Stop-WithError (("PostgreSQL did not answer on 127.0.0.1:{0}. " -f $PostgresPort) + (Get-StartFailureText))
+    }
 
     $version = Get-PsqlValue -Sql 'select version()'
     Write-Done $version

@@ -109,7 +109,17 @@ public static class ModuleRegistry
             }));
         navigation.Register(new ScreenDefinition("purchases.supplierPayments", "menu.supplierPayments",
             () => new SupplierPaymentsView { DataContext = new SupplierPaymentsViewModel(apiClient, loc) }));
-        navigation.Register(new ScreenDefinition("inventory.shortages", "menu.shortages", () => new PlaceholderView()));
+        // The shortage list is the reorder tab of the orders screen, opened on that tab: the same suggestions,
+        // the same supplier grouping and the same editable quantities, so the menu never lands on a placeholder.
+        navigation.Register(new ScreenDefinition("inventory.shortages", "menu.shortages",
+            () => new OrdersView
+            {
+                DataContext = new OrdersViewModel(
+                    PurchasingGatewayFactory.Create(AppHost.Sessions, AppHost.Config.ApiBaseUrl,
+                        () => AppHost.Database.CreateContext(), AppHost.Session.BranchId),
+                    apiClient,
+                    loc) { OpenOnReorder = true }
+            }));
         navigation.Register(new ScreenDefinition("customers.master", "menu.customers",
             () => new CustomersView { DataContext = new CustomersViewModel(apiClient, loc, CatalogueGateway()) }));
 
@@ -173,6 +183,19 @@ public static class ModuleRegistry
         Pharmacy.Desktop.Core.Modules.BasicData.IBasicDataGateway BasicDataGateway() =>
             new Pharmacy.Desktop.Core.Data.InProcessBasicDataGateway(
                 () => AppHost.Database.CreateContext(), AppHost.Session);
+
+        // The purchase invoices: the list of what the pharmacy has been given, and the editor behind
+        // purchases.edit. It reads and writes the terminal's own database.
+        navigation.Register(new ScreenDefinition("purchases.invoices", "menu.purchaseInvoices",
+            () => new PurchaseInvoicesView
+            {
+                DataContext = new Pharmacy.Desktop.Core.Modules.Purchasing.PurchaseInvoicesViewModel(
+                    new Pharmacy.Desktop.Core.Data.PurchaseInvoiceGateway(
+                        () => new Pharmacy.Infrastructure.Persistence.EfPurchaseInvoiceRepository(AppHost.Database.CreateContext()),
+                        AppHost.Session),
+                    loc,
+                    AppHost.Session?.UserName)
+            }));
 
         navigation.Register(new ScreenDefinition("basicdata.companies", "menu.basicdata.companies",
             () => new CompaniesView { DataContext = new CompaniesViewModel(apiClient, loc) }));

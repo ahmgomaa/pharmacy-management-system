@@ -19,6 +19,7 @@ public static class InProcessPermissions
     public const string SalesDiscount = "sales.discount";
     public const string FinanceManagePayments = "finance.manage_payments";
     public const string MedicinesEdit = "medicines.edit";
+    public const string PurchasesEdit = "purchases.edit";
     public const string BasicDataView = "basicdata.view";
     public const string BasicDataManage = "basicdata.manage";
 
