@@ -118,6 +118,27 @@ public static class ScreenshotHarness
     }
 
     /// <summary>
+    /// Waits for the thing the frame is about to judge, instead of sleeping a fixed time and hoping. A fixed
+    /// sleep is a flake generator: 22-consumption-rates drew rows on one machine and nothing on another, and
+    /// the difference was how long a query took. The condition is what the frame needs; the timeout is long
+    /// enough for a slow runner and short enough that a real failure still fails, and it fails by name.
+    /// </summary>
+    private static async Task<bool> WaitForAsync(Func<bool> condition, int timeoutMs = 5000)
+    {
+        for (var waited = 0; waited < timeoutMs; waited += 50)
+        {
+            if (condition())
+            {
+                return true;
+            }
+
+            await Task.Delay(50);
+        }
+
+        return condition();
+    }
+
+    /// <summary>
     /// Runs one section of the capture so that a guard inside it fails that frame and not the run. A throw out
     /// of the capture body ends the method: the frame that failed is photographed and written down, and every
     /// screen after it is missing from the run - which reads as a shorter run rather than as a red one. Inside
@@ -1346,7 +1367,7 @@ public static class ScreenshotHarness
             {
                 await orders.LoadReorderAsync();
                 orders.SelectedTab = 4;
-                await Task.Delay(100);
+                await WaitForAsync(() => orders.ReorderGroups.Count > 0);
 
                 if (orders.ReorderGroups.Count == 0)
                 {
@@ -1380,7 +1401,7 @@ public static class ScreenshotHarness
             if (shortageNavigation.CurrentContent is OrdersView { DataContext: OrdersViewModel shortages })
             {
                 await shortages.LoadAsync();
-                await Task.Delay(100);
+                await WaitForAsync(() => shortages.SelectedTab == 4);
 
                 if (shortages.SelectedTab != 4)
                 {
@@ -1420,7 +1441,7 @@ public static class ScreenshotHarness
             {
                 var group = shortages.ReorderGroups[0];
                 group.Lines[0].Quantity = 150m;
-                await Task.Delay(100);
+                await WaitForAsync(() => group.ValueLabel == "EGP 1500.00");
 
                 if (group.ValueLabel != "EGP 1500.00")
                 {
@@ -2243,7 +2264,7 @@ public static class ScreenshotHarness
             case CompaniesView { DataContext: CompaniesViewModel companies }:
                 await companies.LoadAsync();
                 companies.Selected = companies.Rows.FirstOrDefault();
-                await Task.Delay(60);
+                await WaitForAsync(() => companies.Rows.Count > 0);
                 return companies.Rows.Count;
             case CategoriesView { DataContext: CategoriesViewModel categories }:
                 await categories.LoadAsync();
@@ -2256,7 +2277,7 @@ public static class ScreenshotHarness
             case DoctorsView { DataContext: DoctorsViewModel doctors }:
                 await doctors.LoadAsync();
                 doctors.Selected = doctors.Rows.FirstOrDefault();
-                await Task.Delay(60);
+                await WaitForAsync(() => doctors.Rows.Count > 0);
                 return doctors.Rows.Count;
             case CouriersView { DataContext: CouriersViewModel couriers }:
                 await couriers.LoadAsync();
