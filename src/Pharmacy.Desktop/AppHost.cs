@@ -75,10 +75,27 @@ public static class AppHost
             Config = new AppConfig { ApiBaseUrl = terminal.ApiBaseUrl };
         }
 
+        // On a copy that carries its own engine, the engine is the only source of the database address. The
+        // terminal's saved settings belong to an installed copy, and the compiled default points at a port
+        // nothing portable listens on, so neither may stand in for the engine's own port. A copy whose engine
+        // has not chosen a port yet says so, instead of dialling an address that cannot answer.
+        var address = databaseConnectionString;
+        if (string.IsNullOrWhiteSpace(address) && Engine is not null)
+        {
+            if (Engine.Settings.Port == 0)
+            {
+                throw new InvalidOperationException(
+                    "The engine has not chosen its port yet, so the screens have no database to open. " +
+                    "Start the engine before opening them.");
+            }
+
+            address = Engine.ConnectionString();
+        }
+
         Config = new AppConfig
         {
             ApiBaseUrl = Config.ApiBaseUrl,
-            DatabaseConnectionString = databaseConnectionString
+            DatabaseConnectionString = address
                 ?? Pharmacy.Desktop.Core.Data.DatabaseConnection.Resolve(
                     Environment.GetEnvironmentVariable("ConnectionStrings__Pms"), terminal.DatabaseConnectionString)
         };

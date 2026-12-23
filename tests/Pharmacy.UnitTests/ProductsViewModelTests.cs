@@ -292,6 +292,11 @@ public sealed class ProductsViewModelTests
             Guid branchId, CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<Pharmacy.Application.Abstractions.CatalogueBatch>>([]);
 
+        /// <summary>A reorder point saved against nothing: these tests do not touch a database.</summary>
+        public Task<Pharmacy.Application.Abstractions.MinimumStockResult> SetMinimumStockAsync(Guid productId,
+            decimal minimum, Guid userId, CancellationToken cancellationToken) =>
+            Task.FromResult(new Pharmacy.Application.Abstractions.MinimumStockResult(true, minimum, 1));
+
         /// <summary>No database in these tests: the screen is exercised against the fake client.</summary>
         public Task<IReadOnlyList<Pharmacy.Application.Abstractions.CatalogueConsumption>> GetConsumptionAsync(
             Guid branchId, string? term, int pageSize, CancellationToken cancellationToken) =>
