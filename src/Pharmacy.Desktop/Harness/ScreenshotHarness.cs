@@ -2222,6 +2222,15 @@ public static class ScreenshotHarness
             throw new InvalidOperationException(
                 "The till refused the sale after the OK. It says: " + (sale.StatusMessage ?? "(nothing)"));
         }
+
+        // The cart is the honest answer to whether anything was written: a sale that did not post leaves it
+        // where it was, and a proof that counts zero sales later says nothing about why.
+        if (sale.Cart.Count > 0)
+        {
+            throw new InvalidOperationException(
+                "The sale did not post; the cart is still there. The till says: " +
+                (sale.StatusMessage ?? "(nothing)"));
+        }
     }
 
 }
