@@ -719,6 +719,13 @@ public static class ScreenshotHarness
                 });
 
             backupProofShell.Dispose();
+
+            // The two backup launches exist to drive the button and nothing else. Carrying on through the rest
+            // of the capture writes sales on top of what the proof is counting: run 185 on main 8ffc158 read
+            // 5 sales before the backup, 19 after the sale the backup does not have, and 17 after the restore,
+            // because the restore launch traded twelve more times after restoring. That is 0be66cc's return,
+            // which was on work-setup and never reached main - the required-frames rule did, this did not.
+            return;
         }
 
         // A code two items share, scanned at the till: the till must list both and leave the cart empty.
@@ -1362,7 +1369,10 @@ public static class ScreenshotHarness
         productShellViewModel.Dispose();
 
         // The file this frame imports is written here. It used to name a file on one developer's machine, so
-        // the frame either read that file or threw, and in CI it threw.
+        // the frame either read that file or threw - and in CI it threw, which killed the capture at this
+        // point: 34 frames drawn where a complete run draws 78, and 14 server calls counted where the whole
+        // run counts 35. A frame that dies here does not just lose its own picture, it hides every screen
+        // after it from the burn-down list.
         var sampleImportFile = Path.Combine(directory, "import-sample.csv");
         File.WriteAllText(sampleImportFile,
             "code,name,form,price,pack\n" +
