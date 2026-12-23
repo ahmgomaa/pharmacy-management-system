@@ -274,8 +274,12 @@ public sealed class PrescriptionsViewModel : ObservableObject
         IsBusy = true;
         try
         {
-            var result = await _apiClient.GetControlledRegisterAsync(RegisterQuery, ParseDate(RegisterFromText),
-                ParseDate(RegisterToText), CancellationToken.None);
+            // The register is a legal record kept in the terminal's own table: the screen reads it there.
+            var result = _prescriptions is { } prescriptions
+                ? await prescriptions.GetRegisterAsync(RegisterQuery, ParseDate(RegisterFromText),
+                    ParseDate(RegisterToText), CancellationToken.None)
+                : await _apiClient.GetControlledRegisterAsync(RegisterQuery, ParseDate(RegisterFromText),
+                    ParseDate(RegisterToText), CancellationToken.None);
             Register.Clear();
 
             if (!result.IsSuccess || result.Value is null)

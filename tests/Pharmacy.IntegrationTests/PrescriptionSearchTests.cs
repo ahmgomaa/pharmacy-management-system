@@ -104,8 +104,16 @@ public sealed class PrescriptionSearchTests
         var branchId = await BranchIdAsync(db);
         var (id, number, _) = await PrescriptionAsync(db, branchId);
 
+        // Its own medicine, tagged per run: a fresh CI database has no active medicine to borrow, and a fixed
+        // sku collides with the same test's earlier row. This test failed on CI for the first reason.
+        var sku = "RXMED-" + Guid.NewGuid().ToString("N")[..8];
+        var nameEn = "Prescription pane item " + sku;
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO medicines (sku, name_en, name_ar, tax_rate_id, selling_price)
+            SELECT {sku}, {nameEn}, 'صنف', (SELECT id FROM tax_rates ORDER BY tax_code LIMIT 1), 10
+            """);
         var medicine = await db.Database.SqlQuery<MedicinePick>($"""
-            SELECT m.id AS "Id", m.name_en AS "NameEn" FROM medicines m WHERE m.is_active ORDER BY m.name_en LIMIT 1
+            SELECT m.id AS "Id", m.name_en AS "NameEn" FROM medicines m WHERE m.sku = {sku}
             """).SingleAsync();
 
         await db.Database.ExecuteSqlInterpolatedAsync($"""
@@ -129,6 +137,39 @@ public sealed class PrescriptionSearchTests
         Assert.Equal(medicine.Id, line.MedicineId);
         Assert.Equal(medicine.NameEn, line.MedicineName);
         Assert.Equal(10m, line.PrescribedQuantity);
+    }
+
+    [Fact]
+    public async Task The_controlled_register_is_read_from_the_terminal_and_asks_for_its_permission()
+    {
+        // The register is a legal record and the screen that shows it is where a pharmacist answers an
+        // inspection. It was a server read.
+        await using var db = NewContext();
+        var branchId = await BranchIdAsync(db);
+
+        var pharmacistId = Guid.NewGuid();
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO users (id, username, password_hash, full_name, is_active)
+            VALUES ({pharmacistId}, {"reg-" + Guid.NewGuid().ToString("N")[..8]}, 'x', 'Register Pharmacist', TRUE)
+            """);
+        await PermissionGrants.GrantAsync(db, pharmacistId, "clinical.view_controlled");
+
+        var allowed = new PrescriptionGateway(new DemoApiClient(), NewContext,
+            new SessionContext { UserId = pharmacistId, BranchId = branchId });
+        var read = await allowed.GetRegisterAsync(null, null, null, CancellationToken.None);
+        Assert.True(read.IsSuccess, read.Error?.Message);
+
+        var refusedId = Guid.NewGuid();
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO users (id, username, password_hash, full_name, is_active)
+            VALUES ({refusedId}, {"reg-" + Guid.NewGuid().ToString("N")[..8]}, 'x', 'No Register', TRUE)
+            """);
+        var refused = new PrescriptionGateway(new DemoApiClient(), NewContext,
+            new SessionContext { UserId = refusedId, BranchId = branchId });
+        var denied = await refused.GetRegisterAsync(null, null, null, CancellationToken.None);
+
+        Assert.False(denied.IsSuccess);
+        Assert.Equal(403, denied.StatusCode);
     }
 
     private sealed record MedicinePick(Guid Id, string NameEn);
