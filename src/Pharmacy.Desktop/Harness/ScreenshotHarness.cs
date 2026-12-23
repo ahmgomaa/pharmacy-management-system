@@ -953,6 +953,26 @@ public static class ScreenshotHarness
                 throw new InvalidOperationException(
                     "The shortage menu item did not open the orders screen, so it is still a placeholder.");
             }
+        }, keepOpen: true);
+
+        // The suggested quantity is a starting point he can change before it becomes an order, and the value
+        // beside the supplier has to follow it: a value left at the suggested figure is the number he would trust.
+        await RenderAsync(shortageWindow, 1280, 760, Path.Combine(directory, "21b-shortages-edited-en.png"), async () =>
+        {
+            if (shortageNavigation.CurrentContent is OrdersView { DataContext: OrdersViewModel shortages }
+                && shortages.ReorderGroups.Count > 0)
+            {
+                var group = shortages.ReorderGroups[0];
+                group.Lines[0].Quantity = 150m;
+                await Task.Delay(100);
+
+                if (group.ValueLabel != "EGP 1500.00")
+                {
+                    throw new InvalidOperationException(
+                        "Changing the suggested quantity to 150 at 10.00 each left the supplier's value reading "
+                        + group.ValueLabel + " instead of EGP 1500.00.");
+                }
+            }
         });
         shortageShell.Dispose();
 
