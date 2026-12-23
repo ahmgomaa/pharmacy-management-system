@@ -1241,6 +1241,8 @@ public static class ScreenshotHarness
                 Description = "Packaging bags and receipt rolls",
                 Amount = 35m
             };
+            ExpenseRowDto? posted = null;
+            postedEditor.Saved += (_, row) => posted = row;
             var postedDialog = new ExpenseDialog { DataContext = postedEditor };
             await RenderAsync(postedDialog, 520, 440, Path.Combine(directory, "18b-expense-posted-en.png"), async () =>
             {
@@ -1253,6 +1255,38 @@ public static class ScreenshotHarness
 
                 Console.WriteLine("expense posted: " + postedEditor.Description);
             });
+
+            // The frame that proves the posting: the expense the terminal wrote is in the grid the pharmacist
+            // reads. A dialog that closed cleanly proves only that nothing threw.
+            var postedNavigation = new NavigationService();
+            ModuleRegistry.Register(postedNavigation, apiClient, loc);
+            var postedShell = new ShellViewModel(AppConfig.FromEnvironment(), session, postedNavigation, loc,
+                new DemoApiClient());
+            var postedWindow = new ShellWindow { DataContext = postedShell };
+            await RenderAsync(postedWindow, 1280, 760, Path.Combine(directory, "18c-expense-in-the-list-en.png"),
+                async () =>
+                {
+                    postedNavigation.Select("finance.expenses");
+                    if (postedNavigation.CurrentContent is ExpensesView { DataContext: ExpensesViewModel expenses })
+                    {
+                        await expenses.LoadAsync();
+                        if (posted is null)
+                        {
+                            throw new InvalidOperationException(
+                                "18c-expense-in-the-list: the expense was posted but the dialog reported no row.");
+                        }
+
+                        if (!expenses.Expenses.Any(row => row.Id == posted.Id))
+                        {
+                            throw new InvalidOperationException(
+                                "18c-expense-in-the-list: the expense the terminal wrote is not in the grid. " +
+                                "The list holds " + expenses.Expenses.Count + " rows.");
+                        }
+                    }
+
+                    await Task.Delay(100);
+                });
+            postedShell.Dispose();
         }
         else
         {
