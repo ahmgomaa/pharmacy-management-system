@@ -471,6 +471,15 @@ public static class ScreenshotHarness
                     throw new InvalidOperationException(
                         "The save was refused but the screen said '" + sale.StatusMessage + "' instead of naming the change.");
                 }
+
+                // The band asks for the OK on a number, so the number in the band has to be the cart's. It read
+                // EGP 0.00 in the first version of this frame, because the labels were never raised again.
+                if (sale.ConfirmTotalLabel != sale.TotalLabel || sale.ConfirmChangeLabel != sale.ChangeLabel)
+                {
+                    throw new InvalidOperationException(
+                        "The confirm band reads " + sale.ConfirmTotalLabel + " / " + sale.ConfirmChangeLabel
+                        + " while the cart reads " + sale.TotalLabel + " / " + sale.ChangeLabel + ".");
+                }
             }
         }, keepOpen: true);
 
@@ -2065,7 +2074,17 @@ public static class ScreenshotHarness
                 window.UpdateLayout();
             }
 
-            RenderElement((FrameworkElement)window.Content, width, height, path, window.Background);
+            // A window with no content is a shell that never built, and the null reference it used to throw
+            // said nothing about which screen or why. Name it.
+            if (window.Content is not FrameworkElement content)
+            {
+                throw new InvalidOperationException(
+                    $"The {window.GetType().Name} behind {screen} had no content, so the shell never built: the " +
+                    $"window was {(window.IsLoaded ? "loaded" : "never loaded")} and its data context was " +
+                    $"{(window.DataContext is null ? "null" : window.DataContext.GetType().Name)}.");
+            }
+
+            RenderElement(content, width, height, path, window.Background);
             if (!keepOpen)
             {
                 window.Close();
