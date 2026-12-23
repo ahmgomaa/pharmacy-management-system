@@ -133,6 +133,44 @@ public sealed class SaleViewModel : ObservableObject
     /// <summary>The customer a credit sale is on; null until one is picked.</summary>
     public Guid? CustomerId { get; private set; }
 
+    /// <summary>
+    /// The customer search behind the name box. It reads the terminal's database, so the till can name the
+    /// customer a credit sale is on with no server - the box used to be free text that set no customer at all,
+    /// and a credit sale was refused for a customer the cashier could see on the screen.
+    /// </summary>
+    public CustomerPickerViewModel? CustomerPicker { get; private set; }
+
+    public void AttachCustomerPicker(CustomerPickerViewModel picker)
+    {
+        CustomerPicker = picker;
+        picker.RowsChanged += () =>
+        {
+            OnPropertyChanged(nameof(CustomerPicker));
+            OnPropertyChanged(nameof(HasCustomerMatches));
+        };
+    }
+
+    public bool HasCustomerMatches => CustomerPicker is { Rows.Count: > 0 };
+
+    /// <summary>Raised by the view after a search, because the rows are filled behind its back.</summary>
+    public void CustomerMatchesChanged()
+    {
+        OnPropertyChanged(nameof(CustomerPicker));
+        OnPropertyChanged(nameof(HasCustomerMatches));
+    }
+
+    /// <summary>Takes the customer the cashier picked from the matches under the name box.</summary>
+    public bool ApplyPickedCustomer(CustomerDto? customer)
+    {
+        if (customer is null)
+        {
+            return false;
+        }
+
+        ApplyCustomer(customer);
+        return true;
+    }
+
     /// <summary>The credit the picked customer has left: limit less what is outstanding.</summary>
     public decimal? CreditAvailable
     {

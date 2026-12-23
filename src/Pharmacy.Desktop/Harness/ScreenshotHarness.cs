@@ -662,10 +662,17 @@ public static class ScreenshotHarness
                     creditRow.Quantity = 1m;
                 }
 
-                var picker = new CustomerPickerViewModel(apiClient, loc) { SearchText = "Ahmed" };
+                // The customer search reads the terminal's database, which is the path the till takes with no
+                // server. It names the screen when nobody is found rather than photographing an empty sale.
+                var picker = new CustomerPickerViewModel(apiClient, loc,
+                    new Pharmacy.Desktop.Core.Data.CatalogueGateway(
+                        () => new Pharmacy.Infrastructure.Persistence.EfCatalogueRepository(AppHost.Database.CreateContext()),
+                        AppHost.Session)) { SearchText = "Ahmed" };
                 await picker.SearchAsync();
                 var pickedCustomer = picker.Rows.FirstOrDefault()
-                    ?? throw new InvalidOperationException("The customer search for Ahmed returned nobody.");
+                    ?? throw new InvalidOperationException(
+                        "The till's customer search found nobody for Ahmed in its own database: "
+                        + (picker.UnavailableReason ?? "no reason given"));
                 creditSale.ApplyCustomer(pickedCustomer);
 
                 // How many units it takes to pass the limit comes from the limit, not from a constant, so the

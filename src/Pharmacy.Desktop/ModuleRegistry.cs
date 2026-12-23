@@ -94,12 +94,23 @@ public static class ModuleRegistry
         navigation.Register(new ScreenDefinition("sales.pos", "menu.sales",
             () => new SaleView
             {
-                DataContext = new SaleViewModel(apiClient, loc, AppHost.Sessions.Current?.FullName ?? string.Empty,
-                    new Pharmacy.Desktop.Core.Data.SaleGateway(apiClient,
-                        () => new Pharmacy.Infrastructure.Persistence.EfSaleRepository(AppHost.Database.CreateContext()),
-                        AppHost.Session,
-                        () => new Pharmacy.Infrastructure.Persistence.EfSaleWriteRepository(AppHost.Database.CreateContext())))
+                DataContext = SaleScreen()
             }));
+        // The till: the sale gateway for the money, and a customer search that reads the terminal's database,
+        // because a credit sale has to name a customer and the cashier has to find one at the counter.
+        Pharmacy.Desktop.Core.Modules.Sales.SaleViewModel SaleScreen()
+        {
+            var till = new Pharmacy.Desktop.Core.Modules.Sales.SaleViewModel(apiClient, loc,
+                AppHost.Sessions.Current?.FullName ?? string.Empty,
+                new Pharmacy.Desktop.Core.Data.SaleGateway(apiClient,
+                    () => new Pharmacy.Infrastructure.Persistence.EfSaleRepository(AppHost.Database.CreateContext()),
+                    AppHost.Session,
+                    () => new Pharmacy.Infrastructure.Persistence.EfSaleWriteRepository(AppHost.Database.CreateContext())));
+            till.AttachCustomerPicker(new Pharmacy.Desktop.Core.Modules.Sales.CustomerPickerViewModel(apiClient, loc,
+                CatalogueGateway()));
+            return till;
+        }
+
         navigation.Register(new ScreenDefinition("sales.returns", "menu.returns",
             () => new ReturnView { DataContext = new ReturnViewModel(apiClient, loc, SalesReturnGateway()) }));
         navigation.Register(new ScreenDefinition("sales.returnsList", "menu.returnsList",
