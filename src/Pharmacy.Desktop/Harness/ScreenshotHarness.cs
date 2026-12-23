@@ -1796,6 +1796,96 @@ public static class ScreenshotHarness
             }
         });
         ordersShellViewModel.Dispose();
+
+        // The order the terminal raises, and the list it lands in. 12-orders is a picture of the screen; an
+        // order that was never written would look exactly the same, so the write is made here and the row it
+        // produced is looked for in the list the pharmacist reads.
+        var raisedOrderNavigation = new NavigationService();
+        ModuleRegistry.Register(raisedOrderNavigation, apiClient, loc);
+        var raisedOrderShell = new ShellViewModel(AppConfig.FromEnvironment(), session, raisedOrderNavigation, loc,
+            new DemoApiClient());
+        var raisedOrderWindow = new ShellWindow { DataContext = raisedOrderShell };
+        string? raisedOrderNumber = null;
+        await RenderAsync(raisedOrderWindow, 1280, 760,
+            Path.Combine(directory, "12b-purchase-order-raised-en.png"), async () =>
+            {
+                raisedOrderNavigation.Select("purchases.orders");
+                if (raisedOrderNavigation.CurrentContent is not OrdersView { DataContext: OrdersViewModel raised })
+                {
+                    throw new InvalidOperationException(
+                        "12b-purchase-order-raised: the purchases.orders screen did not open, so no order was raised.");
+                }
+
+                await raised.LoadAsync();
+                raised.SelectedTab = 0;
+                raised.SelectedNewSupplier = raised.Suppliers.FirstOrDefault()
+                    ?? throw new InvalidOperationException(
+                        "12b-purchase-order-raised: this terminal has no supplier, so an order has nobody to go to.");
+
+                // The screen's product search asks the server and this run has none, so the catalogue comes
+                // from the terminal's tables - the same tables the order is written into.
+                var orderCatalogue = new Pharmacy.Desktop.Core.Data.CatalogueGateway(
+                    () => new Pharmacy.Infrastructure.Persistence.EfCatalogueRepository(
+                        AppHost.Database.CreateContext()), AppHost.Session);
+                var orderProducts = await orderCatalogue.SearchProductsAsync(null, 5, CancellationToken.None);
+                if (orderProducts is not { Count: > 0 })
+                {
+                    throw new InvalidOperationException(
+                        "12b-purchase-order-raised: the catalogue answered nothing, so there is nothing to order.");
+                }
+
+                var orderedProduct = orderProducts[0];
+                raised.AddProduct(new Pharmacy.Desktop.Core.Infrastructure.MedicineDto(orderedProduct.Id,
+                    orderedProduct.Sku, orderedProduct.NameAr, orderedProduct.NameEn, orderedProduct.GenericName,
+                    orderedProduct.DosageForm, null, orderedProduct.UnitsPerPack, orderedProduct.SellingPrice,
+                    orderedProduct.RequiresRx, orderedProduct.ControlSchedule ?? string.Empty, orderedProduct.IsActive));
+                raised.NewOrderLines[0].Quantity = 12m;
+                raised.NewOrderLines[0].UnitCost = 5m;
+
+                if (!await raised.PostOrderAsync())
+                {
+                    throw new InvalidOperationException(
+                        "12b-purchase-order-raised: the order was not raised. The screen says: " +
+                        (raised.StatusMessage ?? "(nothing)"));
+                }
+
+                raisedOrderNumber = raised.SelectedOrder?.Number
+                    ?? throw new InvalidOperationException(
+                        "12b-purchase-order-raised: the screen accepted the order but names no order number.");
+                await Task.Delay(50);
+            });
+        raisedOrderShell.Dispose();
+
+        var orderListNavigation = new NavigationService();
+        ModuleRegistry.Register(orderListNavigation, apiClient, loc);
+        var orderListShell = new ShellViewModel(AppConfig.FromEnvironment(), session, orderListNavigation, loc,
+            new DemoApiClient());
+        var orderListWindow = new ShellWindow { DataContext = orderListShell };
+        await RenderAsync(orderListWindow, 1280, 760,
+            Path.Combine(directory, "12c-purchase-order-in-the-list-en.png"), async () =>
+            {
+                orderListNavigation.Select("purchases.orders");
+                if (orderListNavigation.CurrentContent is not OrdersView { DataContext: OrdersViewModel orderList })
+                {
+                    throw new InvalidOperationException(
+                        "12c-purchase-order-in-the-list: the purchases.orders screen did not open.");
+                }
+
+                await orderList.LoadAsync();
+                orderList.SelectedTab = 1;
+                var landed = orderList.Orders.FirstOrDefault(order => order.Number == raisedOrderNumber);
+                if (landed is null)
+                {
+                    throw new InvalidOperationException(
+                        "12c-purchase-order-in-the-list: the order the terminal wrote (" + raisedOrderNumber +
+                        ") is not in the list. The screen shows " + orderList.Orders.Count + " order(s).");
+                }
+
+                orderList.SelectedOrder = landed;
+                await orderList.LoadSelectedOrderAsync();
+                await Task.Delay(50);
+            });
+        orderListShell.Dispose();
         // The statement frame needs a customer, and the customers are rows in the terminal's own tables; a
         // copy with no database asks the server, as before.
         var statementCatalogue = new Pharmacy.Desktop.Core.Data.CatalogueGateway(

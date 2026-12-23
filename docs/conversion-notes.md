@@ -97,3 +97,27 @@ one is a defect waiting to be found again:
 `FakeExpenses` in the unit tests carries a journal, the correction arithmetic, `NO_OPEN_SHIFT` and a
 stored-row version guard, so a screen test can catch these again. It does not enforce the permission,
 the audit line, the category's account lookup or the per-branch number, and its doc comment says so.
+
+## What changed when the orders screen's write moved
+
+Raising a purchase order is now written in process, in `EfPurchaseOrderWriteRepository`, and the orders
+screen no longer falls back to a server for it. The rules came across from `PurchasingController.CreateOrder`
+unchanged: a signed-in user and a branch, the `purchases.create` permission asked of the roles table at the
+moment of the write, at least one line, a supplier that exists or the first active one, a positive quantity
+and a cost that is not negative on every line, and a product whose base unit exists. The order and its lines
+go in in one transaction, and an audit line records who raised it.
+
+An order moves nothing: no stock, no drawer, no journal entry. That is why it is safe to convert before the
+deliveries that follow it, and the integration test asserts the absence rather than taking it on trust - no
+journal entry carries the order's id and no delivery is booked against its number.
+
+Two behaviours differ from the controller, on purpose:
+
+1. **A terminal with no database refuses the order.** The controller's path needed a server; the screen now
+   says nothing was written instead of raising an order where this shop cannot read it.
+2. **The order date is the terminal's working date.** The controller wrote the default the column carries;
+   the in-process path writes `CairoTime.Today`, so an order raised after midnight at the counter lands on
+   the day the pharmacy is working, not the day the server happens to think it is.
+
+`FakePurchaseOrders` in the unit tests carries the same refusals and names what it does not enforce: the
+audit line and the per-branch order number.

@@ -5,12 +5,16 @@ using Pharmacy.Infrastructure.Persistence;
 namespace Pharmacy.Desktop.Core.Modules.Purchasing;
 
 /// <summary>
-/// The orders screen's adapter. Its reads come from the database in process; the writes - creating an
-/// order, posting a receipt or a supplier return - still go to the gateway this one wraps, because they
-/// move stock and money and have not been converted yet.
+/// The orders screen's adapter. Its reads come from the database in process, and so does raising an order.
+/// The writes that move stock and money - posting a receipt or a supplier return - still go to the gateway
+/// this one wraps, because they have not been converted yet; raising an order only commits the pharmacy to
+/// buy, so it is written in process and a terminal with no database refuses it rather than posting it to a
+/// server the shop cannot read.
 /// </summary>
 public sealed class PurchasingDbGateway(Func<PmsDbContext> contextFactory, Guid? branchId,
-    IPurchasingGateway fallback) : IPurchasingGateway
+    IPurchasingGateway fallback, Func<IPurchaseOrderWriteRepository>? writeRepositoryFactory = null,
+    Pharmacy.Desktop.Core.Data.SessionContext? session = null)
+    : IPurchasingGateway
 {
     public string? UnavailableReason { get; private set; }
 
@@ -70,8 +74,37 @@ public sealed class PurchasingDbGateway(Func<PmsDbContext> contextFactory, Guid?
         return ApiResult<PurchaseOrderDto>.Ok(order, 200);
     }
 
-    public Task<ApiResult<PurchaseOrderDto>> CreateOrderAsync(PurchaseOrderInput input, CancellationToken cancellationToken) =>
-        fallback.CreateOrderAsync(input, cancellationToken);
+    public async Task<ApiResult<PurchaseOrderDto>> CreateOrderAsync(PurchaseOrderInput input,
+        CancellationToken cancellationToken)
+    {
+        if (writeRepositoryFactory is null || branchId is not { } branch
+            || (session ?? Pharmacy.Desktop.Core.Data.SessionContext.Current).UserId is not { } userId)
+        {
+            return ApiResult<PurchaseOrderDto>.Fail(
+                new ApiErrorBody("NO_DATABASE",
+                    "This terminal has no database of its own, so the order was not raised. Nothing was written.",
+                    null), 503);
+        }
+
+        var repository = writeRepositoryFactory();
+        var result = await repository.CreateAsync(new PurchaseOrderWriteRequest(input.SupplierId, input.ExpectedDate,
+            input.Notes, input.Lines.Select(line => new PurchaseOrderWriteLine(line.ProductId, line.Quantity,
+                line.UnitCost)).ToList(), branch, userId), cancellationToken);
+
+        if (!result.Success || result.Order is not { } created)
+        {
+            return ApiResult<PurchaseOrderDto>.Fail(
+                new ApiErrorBody(result.ErrorCode, result.ErrorMessage, null), result.StatusCode);
+        }
+
+        // The lines come back as written: nothing has been received against them yet, so what is remaining is
+        // what was ordered.
+        var order = new PurchaseOrderDto(created.Id, created.Number, created.SupplierId, created.SupplierName,
+            created.OrderDate, created.ExpectedDate, created.Status, created.Notes, created.Total, 0m,
+            created.Lines.Select(line => new PurchaseOrderLineDto(Guid.Empty, line.ProductId, line.ProductName,
+                line.UnitId, line.Quantity, line.UnitCost, 0m, line.Quantity)).ToList());
+        return ApiResult<PurchaseOrderDto>.Ok(order, 200);
+    }
 
     public Task<ApiResult<PurchaseReceiptResultDto>> PostGoodsReceiptAsync(PurchaseReceiptInput input,
         CancellationToken cancellationToken) => fallback.PostGoodsReceiptAsync(input, cancellationToken);
