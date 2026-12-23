@@ -112,11 +112,27 @@ public static class ScreenshotHarness
     /// </summary>
     private static void CheckProofFrames(string directory)
     {
-        var required = new List<string> { "01-login-en.png", "04-sale-en.png", "21-shortages-en.png" };
-        var importFile = Environment.GetEnvironmentVariable("PMS_IMPORT_FILE");
-        if (!string.IsNullOrWhiteSpace(importFile) && File.Exists(importFile))
+        // A launch that was asked only to drive the backup button draws the backup frame and nothing else,
+        // so the door, the till and the shortages are not missing there: they were never its frames to take.
+        // Holding it to them failed a run whose backup was written and whose manifest was right.
+        var backupMode = Environment.GetEnvironmentVariable("PMS_BACKUP_MODE");
+        var backupLaunch = AppHost.Engine is not null && !string.IsNullOrWhiteSpace(backupMode);
+        var required = backupLaunch
+            ? new List<string>
+            {
+                string.Equals(backupMode, "restore", StringComparison.OrdinalIgnoreCase)
+                    ? "06b-backup-restored-en.png"
+                    : "06-backup-en.png"
+            }
+            : new List<string> { "01-login-en.png", "04-sale-en.png", "21-shortages-en.png" };
+
+        if (!backupLaunch)
         {
-            required.Add("03-import-en.png");
+            var importFile = Environment.GetEnvironmentVariable("PMS_IMPORT_FILE");
+            if (!string.IsNullOrWhiteSpace(importFile) && File.Exists(importFile))
+            {
+                required.Add("03-import-en.png");
+            }
         }
 
         foreach (var frame in required)
