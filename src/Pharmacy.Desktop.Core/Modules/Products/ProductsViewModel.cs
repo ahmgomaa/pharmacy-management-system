@@ -15,6 +15,7 @@ namespace Pharmacy.Desktop.Core.Modules.Products;
 public sealed class ProductsViewModel : ObservableObject
 {
     private readonly IApiClient _apiClient;
+    private readonly ProductGateway? _productGateway;
     private readonly Loc _loc;
     private string _searchText = string.Empty;
     private bool _sortByConsumption;
@@ -28,9 +29,11 @@ public sealed class ProductsViewModel : ObservableObject
 
     private readonly CatalogueGateway? _catalogue;
 
-    public ProductsViewModel(IApiClient apiClient, Loc loc, CatalogueGateway? catalogue = null)
+    public ProductsViewModel(IApiClient apiClient, Loc loc, CatalogueGateway? catalogue = null,
+        ProductGateway? productGateway = null)
     {
         _apiClient = apiClient;
+        _productGateway = productGateway;
         _loc = loc;
         _catalogue = catalogue;
 
@@ -502,7 +505,7 @@ public sealed class ProductsViewModel : ObservableObject
                 return;
             }
 
-            var editor = new ProductEditViewModel(_apiClient, _loc, result.Value);
+            var editor = new ProductEditViewModel(_apiClient, _loc, result.Value, _productGateway);
             editor.Saved += saved => { _ = LoadAsync(); };
             EditRequested?.Invoke(editor);
         }
