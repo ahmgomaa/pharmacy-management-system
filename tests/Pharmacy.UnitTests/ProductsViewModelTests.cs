@@ -276,6 +276,10 @@ public sealed class ProductsViewModelTests
     {
         public Task<string> NextProductCodeAsync(CancellationToken cancellationToken) => Task.FromResult(code);
 
+        public Task<Pharmacy.Application.Abstractions.MinimumStockResult> SetMinimumStockAsync(Guid productId,
+            decimal minimum, Guid userId, CancellationToken cancellationToken = default) =>
+            Task.FromResult(new Pharmacy.Application.Abstractions.MinimumStockResult(true, minimum, 1));
+
         public Task<IReadOnlyList<Pharmacy.Application.Abstractions.CustomerSummary>> SearchCustomersAsync(string? term,
             int limit, CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<Pharmacy.Application.Abstractions.CustomerSummary>>([]);

@@ -460,17 +460,17 @@ public static class ScreenshotHarness
         if (AppHost.Engine is not null && !string.IsNullOrWhiteSpace(backupMode))
         {
             var restoring = string.Equals(backupMode, "restore", StringComparison.OrdinalIgnoreCase);
-            var backupNavigation = new NavigationService();
-            ModuleRegistry.Register(backupNavigation, apiClient, loc);
-            var backupShell = new ShellViewModel(AppConfig.FromEnvironment(), session, backupNavigation, loc,
+            var backupProofNavigation = new NavigationService();
+            ModuleRegistry.Register(backupProofNavigation, apiClient, loc);
+            var backupProofShell = new ShellViewModel(AppConfig.FromEnvironment(), session, backupProofNavigation, loc,
                 new DemoApiClient());
-            var backupWindow = new ShellWindow { DataContext = backupShell };
+            var backupProofWindow = new ShellWindow { DataContext = backupProofShell };
 
-            await RenderAsync(backupWindow, 1280, 760,
+            await RenderAsync(backupProofWindow, 1280, 760,
                 Path.Combine(directory, restoring ? "06b-backup-restored-en.png" : "06-backup-en.png"), async () =>
                 {
-                    backupNavigation.Select("system.backup");
-                    if (backupNavigation.CurrentContent is not BackupView { DataContext: BackupViewModel backup })
+                    backupProofNavigation.Select("system.backup");
+                    if (backupProofNavigation.CurrentContent is not BackupView { DataContext: BackupViewModel backup })
                     {
                         throw new InvalidOperationException("The backup screen did not open from its menu item.");
                     }
@@ -519,7 +519,7 @@ public static class ScreenshotHarness
                     Console.WriteLine("backup written: " + path + " (" + newest.SizeLabel + ")");
                 });
 
-            backupShell.Dispose();
+            backupProofShell.Dispose();
         }
 
         // A code two items share, scanned at the till: the till must list both and leave the cart empty.
