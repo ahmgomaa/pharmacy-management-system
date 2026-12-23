@@ -84,11 +84,12 @@ public sealed class ProductImportViewModel : ObservableObject
         }
     }
 
-    public string ConfirmText => string.Format(
-        System.Globalization.CultureInfo.InvariantCulture,
-        _loc["import.confirm"], FileName,
-        Counts.Add.ToString("N0", CultureInfo.InvariantCulture),
-        Counts.Error.ToString("N0", CultureInfo.InvariantCulture));
+    public string ConfirmText => Counts.Add == 1
+        ? string.Format(CultureInfo.InvariantCulture, _loc["import.confirmOne"], FileName,
+            Counts.Error.ToString("N0", CultureInfo.InvariantCulture))
+        : string.Format(System.Globalization.CultureInfo.InvariantCulture, _loc["import.confirm"], FileName,
+            Counts.Add.ToString("N0", CultureInfo.InvariantCulture),
+            Counts.Error.ToString("N0", CultureInfo.InvariantCulture));
 
     public void AskImport() => IsConfirming = _preview is not null && Counts.Add > 0;
 
