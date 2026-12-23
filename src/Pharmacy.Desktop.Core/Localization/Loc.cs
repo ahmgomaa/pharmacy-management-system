@@ -757,7 +757,7 @@ public sealed class Loc : ObservableObject
         ["sale.shortBatch"] = ("الكمية على الرف أقل من العبوة كاملة. المتاح:", "The shelf holds less than a whole pack. Available:"),
         ["sale.noStock"] = ("لا يوجد رصيد متاح من هذا الصنف.", "This product has no sellable stock."),
         ["sale.noResults"] = ("لا توجد أصناف مطابقة.", "No products match this search."),
-        ["sale.cartChanged"] = ("الفاتورة اتغيرت بعد التأكيد — راجع الإجمالي واضغط موافق تاني.", "The sale changed since you confirmed it. Check the total and press OK again."),
+        ["sale.cartChanged"] = ("الفاتورة اتغيرت بعد التأكيد — راجع الإجمالي واضغط موافق تاني.", "The sale changed since you confirmed it. Press OK again."),
         ["sale.confirmed"] = ("تم تأكيد الإجمالي — اضغط F10 أو Esc للحفظ.", "Total confirmed - press F10 or Esc to save."),
         ["sale.confirmTitle"] = ("الإجمالي والباقي", "Total and change"),
         ["sale.confirmOk"] = ("موافق", "OK"),
