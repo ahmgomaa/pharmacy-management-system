@@ -14,6 +14,14 @@ public sealed class EfSaleWriteRepository(PmsDbContext db) : ISaleWriteRepositor
 
     public async Task<SaleWriteResult> CreateAsync(SaleWriteRequest request, CancellationToken cancellationToken = default)
     {
+        // Posting an invoice is a permission, not a screen: the till can hide the button, but a caller that
+        // reaches this method directly still has to hold sales.create, and the roles table is asked here.
+        if (!await InProcessPermissions.HasAsync(db, request.UserId, InProcessPermissions.SalesCreate,
+                cancellationToken))
+        {
+            return SaleWriteResult.Fail("FORBIDDEN", "Posting a sale needs the sales.create permission.");
+        }
+
         if (request.Lines.Count == 0)
         {
             return SaleWriteResult.Fail("INVALID_REQUEST", "A sale needs at least one line.");
