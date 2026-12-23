@@ -200,14 +200,24 @@ public sealed class ReceivingWriteRepositoryTests(ApiFactory factory) : IClassFi
         // The permission comes first, so the test grants it and then tests the validation behind it.
         await PermissionGrants.GrantAsync(db, userId, "purchases.receive");
 
-        var receiptsBefore = await db.Database.SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM goods_receipts").SingleAsync();
+        // Counted for this test's own product, not the table: another class posting a receipt at the same time
+        // moves the table's count without this write having written anything.
+        var receiptsBefore = await db.Database.SqlQuery<int>($"""
+            SELECT count(*)::int AS "Value" FROM goods_receipt_items i
+            JOIN goods_receipts r ON r.id = i.goods_receipt_id
+            WHERE i.medicine_id = {productId}
+            """).SingleAsync();
 
         var result = await repository.PostAsync(new GoodsReceiptWriteRequest(branchId, userId, null,
             [new GoodsReceiptWriteLine(productId, "  ", new DateOnly(2030, 1, 1), 4m, 5m)]));
 
         Assert.False(result.Success);
         Assert.Equal("INVALID_REQUEST", result.ErrorCode);
-        Assert.Equal(receiptsBefore, await db.Database.SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM goods_receipts").SingleAsync());
+        Assert.Equal(receiptsBefore, await db.Database.SqlQuery<int>($"""
+            SELECT count(*)::int AS "Value" FROM goods_receipt_items i
+            JOIN goods_receipts r ON r.id = i.goods_receipt_id
+            WHERE i.medicine_id = {productId}
+            """).SingleAsync());
     }
 
     /// <summary>

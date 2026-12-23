@@ -117,6 +117,15 @@ public sealed class ReportsGatewayTests(ApiFactory factory) : IClassFixture<ApiF
         var session = new SessionContext { UserId = userId, BranchId = branchId };
         var gateway = new AdminGateway(new DemoApiClient(), NewContext, session);
 
+        // The counts are the tables' own, not a page of somebody else's answer. Read before and after the
+        // gateway: another test class writes users while this one runs, so an equality against a single read
+        // goes red on a tree nobody touched. The range says the same thing without depending on their timing.
+        var usersBefore = await db.Database.SqlQuery<int>(
+            $"SELECT count(*)::int AS \"Value\" FROM users WHERE deleted_at IS NULL").SingleAsync();
+        var rolesBefore = await db.Database.SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM roles").SingleAsync();
+        var settingsBefore = await db.Database.SqlQuery<int>(
+            $"SELECT count(*)::int AS \"Value\" FROM system_settings").SingleAsync();
+
         var users = await gateway.GetUsersAsync(null, 1, 25, CancellationToken.None);
         var roles = await gateway.GetRolesAsync(CancellationToken.None);
         var settings = await gateway.GetSettingsAsync(CancellationToken.None);
@@ -125,16 +134,15 @@ public sealed class ReportsGatewayTests(ApiFactory factory) : IClassFixture<ApiF
         Assert.True(roles.IsSuccess, roles.Error?.Message);
         Assert.True(settings.IsSuccess, settings.Error?.Message);
 
-        // The counts are the tables' own, not a page of somebody else's answer.
-        var liveUsers = await db.Database.SqlQuery<int>(
+        var usersAfter = await db.Database.SqlQuery<int>(
             $"SELECT count(*)::int AS \"Value\" FROM users WHERE deleted_at IS NULL").SingleAsync();
-        var roleCount = await db.Database.SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM roles").SingleAsync();
-        var settingCount = await db.Database.SqlQuery<int>(
+        var rolesAfter = await db.Database.SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM roles").SingleAsync();
+        var settingsAfter = await db.Database.SqlQuery<int>(
             $"SELECT count(*)::int AS \"Value\" FROM system_settings").SingleAsync();
 
-        Assert.Equal(liveUsers, users.Value!.TotalCount);
-        Assert.Equal(roleCount, roles.Value!.Roles.Count);
-        Assert.Equal(settingCount, settings.Value!.Count);
+        Assert.InRange(users.Value!.TotalCount, usersBefore, usersAfter);
+        Assert.InRange(roles.Value!.Roles.Count, rolesBefore, rolesAfter);
+        Assert.InRange(settings.Value!.Count, settingsBefore, settingsAfter);
 
         // A signed-in account with neither permission is refused both lists, and told which one it lacks.
         var refusedId = await NewUserAsync(db);
