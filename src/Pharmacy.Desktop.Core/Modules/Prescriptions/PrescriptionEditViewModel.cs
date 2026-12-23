@@ -28,10 +28,17 @@ public sealed class PrescriptionEditViewModel : ObservableObject
     private bool _isPatientFixed;
     private Guid? _fixedCustomerId;
 
-    public PrescriptionEditViewModel(IApiClient apiClient, Loc loc)
+    private readonly Pharmacy.Desktop.Core.Data.PrescriptionGateway? _prescriptions;
+    private readonly Pharmacy.Desktop.Core.Data.CatalogueGateway? _catalogue;
+
+    public PrescriptionEditViewModel(IApiClient apiClient, Loc loc,
+        Pharmacy.Desktop.Core.Data.PrescriptionGateway? prescriptions = null,
+        Pharmacy.Desktop.Core.Data.CatalogueGateway? catalogue = null)
     {
         _apiClient = apiClient;
         _loc = loc;
+        _prescriptions = prescriptions;
+        _catalogue = catalogue;
 
         Customers = new ObservableCollection<CustomerDto>();
         Items = new ObservableCollection<PrescriptionLineEdit>();
@@ -174,7 +181,21 @@ public sealed class PrescriptionEditViewModel : ObservableObject
 
     public async Task SearchCustomersAsync()
     {
-        var result = await _apiClient.GetCustomersAsync(CustomerQuery, CancellationToken.None);
+        // The terminal's own customers first: this dialog has to work with no server.
+        ApiResult<IReadOnlyList<CustomerDto>> result;
+        if (_catalogue is { } catalogue
+            && await catalogue.SearchCustomersAsync(CustomerQuery, 50, CancellationToken.None) is { } found)
+        {
+            result = ApiResult<IReadOnlyList<CustomerDto>>.Ok(found
+                .Select(row => new CustomerDto(row.Id, row.CustomerCode, row.FullName, row.Phone, row.Address,
+                    row.CreditLimit, row.IsActive, row.RowVersion))
+                .ToList(), 200);
+        }
+        else
+        {
+            result = await _apiClient.GetCustomersAsync(CustomerQuery, CancellationToken.None);
+        }
+
         Customers.Clear();
         if (!result.IsSuccess || result.Value is null)
         {
@@ -197,15 +218,42 @@ public sealed class PrescriptionEditViewModel : ObservableObject
             return;
         }
 
-        var page = await _apiClient.GetPageAsync(term, 1, 5, CancellationToken.None);
-        var medicine = page.IsSuccess ? page.Value?.Items.FirstOrDefault() : null;
-        if (medicine is null)
+        var local = _catalogue is { } catalogue
+            ? await catalogue.SearchProductsAsync(term, 5, CancellationToken.None)
+            : null;
+
+        Guid? medicineId;
+        string? sku, nameAr, nameEn, controlled;
+        bool requiresRx;
+        if (local is not null)
+        {
+            var first = local.FirstOrDefault();
+            medicineId = first?.Id;
+            sku = first?.Sku;
+            nameAr = first?.NameAr;
+            nameEn = first?.NameEn;
+            controlled = first?.ControlSchedule;
+            requiresRx = first?.RequiresRx ?? false;
+        }
+        else
+        {
+            var page = await _apiClient.GetPageAsync(term, 1, 5, CancellationToken.None);
+            var medicine = page.IsSuccess ? page.Value?.Items.FirstOrDefault() : null;
+            medicineId = medicine?.Id;
+            sku = medicine?.Sku;
+            nameAr = medicine?.NameAr;
+            nameEn = medicine?.NameEn;
+            controlled = medicine?.ControlledClass;
+            requiresRx = medicine?.PrescriptionRequired ?? false;
+        }
+
+        if (medicineId is not { } foundId)
         {
             StatusMessage = _loc["prescription.medicineNotFound"];
             return;
         }
 
-        var existing = Items.FirstOrDefault(line => line.MedicineId == medicine.Id);
+        var existing = Items.FirstOrDefault(line => line.MedicineId == foundId);
         if (existing is not null)
         {
             existing.Quantity += 1;
@@ -216,8 +264,8 @@ public sealed class PrescriptionEditViewModel : ObservableObject
             return;
         }
 
-        Items.Add(new PrescriptionLineEdit(medicine.Id, medicine.Sku, medicine.NameAr, medicine.NameEn,
-            medicine.ControlledClass, medicine.PrescriptionRequired));
+        Items.Add(new PrescriptionLineEdit(foundId, sku ?? string.Empty, nameAr ?? string.Empty,
+            nameEn ?? string.Empty, controlled ?? "NONE", requiresRx));
         SelectedLine = Items[^1];
         MedicineQuery = string.Empty;
         StatusMessage = null;
@@ -304,7 +352,10 @@ public sealed class PrescriptionEditViewModel : ObservableObject
             Items.Select(line => new PrescriptionItemWrite(line.MedicineId, line.Quantity, Blank(line.Instructions),
                 Blank(line.Dose), Blank(line.Frequency), Blank(line.Duration))).ToList());
 
-        var result = await _apiClient.CreatePrescriptionAsync(write, CancellationToken.None);
+        // The prescription is written into the terminal's own tables when there is a database to write to.
+        var result = _prescriptions is { } prescriptions
+            ? AsWriteResult(await prescriptions.CreateAsync(write, CancellationToken.None))
+            : await _apiClient.CreatePrescriptionAsync(write, CancellationToken.None);
         if (!result.IsSuccess || result.Value is null)
         {
             StatusMessage = DescribeError(result.Error);
@@ -316,6 +367,11 @@ public sealed class PrescriptionEditViewModel : ObservableObject
         Saved?.Invoke(result.Value);
         return true;
     }
+
+    private static ApiResult<PrescriptionDto> AsWriteResult(ApiResult<PrescriptionDetailDto> detail) =>
+        detail.IsSuccess && detail.Value is { } written
+            ? ApiResult<PrescriptionDto>.Ok(written.Header, detail.StatusCode)
+            : ApiResult<PrescriptionDto>.Fail(detail.Error!, detail.StatusCode);
 
     public void Cancel() => Cancelled?.Invoke();
 

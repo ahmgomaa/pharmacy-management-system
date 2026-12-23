@@ -28,13 +28,16 @@ public sealed class PrescriptionsViewModel : ObservableObject
     private Guid? _itemsFor;
 
     private readonly Pharmacy.Desktop.Core.Data.PrescriptionGateway? _prescriptions;
+    private readonly Pharmacy.Desktop.Core.Data.CatalogueGateway? _catalogue;
 
     public PrescriptionsViewModel(IApiClient apiClient, Loc loc,
-        Pharmacy.Desktop.Core.Data.PrescriptionGateway? prescriptions = null)
+        Pharmacy.Desktop.Core.Data.PrescriptionGateway? prescriptions = null,
+        Pharmacy.Desktop.Core.Data.CatalogueGateway? catalogue = null)
     {
         _apiClient = apiClient;
         _loc = loc;
         _prescriptions = prescriptions;
+        _catalogue = catalogue;
 
         Prescriptions = new ObservableCollection<PrescriptionDto>();
         Items = new ObservableCollection<PrescriptionItemDto>();
@@ -304,7 +307,8 @@ public sealed class PrescriptionsViewModel : ObservableObject
 
     public void NewPrescription()
     {
-        var editor = new PrescriptionEditViewModel(_apiClient, _loc);
+        // The dialog writes into the terminal's tables: a prescription that can only be read is half a screen.
+        var editor = new PrescriptionEditViewModel(_apiClient, _loc, _prescriptions, _catalogue);
         editor.Saved += saved =>
         {
             StatusMessage = _loc["prescription.savedNumber"] + " " + saved.PrescriptionNumber;

@@ -46,6 +46,26 @@ public sealed class ShiftGateway(
             : ApiResult<ShiftDetailDto>.Ok(Map(shift), 200);
     }
 
+    /// <summary>The last closed shift, whose counted drawer is the float the next one opens with.</summary>
+    public async Task<ShiftDetailDto?> GetLastClosedAsync(CancellationToken cancellationToken)
+    {
+        if (await OpenAsync(cancellationToken) is not { } repository || session.BranchId is not { } branchId)
+        {
+            return null;
+        }
+
+        try
+        {
+            var shift = await repository.GetLastClosedAsync(branchId, session.RegisterId, cancellationToken);
+            return shift is null ? null : Map(shift);
+        }
+        catch (Exception exception)
+        {
+            UnavailableReason = exception.GetBaseException().Message;
+            return null;
+        }
+    }
+
     public async Task<ApiResult<ShiftDetailDto>> OpenShiftDetailAsync(decimal openingAmount,
         CancellationToken cancellationToken)
     {

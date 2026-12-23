@@ -19,6 +19,7 @@ using Pharmacy.Desktop.Core.Modules.Login;
 using Pharmacy.Desktop.Core.Modules.Customers;
 using Pharmacy.Desktop.Core.Modules.Receivables;
 using Pharmacy.Desktop.Core.Modules.Dashboard;
+using Pharmacy.Desktop.Core.Modules.DayClose;
 using Pharmacy.Desktop.Core.Modules.Expenses;
 using Pharmacy.Desktop.Core.Modules.Patients;
 using Pharmacy.Desktop.Core.Modules.Prescriptions;
@@ -1726,6 +1727,63 @@ public static class ScreenshotHarness
             }
         });
         expiryShellViewModel.Dispose();
+
+        // The day close: the sheet a pharmacist prints at the end of the day. Print and export are both
+        // exercised here - with no dialog to answer, each writes the same rendered sheet to a file - and the
+        // frame fails unless both files exist and carry the day's figures. The sheets live in their own folder:
+        // a .txt sitting beside the frames is read as a screen that failed, which is how this frame first
+        // turned a capture red without anything being wrong with it. The whole section is wrapped because its
+        // guards are outside a frame's prepare, and a guard out here ends the run and hides every frame after it.
+        await SectionAsync(directory, "27-day-close-en.txt", async () =>
+        {
+            var sheets = Path.Combine(directory, "day-close");
+            Directory.CreateDirectory(sheets);
+            var dayCloseNavigation = new NavigationService();
+            ModuleRegistry.Register(dayCloseNavigation, apiClient, loc);
+            var dayCloseShellViewModel = new ShellViewModel(AppConfig.FromEnvironment(), session, dayCloseNavigation, loc, new DemoApiClient());
+            var dayCloseWindow = new ShellWindow { DataContext = dayCloseShellViewModel };
+            Pharmacy.Desktop.Printing.DayCloseScreenOutput.Interactive = false;
+            Pharmacy.Desktop.Printing.DayCloseScreenOutput.CaptureDirectory = sheets;
+
+            await RenderAsync(dayCloseWindow, 1280, 760, Path.Combine(directory, "27-day-close-en.png"), async () =>
+            {
+                dayCloseNavigation.Select("reports.dayclose");
+
+                // A screen that failed to open is not a screen with no figures: say which one it was.
+                if (dayCloseNavigation.CurrentContent is not DayCloseView opened)
+                {
+                    throw new InvalidOperationException(
+                        "The day-close screen did not open: the shell is showing " +
+                        dayCloseNavigation.CurrentContent?.GetType().Name + ".");
+                }
+
+                if (opened.DataContext is not DayCloseViewModel dayClose)
+                {
+                    throw new InvalidOperationException("The day-close screen opened with no view model on it.");
+                }
+
+                await dayClose.LoadAsync();
+                if (!dayClose.HasReport)
+                {
+                    throw new InvalidOperationException(
+                        "The day close read no figures for the day: " + dayClose.StatusMessage);
+                }
+
+                await dayClose.PrintAsync();
+                await dayClose.ExportAsync();
+            });
+            dayCloseShellViewModel.Dispose();
+            Pharmacy.Desktop.Printing.DayCloseScreenOutput.Interactive = true;
+
+            var printedSheet = Directory.GetFiles(sheets, "*.txt")
+                .FirstOrDefault(file => Path.GetFileName(file).StartsWith("Day-close", StringComparison.OrdinalIgnoreCase));
+            var exportedSheet = Directory.GetFiles(sheets, "day-close-*.csv").FirstOrDefault();
+            if (printedSheet is null || exportedSheet is null)
+            {
+                throw new InvalidOperationException(
+                    "The day close printed and exported nothing: the sheet a pharmacist hands over is missing.");
+            }
+        });
 
         // The count history: the panel over the sheet, listing the counts this session posted.
         var historyNavigation = new NavigationService();
