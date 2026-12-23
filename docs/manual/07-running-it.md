@@ -96,13 +96,14 @@ rest:
 - a second launch finds the engine answering and reuses it; a launch after a crash removes a stale
   `postmaster.pid` only after `pg_ctl status` says nothing is running there.
 
-Backup in this shape is "close the program and copy the `data` folder": the `pg_dump` screen is not
-available without the API.
+Backup in this shape is the program's own Backup screen: `pg_dump` through the engine beside it, a manifest
+with the SHA-256, and the last N copies kept. Point the backup folder at a USB flash drive rather than the
+disk the data sits on, rotate a second drive and keep it at home, and the portable guide's section 7 has the steps.
 
 `windows-portable.yml` is the proof, and it is the most demanding workflow in the repository: first run,
 import, sale, engine gone on close, second launch reusing the engine, a kill in the middle of a sale, a
-launch after the kill, then a backup-and-restore of the data folder that must lose the sale made after
-the copy and still open the program.
+launch after the kill, then the Backup button taking a dump and its restore, which must lose the sale made
+after it and still open the program.
 
 ## 7.3 The single exe
 
