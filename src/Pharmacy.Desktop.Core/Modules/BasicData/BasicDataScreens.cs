@@ -675,6 +675,14 @@ public sealed class PaymentAccountsViewModel : MasterListViewModel<PaymentAccoun
 
     public string WalletCountLabel => WalletCount.ToString();
 
+    protected override void NotifyExtraTotals()
+    {
+        OnPropertyChanged(nameof(BankCount));
+        OnPropertyChanged(nameof(WalletCount));
+        OnPropertyChanged(nameof(BankCountLabel));
+        OnPropertyChanged(nameof(WalletCountLabel));
+    }
+
     protected override async Task<ApiResult<IReadOnlyList<PaymentAccountRow>>> FetchAsync(string? query,
         CancellationToken cancellationToken)
     {

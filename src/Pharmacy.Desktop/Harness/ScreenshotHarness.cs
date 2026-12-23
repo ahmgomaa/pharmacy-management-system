@@ -52,6 +52,42 @@ public static class ScreenshotHarness
     /// Screens that failed to render. A sidecar is written beside the picture when a screen throws, and
     /// the run must not pass on it: a blank frame with a green job is how the till went unnoticed.
     /// </summary>
+    /// <summary>
+    /// The least number of rows the seed puts in a frame. Declared here, beside nothing else, so the rule is
+    /// one rule: a frame that shows rows says how many it is showing, and a run that draws fewer fails with the
+    /// frame's name. Without this a frame passes with an empty grid and reads like a working screen - which is
+    /// how six basic-data frames stayed green while showing nothing at all.
+    /// </summary>
+    private static readonly Dictionary<string, int> RowFloor = new(StringComparer.Ordinal)
+    {
+        // The counts are the ones database/seeds/capture_catalogue.sql puts in manufacturers, categories,
+        // storage_locations, doctors, couriers and payment_accounts. Declared from the seed, not from a run.
+        ["18-companies-en.png"] = 3,
+        ["19-categories-en.png"] = 3,
+        ["20-shelves-en.png"] = 3,
+        ["21-doctors-en.png"] = 2,
+        ["22-couriers-en.png"] = 2,
+        ["23-banks-en.png"] = 2
+    };
+
+    /// <summary>
+    /// Checks a frame against the count declared for it. A frame that declares nothing is not checked here;
+    /// the audit of which frames still declare nothing is the work, and this is the shape it is done in.
+    /// </summary>
+    private static void AssertRowFloor(string file, string screen, int actual)
+    {
+        if (!RowFloor.TryGetValue(file, out var floor))
+        {
+            return;
+        }
+
+        if (actual < floor)
+        {
+            throw new InvalidOperationException(
+                $"{file}: {screen} shows {actual} row(s); the catalogue puts at least {floor} there.");
+        }
+    }
+
     public static int Failures { get; private set; }
 
     /// <summary>
@@ -1948,7 +1984,8 @@ public static class ScreenshotHarness
             await RenderAsync(basicWindow, 1280, 760, Path.Combine(directory, file), async () =>
             {
                 basicNavigation.Select(screenId);
-                await LoadBasicDataAsync(basicNavigation.CurrentContent);
+                var rows = await LoadBasicDataAsync(basicNavigation.CurrentContent);
+                AssertRowFloor(file, screenId, rows);
                 await Task.Delay(100);
             });
             basicShell.Dispose();
@@ -1967,7 +2004,7 @@ public static class ScreenshotHarness
                          "basicdata.accounts" })
             {
                 stripNavigation.Select(screenId);
-                await LoadBasicDataAsync(stripNavigation.CurrentContent);
+                _ = await LoadBasicDataAsync(stripNavigation.CurrentContent);
             }
 
             stripNavigation.Select("basicdata.couriers");
@@ -2192,7 +2229,7 @@ public static class ScreenshotHarness
         }
     }
 
-    private static async Task LoadBasicDataAsync(object? content)
+    private static async Task<int> LoadBasicDataAsync(object? content)
     {
         switch (content)
         {
@@ -2200,26 +2237,29 @@ public static class ScreenshotHarness
                 await companies.LoadAsync();
                 companies.Selected = companies.Rows.FirstOrDefault();
                 await Task.Delay(60);
-                break;
+                return companies.Rows.Count;
             case CategoriesView { DataContext: CategoriesViewModel categories }:
                 await categories.LoadAsync();
                 categories.Selected = categories.Rows.FirstOrDefault();
-                break;
+                return categories.Rows.Count;
             case StorageLocationsView { DataContext: StorageLocationsViewModel locations }:
                 await locations.LoadAsync();
                 locations.Selected = locations.Rows.FirstOrDefault();
-                break;
+                return locations.Rows.Count;
             case DoctorsView { DataContext: DoctorsViewModel doctors }:
                 await doctors.LoadAsync();
                 doctors.Selected = doctors.Rows.FirstOrDefault();
                 await Task.Delay(60);
-                break;
+                return doctors.Rows.Count;
             case CouriersView { DataContext: CouriersViewModel couriers }:
                 await couriers.LoadAsync();
-                break;
+                return couriers.Rows.Count;
             case PaymentAccountsView { DataContext: PaymentAccountsViewModel accounts }:
                 await accounts.LoadAsync();
-                break;
+                return accounts.Rows.Count;
+
+            default:
+                return -1;
         }
     }
 
