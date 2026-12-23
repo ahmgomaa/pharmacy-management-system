@@ -80,6 +80,25 @@ public static class ScreenshotHarness
         return Array.Exists(JudgedFrames, frame => string.Equals(frame, name, StringComparison.OrdinalIgnoreCase));
     }
 
+    /// <summary>
+    /// Runs one section of the capture so that a guard inside it fails that frame and not the run. A throw out
+    /// of the capture body ends the method: the frame that failed is photographed and written down, and every
+    /// screen after it is missing from the run - which reads as a shorter run rather than as a red one. Inside
+    /// this wrapper the failure is recorded against the frame that caused it and the next frame is still drawn,
+    /// so a run always draws every frame it has and the failing set is the whole set.
+    /// </summary>
+    private static async Task SectionAsync(string directory, string frame, Func<Task> section)
+    {
+        try
+        {
+            await section();
+        }
+        catch (Exception exception)
+        {
+            RecordFailure(Path.Combine(directory, frame), exception);
+        }
+    }
+
     private static void RecordFailure(string path, Exception exception)
     {
         File.AppendAllText(path, exception + Environment.NewLine);
@@ -1464,6 +1483,22 @@ public static class ScreenshotHarness
             }
         });
         productShellViewModel.Dispose();
+
+        // A self-test of the rule the section wrapper exists for, kept here because the rule is easy to break
+        // by adding one guard at the top level: set PMS_CAPTURE_FAIL_TEST to a frame name and this section
+        // throws there on purpose, so a run can show that a failing frame is recorded and every frame after it
+        // is still drawn. Without the wrapper the capture would stop here and the rest of the run would vanish.
+        var failTest = Environment.GetEnvironmentVariable("PMS_CAPTURE_FAIL_TEST");
+        if (!string.IsNullOrWhiteSpace(failTest))
+        {
+            await SectionAsync(directory, failTest + ".txt", async () =>
+            {
+                await Task.Yield();
+                throw new InvalidOperationException(
+                    "This capture was told to fail at " + failTest + ", on purpose, to show that a failing "
+                    + "frame does not stop the run.");
+            });
+        }
 
         // The file this frame imports is written here. It used to name a file on one developer's machine, so
         // the frame either read that file or threw - and in CI it threw, which killed the capture at this

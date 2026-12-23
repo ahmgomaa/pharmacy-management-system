@@ -141,6 +141,9 @@ jobs:
           # This database was loaded from database/seeds/capture_catalogue.sql, so the shortage screens must
           # have a shortage to show and the capture fails if they do not.
           PMS_CAPTURE_CATALOGUE: '1'
+          # Proof run for the section wrapper: one frame is told to fail on purpose, and the run has to draw
+          # every frame anyway. Removed in the commit that follows this one.
+          PMS_CAPTURE_FAIL_TEST: 11-products-en.png
           ConnectionStrings__Pms: Host=127.0.0.1;Port=55432;Database=pms;Username=postgres;Password=postgres
           Jwt__Key: ci-only-signing-key-0123456789abcdef0123456789
         run: |
