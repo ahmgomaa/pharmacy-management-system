@@ -267,6 +267,7 @@ public sealed class SaleViewModel : ObservableObject
             {
                 OnPropertyChanged(nameof(Change));
                 OnPropertyChanged(nameof(ChangeLabel));
+                OnPropertyChanged(nameof(ConfirmChangeLabel));
             }
         }
     }
@@ -732,6 +733,7 @@ public sealed class SaleViewModel : ObservableObject
 
     private bool _isConfirming;
     private bool _isConfirmed;
+    private string? _confirmedFingerprint;
 
     /// <summary>
     /// The total and the change are on the screen and waiting for the pharmacist's OK. Nothing is written until
@@ -761,13 +763,19 @@ public sealed class SaleViewModel : ObservableObject
 
         IsConfirming = true;
         _isConfirmed = true;
+
+        // What he confirmed, not just that he confirmed something: the lines, what they cost, the discount, the
+        // tender and the money in hand. A cart that moves after this no longer matches, and the OK goes back up.
+        _confirmedFingerprint = Fingerprint();
         StatusMessage = _loc["sale.confirmed"];
         return true;
     }
 
     public string ConfirmTotalLabel => _loc.FormatMoney(Total);
 
-    public string ConfirmChangeLabel => _loc.FormatMoney(Math.Max(0m, Tendered - Total));
+    // The band and the strip must agree: a band that clamps a short tender to 0.00 tells the pharmacist
+    // the sale is settled when the drawer is still short.
+    public string ConfirmChangeLabel => _loc.FormatMoney(Change);
 
     /// <summary>
     /// F10 or Esc on a document saves it - but only after the OK. Called before the OK, it puts the total on the
@@ -781,7 +789,31 @@ public sealed class SaleViewModel : ObservableObject
             return false;
         }
 
+        // The cart moved after the OK: what is on the screen is not what he agreed to, so nothing is written and
+        // the OK comes back for the new number. Writing either number silently is the failure this guards.
+        if (!string.Equals(_confirmedFingerprint, Fingerprint(), StringComparison.Ordinal))
+        {
+            _isConfirmed = false;
+            IsConfirming = true;
+            StatusMessage = _loc["sale.cartChanged"];
+            return false;
+        }
+
         return await PayAsync();
+    }
+
+    /// <summary>
+    /// The sale as the pharmacist confirmed it. Two sales with the same fingerprint are the same document, so a
+    /// changed quantity, a changed price, a changed discount or a different tender all read as a different one.
+    /// </summary>
+    private string Fingerprint()
+    {
+        var lines = string.Join(";", Cart.Select(line =>
+            string.Join(":", line.ProductId, line.BatchId, line.Units.ToString("0.###"),
+                line.UnitPrice.ToString("0.00"))));
+        return string.Join("|", lines, Discount.ToString("0.00"), (DiscountPercent ?? 0m).ToString("0.####"),
+            Total.ToString("0.00"), PaymentMethod,
+            Tendered.ToString("0.00"));
     }
 
     public async Task<bool> PayAsync()
@@ -898,9 +930,14 @@ public sealed class SaleViewModel : ObservableObject
                 CancellationToken.None, _attemptId, DiscountPercent);
             if (!result.IsSuccess || result.Value is null)
             {
-                StatusMessage = result.Error?.Code == "PRESCRIPTION_REQUIRED"
-                    ? _loc["sale.prescriptionRequired"]
-                    : DescribeError(result.Error);
+                // A refused permission is not a failed save: it says which permission is missing, in the
+                // cashier's own language, instead of the server's English or a generic failure.
+                StatusMessage = result.Error?.Code switch
+                {
+                    "PRESCRIPTION_REQUIRED" => _loc["sale.prescriptionRequired"],
+                    "FORBIDDEN" => _loc["sale.needsSalesCreate"],
+                    _ => DescribeError(result.Error)
+                };
                 return false;
             }
 
@@ -1122,6 +1159,10 @@ public sealed class SaleViewModel : ObservableObject
         OnPropertyChanged(nameof(TotalLabel));
         OnPropertyChanged(nameof(Change));
         OnPropertyChanged(nameof(ChangeLabel));
+        // The band that asks for the OK shows the money too: a stale label there asks the pharmacist to
+        // confirm a number the cart no longer holds, which is the same lie as posting it.
+        OnPropertyChanged(nameof(ConfirmTotalLabel));
+        OnPropertyChanged(nameof(ConfirmChangeLabel));
         OnPropertyChanged(nameof(DiscPercentLabel));
         SyncPercentFromDiscount();
         OnPropertyChanged(nameof(TotalUnits));

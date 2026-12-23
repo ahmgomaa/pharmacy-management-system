@@ -131,6 +131,39 @@ public sealed class SaleViewModelTests
         Assert.Equal("This item needs a prescription. Attach one (F7), then pay again.", viewModel.StatusMessage);
     }
 
+    [Fact]
+    public async Task A_sale_confirmed_at_one_total_does_not_post_a_different_one_after_the_cart_moves()
+    {
+        var (viewModel, client) = Create();
+        viewModel.SearchText = "Cataflam";
+        await viewModel.SearchAsync();
+        await viewModel.AddProductAsync(viewModel.Results[0]);
+
+        viewModel.Tendered = 5000m;
+        var confirmedTotal = viewModel.Total;
+        Assert.True(viewModel.Confirm());
+
+        // The cashier scans one more of the same item after pressing OK. The total on the screen moves, so the
+        // number he agreed to is no longer the number in front of him.
+        viewModel.Cart[0].Units += 1;
+        Assert.NotEqual(confirmedTotal, viewModel.Total);
+
+        // Saving writes nothing: the OK has to come again for the new total.
+        Assert.False(await viewModel.SaveAsync());
+        Assert.Null(client.LastSaleId);
+        Assert.Contains("confirm", viewModel.StatusMessage, StringComparison.OrdinalIgnoreCase);
+
+        // He confirms the number now on the screen, and that is the one that gets written.
+        var newTotal = viewModel.Total;
+        Assert.True(viewModel.Confirm());
+        Assert.True(await viewModel.SaveAsync(), viewModel.StatusMessage);
+        Assert.NotNull(client.LastSaleId);
+
+        // The sale that was written carries the cart as it stood when he confirmed it - two of the item, not the
+        // one he confirmed the first time - so the total written is the one he agreed to.
+        Assert.Equal(2m, client.LastSaleLines.Single().Units);
+    }
+
     [Theory]
     [InlineData("F2", SaleKeyAction.Search)]
     [InlineData("F3", SaleKeyAction.Customer)]
@@ -300,6 +333,78 @@ public sealed class SaleViewModelTests
         Assert.False(await viewModel.AddProductAsync(viewModel.Results[0]));
         Assert.Empty(viewModel.Cart);
         Assert.Equal("This product has no sellable stock.", viewModel.StatusMessage);
+    }
+
+    [Fact]
+    public async Task The_confirm_band_follows_the_cart_instead_of_holding_the_number_it_first_saw()
+    {
+        // The band was showing EGP 0.00 in the captured frame: the labels were read once, before there was a
+        // cart, and never raised again. A band that asks for the OK on a stale number is the same failure as
+        // posting that number.
+        var (viewModel, _) = Create();
+        viewModel.SearchText = "Cataflam";
+        await viewModel.SearchAsync();
+        await viewModel.AddProductAsync(viewModel.Results[0]);
+        Assert.True(viewModel.Confirm());
+        Assert.Equal(viewModel.TotalLabel, viewModel.ConfirmTotalLabel);
+
+        var first = viewModel.ConfirmTotalLabel;
+        viewModel.Cart[0].Units += 1;
+        Assert.NotEqual(first, viewModel.ConfirmTotalLabel);
+        Assert.Equal(viewModel.TotalLabel, viewModel.ConfirmTotalLabel);
+        Assert.Equal(viewModel.ChangeLabel, viewModel.ConfirmChangeLabel);
+    }
+
+    [Fact]
+    public async Task A_till_that_lacks_sales_create_says_which_permission_is_missing()
+    {
+        // The roles table refuses the write in process, and the cashier has to see that refusal: the same
+        // message as a generic failure would leave him pressing Pay again, and the sale is never written.
+        var loc = new Loc();
+        loc.SetLanguage(false);
+        var client = new RefusedSaleApiClient();
+        var viewModel = new SaleViewModel(client, loc);
+        viewModel.SearchText = "Cataflam";
+        await viewModel.SearchAsync();
+        await viewModel.AddProductAsync(viewModel.Results[0]);
+        viewModel.Tendered = 5000m;
+        Assert.True(viewModel.Confirm());
+
+        Assert.False(await viewModel.SaveAsync());
+        Assert.Null(client.LastSaleId);
+        Assert.Contains("sales.create", viewModel.StatusMessage);
+        Assert.NotEqual(loc["sale.failed"], viewModel.StatusMessage);
+    }
+
+    [Fact]
+    public async Task The_refusal_reaches_the_arabic_till_in_arabic()
+    {
+        var loc = new Loc();
+        loc.SetLanguage(true);
+        var client = new RefusedSaleApiClient();
+        var viewModel = new SaleViewModel(client, loc);
+        viewModel.SearchText = "Cataflam";
+        await viewModel.SearchAsync();
+        await viewModel.AddProductAsync(viewModel.Results[0]);
+        viewModel.Tendered = 5000m;
+        Assert.True(viewModel.Confirm());
+
+        Assert.False(await viewModel.SaveAsync());
+        Assert.Null(client.LastSaleId);
+        Assert.Equal(loc["sale.needsSalesCreate"], viewModel.StatusMessage);
+        Assert.Contains("sales.create", viewModel.StatusMessage);
+    }
+
+    /// <summary>The write path when the account does not hold sales.create: the repository's own refusal.</summary>
+    private sealed class RefusedSaleApiClient : DemoApiClient
+    {
+        public override Task<ApiResult<SaleResultDto>> CreateSaleAsync(Guid shiftId, IReadOnlyList<SaleLineInput> lines,
+            IReadOnlyList<SalePaymentInput> payments, Guid? prescriptionId, Guid? customerId,
+            CancellationToken cancellationToken, decimal? discountPercent = null, Guid? saleId = null) =>
+            Task.FromResult(ApiResult<SaleResultDto>.Fail(
+                new ApiErrorBody("FORBIDDEN", "Posting a sale needs the sales.create permission.",
+                    "لا تملك صلاحية تسجيل فاتورة بيع (sales.create)."),
+                403));
     }
 
     private sealed class NoStockApiClient : DemoApiClient
