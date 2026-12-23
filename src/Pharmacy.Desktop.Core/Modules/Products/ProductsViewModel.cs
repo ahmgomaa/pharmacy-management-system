@@ -426,8 +426,17 @@ public sealed class ProductsViewModel : ObservableObject
         }
     }
 
+    /// <summary>
+    /// Which load owns the grid. Selecting a product starts one load and a screen that needs the rows
+    /// awaits another, and the two used to clear and fill the same collection - so the capture's shelf
+    /// showed one batch twice, identical in every column, and a pharmacist reading it would think there
+    /// were two batches of sixty.
+    /// </summary>
+    private int _batchLoadGeneration;
+
     public async Task LoadBatchesAsync()
     {
+        var generation = ++_batchLoadGeneration;
         Batches.Clear();
         // Held in a local for the whole read: the grid can clear the selection while the reads are in flight,
         // and re-reading the field after an await dereferenced nothing - the products screen in the capture
@@ -462,6 +471,14 @@ public sealed class ProductsViewModel : ObservableObject
             return;
         }
 
+        // A newer load started while this one was reading: it owns the grid, and adding these rows now
+        // would put the same batch on the screen twice.
+        if (generation != _batchLoadGeneration)
+        {
+            return;
+        }
+
+        Batches.Clear();
         foreach (var batch in result.Value.OrderBy(batch => batch.ExpiryDate))
         {
             Batches.Add(batch);
