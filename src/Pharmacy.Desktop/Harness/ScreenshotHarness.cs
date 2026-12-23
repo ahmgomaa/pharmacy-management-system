@@ -2101,6 +2101,158 @@ public static class ScreenshotHarness
             }
         });
 
+        // ---- The pharmacist's day, opening to closing, in one session -------------------------------
+        // The count proved two people can finish a count. This proves one pharmacist can finish a day: the
+        // shift opens with a float, a patient pays for a prescription at the till, that receipt is dispensed,
+        // the shift closes on a counted drawer, and the day-close report is read - all on the terminal's own
+        // database, signed in as the seeded pharmacist and nobody else. Every step is written to a note beside
+        // the frames, so a step that does not complete says so instead of leaving a picture that implies it did.
+        var dayWalk = new List<string>();
+        var dayPharmacist = await SignInAsStaffAsync("pharmacist", "PMS_PHARMACIST_PASSWORD", "Pharmacist#2026");
+        if (dayPharmacist is null)
+        {
+            dayWalk.Add("pharmacist\tsign-in FAILED - nothing in this day is the pharmacist's");
+        }
+        else
+        {
+            AppHost.Sessions.Set(dayPharmacist);
+            dayWalk.Add($"pharmacist\tsigned in as {dayPharmacist.Username} ({dayPharmacist.UserId}), " +
+                $"{dayPharmacist.Permissions.Count} permissions");
+        }
+
+        var dayNavigation = new NavigationService();
+        ModuleRegistry.Register(dayNavigation, apiClient, loc);
+        var dayShell = new ShellViewModel(AppConfig.FromEnvironment(), dayPharmacist ?? session, dayNavigation, loc,
+            new DemoApiClient());
+        var dayWindow = new ShellWindow { DataContext = dayShell };
+
+        await RenderAsync(dayWindow, 1280, 760, Path.Combine(directory, "50-day-1-shift-open-en.png"), async () =>
+        {
+            dayNavigation.Select("sales.shift");
+            if (dayNavigation.CurrentContent is not ShiftView { DataContext: ShiftViewModel shift })
+            {
+                dayWalk.Add("shift\tthe shift screen did not open");
+                return;
+            }
+
+            await shift.LoadAsync();
+            if (shift.Shift is null)
+            {
+                shift.OpeningAmount = 300m;
+                var opened = await shift.OpenAsync();
+                dayWalk.Add("shift\topening float 300.00, opened: " + opened +
+                    (opened ? string.Empty : " - " + shift.StatusMessage));
+                await shift.LoadAsync();
+            }
+
+            dayWalk.Add($"shift\tstatus {shift.Status}, opening {shift.OpeningLabel}");
+        }, keepOpen: true);
+
+        await RenderAsync(dayWindow, 1280, 760, Path.Combine(directory, "51-day-2-sale-en.png"), async () =>
+        {
+            dayNavigation.Select("sales.pos");
+            if (dayNavigation.CurrentContent is not SaleView { DataContext: SaleViewModel sale })
+            {
+                dayWalk.Add("sale\tthe till did not open");
+                return;
+            }
+
+            await sale.EnsureShiftAsync();
+            sale.SearchText = "para";
+            await sale.SearchAsync();
+            var item = sale.Results.FirstOrDefault(row => row.Sku == "SEED-1") ?? sale.Results.FirstOrDefault();
+            if (item is null)
+            {
+                dayWalk.Add("sale\tno catalogue item to sell");
+                return;
+            }
+
+            await sale.AddProductAsync(item);
+            sale.PaymentMethod = "CASH";
+            sale.Tendered = 500m;
+            if (CaptureTrades)
+            {
+                await ConfirmAndPayAsync(sale);
+            }
+
+            dayWalk.Add($"sale\t{item.Sku} for cash, receipt {LastSavedInvoice ?? "(not posted)"}");
+        }, keepOpen: true);
+
+        await RenderAsync(dayWindow, 1280, 760, Path.Combine(directory, "52-day-3-dispense-en.png"), async () =>
+        {
+            dayNavigation.Select("clinical.prescriptions");
+            if (dayNavigation.CurrentContent is not PrescriptionsView { DataContext: PrescriptionsViewModel prescriptions })
+            {
+                dayWalk.Add("dispense\tthe prescriptions screen did not open");
+                return;
+            }
+
+            await prescriptions.LoadAsync();
+            var dispensable = prescriptions.Prescriptions.FirstOrDefault(row => row.IsDispensable)
+                ?? prescriptions.Prescriptions.FirstOrDefault();
+            if (dispensable is null)
+            {
+                dayWalk.Add("dispense\tno prescription on this database to dispense");
+                return;
+            }
+
+            prescriptions.Selected = dispensable;
+            await prescriptions.LoadItemsAsync(force: true);
+
+            // A prescription is dispensed against the receipt the patient paid on: the sale above is that
+            // receipt, and without one there is nothing to dispense against.
+            prescriptions.ReceiptNo = LastSavedInvoice ?? string.Empty;
+            await prescriptions.DispenseAsync();
+            dayWalk.Add($"dispense\t{prescriptions.Selected?.Status ?? "-"} against {LastSavedInvoice ?? "(no receipt)"}: " +
+                (prescriptions.StatusIsError
+                    ? "refused - " + prescriptions.StatusMessage
+                    : "dispensed"));
+        }, keepOpen: true);
+
+        await RenderAsync(dayWindow, 1280, 760, Path.Combine(directory, "53-day-4-shift-close-en.png"), async () =>
+        {
+            dayNavigation.Select("sales.shift");
+            if (dayNavigation.CurrentContent is not ShiftView { DataContext: ShiftViewModel shift })
+            {
+                dayWalk.Add("shift close\tthe shift screen did not open");
+                return;
+            }
+
+            await shift.LoadAsync();
+            if (shift.Shift is null)
+            {
+                dayWalk.Add("shift close\tno shift to close");
+                return;
+            }
+
+            // The drawer is counted, not assumed: the count is what the shift expects, so a variance here is
+            // the program's own arithmetic disagreeing with itself and the frame says so.
+            var counted = shift.Shift.ExpectedClosingAmount ?? shift.Shift.ExpectedCash;
+            shift.ClosingAmount = counted;
+            var closed = await shift.CloseAsync();
+            dayWalk.Add($"shift close\tcounted {counted:0.00}, closed: {closed}" +
+                (closed ? ", status " + shift.Status : " - " + shift.StatusMessage));
+            await shift.LoadAsync();
+        }, keepOpen: true);
+
+        await RenderAsync(dayWindow, 1280, 760, Path.Combine(directory, "54-day-5-day-close-en.png"), async () =>
+        {
+            dayNavigation.Select("reports.dayclose");
+            if (dayNavigation.CurrentContent is not DayCloseView { DataContext: DayCloseViewModel dayClose })
+            {
+                dayWalk.Add("day close\tthe day-close screen did not open");
+                return;
+            }
+
+            await dayClose.LoadAsync();
+            dayWalk.Add("day close\tread: " + (dayClose.HasReport ? "figures" : "nothing - " + dayClose.StatusMessage));
+        }, keepOpen: true);
+
+        dayShell.Dispose();
+        File.WriteAllText(Path.Combine(directory, "50-day-walk.log"),
+            "The pharmacist's day, opening to closing, in one session." + Environment.NewLine +
+            string.Join(Environment.NewLine, dayWalk) + Environment.NewLine);
+
         journeyShell.Dispose();
 
         // The expiry screen: three horizons, what each batch cost, and the actions a row offers.
