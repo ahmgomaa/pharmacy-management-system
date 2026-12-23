@@ -375,16 +375,23 @@ public sealed class SupplierPaymentsViewModel : ObservableObject
             Payments.Insert(0, new SupplierPaymentRow(recorded, _loc));
             Amount = 0;
             Reference = string.Empty;
-            StatusMessage = _loc["supplier.payments.saved"] + " " + _loc.FormatMoney(recorded.Amount);
-            StatusTone = StatusToneOf.Saved;
         }
         finally
         {
             IsBusy = false;
         }
 
-        // Reload outside the busy guard so the balances come back from the server with the payment in.
+        // Reload outside the busy guard so the balances come back with the payment in, and reload the payments
+        // so the list is settled before this returns. The confirmation is set after both: LoadAsync clears the
+        // status line, and a payment confirmation that a refresh wipes is no confirmation at all.
         await LoadAsync();
+        await LoadPaymentsAsync();
+        if (recorded is not null)
+        {
+            StatusMessage = _loc["supplier.payments.saved"] + " " + _loc.FormatMoney(recorded.Amount);
+            StatusTone = StatusToneOf.Saved;
+        }
+
         return recorded is not null;
     }
 
