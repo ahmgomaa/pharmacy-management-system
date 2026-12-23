@@ -177,7 +177,9 @@ public sealed class PrescriptionEditViewModel : ObservableObject
 
     public bool HasStatus => !string.IsNullOrWhiteSpace(StatusMessage);
 
-    public string ItemsLabel => Items.Count + " " + _loc["prescription.itemsUnit"];
+    /// <summary>One item is "1 item", not "1 items": the frame read "1 items" and nobody had to guess.</summary>
+    public string ItemsLabel => Items.Count + " "
+        + _loc[Items.Count == 1 ? "prescription.itemsUnitOne" : "prescription.itemsUnit"];
 
     public async Task SearchCustomersAsync()
     {

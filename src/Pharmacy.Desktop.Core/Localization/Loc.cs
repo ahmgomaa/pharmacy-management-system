@@ -1139,6 +1139,7 @@ public sealed class Loc : ObservableObject
         ["prescription.none"] = ("لا توجد وصفة مختارة", "No prescription selected"),
         ["prescription.count"] = ("وصفة", "prescriptions"),
         ["prescription.itemsUnit"] = ("صنف", "items"),
+        ["prescription.itemsUnitOne"] = ("صنف واحد", "item"),
         ["prescription.hint"] = ("F2 بحث · F5 تحديث · F9 صرف الفاتورة على الوصفة",
                                   "F2 search · F5 refresh · F9 dispense the receipt against the prescription"),
         ["prescription.patient"] = ("المريض", "Patient"),
