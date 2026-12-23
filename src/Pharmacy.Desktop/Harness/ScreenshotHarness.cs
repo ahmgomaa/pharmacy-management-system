@@ -156,6 +156,7 @@ public static class ScreenshotHarness
         {
             await CaptureAsync(directory);
             CheckProofFrames(directory);
+            CheckNoServerCalls(directory);
         }
         catch (Exception exception)
         {
@@ -272,8 +273,12 @@ public static class ScreenshotHarness
             loginWindow.Close();
         }
 
+        // With no server to talk to, the client is a real one pointed at a closed port rather than a demo
+        // client. A demo client photographs canned data and calls it a working screen; a real one fails, and
+        // the failure is the list of screens that still need a server.
+        ApiClient.UnreachableCalls.Clear();
         var liveClient = await TryCreateLiveClientAsync();
-        var apiClient = liveClient ?? (IApiClient)new DemoApiClient();
+        var apiClient = liveClient ?? (IApiClient)new ApiClient(ClosedServerClient(), AppHost.Sessions);
 
         AppHost.Sessions.Set(session);
 
@@ -1956,6 +1961,40 @@ public static class ScreenshotHarness
         File.AppendAllText(timings,
             $"01b-change-password-en.png\tseeded pharmacist: must-change flag {session.MustChangePassword}, " +
             $"wrong current password accepted {accepted}, shell would open {shellOpened}{Environment.NewLine}");
+    }
+
+    /// <summary>
+    /// Every screen that still asked for a server, by the call it made. A capture with no server that renders
+    /// canned data is a green that means nothing, so the calls are named and the run goes red on them: the
+    /// list is the work, and it shrinks as the screens move onto the database.
+    /// </summary>
+    private static void CheckNoServerCalls(string directory)
+    {
+        var calls = ApiClient.UnreachableCalls.Distinct().OrderBy(call => call, StringComparer.Ordinal).ToList();
+        if (calls.Count == 0)
+        {
+            return;
+        }
+
+        var message = "This capture ran with no server, and " + calls.Count
+                      + " call(s) still went to one:" + Environment.NewLine
+                      + string.Join(Environment.NewLine, calls.Select(call => "  " + call));
+        Console.Error.WriteLine(message);
+        RecordFailure(Path.Combine(directory, "server-still-needed.txt"), new InvalidOperationException(message));
+    }
+
+    /// <summary>
+    /// A client aimed at the address the capture was told to use - a closed port in the serverless job - so
+    /// every call it makes is a real failure rather than a fabricated answer.
+    /// </summary>
+    private static HttpClient ClosedServerClient()
+    {
+        var address = Environment.GetEnvironmentVariable("PMS_API_URL") ?? "http://127.0.0.1:1/";
+        return new HttpClient
+        {
+            BaseAddress = new Uri(address.TrimEnd('/') + "/"),
+            Timeout = TimeSpan.FromSeconds(5)
+        };
     }
 
     private static async Task<IApiClient?> TryCreateLiveClientAsync()
