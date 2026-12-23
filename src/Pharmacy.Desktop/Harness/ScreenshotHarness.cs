@@ -2146,7 +2146,7 @@ public static class ScreenshotHarness
     /// One line per server call that failed, with the screen that made it, sorted so the same run twice
     /// gives the same file. The count is the number the merge gate ratchets against.
     /// </summary>
-    private static readonly SortedSet<string> ServerStillNeeded = new(StringComparer.Ordinal);
+    private static readonly Pharmacy.Desktop.Core.Infrastructure.ServerCallList ServerStillNeeded = new();
 
     /// <summary>The screen being rendered, so a call can be named with the frame it broke.</summary>
     private static string _screenBeingRendered = "(before the first screen)";
@@ -2154,32 +2154,19 @@ public static class ScreenshotHarness
     /// <summary>The directory this capture writes into, so the list can be kept current as it goes.</summary>
     private static string? _captureDirectory;
 
-    /// <summary>
-    /// Paths carry ids that are new on every run, so two runs of the same code would never produce the same
-    /// file. The ids become {id} and the list becomes comparable: the count is the number the gate ratchets,
-    /// and it has to mean the same thing on two different databases.
-    /// </summary>
-    private static string NormaliseIds(string call)
-    {
-        return System.Text.RegularExpressions.Regex.Replace(
-            call,
-            "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}",
-            "{id}");
-    }
-
     private static void DrainUnreachableCalls()
     {
         var added = false;
         while (ApiClient.UnreachableCalls.TryTake(out var call))
         {
-            added |= ServerStillNeeded.Add(_screenBeingRendered + "\t" + NormaliseIds(call));
+            added |= ServerStillNeeded.Add(_screenBeingRendered, call);
         }
 
         // Written on every change, not only at the end: a capture that dies half way still leaves the list,
         // and the number is what the merge gate reads.
         if (added && _captureDirectory is not null)
         {
-            File.WriteAllLines(Path.Combine(_captureDirectory, "server-still-needed.txt"), ServerStillNeeded);
+            File.WriteAllLines(Path.Combine(_captureDirectory, "server-still-needed.txt"), ServerStillNeeded.Lines);
         }
     }
 
@@ -2191,7 +2178,7 @@ public static class ScreenshotHarness
     private static void CheckNoServerCalls(string directory)
     {
         DrainUnreachableCalls();
-        var calls = ServerStillNeeded.ToList();
+        var calls = ServerStillNeeded.Lines.ToList();
         if (calls.Count == 0)
         {
             return;
@@ -2200,7 +2187,7 @@ public static class ScreenshotHarness
         // The number is distinct calls, not lines: the same call can be made from two screens, and a call made
         // outside any frame is recorded once for the gap and once for the frame that followed it. The file
         // holds only the pairs - the message goes to the console - so a line count and a call count agree.
-        var distinct = calls.Select(line => line[(line.IndexOf('\t') + 1)..]).Distinct(StringComparer.Ordinal).Count();
+        var distinct = ServerStillNeeded.CallCount;
         var message = "This capture ran with no server, and " + distinct
                       + " call(s) still went to one:" + Environment.NewLine
                       + string.Join(Environment.NewLine, calls.Select(call => "  " + call));
