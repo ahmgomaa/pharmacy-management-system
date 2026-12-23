@@ -165,6 +165,27 @@ public static class ScreenshotHarness
     }
 
     /// <summary>
+    /// Puts the first item the till will actually take into the cart, trying each search result in turn. A frame
+    /// that names a code is a frame that only works against the seed that code came from: the till's own answer -
+    /// the cart has a line or it does not - is the only thing that is true of every database.
+    /// </summary>
+    private static async Task AddFirstSellableAsync(SaleViewModel sale, string frame)
+    {
+        foreach (var candidate in sale.Results.ToList())
+        {
+            await sale.AddProductAsync(candidate);
+            if (sale.Cart.Count > 0)
+            {
+                return;
+            }
+        }
+
+        throw new InvalidOperationException(
+            frame + ": the till refused every item the search returned, so the frame has nothing to sell. "
+            + "The search returned " + sale.Results.Count + " item(s).");
+    }
+
+    /// <summary>
     /// The invoice number the last sale the harness posted came back with. Frames that look an invoice up later -
     /// the returns screen, the prescription list - read it from here instead of typing a number that only this
     /// capture's own sequence produces. A typed number is a blind spot: the frame finds nothing on a database
@@ -517,15 +538,11 @@ public static class ScreenshotHarness
                 await sale.EnsureShiftAsync();
                 sale.SearchText = "para";
                 await sale.SearchAsync();
-                // The catalogue's own item, stocked at a hundred base units: the frame sells what the seed
-                // guarantees instead of whatever an import happens to contain. An imported item is sellable -
-                // 04h proves that - it is simply not stocked deeply enough to carry every frame.
-                var stocked = sale.Results.FirstOrDefault(row => row.Sku == "SEED-1")
-                    ?? sale.Results.FirstOrDefault();
-                if (stocked is not null)
-                {
-                    await sale.AddProductAsync(stocked);
-                }
+                // The first item this database will actually sell, not a code this capture's seed happens to
+                // carry. The frame used to prefer SEED-1 and fall back to whatever came first, which worked only
+                // because our seed stocks SEED-1 at a hundred units; on a database that never heard of it the
+                // frame sold something the till could not take and photographed an empty cart.
+                await AddFirstSellableAsync(sale, "04-sale");
 
                 // A cart that stayed empty is the reason the sale frame cannot post, and the till's own
                 // words are the only place the reason is written down. Saying it here turns a silent
@@ -1732,14 +1749,9 @@ public static class ScreenshotHarness
                 await sale.EnsureShiftAsync();
                 sale.SearchText = "para";
                 await sale.SearchAsync();
-                // The catalogue's item, as in the till frame: two packs of an item stocked at ten units is a
-                // refusal, and the journey frame is about the journey, not about running out of stock.
-                var journeyItem = sale.Results.FirstOrDefault(row => row.Sku == "SEED-1")
-                    ?? sale.Results.FirstOrDefault();
-                if (journeyItem is not null)
-                {
-                    await sale.AddProductAsync(journeyItem);
-                }
+                // As in the till frame: the first item this database will sell, rather than a code our seed
+                // carries. The journey is about the journey, not about a missing stock figure.
+                await AddFirstSellableAsync(sale, "44-journey-5");
 
                 sale.PaymentMethod = "CASH";
                 sale.Tendered = 500m;
