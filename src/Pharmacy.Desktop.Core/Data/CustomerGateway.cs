@@ -42,7 +42,7 @@ public sealed class CustomerGateway(
 
     /// <summary>Takes a payment against what the customer owes, and answers with the receipt.</summary>
     public async Task<ApiResult<CustomerPaymentResultDto>> TakePaymentAsync(Guid customerId, decimal amount,
-        string method, CancellationToken cancellationToken)
+        string method, CancellationToken cancellationToken, Guid? requestId = null)
     {
         if (writeRepositoryFactory is null || session.UserId is not { } userId || session.BranchId is not { } branchId)
         {
@@ -51,7 +51,8 @@ public sealed class CustomerGateway(
 
         var repository = writeRepositoryFactory();
         var result = await repository.TakePaymentAsync(
-            new CustomerReceiptRequest(customerId, amount, method, branchId, userId), cancellationToken);
+            new CustomerReceiptRequest(customerId, amount, method, branchId, userId, RequestId: requestId),
+            cancellationToken);
 
         if (!result.Success)
         {

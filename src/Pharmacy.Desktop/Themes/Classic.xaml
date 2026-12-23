@@ -16,6 +16,7 @@
     <conv:InverseBooleanToVisibilityConverter x:Key="NotBoolToVisibility" />
     <conv:ClinicalLabelConverter x:Key="ClinicalLabel" />
     <conv:BooleanToFlowDirectionConverter x:Key="Flow" />
+    <conv:StatusToneToBrushConverter x:Key="StatusToneToBrush" />
 
 
     <!--
@@ -74,6 +75,10 @@
     <SolidColorBrush x:Key="StockOutBrush" Color="#BA1A1A" />
     <SolidColorBrush x:Key="InfoBrush" Color="#2563EB" />
     <SolidColorBrush x:Key="ErrorBrush" Color="#BA1A1A" />
+    <!-- The status line's outcomes, named for what they mean rather than for the shelf they came from: the
+         same green and amber the stock column uses, so there is still one palette. -->
+    <SolidColorBrush x:Key="SuccessBrush" Color="#1B6B3A" />
+    <SolidColorBrush x:Key="WarningBrush" Color="#B26A00" />
     <SolidColorBrush x:Key="OnlineBrush" Color="#1B8A3A" />
     <SolidColorBrush x:Key="SelectedRowBrush" Color="#D3E0FB" />
     <SolidColorBrush x:Key="HoverRowBrush" Color="#E9EFFB" />

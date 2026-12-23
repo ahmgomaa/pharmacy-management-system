@@ -6,7 +6,19 @@ namespace Pharmacy.Desktop.Core.Infrastructure;
 
 public abstract class ObservableObject : INotifyPropertyChanged
 {
+    private StatusTone _statusTone = StatusTone.Refusal;
+
     public event PropertyChangedEventHandler? PropertyChanged;
+
+    /// <summary>
+    /// What kind the status line is, so the screen can colour it without guessing from its words. Refusal is
+    /// the default: a message a screen has not classified keeps the red it always had.
+    /// </summary>
+    public StatusTone StatusTone
+    {
+        get => _statusTone;
+        set => SetProperty(ref _statusTone, value);
+    }
 
     protected void OnPropertyChanged([CallerMemberName] string? propertyName = null) =>
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));

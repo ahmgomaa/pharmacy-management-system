@@ -20,7 +20,7 @@
                        Foreground="{StaticResource OnSurfaceBrush}" />
             <StackPanel x:Name="FieldsHost" Margin="0,16,0,0" />
             <TextBlock Margin="0,8,0,0" FontSize="{StaticResource LabelSmall}"
-                       Foreground="{StaticResource ErrorBrush}" TextWrapping="Wrap"
+                       Foreground="{Binding StatusTone, Converter={StaticResource StatusToneToBrush}}" TextWrapping="Wrap"
                        Text="{Binding StatusMessage}"
                        Visibility="{Binding HasStatus, Converter={StaticResource BoolToVisibility}}" />
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">

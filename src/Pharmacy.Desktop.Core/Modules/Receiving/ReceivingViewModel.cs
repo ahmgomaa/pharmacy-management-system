@@ -280,6 +280,9 @@ public sealed class ReceivingViewModel : ObservableObject
         {
             if (SetProperty(ref _statusMessage, value))
             {
+                // A new line starts as a refusal again: a success followed by a refusal must not paint the
+                // refusal green.
+                StatusTone = StatusToneOf.Refused;
                 OnPropertyChanged(nameof(HasStatus));
             }
         }
@@ -529,6 +532,7 @@ public sealed class ReceivingViewModel : ObservableObject
 
             LastReceiptNumber = result.Value.ReceiptNumber;
             StatusMessage = _loc["receiving.saved"] + " " + result.Value.ReceiptNumber;
+            StatusTone = StatusToneOf.Saved;
             Lines.Clear();
             InvoiceNumber = string.Empty;
             CashPaid = 0m;

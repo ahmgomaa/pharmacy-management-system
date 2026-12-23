@@ -54,3 +54,15 @@ Anything that differs is a defect in the port, and the test names the field.
 
 This is scaffolding. When the API is deleted these tests go with it; they are not a permanent part
 of the suite and nobody should wonder later why they exist.
+
+## What changed when the customers screen moved
+
+Two behaviours differ from the API controller, on purpose:
+
+1. **A new customer can be created inactive.** The controller's INSERT always wrote `is_active = TRUE`
+   and ignored the request's flag; the in-process path honours it, and an omitted flag still means
+   active. A screen that saves an inactive customer now gets one.
+2. **A customer receipt carries a request id.** The API and the in-process path both store it on the
+   payment, unique per branch, and a retry with the same id returns the receipt already written instead
+   of taking the money twice. A caller that cannot send one is protected by a unique index over what
+   identifies a receipt: branch, customer, amount, reference and shift.

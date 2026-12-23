@@ -125,6 +125,11 @@ public sealed class EfCustomerWriteRepository(PmsDbContext db) : ICustomerWriteR
     public async Task<CustomerReceiptResult> TakePaymentAsync(CustomerReceiptRequest request,
         CancellationToken cancellationToken = default)
     {
+        if (request.UserId == Guid.Empty || request.BranchId == Guid.Empty)
+        {
+            return CustomerReceiptResult.Fail("NOT_ALLOWED", "A signed-in user and a branch are required.", 401);
+        }
+
         if (!await InProcessPermissions.HasAsync(db, request.UserId, InProcessPermissions.FinanceManagePayments,
                 cancellationToken))
         {
@@ -152,6 +157,15 @@ public sealed class EfCustomerWriteRepository(PmsDbContext db) : ICustomerWriteR
         if (customer is null)
         {
             return CustomerReceiptResult.Fail("NOT_FOUND", "No customer exists with this identifier.", 404);
+        }
+
+        // A lost response is normal on a counter network: the cashier presses again. The request id is minted
+        // once per attempt and repeated on the retry, so the second press finds the receipt already written
+        // instead of taking the money twice.
+        if (request.RequestId is { } requestId
+            && await ExistingReceiptAsync(request.BranchId, requestId, cancellationToken) is { } already)
+        {
+            return already;
         }
 
         var paymentId = Guid.NewGuid();
@@ -226,13 +240,34 @@ public sealed class EfCustomerWriteRepository(PmsDbContext db) : ICustomerWriteR
 
         var paymentNumber = $"RCP-{branchCode}-{DateTime.UtcNow.Year}-{sequence:D6}";
 
-        await db.Database.ExecuteSqlInterpolatedAsync($"""
-            INSERT INTO payments (id, branch_id, payment_number, payment_direction, customer_id, amount,
-                                  payment_method, cash_container_id, cash_session_id, reference_number, notes, created_by)
-            VALUES ({paymentId}, {request.BranchId}, {paymentNumber}, 'CUSTOMER_IN', {request.CustomerId},
-                    {request.Amount}, {method}, {(Guid?)shift?.ContainerId}, {(Guid?)shift?.Id}, {request.Reference},
-                    {request.Notes}, {request.UserId})
-            """, cancellationToken);
+        try
+        {
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO payments (id, branch_id, payment_number, payment_direction, customer_id, amount,
+                                      payment_method, cash_container_id, cash_session_id, reference_number, notes,
+                                      created_by, request_id)
+                VALUES ({paymentId}, {request.BranchId}, {paymentNumber}, 'CUSTOMER_IN', {request.CustomerId},
+                        {request.Amount}, {method}, {(Guid?)shift?.ContainerId}, {(Guid?)shift?.Id},
+                        {request.Reference}, {request.Notes}, {request.UserId}, {request.RequestId})
+                """, cancellationToken);
+        }
+        catch (PostgresException exception) when (exception.SqlState == "23505")
+        {
+            // Two identical receipts at once, or a caller that could not send a request id: the database
+            // refused the second, and the answer is the receipt that was written first.
+            await transaction.RollbackAsync(cancellationToken);
+            if (await ExistingReceiptAsync(request.BranchId, request.RequestId, cancellationToken) is { } byRequest)
+            {
+                return byRequest;
+            }
+
+            if (await ExistingReceiptByShapeAsync(request, cancellationToken) is { } byShape)
+            {
+                return byShape;
+            }
+
+            return CustomerReceiptResult.Fail("DUPLICATE_RECEIPT", "That receipt was already written.", 409);
+        }
 
         await db.Database.ExecuteSqlInterpolatedAsync($"""
             INSERT INTO customer_ledger (customer_id, branch_id, document_type, document_id, debit, credit, balance_after)
@@ -280,6 +315,57 @@ public sealed class EfCustomerWriteRepository(PmsDbContext db) : ICustomerWriteR
 
     private sealed record CustomerHead(Guid Id, string CustomerCode, string FullName, string? Phone,
         decimal CreditLimit, bool IsBlacklisted);
+
+    /// <summary>
+    /// The receipt already written for this request id, or null. A retry answers with this rather than writing a
+    /// second payment, ledger line and drawer movement.
+    /// </summary>
+    private async Task<CustomerReceiptResult?> ExistingReceiptAsync(Guid branchId, Guid? requestId,
+        CancellationToken cancellationToken)
+    {
+        if (requestId is not { } id)
+        {
+            return null;
+        }
+
+        return await db.Database.SqlQuery<ReceiptRow>($"""
+            SELECT p.id AS "Id", p.payment_number AS "PaymentNumber", p.customer_id AS "CustomerId",
+                   c.full_name AS "CustomerName", p.amount AS "Amount", p.payment_method AS "Method",
+                   p.cash_session_id AS "ShiftId", l.balance_after AS "BalanceAfter"
+            FROM payments p
+            JOIN customers c ON c.id = p.customer_id
+            LEFT JOIN customer_ledger l ON l.document_id = p.id AND l.document_type = 'RECEIPT'
+            WHERE p.payment_direction = 'CUSTOMER_IN' AND p.branch_id = {branchId} AND p.request_id = {id}
+            LIMIT 1
+            """).FirstOrDefaultAsync(cancellationToken) is { } row
+            ? Receipt(row)
+            : null;
+    }
+
+    /// <summary>The receipt with this customer, amount, reference and shift, for a caller that sent no request id.</summary>
+    private async Task<CustomerReceiptResult?> ExistingReceiptByShapeAsync(CustomerReceiptRequest request,
+        CancellationToken cancellationToken) =>
+        await db.Database.SqlQuery<ReceiptRow>($"""
+            SELECT p.id AS "Id", p.payment_number AS "PaymentNumber", p.customer_id AS "CustomerId",
+                   c.full_name AS "CustomerName", p.amount AS "Amount", p.payment_method AS "Method",
+                   p.cash_session_id AS "ShiftId", l.balance_after AS "BalanceAfter"
+            FROM payments p
+            JOIN customers c ON c.id = p.customer_id
+            LEFT JOIN customer_ledger l ON l.document_id = p.id AND l.document_type = 'RECEIPT'
+            WHERE p.payment_direction = 'CUSTOMER_IN' AND p.branch_id = {request.BranchId}
+              AND p.customer_id = {request.CustomerId} AND p.amount = {request.Amount}
+              AND COALESCE(p.reference_number, '') = {request.Reference ?? string.Empty}
+            LIMIT 1
+            """).FirstOrDefaultAsync(cancellationToken) is { } row
+            ? Receipt(row)
+            : null;
+
+    private static CustomerReceiptResult Receipt(ReceiptRow row) =>
+        new(true, row.Id, row.PaymentNumber, row.CustomerId, row.CustomerName, row.Amount, row.Method,
+            row.Amount, row.BalanceAfter, row.ShiftId);
+
+    private sealed record ReceiptRow(Guid Id, string PaymentNumber, Guid CustomerId, string CustomerName,
+        decimal Amount, string Method, Guid? ShiftId, decimal BalanceAfter);
 
     private sealed record ShiftCashState(Guid Id, Guid ContainerId);
 }
