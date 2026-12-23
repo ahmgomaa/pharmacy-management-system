@@ -312,6 +312,16 @@ public static class ScreenshotHarness
 
         AppHost.Sessions.Set(session);
 
+        // A backup launch exists to drive the button and nothing else. Running the capture first sold fourteen
+        // sales into the dump before the backup was written, and the proof then reported "the restore did not
+        // bring the database back: 5 expected, 19 found" - the restore was right and the dump was wrong. Jump
+        // straight to the button; the block below returns when it is done.
+        if (AppHost.Engine is not null
+            && !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("PMS_BACKUP_MODE")))
+        {
+            goto BackupLaunch;
+        }
+
         var navigation = new NavigationService();
         ModuleRegistry.Register(navigation, apiClient, loc);
         var shellViewModel = new ShellViewModel(AppConfig.FromEnvironment(), session, navigation, loc, new DemoApiClient());
@@ -571,9 +581,11 @@ public static class ScreenshotHarness
             }
         });
 
-        // One frame sells an item that only the import knows about, at a quantity the import actually covers:
-        // it is the evidence that a pharmacy can import its own catalogue and trade from it the same day, and
-        // it is the reason the other frames do not have to depend on the import at all.
+        // One frame sells the item the import's own file names, at a quantity the import actually covers: it is
+        // the evidence that a pharmacy can import its own catalogue and trade from it the same day, and it is
+        // the reason the other frames do not have to depend on the import at all. The catalogue carries that
+        // item because the import screen previews and commits nothing, so a frame waiting for the screen to
+        // write it waited forever - and a frame that can never pass is worse than no frame.
         var importedNavigation = new NavigationService();
         ModuleRegistry.Register(importedNavigation, apiClient, loc);
         var importedShell = new ShellViewModel(AppConfig.FromEnvironment(), session, importedNavigation, loc, new DemoApiClient());
@@ -671,6 +683,7 @@ public static class ScreenshotHarness
         });
         twoBatchReadShell.Dispose();
 
+        BackupLaunch:
         // The backup button on a copy that carries its own engine: it dumps with the pg_dump that sits beside
         // the engine, writes the manifest the screen lists, and says where the file went. Two launches drive it
         // - one takes the backup, one restores it - so the proof can put a sale in between and count the sales
@@ -1424,7 +1437,7 @@ public static class ScreenshotHarness
         var sampleImportFile = Path.Combine(directory, "import-sample.csv");
         File.WriteAllText(sampleImportFile,
             "code,name,form,price,pack\n" +
-            "IMP-0001,Import sample one,Tablet,25.00,20\n" +
+            "IMP-0001,Paracetamol imported 500,Tablet,60.00,20\n" +
             "IMP-0002,Import sample two,Box,40.00,10\n");
         var importViewModel = new ProductImportViewModel(apiClient, loc);
         importViewModel.SetFile(sampleImportFile);
