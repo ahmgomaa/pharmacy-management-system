@@ -99,6 +99,35 @@ CROSS JOIN branches br
 WHERE b.batch_number IN ('TWO-A', 'TWO-B') AND br.is_active
 ON CONFLICT (branch_id, batch_id) DO NOTHING;
 
+-- The item the import frame's own file names, in the catalogue with a batch behind it. The frame that
+-- trades from an import sells the first item it finds whose code is not one of the SEED ones, and until
+-- this row existed there was nothing for it to sell: the import screen is a preview by design and writes
+-- nothing, so that frame failed in every run - with a server and without one - and a red that cannot
+-- turn green stops being read. Same code as the file the frame imports, a pack of twenty, stock on
+-- every active branch so the frame can open its shift anywhere.
+INSERT INTO medicines (sku, name_en, name_ar, units_per_pack, selling_price, tax_rate_id)
+SELECT 'IMP-0001', 'Paracetamol imported 500', 'باراسيتامول مستورد ٥٠٠', 20, 60, t.id
+FROM (SELECT id FROM tax_rates WHERE tax_code = 'STD14' ORDER BY effective_from DESC LIMIT 1) t
+ON CONFLICT (sku) DO NOTHING;
+
+INSERT INTO medicine_units (medicine_id, unit_name_en, unit_name_ar, conversion_to_base, is_base_unit, is_default_sale_unit)
+SELECT m.id, 'Piece', 'قطعة', 1, TRUE, TRUE FROM medicines m WHERE m.sku = 'IMP-0001'
+ON CONFLICT DO NOTHING;
+
+INSERT INTO medicine_units (medicine_id, unit_name_en, unit_name_ar, conversion_to_base, is_base_unit, is_default_sale_unit)
+SELECT m.id, 'Box', 'علبة', 20, FALSE, FALSE FROM medicines m WHERE m.sku = 'IMP-0001'
+ON CONFLICT DO NOTHING;
+
+INSERT INTO batches (medicine_id, batch_number, expiration_date, expiry_precision, effective_unit_cost, status)
+SELECT m.id, 'IMP-BATCH-1', DATE '2029-06-01', 'DAY', 12, 'ACTIVE' FROM medicines m WHERE m.sku = 'IMP-0001'
+ON CONFLICT DO NOTHING;
+
+INSERT INTO stock_balances (branch_id, batch_id, on_hand, reserved)
+SELECT br.id, b.id, 100, 0
+FROM batches b CROSS JOIN branches br
+WHERE b.batch_number = 'IMP-BATCH-1' AND br.is_active
+ON CONFLICT (branch_id, batch_id) DO NOTHING;
+
 -- One item whose minimum is above what is on the shelf, so the reorder screen has a line with a
 -- suggestion instead of an empty grid and "no item is below its minimum stock".
 UPDATE medicines SET minimum_stock = 150 WHERE sku = 'SEED-2';

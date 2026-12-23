@@ -545,9 +545,11 @@ public static class ScreenshotHarness
             }
         });
 
-        // One frame sells an item that only the import knows about, at a quantity the import actually covers:
-        // it is the evidence that a pharmacy can import its own catalogue and trade from it the same day, and
-        // it is the reason the other frames do not have to depend on the import at all.
+        // One frame sells the item the import's own file names, at a quantity the import actually covers: it is
+        // the evidence that a pharmacy can import its own catalogue and trade from it the same day, and it is
+        // the reason the other frames do not have to depend on the import at all. The catalogue carries that
+        // item because the import screen previews and commits nothing, so a frame waiting for the screen to
+        // write it waited forever - and a frame that can never pass is worse than no frame.
         var importedNavigation = new NavigationService();
         ModuleRegistry.Register(importedNavigation, apiClient, loc);
         var importedShell = new ShellViewModel(AppConfig.FromEnvironment(), session, importedNavigation, loc, new DemoApiClient());
@@ -1387,7 +1389,7 @@ public static class ScreenshotHarness
         var sampleImportFile = Path.Combine(directory, "import-sample.csv");
         File.WriteAllText(sampleImportFile,
             "code,name,form,price,pack\n" +
-            "IMP-0001,Import sample one,Tablet,25.00,20\n" +
+            "IMP-0001,Paracetamol imported 500,Tablet,60.00,20\n" +
             "IMP-0002,Import sample two,Box,40.00,10\n");
         var importViewModel = new ProductImportViewModel(apiClient, loc);
         importViewModel.SetFile(sampleImportFile);
