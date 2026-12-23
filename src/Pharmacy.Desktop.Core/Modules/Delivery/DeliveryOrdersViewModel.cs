@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
+using Pharmacy.Application.Abstractions;
 using Pharmacy.Desktop.Core.Infrastructure;
 using Pharmacy.Desktop.Core.Localization;
 
@@ -50,6 +51,9 @@ public sealed class DeliveryOrderRow
 public sealed class DeliveryOrdersViewModel : ObservableObject
 {
     private readonly IApiClient _apiClient;
+    // The terminal's own database, when this copy of the program sits on one. Null on a machine that only
+    // talks to a server, and then the board asks the server as it always did.
+    private readonly Pharmacy.Desktop.Core.Data.DeliveryOrdersGateway? _local;
     private readonly Loc _loc;
     private string _searchText = string.Empty;
     private string _statusFilter = "ALL";
@@ -58,10 +62,12 @@ public sealed class DeliveryOrdersViewModel : ObservableObject
     private DeliveryOrderRow? _selected;
     private DeliveryOrderCountsDto _counts = new(0, 0, 0);
 
-    public DeliveryOrdersViewModel(IApiClient apiClient, Loc loc)
+    public DeliveryOrdersViewModel(IApiClient apiClient, Loc loc,
+        Pharmacy.Desktop.Core.Data.DeliveryOrdersGateway? local = null)
     {
         _apiClient = apiClient;
         _loc = loc;
+        _local = local;
 
         AllRows = new ObservableCollection<DeliveryOrderRow>();
         Orders = new ObservableCollection<DeliveryOrderRow>();
@@ -219,6 +225,31 @@ public sealed class DeliveryOrdersViewModel : ObservableObject
         IsBusy = true;
         try
         {
+            // The board is rows in the terminal's own database - the orders and the branch's counts by state -
+            // so it is read from here first. A copy with no database asks the server, as it always did.
+            var localCounts = _local is null ? null : await _local.GetCountsAsync(CancellationToken.None);
+            var localOrders = localCounts is null || _local is null
+                ? null
+                : await _local.GetOrdersAsync(null, 200, CancellationToken.None);
+            if (localCounts is not null && localOrders is not null)
+            {
+                AllRows.Clear();
+                foreach (var summary in localOrders)
+                {
+                    AllRows.Add(new DeliveryOrderRow(ToDto(summary), _loc));
+                }
+
+                _counts = new DeliveryOrderCountsDto(localCounts.Pending, localCounts.OutForDelivery,
+                    localCounts.Delivered);
+                StatusMessage = null;
+                Selected = null;
+                OnPropertyChanged(nameof(PendingLabel));
+                OnPropertyChanged(nameof(OutLabel));
+                OnPropertyChanged(nameof(DeliveredLabel));
+                ApplyFilter();
+                return;
+            }
+
             var result = await _apiClient.GetDeliveryOrdersAsync(null, CancellationToken.None);
             AllRows.Clear();
 
@@ -247,6 +278,10 @@ public sealed class DeliveryOrdersViewModel : ObservableObject
             IsBusy = false;
         }
     }
+
+    private static DeliveryOrderRowDto ToDto(DeliveryOrderSummary row) => new(row.Id, row.SaleId,
+        row.InvoiceNumber, row.SaleTotal, row.DeliveryAddress, row.DeliveryFee, row.CodAmount, row.Status,
+        row.CourierId, row.CourierName, row.DispatchedAt, row.DeliveredAt, row.SaleDate);
 
     public void OpenDispatch()
     {

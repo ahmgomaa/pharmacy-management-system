@@ -88,6 +88,155 @@ public sealed class PatientsGateway(IApiClient apiClient, Func<PmsDbContext>? co
         }
     }
 
+    /// <summary>
+    /// One patient's card: their details, the prescriptions written for them, what was dispensed against those
+    /// prescriptions, and the controlled register entries. The same four reads the API makes, from the same
+    /// tables, so a card cannot say one thing on this machine and another over HTTP.
+    /// </summary>
+    public async Task<ApiResult<PatientCardDto>> GetCardAsync(string key, CancellationToken cancellationToken)
+    {
+        if (contextFactory is null || session.BranchId is not { } branchId)
+        {
+            UnavailableReason = contextFactory is null
+                ? "No database connection on this terminal."
+                : "No branch on this session.";
+            return await apiClient.GetPatientCardAsync(key, cancellationToken);
+        }
+
+        if (session.UserId is not { } userId)
+        {
+            return ApiResult<PatientCardDto>.Fail(
+                new ApiErrorBody("NOT_ALLOWED", "A signed-in user is required.", null), 401);
+        }
+
+        try
+        {
+            await using var database = contextFactory();
+
+            if (!await InProcessPermissions.HasAsync(database, userId, "prescriptions.view", cancellationToken))
+            {
+                return ApiResult<PatientCardDto>.Fail(
+                    new ApiErrorBody("NOT_ALLOWED", "This needs the prescriptions.view permission.", null), 403);
+            }
+
+            var customerId = ParseCustomerId(key);
+            var name = key.StartsWith("name:", StringComparison.OrdinalIgnoreCase) ? key[5..].Trim() : null;
+            if (customerId is null && string.IsNullOrWhiteSpace(name))
+            {
+                return ApiResult<PatientCardDto>.Fail(
+                    new ApiErrorBody("NOT_FOUND", "No patient matches this card.", null), 404);
+            }
+
+            var patient = await database.Database.SqlQuery<PatientCardRow>($"""
+                SELECT {key}::text AS "Key",
+                       coalesce((SELECT c.full_name FROM customers c WHERE c.id = {customerId}),
+                                (SELECT min(p.patient_name) FROM prescriptions p
+                                 WHERE p.branch_id = {branchId} AND lower(trim(p.patient_name)) = {name})) AS "Name",
+                       {customerId}::uuid AS "CustomerId",
+                       (SELECT c.phone FROM customers c WHERE c.id = {customerId}) AS "Phone",
+                       (SELECT c.customer_code FROM customers c WHERE c.id = {customerId}) AS "CustomerCode",
+                       (SELECT c.address FROM customers c WHERE c.id = {customerId}) AS "Address",
+                       (SELECT count(*)::int FROM prescriptions p
+                        WHERE p.branch_id = {branchId}
+                          AND (({customerId}::uuid IS NOT NULL AND p.customer_id = {customerId})
+                               OR ({customerId}::uuid IS NULL AND lower(trim(p.patient_name)) = {name}))) AS "PrescriptionCount",
+                       (SELECT max(p.issue_date) FROM prescriptions p
+                        WHERE p.branch_id = {branchId}
+                          AND (({customerId}::uuid IS NOT NULL AND p.customer_id = {customerId})
+                               OR ({customerId}::uuid IS NULL AND lower(trim(p.patient_name)) = {name}))) AS "LastPrescription",
+                       (SELECT n.note FROM patient_notes n WHERE n.patient_key = {key}) AS "Note"
+                """).FirstOrDefaultAsync(cancellationToken);
+
+            if (patient is not { Name: not null })
+            {
+                return ApiResult<PatientCardDto>.Fail(
+                    new ApiErrorBody("NOT_FOUND", "No patient matches this card.", null), 404);
+            }
+
+            var prescriptions = await database.Database.SqlQuery<PatientCardPrescriptionRow>($"""
+                SELECT p.id AS "Id", p.prescription_number AS "PrescriptionNumber", p.issue_date AS "IssueDate",
+                       p.valid_until AS "ValidUntil", p.status AS "Status", p.prescriber_name AS "PrescriberName",
+                       p.prescriber_license AS "PrescriberLicense", p.refills_allowed::int AS "RefillsAllowed",
+                       p.refills_used::int AS "RefillsUsed",
+                       (SELECT count(*)::int FROM prescription_items pi WHERE pi.prescription_id = p.id) AS "ItemCount"
+                FROM prescriptions p
+                WHERE p.branch_id = {branchId} AND (({customerId}::uuid IS NOT NULL AND p.customer_id = {customerId})
+                               OR ({customerId}::uuid IS NULL AND lower(trim(p.patient_name)) = {name}))
+                ORDER BY p.issue_date DESC
+                """).ToListAsync(cancellationToken);
+
+            var dispensed = await database.Database.SqlQuery<PatientCardDispensedRow>($"""
+                SELECT s.id AS "SaleId", s.invoice_number AS "InvoiceNumber", s.sale_date AS "SaleDate",
+                       p.prescription_number AS "PrescriptionNumber", m.sku AS "Sku", m.name_ar AS "NameAr",
+                       m.name_en AS "NameEn", si.quantity AS "Quantity", si.line_total AS "LineTotal",
+                       p.prescriber_name AS "PrescriberName"
+                FROM sale_prescriptions sp
+                JOIN sales s ON s.id = sp.sale_id
+                JOIN sale_items si ON si.sale_id = s.id
+                JOIN medicines m ON m.id = si.medicine_id
+                JOIN prescriptions p ON p.id = sp.prescription_id
+                WHERE p.branch_id = {branchId} AND (({customerId}::uuid IS NOT NULL AND p.customer_id = {customerId})
+                               OR ({customerId}::uuid IS NULL AND lower(trim(p.patient_name)) = {name}))
+                ORDER BY s.sale_date DESC
+                """).ToListAsync(cancellationToken);
+
+            var controlled = await database.Database.SqlQuery<PatientCardControlledRow>($"""
+                SELECT e.id AS "Id", e.register_seq AS "RegisterSeq", e.dispensed_at AS "DispensedAt",
+                       e.controlled_class AS "ControlledClass", e.quantity_dispensed AS "QuantityDispensed",
+                       m.name_ar AS "NameAr", m.name_en AS "NameEn", b.batch_number AS "BatchNumber",
+                       p.prescription_number AS "PrescriptionNumber", u.full_name AS "PharmacistName"
+                FROM controlled_register_entries e
+                JOIN medicines m ON m.id = e.medicine_id
+                JOIN batches b ON b.id = e.batch_id
+                JOIN prescriptions p ON p.id = e.prescription_id
+                JOIN users u ON u.id = e.pharmacist_id
+                WHERE e.branch_id = {branchId} AND (({customerId}::uuid IS NOT NULL AND p.customer_id = {customerId})
+                               OR ({customerId}::uuid IS NULL AND lower(trim(p.patient_name)) = {name}))
+                ORDER BY e.dispensed_at DESC
+                """).ToListAsync(cancellationToken);
+
+            UnavailableReason = null;
+            return ApiResult<PatientCardDto>.Ok(new PatientCardDto(
+                new PatientDetailDto(patient.Key, patient.Name, patient.CustomerId, patient.Phone, patient.CustomerCode,
+                    patient.Address, patient.PrescriptionCount, patient.LastPrescription, patient.Note),
+                prescriptions.Select(row => new PatientPrescriptionDto(row.Id, row.PrescriptionNumber, row.IssueDate,
+                    row.ValidUntil, row.Status, row.PrescriberName, row.PrescriberLicense, row.RefillsAllowed,
+                    row.RefillsUsed, row.ItemCount)).ToList(),
+                dispensed.Select(row => new PatientDispensedDto(row.SaleId, row.InvoiceNumber, row.SaleDate,
+                    row.PrescriptionNumber, row.Sku, row.NameAr, row.NameEn, row.Quantity, row.LineTotal,
+                    row.PrescriberName)).ToList(),
+                controlled.Select(row => new PatientControlledDto(row.Id, row.RegisterSeq, row.DispensedAt,
+                    row.ControlledClass, row.QuantityDispensed, row.NameAr, row.NameEn, row.BatchNumber,
+                    row.PrescriptionNumber, row.PharmacistName)).ToList()), 200);
+        }
+        catch (Exception exception)
+        {
+            UnavailableReason = exception.GetBaseException().Message;
+            return await apiClient.GetPatientCardAsync(key, cancellationToken);
+        }
+    }
+
+    private static Guid? ParseCustomerId(string key) =>
+        key.StartsWith("customer:", StringComparison.OrdinalIgnoreCase)
+        && Guid.TryParse(key[9..], out var id)
+            ? id
+            : null;
+
     private sealed record PatientRow(string Key, string Name, Guid? CustomerId, string? Phone, string? CustomerCode,
         int PrescriptionCount, DateOnly? LastPrescription, string? Note);
+
+    private sealed record PatientCardRow(string Key, string? Name, Guid? CustomerId, string? Phone, string? CustomerCode,
+        string? Address, int PrescriptionCount, DateOnly? LastPrescription, string? Note);
+
+    private sealed record PatientCardPrescriptionRow(Guid Id, string PrescriptionNumber, DateOnly IssueDate,
+        DateOnly ValidUntil, string Status, string PrescriberName, string? PrescriberLicense, int RefillsAllowed,
+        int RefillsUsed, int ItemCount);
+
+    private sealed record PatientCardDispensedRow(Guid SaleId, string InvoiceNumber, DateTimeOffset SaleDate,
+        string PrescriptionNumber, string Sku, string NameAr, string NameEn, decimal Quantity, decimal LineTotal,
+        string PrescriberName);
+
+    private sealed record PatientCardControlledRow(Guid Id, long RegisterSeq, DateTimeOffset DispensedAt,
+        string ControlledClass, decimal QuantityDispensed, string NameAr, string NameEn, string BatchNumber,
+        string PrescriptionNumber, string PharmacistName);
 }

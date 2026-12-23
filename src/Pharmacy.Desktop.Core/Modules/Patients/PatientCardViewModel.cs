@@ -234,7 +234,10 @@ public sealed class PatientCardViewModel : ObservableObject
         IsBusy = true;
         try
         {
-            var result = await _apiClient.GetPatientCardAsync(key, CancellationToken.None);
+            // The card's four reads are the terminal's own tables; a copy with no database asks the server.
+            var result = _patients is { } patients
+                ? await patients.GetCardAsync(key, CancellationToken.None)
+                : await _apiClient.GetPatientCardAsync(key, CancellationToken.None);
             if (!result.IsSuccess || result.Value is null)
             {
                 SetError(DescribeError(result.Error));

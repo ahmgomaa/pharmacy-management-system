@@ -177,7 +177,14 @@ public static class ModuleRegistry
             () => new ReceivablesView { DataContext = new ReceivablesViewModel(apiClient, loc, CatalogueGateway()) }));
 
         navigation.Register(new ScreenDefinition("delivery.orders", "menu.delivery",
-            () => new DeliveryOrdersView { DataContext = new DeliveryOrdersViewModel(apiClient, loc) }));
+            () => new DeliveryOrdersView
+            {
+                DataContext = new DeliveryOrdersViewModel(apiClient, loc,
+                    new Pharmacy.Desktop.Core.Data.DeliveryOrdersGateway(
+                        () => new Pharmacy.Infrastructure.Persistence.EfDeliveryOrdersRepository(
+                            AppHost.Database.CreateContext()),
+                        AppHost.Session))
+            }));
         navigation.Register(new ScreenDefinition("clinical.prescriptions", "prescription.title",
             () => new PrescriptionsView
             {
