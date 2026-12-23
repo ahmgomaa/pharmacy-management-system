@@ -2131,11 +2131,16 @@ public static class ScreenshotHarness
             return;
         }
 
-        var message = "This capture ran with no server, and " + calls.Count
+        // The number is distinct calls, not lines: the same call can be made from two screens, and a call made
+        // outside any frame is recorded once for the gap and once for the frame that followed it. The file
+        // holds only the pairs - the message goes to the console - so a line count and a call count agree.
+        var distinct = calls.Select(line => line[(line.IndexOf('\t') + 1)..]).Distinct(StringComparer.Ordinal).Count();
+        var message = "This capture ran with no server, and " + distinct
                       + " call(s) still went to one:" + Environment.NewLine
                       + string.Join(Environment.NewLine, calls.Select(call => "  " + call));
         Console.Error.WriteLine(message);
-        RecordFailure(Path.Combine(directory, "server-still-needed.txt"), new InvalidOperationException(message));
+        File.WriteAllLines(Path.Combine(directory, "server-still-needed.txt"), calls);
+        RecordFailure(Path.Combine(directory, "server-calls.txt"), new InvalidOperationException(message));
     }
 
     /// <summary>
