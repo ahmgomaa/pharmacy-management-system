@@ -253,17 +253,13 @@ public sealed class EfCustomerWriteRepository(PmsDbContext db) : ICustomerWriteR
         }
         catch (PostgresException exception) when (exception.SqlState == "23505")
         {
-            // Two identical receipts at once, or a caller that could not send a request id: the database
-            // refused the second, and the answer is the receipt that was written first.
+            // Two presses carrying the same request id at once: the database refused the second, and the answer
+            // is the receipt that was written first. A refusal is looked up by request id only - looking it up
+            // by customer, amount and shift would answer with a different, genuine receipt.
             await transaction.RollbackAsync(cancellationToken);
             if (await ExistingReceiptAsync(request.BranchId, request.RequestId, cancellationToken) is { } byRequest)
             {
                 return byRequest;
-            }
-
-            if (await ExistingReceiptByShapeAsync(request, cancellationToken) is { } byShape)
-            {
-                return byShape;
             }
 
             return CustomerReceiptResult.Fail("DUPLICATE_RECEIPT", "That receipt was already written.", 409);
@@ -341,24 +337,6 @@ public sealed class EfCustomerWriteRepository(PmsDbContext db) : ICustomerWriteR
             ? Receipt(row)
             : null;
     }
-
-    /// <summary>The receipt with this customer, amount, reference and shift, for a caller that sent no request id.</summary>
-    private async Task<CustomerReceiptResult?> ExistingReceiptByShapeAsync(CustomerReceiptRequest request,
-        CancellationToken cancellationToken) =>
-        await db.Database.SqlQuery<ReceiptRow>($"""
-            SELECT p.id AS "Id", p.payment_number AS "PaymentNumber", p.customer_id AS "CustomerId",
-                   c.full_name AS "CustomerName", p.amount AS "Amount", p.payment_method AS "Method",
-                   p.cash_session_id AS "ShiftId", l.balance_after AS "BalanceAfter"
-            FROM payments p
-            JOIN customers c ON c.id = p.customer_id
-            LEFT JOIN customer_ledger l ON l.document_id = p.id AND l.document_type = 'RECEIPT'
-            WHERE p.payment_direction = 'CUSTOMER_IN' AND p.branch_id = {request.BranchId}
-              AND p.customer_id = {request.CustomerId} AND p.amount = {request.Amount}
-              AND COALESCE(p.reference_number, '') = {request.Reference ?? string.Empty}
-            LIMIT 1
-            """).FirstOrDefaultAsync(cancellationToken) is { } row
-            ? Receipt(row)
-            : null;
 
     private static CustomerReceiptResult Receipt(ReceiptRow row) =>
         new(true, row.Id, row.PaymentNumber, row.CustomerId, row.CustomerName, row.Amount, row.Method,
