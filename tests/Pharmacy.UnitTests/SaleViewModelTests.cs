@@ -50,7 +50,10 @@ public sealed class SaleViewModelTests
         var store = FakeTerminal.WithOneProduct();
         store.AddProduct("CATA-1", "Cataflam 50", 30m);
         store.Products.Single(product => product.Sku == "CATA-1").NameAr = "كاتافلام 50 مجم 20 قرص";
-        store.AddProduct("AUG-1", "Augmentin 1g", 90m, requiresRx: true);
+        // The demo prescription RX-2026-000014 covers the demo Augmentin, by product id: the fake carries that
+        // id so the till's "is this cart on the prescription" check is answered by the prescription itself.
+        store.AddProduct("AUG-1G14", "Augmentin 1g 14 tabs", 90m, requiresRx: true,
+            id: Guid.Parse("11111111-1111-1111-1111-111111111112"));
         var gateway = new SaleGateway(client, () => store, session, () => write ?? store);
         return (new SaleViewModel(client, loc, "tester", gateway), store, client);
     }
