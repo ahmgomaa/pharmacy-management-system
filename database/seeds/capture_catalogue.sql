@@ -64,6 +64,40 @@ SELECT (SELECT id FROM branches WHERE is_active ORDER BY name_en LIMIT 1), b.id,
 FROM batches b WHERE b.batch_number = 'SEED-NEAR'
 ON CONFLICT (branch_id, batch_id) DO NOTHING;
 
+-- An item stocked as two batches of ten. A line of twenty cannot be filled by either batch alone,
+-- so the only way the till can post it is by drawing from both - and the portable proof sells it and
+-- then requires both batches at zero. It is the one place allocation is exercised against a real
+-- engine, so it is seeded here where every proof can see it.
+INSERT INTO medicines (sku, name_en, name_ar, units_per_pack, selling_price, tax_rate_id)
+SELECT 'TWO-BATCH', 'Amoxicillin 500', 'أموكسيسيلين ٥٠٠', 20, 90, t.id
+FROM (SELECT id FROM tax_rates WHERE tax_code = 'STD14' ORDER BY effective_from DESC LIMIT 1) t
+ON CONFLICT (sku) DO NOTHING;
+
+INSERT INTO medicine_units (medicine_id, unit_name_en, unit_name_ar, conversion_to_base, is_base_unit, is_default_sale_unit)
+SELECT m.id, 'Piece', 'قطعة', 1, TRUE, TRUE FROM medicines m WHERE m.sku = 'TWO-BATCH'
+ON CONFLICT DO NOTHING;
+
+INSERT INTO medicine_units (medicine_id, unit_name_en, unit_name_ar, conversion_to_base, is_base_unit, is_default_sale_unit)
+SELECT m.id, 'Box', 'علبة', 20, FALSE, FALSE FROM medicines m WHERE m.sku = 'TWO-BATCH'
+ON CONFLICT DO NOTHING;
+
+INSERT INTO batches (medicine_id, batch_number, expiration_date, expiry_precision, effective_unit_cost, status)
+SELECT m.id, 'TWO-A', DATE '2027-12-01', 'DAY', 5, 'ACTIVE' FROM medicines m WHERE m.sku = 'TWO-BATCH'
+ON CONFLICT DO NOTHING;
+
+INSERT INTO batches (medicine_id, batch_number, expiration_date, expiry_precision, effective_unit_cost, status)
+SELECT m.id, 'TWO-B', DATE '2028-06-01', 'DAY', 5, 'ACTIVE' FROM medicines m WHERE m.sku = 'TWO-BATCH'
+ON CONFLICT DO NOTHING;
+
+-- On every active branch, not on whichever one a subquery happens to name first: the shelf has to be
+-- there wherever the shift opens, and the portable proof is exactly where a second branch can exist.
+INSERT INTO stock_balances (branch_id, batch_id, on_hand, reserved)
+SELECT br.id, b.id, 10, 0
+FROM batches b
+CROSS JOIN branches br
+WHERE b.batch_number IN ('TWO-A', 'TWO-B') AND br.is_active
+ON CONFLICT (branch_id, batch_id) DO NOTHING;
+
 -- One item whose minimum is above what is on the shelf, so the reorder screen has a line with a
 -- suggestion instead of an empty grid and "no item is below its minimum stock".
 UPDATE medicines SET minimum_stock = 150 WHERE sku = 'SEED-2';

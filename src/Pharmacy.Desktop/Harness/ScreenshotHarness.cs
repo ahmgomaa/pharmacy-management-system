@@ -168,14 +168,19 @@ public static class ScreenshotHarness
     public static async Task RunAsync(string directory)
     {
         Directory.CreateDirectory(directory);
+        _captureDirectory = directory;
         try
         {
             await CaptureAsync(directory);
             CheckProofFrames(directory);
+            CheckNoServerCalls(directory);
         }
         catch (Exception exception)
         {
             RecordFailure(Path.Combine(directory, "error.txt"), exception);
+            // A capture that dies still leaves the list of what it had already found. A run with no list is
+            // a run with no number, and the gate ratchets on that number.
+            CheckNoServerCalls(directory);
         }
     }
 
@@ -288,8 +293,12 @@ public static class ScreenshotHarness
             loginWindow.Close();
         }
 
+        // With no server to talk to, the client is a real one pointed at a closed port rather than a demo
+        // client. A demo client photographs canned data and calls it a working screen; a real one fails, and
+        // the failure is the list of screens that still need a server.
+        ApiClient.UnreachableCalls.Clear();
         var liveClient = await TryCreateLiveClientAsync();
-        var apiClient = liveClient ?? (IApiClient)new DemoApiClient();
+        var apiClient = liveClient ?? (IApiClient)new ApiClient(ClosedServerClient(), AppHost.Sessions);
 
         AppHost.Sessions.Set(session);
 
@@ -396,9 +405,14 @@ public static class ScreenshotHarness
                 await sale.EnsureShiftAsync();
                 sale.SearchText = "para";
                 await sale.SearchAsync();
-                foreach (var product in sale.Results.Take(3).ToList())
+                // The catalogue's own item, stocked at a hundred base units: the frame sells what the seed
+                // guarantees instead of whatever an import happens to contain. An imported item is sellable -
+                // 04h proves that - it is simply not stocked deeply enough to carry every frame.
+                var stocked = sale.Results.FirstOrDefault(row => row.Sku == "SEED-1")
+                    ?? sale.Results.FirstOrDefault();
+                if (stocked is not null)
                 {
-                    await sale.AddProductAsync(product);
+                    await sale.AddProductAsync(stocked);
                 }
 
                 // A cart that stayed empty is the reason the sale frame cannot post, and the till's own
@@ -503,14 +517,104 @@ public static class ScreenshotHarness
         // receipt number and the new balance are the proof that the till wrote to the database itself.
         await RenderAsync(saleWindow, 1280, 760, Path.Combine(directory, "04b-sale-posted-en.png"), async () =>
         {
-            if (saleNavigation.CurrentContent is SaleView { DataContext: SaleViewModel sale } && sale.Cart.Count > 0)
+            if (CaptureTrades &&
+                saleNavigation.CurrentContent is SaleView { DataContext: SaleViewModel sale } && sale.Cart.Count > 0)
             {
                 sale.Tendered = 2000m;
                 await ConfirmAndPayAsync(sale);
             }
         });
 
+        // One frame sells an item that only the import knows about, at a quantity the import actually covers:
+        // it is the evidence that a pharmacy can import its own catalogue and trade from it the same day, and
+        // it is the reason the other frames do not have to depend on the import at all.
+        var importedNavigation = new NavigationService();
+        ModuleRegistry.Register(importedNavigation, apiClient, loc);
+        var importedShell = new ShellViewModel(AppConfig.FromEnvironment(), session, importedNavigation, loc, new DemoApiClient());
+        var importedWindow = new ShellWindow { DataContext = importedShell };
+        await RenderAsync(importedWindow, 1280, 760, Path.Combine(directory, "04h-sale-imported-item-en.png"), async () =>
+        {
+            importedNavigation.Select("sales.pos");
+            if (importedNavigation.CurrentContent is SaleView { DataContext: SaleViewModel importedSale })
+            {
+                await importedSale.EnsureShiftAsync();
+                importedSale.SearchText = "para";
+                await importedSale.SearchAsync();
+                var imported = importedSale.Results.FirstOrDefault(row => !row.Sku.StartsWith("SEED-", StringComparison.Ordinal));
+                if (imported is null)
+                {
+                    throw new InvalidOperationException(
+                        "No imported item is on the till, so the frame that trades from the import has nothing to sell.");
+                }
+
+                await importedSale.AddProductAsync(imported);
+                await ConfirmAndPayAsync(importedSale);
+            }
+        });
+        importedShell.Dispose();
+
         saleShellViewModel.Dispose();
+
+        // Two batches of ten for one item, and a line of twenty: the till has to draw from both, and the only
+        // proof of that is both batches reading zero afterwards. Neither batch can fill this line alone, so a
+        // till that picks one batch cannot post the sale at all - which is what makes it worth photographing.
+        // The portable proof is the only place this runs against a real engine.
+        var twoBatchNavigation = new NavigationService();
+        ModuleRegistry.Register(twoBatchNavigation, apiClient, loc);
+        var twoBatchShell = new ShellViewModel(AppConfig.FromEnvironment(), session, twoBatchNavigation, loc, new DemoApiClient());
+        var twoBatchWindow = new ShellWindow { DataContext = twoBatchShell };
+
+        await RenderAsync(twoBatchWindow, 1280, 760, Path.Combine(directory, "04f-sale-two-batches-en.png"), async () =>
+        {
+            twoBatchNavigation.Select("sales.pos");
+            if (twoBatchNavigation.CurrentContent is SaleView { DataContext: SaleViewModel twoBatch })
+            {
+                await twoBatch.EnsureShiftAsync();
+                twoBatch.SearchText = "TWO-BATCH";
+                await twoBatch.SearchAsync();
+                var twoBatchItem = twoBatch.Results.FirstOrDefault();
+                if (twoBatchItem is null)
+                {
+                    throw new InvalidOperationException(
+                        "The catalogue has no TWO-BATCH item, so the sale across two batches cannot be proved.");
+                }
+
+                await twoBatch.AddProductAsync(twoBatchItem);
+                await ConfirmAndPayAsync(twoBatch);
+            }
+        });
+        twoBatchShell.Dispose();
+
+        // Read the item back: both batches at zero, or the sale came out of one of them.
+        var twoBatchReadNavigation = new NavigationService();
+        ModuleRegistry.Register(twoBatchReadNavigation, apiClient, loc);
+        var twoBatchReadShell = new ShellViewModel(AppConfig.FromEnvironment(), session, twoBatchReadNavigation, loc, new DemoApiClient());
+        var twoBatchReadWindow = new ShellWindow { DataContext = twoBatchReadShell };
+        await RenderAsync(twoBatchReadWindow, 1280, 760, Path.Combine(directory, "04g-two-batches-drawn-en.png"), async () =>
+        {
+            twoBatchReadNavigation.Select("catalog.medicines");
+            if (twoBatchReadNavigation.CurrentContent is ProductsView { DataContext: ProductsViewModel products })
+            {
+                products.SearchText = "TWO-BATCH";
+                await products.LoadAsync();
+                products.Selected = products.Products.FirstOrDefault(row => row.Sku == "TWO-BATCH")
+                    ?? products.Products.FirstOrDefault();
+                if (products.Selected is null)
+                {
+                    throw new InvalidOperationException("The products screen could not find TWO-BATCH after the sale.");
+                }
+
+                await products.LoadBatchesAsync();
+                var leftOnShelf = products.Batches.Sum(batch => batch.OnHand);
+                if (leftOnShelf != 0m)
+                {
+                    throw new InvalidOperationException(
+                        "The sale across two batches left " + leftOnShelf.ToString("0.###") +
+                        " base units on the shelf; both batches have to be at zero.");
+                }
+            }
+        });
+        twoBatchReadShell.Dispose();
 
         // The backup button on a copy that carries its own engine: it dumps with the pg_dump that sits beside
         // the engine, writes the manifest the screen lists, and says where the file went. Two launches drive it
@@ -1335,7 +1439,10 @@ public static class ScreenshotHarness
 
                 sale.PaymentMethod = "CASH";
                 sale.Tendered = 500m;
-                await ConfirmAndPayAsync(sale);
+                if (CaptureTrades)
+                {
+                    await ConfirmAndPayAsync(sale);
+                }
             }
         }, keepOpen: true);
 
@@ -2005,6 +2112,87 @@ public static class ScreenshotHarness
             $"wrong current password accepted {accepted}, shell would open {shellOpened}{Environment.NewLine}");
     }
 
+    /// <summary>
+    /// One line per server call that failed, with the screen that made it, sorted so the same run twice
+    /// gives the same file. The count is the number the merge gate ratchets against.
+    /// </summary>
+    private static readonly SortedSet<string> ServerStillNeeded = new(StringComparer.Ordinal);
+
+    /// <summary>The screen being rendered, so a call can be named with the frame it broke.</summary>
+    private static string _screenBeingRendered = "(before the first screen)";
+
+    /// <summary>The directory this capture writes into, so the list can be kept current as it goes.</summary>
+    private static string? _captureDirectory;
+
+    /// <summary>
+    /// Paths carry ids that are new on every run, so two runs of the same code would never produce the same
+    /// file. The ids become {id} and the list becomes comparable: the count is the number the gate ratchets,
+    /// and it has to mean the same thing on two different databases.
+    /// </summary>
+    private static string NormaliseIds(string call)
+    {
+        return System.Text.RegularExpressions.Regex.Replace(
+            call,
+            "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}",
+            "{id}");
+    }
+
+    private static void DrainUnreachableCalls()
+    {
+        var added = false;
+        while (ApiClient.UnreachableCalls.TryTake(out var call))
+        {
+            added |= ServerStillNeeded.Add(_screenBeingRendered + "\t" + NormaliseIds(call));
+        }
+
+        // Written on every change, not only at the end: a capture that dies half way still leaves the list,
+        // and the number is what the merge gate reads.
+        if (added && _captureDirectory is not null)
+        {
+            File.WriteAllLines(Path.Combine(_captureDirectory, "server-still-needed.txt"), ServerStillNeeded);
+        }
+    }
+
+    /// <summary>
+    /// Every screen that still asked for a server, by the call it made. A capture with no server that renders
+    /// canned data is a green that means nothing, so the calls are named and the run goes red on them: the
+    /// list is the work, and it shrinks as the screens move onto the database.
+    /// </summary>
+    private static void CheckNoServerCalls(string directory)
+    {
+        DrainUnreachableCalls();
+        var calls = ServerStillNeeded.ToList();
+        if (calls.Count == 0)
+        {
+            return;
+        }
+
+        // The number is distinct calls, not lines: the same call can be made from two screens, and a call made
+        // outside any frame is recorded once for the gap and once for the frame that followed it. The file
+        // holds only the pairs - the message goes to the console - so a line count and a call count agree.
+        var distinct = calls.Select(line => line[(line.IndexOf('\t') + 1)..]).Distinct(StringComparer.Ordinal).Count();
+        var message = "This capture ran with no server, and " + distinct
+                      + " call(s) still went to one:" + Environment.NewLine
+                      + string.Join(Environment.NewLine, calls.Select(call => "  " + call));
+        Console.Error.WriteLine(message);
+        File.WriteAllLines(Path.Combine(directory, "server-still-needed.txt"), calls);
+        RecordFailure(Path.Combine(directory, "server-calls.txt"), new InvalidOperationException(message));
+    }
+
+    /// <summary>
+    /// A client aimed at the address the capture was told to use - a closed port in the serverless job - so
+    /// every call it makes is a real failure rather than a fabricated answer.
+    /// </summary>
+    private static HttpClient ClosedServerClient()
+    {
+        var address = Environment.GetEnvironmentVariable("PMS_API_URL") ?? "http://127.0.0.1:1/";
+        return new HttpClient
+        {
+            BaseAddress = new Uri(address.TrimEnd('/') + "/"),
+            Timeout = TimeSpan.FromSeconds(5)
+        };
+    }
+
     private static async Task<IApiClient?> TryCreateLiveClientAsync()
     {
         var baseUrl = Environment.GetEnvironmentVariable("PMS_API_URL");
@@ -2094,6 +2282,7 @@ public static class ScreenshotHarness
         bool keepOpen = false)
     {
         var screen = Path.GetFileName(path);
+        _screenBeingRendered = screen;
         var watchdog = new System.Windows.Threading.DispatcherTimer(
             ScreenBudget,
             System.Windows.Threading.DispatcherPriority.Send,
@@ -2147,6 +2336,12 @@ public static class ScreenshotHarness
             window.Content = null;
             RenderElement(content, width, height, path, window.Background);
             watchdog.Stop();
+        }
+        finally
+        {
+            // Whatever the frame did, the calls it made belong to it by name.
+            DrainUnreachableCalls();
+            _screenBeingRendered = "(between screens)";
         }
     }
 
@@ -2265,12 +2460,31 @@ public static class ScreenshotHarness
         RecordTiming(path, elapsed.Elapsed);
     }
     /// <summary>
+    /// Whether this launch trades. A capture launch normally pays at the till, which writes a sale - and the
+    /// portable proof counts sales around a backup and a restore, so a launch that trades moves the number it
+    /// is measuring. The proof sets PMS_CAPTURE_TRADE=0 on the launches that exist only to show a screen, so
+    /// those frames photograph the till without a sale behind them. It is not a way to make a red run pass: a
+    /// launch that is supposed to trade leaves it unset, and the proof still counts what that one writes.
+    /// </summary>
+    private static readonly bool CaptureTrades =
+        !string.Equals(Environment.GetEnvironmentVariable("PMS_CAPTURE_TRADE"), "0", StringComparison.Ordinal);
+
+    /// <summary>
     /// The till writes nothing until the pharmacist has seen the total and pressed OK (a929652), so the
     /// harness presses it the way a cashier does. A refusal after the OK is a real refusal: the frame has
     /// to carry the message the till gave, not a retry.
     /// </summary>
     private static async Task ConfirmAndPayAsync(SaleViewModel sale)
     {
+        // A launch that was told not to trade photographs the till without paying, whatever frame it is
+        // drawing. Gating only the two frames that name a sale was not enough: the discount, the journey and
+        // the two-batch frames pay as well, and one restore launch wrote thirteen sales after restoring,
+        // which is what turned "5 expected, 18 found" into a red run.
+        if (!CaptureTrades)
+        {
+            return;
+        }
+
         if (!sale.Confirm())
         {
             throw new InvalidOperationException(
