@@ -22,7 +22,8 @@ public sealed record ProductEditDto(
     decimal? PreviousPrice = null,
     string? LastPriceReason = null,
     DateTimeOffset? LastPriceChangedAt = null,
-    string? DefaultLocationCode = null);
+    string? DefaultLocationCode = null,
+    decimal MinimumStock = 0m);
 
 public sealed record ProductWrite(
     Guid? Id,
@@ -38,6 +39,7 @@ public sealed record ProductWrite(
     bool IsActive,
     int RowVersion,
     string? PriceChangeReason = null,
-    string? DefaultLocationCode = null);
+    string? DefaultLocationCode = null,
+    decimal MinimumStock = 0m);
 
 /// <summary>What the quarantine route answers: the batch, its new state and the quantity it took off the shelf.</summary>
