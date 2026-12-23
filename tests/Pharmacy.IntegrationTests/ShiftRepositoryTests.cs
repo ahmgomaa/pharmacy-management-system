@@ -89,6 +89,51 @@ public sealed class ShiftRepositoryTests(ApiFactory factory) : IClassFixture<Api
     }
 
     [Fact]
+    public async Task A_new_shift_opens_with_the_drawer_the_last_one_counted()
+    {
+        // The screen used to open at a remembered 200 whatever yesterday's drawer held. The float a shift
+        // starts with is what the last close counted, and this is the read that carries it across.
+        await using var db = NewContext();
+        var repository = new EfShiftRepository(db);
+
+        var branchId = await BranchAsync(db);
+        var userId = await UserAsync(db);
+        var registerId = await EnsureRegisterAsync(db, branchId);
+
+        if (await repository.GetCurrentAsync(branchId, registerId) is { } already)
+        {
+            await repository.CloseAsync(already.Id, userId, already.OpeningAmount);
+        }
+
+        var opened = await repository.OpenAsync(branchId, userId, registerId, 400m);
+        Assert.True(opened.Success, opened.ErrorMessage);
+        Assert.True((await repository.CloseAsync(opened.Shift!.Id, userId, 375m)).Success);
+
+        var lastClosed = await repository.GetLastClosedAsync(branchId, registerId);
+        Assert.NotNull(lastClosed);
+        Assert.Equal(375m, lastClosed!.ActualClosingAmount);
+        Assert.Equal(opened.Shift.Id, lastClosed.Id);
+
+        // And the screen takes its float from it.
+        var session = new Pharmacy.Desktop.Core.Data.SessionContext
+        {
+            UserId = userId,
+            BranchId = branchId,
+            RegisterId = registerId
+        };
+        var gateway = new Pharmacy.Desktop.Core.Data.ShiftGateway(new Pharmacy.Desktop.Core.Infrastructure.DemoApiClient(),
+            () => new EfShiftRepository(NewContext()), session);
+        var loc = new Pharmacy.Desktop.Core.Localization.Loc();
+        loc.SetLanguage(false);
+        var viewModel = new Pharmacy.Desktop.Core.Modules.Shifts.ShiftViewModel(
+            new Pharmacy.Desktop.Core.Infrastructure.DemoApiClient(), loc, gateway);
+
+        await viewModel.LoadAsync();
+
+        Assert.Equal(375m, viewModel.OpeningAmount);
+    }
+
+    [Fact]
     public async Task A_shift_without_a_reason_on_a_movement_is_refused()
     {
         await using var db = NewContext();
