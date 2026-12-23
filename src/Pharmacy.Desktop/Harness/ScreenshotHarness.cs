@@ -471,6 +471,15 @@ public static class ScreenshotHarness
                     throw new InvalidOperationException(
                         "The save was refused but the screen said '" + sale.StatusMessage + "' instead of naming the change.");
                 }
+
+                // The band asks for the OK on a number, so the number in the band has to be the cart's. It read
+                // EGP 0.00 in the first version of this frame, because the labels were never raised again.
+                if (sale.ConfirmTotalLabel != sale.TotalLabel || sale.ConfirmChangeLabel != sale.ChangeLabel)
+                {
+                    throw new InvalidOperationException(
+                        "The confirm band reads " + sale.ConfirmTotalLabel + " / " + sale.ConfirmChangeLabel
+                        + " while the cart reads " + sale.TotalLabel + " / " + sale.ChangeLabel + ".");
+                }
             }
         }, keepOpen: true);
 

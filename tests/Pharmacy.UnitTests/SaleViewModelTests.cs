@@ -336,6 +336,26 @@ public sealed class SaleViewModelTests
     }
 
     [Fact]
+    public async Task The_confirm_band_follows_the_cart_instead_of_holding_the_number_it_first_saw()
+    {
+        // The band was showing EGP 0.00 in the captured frame: the labels were read once, before there was a
+        // cart, and never raised again. A band that asks for the OK on a stale number is the same failure as
+        // posting that number.
+        var (viewModel, _) = Create();
+        viewModel.SearchText = "Cataflam";
+        await viewModel.SearchAsync();
+        await viewModel.AddProductAsync(viewModel.Results[0]);
+        Assert.True(viewModel.Confirm());
+        Assert.Equal(viewModel.TotalLabel, viewModel.ConfirmTotalLabel);
+
+        var first = viewModel.ConfirmTotalLabel;
+        viewModel.Cart[0].Units += 1;
+        Assert.NotEqual(first, viewModel.ConfirmTotalLabel);
+        Assert.Equal(viewModel.TotalLabel, viewModel.ConfirmTotalLabel);
+        Assert.Equal(viewModel.ChangeLabel, viewModel.ConfirmChangeLabel);
+    }
+
+    [Fact]
     public async Task A_till_that_lacks_sales_create_says_which_permission_is_missing()
     {
         // The roles table refuses the write in process, and the cashier has to see that refusal: the same
