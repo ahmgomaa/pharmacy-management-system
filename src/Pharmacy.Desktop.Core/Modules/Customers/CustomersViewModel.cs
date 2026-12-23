@@ -184,7 +184,7 @@ public sealed class CustomersViewModel : ObservableObject, IDisposable
 
     public void NewCustomer()
     {
-        var editor = new CustomerEditViewModel(_apiClient, _loc);
+        var editor = new CustomerEditViewModel(_apiClient, _loc, null, _catalogue);
         editor.Saved += saved => { _ = LoadAsync(); };
         EditRequested?.Invoke(editor);
     }
@@ -196,7 +196,7 @@ public sealed class CustomersViewModel : ObservableObject, IDisposable
             return;
         }
 
-        var editor = new CustomerEditViewModel(_apiClient, _loc, _selected.Customer);
+        var editor = new CustomerEditViewModel(_apiClient, _loc, _selected.Customer, _catalogue);
         editor.Saved += saved => { _ = LoadAsync(); };
         EditRequested?.Invoke(editor);
     }

@@ -9,6 +9,9 @@ public sealed class CustomerEditViewModel : ObservableObject
     private static readonly string[] TabNames = ["general", "discounts", "contracts", "extra"];
 
     private readonly IApiClient _apiClient;
+    // The terminal's own tables, when this copy of the program sits on one: the statement is three reads of
+    // the customer ledger, and asking a server for them is the debt the capture counts.
+    private readonly Pharmacy.Desktop.Core.Data.CatalogueGateway? _catalogue;
     private readonly Loc _loc;
     private string _code = string.Empty;
     private string _name = string.Empty;
@@ -30,10 +33,12 @@ public sealed class CustomerEditViewModel : ObservableObject
     private int? _rowVersion;
     private bool _isBusy;
 
-    public CustomerEditViewModel(IApiClient apiClient, Loc loc, CustomerDto? customer = null)
+    public CustomerEditViewModel(IApiClient apiClient, Loc loc, CustomerDto? customer = null,
+        Pharmacy.Desktop.Core.Data.CatalogueGateway? catalogue = null)
     {
         _apiClient = apiClient;
         _loc = loc;
+        _catalogue = catalogue;
 
         SaveCommand = new AsyncRelayCommand(SaveAsync, () => !IsBusy);
         CancelCommand = new RelayCommand(() => Cancelled?.Invoke());
@@ -277,7 +282,14 @@ public sealed class CustomerEditViewModel : ObservableObject
         StatementBusy = true;
         try
         {
-            var result = await _apiClient.GetCustomerStatementAsync(id, from, to, CancellationToken.None);
+            // The terminal's own ledger first: a statement is rows this machine already holds. The server is
+            // the fallback for a copy with no database of its own.
+            var local = _catalogue is { } catalogue && catalogue.BranchId is { } branchId
+                ? await catalogue.GetStatementAsync(id, from, to, branchId, CancellationToken.None)
+                : null;
+            var result = local is not null
+                ? ApiResult<CustomerStatementDto>.Ok(local, 200)
+                : await _apiClient.GetCustomerStatementAsync(id, from, to, CancellationToken.None);
             _statementLines.Clear();
 
             if (!result.IsSuccess || result.Value is null)

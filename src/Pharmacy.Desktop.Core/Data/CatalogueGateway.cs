@@ -106,6 +106,43 @@ public sealed class CatalogueGateway(Func<ICatalogueRepository>? repositoryFacto
         }
     }
 
+    /// <summary>
+    /// One customer's account over a window: what they owed when it opened, the ledger entries in it, and
+    /// where it closed. The same three reads the API makes, from the same tables, on this branch only.
+    /// </summary>
+    public async Task<Pharmacy.Desktop.Core.Modules.Customers.CustomerStatementDto?> GetStatementAsync(Guid customerId,
+        DateOnly from, DateOnly to, Guid branchId, CancellationToken cancellationToken)
+    {
+        if (repositoryFactory is null)
+        {
+            UnavailableReason = NoDatabase;
+            return null;
+        }
+
+        try
+        {
+            var opening = await repositoryFactory().GetStatementOpeningAsync(customerId, branchId, from,
+                cancellationToken);
+            var lines = await repositoryFactory().GetStatementLinesAsync(customerId, branchId, from, to,
+                cancellationToken);
+
+            // The closing balance is the last entry's own running balance, or the opening balance when the
+            // window has no entries at all - not a recomputation that could disagree with the ledger.
+            var closing = lines.Count > 0 ? lines[^1].BalanceAfter : opening;
+
+            return new Pharmacy.Desktop.Core.Modules.Customers.CustomerStatementDto(customerId, from, to, opening,
+                closing, lines.Sum(line => line.Debit), lines.Sum(line => line.Credit),
+                lines.Select(line => new Pharmacy.Desktop.Core.Modules.Customers.CustomerStatementLineDto(line.Id,
+                    line.EntryDate, line.DocumentType, line.DocumentNumber, line.Debit, line.Credit,
+                    line.BalanceAfter)).ToList());
+        }
+        catch (Exception exception)
+        {
+            UnavailableReason = exception.GetBaseException().Message;
+            return null;
+        }
+    }
+
     /// <summary>Who owes this branch what, aged, from the terminal's own ledger. Null when there is no database.</summary>
     public async Task<IReadOnlyList<ReceivableSummary>?> GetReceivablesAsync(Guid branchId,
         CancellationToken cancellationToken)

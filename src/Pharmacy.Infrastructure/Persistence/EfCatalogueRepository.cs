@@ -1,6 +1,7 @@
 using System.Globalization;
 using Microsoft.EntityFrameworkCore;
 using Pharmacy.Application.Abstractions;
+using Pharmacy.Domain.Rules;
 
 namespace Pharmacy.Infrastructure.Persistence;
 
@@ -188,6 +189,37 @@ public sealed class EfCatalogueRepository(PmsDbContext db) : ICatalogueRepositor
                    OR m.name_ar ILIKE '%' || CAST({wanted} AS text) || '%')
             ORDER BY m.name_en
             LIMIT {Math.Clamp(limit, 1, 50)}
+            """).ToListAsync(cancellationToken);
+    }
+
+    public async Task<decimal> GetStatementOpeningAsync(Guid customerId, Guid branchId, DateOnly from,
+        CancellationToken cancellationToken)
+    {
+        // A Cairo business day, not a UTC one: entry_date is a timestamp, so the window is worked out in
+        // Cairo and compared against the timestamp itself.
+        var startAt = CairoTime.StartOfDayUtc(from);
+        return await db.Database.SqlQuery<decimal>($"""
+            SELECT COALESCE(SUM(l.debit - l.credit), 0)::numeric AS "Value"
+            FROM customer_ledger l
+            WHERE l.customer_id = {customerId} AND l.branch_id = {branchId} AND l.entry_date < {startAt}
+            """).SingleAsync(cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<StatementLedgerLine>> GetStatementLinesAsync(Guid customerId, Guid branchId,
+        DateOnly from, DateOnly to, CancellationToken cancellationToken)
+    {
+        var startAt = CairoTime.StartOfDayUtc(from);
+        var endAt = CairoTime.StartOfDayUtc(to.AddDays(1));
+
+        return await db.Database.SqlQuery<StatementLedgerLine>($"""
+            SELECT l.id AS "Id", l.entry_date AS "EntryDate", l.document_type AS "DocumentType",
+                   l.document_id AS "DocumentId", COALESCE(s.invoice_number, '') AS "DocumentNumber",
+                   l.debit AS "Debit", l.credit AS "Credit", l.balance_after AS "BalanceAfter"
+            FROM customer_ledger l
+            LEFT JOIN sales s ON s.id = l.document_id AND l.document_type = 'SALE'
+            WHERE l.customer_id = {customerId} AND l.branch_id = {branchId}
+              AND l.entry_date >= {startAt} AND l.entry_date < {endAt}
+            ORDER BY l.entry_date, l.id
             """).ToListAsync(cancellationToken);
     }
 
