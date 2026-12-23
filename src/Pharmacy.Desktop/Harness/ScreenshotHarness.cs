@@ -446,7 +446,13 @@ public static class ScreenshotHarness
             if (saleNavigation.CurrentContent is SaleView { DataContext: SaleViewModel sale } && sale.Cart.Count > 0)
             {
                 sale.Tendered = 2000m;
+                // The till shows the total and writes on the second press: the first one confirms it. Both are
+                // pressed here, and the cart is the answer to whether anything was written.
                 await sale.PayAsync();
+                if (sale.Cart.Count > 0)
+                {
+                    await sale.SaveAsync();
+                }
 
                 // A sale that did not post leaves the cart where it was. Saying so here is what turns a proof
                 // that counts zero sales into a log line that names the reason.
