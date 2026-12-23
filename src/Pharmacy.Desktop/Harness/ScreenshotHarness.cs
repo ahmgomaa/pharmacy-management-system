@@ -1329,6 +1329,96 @@ public static class ScreenshotHarness
         });
         receivingShellViewModel.Dispose();
 
+        // The delivery counted in boxes. A warehouse types three boxes of twenty and the shelf has to hold sixty
+        // pieces: the line's own unit picker is what decides that, and this frame photographs it and then posts
+        // the receipt, so the picture is of a delivery that happened rather than a form that was filled in.
+        var boxSku = "BOXCAP-" + Guid.NewGuid().ToString("N")[..6];
+        var boxProductId = Guid.NewGuid();
+        await using (var boxDb = AppHost.Database.CreateContext())
+        {
+            var taxRate = await boxDb.Database
+                .SqlQuery<Guid>($"SELECT id AS \"Value\" FROM tax_rates ORDER BY tax_code LIMIT 1")
+                .SingleAsync();
+            await boxDb.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO medicines (id, sku, name_en, name_ar, tax_rate_id, selling_price, units_per_pack)
+                VALUES ({boxProductId}, {boxSku}, {"Captured box " + boxSku}, 'صنف', {taxRate}, 30, 20)
+                """);
+            await boxDb.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO medicine_units (medicine_id, unit_name_en, unit_name_ar, conversion_to_base, is_base_unit,
+                                            is_default_sale_unit, is_default_purchase_unit)
+                VALUES ({boxProductId}, 'Piece', 'قطعة', 1, TRUE, TRUE, FALSE),
+                       ({boxProductId}, 'Box', 'علبة', 20, FALSE, FALSE, TRUE)
+                """);
+        }
+
+        var boxesNavigation = new NavigationService();
+        ModuleRegistry.Register(boxesNavigation, apiClient, loc);
+        var boxesShellViewModel = new ShellViewModel(AppConfig.FromEnvironment(), session, boxesNavigation, loc, new DemoApiClient());
+        var boxesWindow = new ShellWindow { DataContext = boxesShellViewModel };
+
+        await RenderAsync(boxesWindow, 1280, 760, Path.Combine(directory, "28-receiving-boxes-en.png"), async () =>
+        {
+            boxesNavigation.Select("purchases.receiving");
+            if (boxesNavigation.CurrentContent is not ReceivingView { DataContext: ReceivingViewModel boxes })
+            {
+                throw new InvalidOperationException("The receiving screen did not open for the boxes frame.");
+            }
+
+            boxes.SearchText = boxSku;
+            await boxes.SearchAsync();
+
+            var boxed = boxes.Results.FirstOrDefault(product => product.Id == boxProductId)
+                ?? throw new InvalidOperationException("The boxed item this frame created is not in the receiving search.");
+
+            await boxes.AddProductAsync(boxed);
+            var line = boxes.Lines.FirstOrDefault(item => item.ProductId == boxProductId)
+                ?? throw new InvalidOperationException("The boxed item did not reach the receiving grid.");
+
+            line.Quantity = 3;
+            line.UnitCost = 200m;
+            line.BatchNumber = "BOXC-" + Guid.NewGuid().ToString("N")[..6];
+            line.ExpiryDate = DateTime.Today.AddYears(2);
+
+            // The box is the pack: three of them is sixty pieces at ten a piece, and that is what is posted.
+            var box = line.UnitOptions.FirstOrDefault(unit => unit.Conversion > 1m)
+                ?? throw new InvalidOperationException("The boxed item offers no unit above one piece.");
+            line.SelectedUnit = box;
+
+            if (line.BaseQuantity != 60m)
+            {
+                throw new InvalidOperationException(
+                    "Three boxes of twenty came to " + line.BaseQuantity + " pieces, not 60.");
+            }
+
+            if (!await boxes.PostAsync())
+            {
+                throw new InvalidOperationException("The boxed delivery was not posted: " + boxes.StatusMessage);
+            }
+        });
+        boxesShellViewModel.Dispose();
+
+        await using (var postedDb = AppHost.Database.CreateContext())
+        {
+            var onShelf = await postedDb.Database.SqlQuery<decimal>($"""
+                SELECT coalesce(sum(sb.on_hand), 0)::numeric AS "Value"
+                FROM batches b
+                JOIN stock_balances sb ON sb.batch_id = b.id
+                WHERE b.medicine_id = {boxProductId}
+                """).SingleAsync();
+
+            if (onShelf != 60m)
+            {
+                throw new InvalidOperationException(
+                    "The shelf holds " + onShelf + " pieces for the boxed delivery, not 60.");
+            }
+
+            // The item this frame invented is retired once the picture is taken: the later frames photograph a
+            // catalogue the pharmacist would recognise, not this frame's evidence.
+            await postedDb.Database.ExecuteSqlInterpolatedAsync(
+                $"UPDATE medicines SET is_active = FALSE WHERE id = {boxProductId}");
+        }
+
+
         var customerNavigation = new NavigationService();
         ModuleRegistry.Register(customerNavigation, apiClient, loc);
         var customerShellViewModel = new ShellViewModel(AppConfig.FromEnvironment(), session, customerNavigation, loc, new DemoApiClient());
@@ -1832,8 +1922,29 @@ public static class ScreenshotHarness
             }
         }, keepOpen: true);
 
+        // ---- The two-person count, walked by the two people -------------------------------------------
+        // The cashier counts and posts; the pharmacist, a different person with their own sign-in, approves.
+        // Each step is written to a sidecar beside the frames: a sign-in that quietly failed would otherwise
+        // leave a frame that looks like a refusal the program never made.
+        var countWalk = new List<string>();
+        var postedCountNumber = string.Empty;
+
         await RenderAsync(journeyWindow, 1280, 760, Path.Combine(directory, "42-journey-3-count-posted-en.png"), async () =>
         {
+            var cashier = await SignInAsStaffAsync("cashier", "PMS_CASHIER_PASSWORD", "Cashier#2026");
+            if (cashier is null)
+            {
+                countWalk.Add("cashier\tsign-in FAILED - the count in this frame is not the cashier's");
+                return;
+            }
+
+            // The session changes before the screen is built, so the count sheet belongs to the cashier and
+            // not to whoever signed in at the top of the capture.
+            AppHost.Sessions.Set(cashier);
+            countWalk.Add($"cashier\tsigned in as {cashier.Username} ({cashier.UserId}), " +
+                $"{cashier.Permissions.Count} permissions, may approve: " +
+                $"{cashier.Permissions.Contains("inventory.approve_adjustment")}");
+
             journeyNavigation.Select("inventory.count");
             if (journeyNavigation.CurrentContent is StockCountView { DataContext: StockCountViewModel stock })
             {
@@ -1856,31 +1967,86 @@ public static class ScreenshotHarness
 
                 await stock.StartAsync();
                 await stock.LoadApproversAsync();
-                stock.SelectedApprover = stock.Approvers.FirstOrDefault(approver => approver.Username != "admin")
+                // The sheet names the person who will sign it off, and the frame that follows signs in as that
+                // person. Naming anyone else leaves a count parked on an approver who is not the one approving:
+                // the old frame named the cashier and then approved as the pharmacist, and the approval was
+                // refused with a message nobody photographed.
+                stock.SelectedApprover = stock.Approvers.FirstOrDefault(approver => approver.Username == "pharmacist")
+                    ?? stock.Approvers.FirstOrDefault(approver => approver.Username != cashier.Username)
                     ?? stock.Approvers.FirstOrDefault();
+                countWalk.Add($"cashier\tnamed approver: {stock.SelectedApprover?.Username ?? "(none offered)"}");
                 await stock.PostAsync();
+
+                postedCountNumber = stock.CountNumber;
+                countWalk.Add($"cashier\tcount {stock.CountNumber}: {stock.Lines.Count} line(s), difference " +
+                    $"{stock.Lines.Sum(line => line.Difference)}, posted as {stock.Status}");
             }
         }, keepOpen: true);
 
-        await RenderAsync(journeyWindow, 1280, 760, Path.Combine(directory, "43-journey-4-count-approved-en.png"), async () =>
+        // The person who counted tries to sign it off themselves, on their own screen.
+        if (journeyNavigation.CurrentContent is StockCountView { DataContext: StockCountViewModel cashierSheet })
         {
-            // The second pair of eyes is a second person, signed in as themselves: the schema refuses a count
-            // approved by the person who counted it, so the capture changes user the way a pharmacy does.
-            var approver = await SignInAsStaffAsync("pharmacist", "PMS_PHARMACIST_PASSWORD", "Pharmacist#2026");
-            if (approver is not null)
-            {
-                AppHost.Sessions.Set(approver);
-            }
+            var counterSignedIt = await cashierSheet.ApproveAsync();
+            countWalk.Add("cashier\tapproving their own count: " + (counterSignedIt
+                ? "ACCEPTED - the four-eyes rule did not hold"
+                : "refused - " + (cashierSheet.StatusMessage ?? "no message")));
+        }
 
-            if (journeyNavigation.CurrentContent is StockCountView { DataContext: StockCountViewModel stock })
+        var pharmacist = await SignInAsStaffAsync("pharmacist", "PMS_PHARMACIST_PASSWORD", "Pharmacist#2026");
+        if (pharmacist is null)
+        {
+            countWalk.Add("pharmacist\tsign-in FAILED - nothing in this frame was approved by a pharmacist");
+        }
+        else
+        {
+            AppHost.Sessions.Set(pharmacist);
+            countWalk.Add($"pharmacist\tsigned in as {pharmacist.Username} ({pharmacist.UserId}), may approve: " +
+                $"{pharmacist.Permissions.Contains("inventory.approve_adjustment")}");
+        }
+
+        // A second person at a terminal gets a second screen: the pharmacist's own shell, built on their
+        // session, and the parked count opened from the history the way they would find it.
+        var pharmacistNavigation = new NavigationService();
+        ModuleRegistry.Register(pharmacistNavigation, apiClient, loc);
+        var pharmacistShell = new ShellViewModel(AppConfig.FromEnvironment(), pharmacist ?? session,
+            pharmacistNavigation, loc, new DemoApiClient());
+        var pharmacistWindow = new ShellWindow { DataContext = pharmacistShell };
+        pharmacistNavigation.Select("inventory.count");
+
+        if (pharmacistNavigation.CurrentContent is StockCountView { DataContext: StockCountViewModel pharmacistSheet })
+        {
+            await pharmacistSheet.OpenHistoryPanelAsync();
+            var parked = pharmacistSheet.History.FirstOrDefault(candidate => candidate.CountNumber == postedCountNumber)
+                ?? pharmacistSheet.History.FirstOrDefault(candidate =>
+                    string.Equals(candidate.Status, "PENDING_APPROVAL", StringComparison.OrdinalIgnoreCase));
+            pharmacistSheet.SelectedHistoryRow = parked;
+            var opened = parked is not null && await pharmacistSheet.OpenHistoryAsync();
+            countWalk.Add($"pharmacist\tfound {parked?.CountNumber ?? "(no parked count in the history)"} " +
+                $"in the history ({parked?.Status ?? "-"}), opened: {opened}");
+        }
+
+        await RenderAsync(pharmacistWindow, 1280, 760, Path.Combine(directory, "43-journey-4-count-approved-en.png"), async () =>
+        {
+            if (pharmacistNavigation.CurrentContent is StockCountView { DataContext: StockCountViewModel sheet })
             {
-                await stock.ApproveAsync();
-                await stock.ToggleHistoryAsync();
+                var approved = await sheet.ApproveAsync();
+                countWalk.Add("pharmacist\tapprove: " + (approved
+                    ? "APPROVED " + sheet.CountNumber
+                    : "refused - " + (sheet.StatusMessage ?? "no message")));
+                await sheet.ToggleHistoryAsync();
             }
         }, keepOpen: true);
+
+        pharmacistShell.Dispose();
+
+        File.WriteAllText(Path.Combine(directory, "43-journey-4-count-approved-en.txt"),
+            "Two-person count, walked by the two people: frame 42 posted by the cashier, frame 43 approved by "
+            + "the pharmacist." + Environment.NewLine + string.Join(Environment.NewLine, countWalk) + Environment.NewLine);
 
         await RenderAsync(journeyWindow, 1280, 760, Path.Combine(directory, "44-journey-5-sale-after-count-en.png"), async () =>
         {
+            // The journey continues as the session it started with, so the frames after this one are unchanged.
+            AppHost.Sessions.Set(session);
             journeyNavigation.Select("sales.pos");
             if (journeyNavigation.CurrentContent is SaleView { DataContext: SaleViewModel sale })
             {
