@@ -392,6 +392,17 @@ public sealed class EmbeddedEngine
         return await RunToolAsync("psql.exe", all, Settings.SuperuserPassword, cancellationToken);
     }
 
+    /// <summary>
+    /// Runs one of the engine's own tools - pg_dump, pg_restore - from the copy's pgsql folder and returns what
+    /// it said. Public so the backup screen uses the engine that is actually running instead of looking for a
+    /// PostgreSQL on the machine.
+    /// </summary>
+    public Task<ProcessResult> RunToolAsync(string tool, IEnumerable<string> arguments,
+        CancellationToken cancellationToken) =>
+        // The engine's own superuser is the only account that may dump or restore its database, and the password
+        // travels in the environment rather than on a command line anyone could read.
+        RunToolAsync(tool, arguments, Settings.SuperuserPassword, cancellationToken, throwOnError: false);
+
     private async Task<ProcessResult> RunToolAsync(string tool, IEnumerable<string> arguments, string? postgresPassword,
         CancellationToken cancellationToken, bool throwOnError = true)
     {
@@ -576,7 +587,8 @@ public sealed class EmbeddedEngine
         File.WriteAllText(SettingsPath, JsonSerializer.Serialize(Settings, new JsonSerializerOptions { WriteIndented = true }));
     }
 
-    private sealed record ProcessResult(int ExitCode, string Output);
+    /// <summary>What one of the engine's own tools said, and whether it succeeded.</summary>
+    public sealed record ProcessResult(int ExitCode, string Output);
 }
 
 /// <summary>What this terminal made for itself on its first run.</summary>

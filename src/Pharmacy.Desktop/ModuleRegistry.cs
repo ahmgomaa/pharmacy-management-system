@@ -52,6 +52,17 @@ public static class ModuleRegistry
             () => new Pharmacy.Infrastructure.Persistence.EfSaleRepository(AppHost.Database.CreateContext()),
             AppHost.Session);
 
+        // The backup screen asks the database to dump itself. A copy that carries its own engine has no server
+        // to ask, so it dumps and restores with the tools beside that engine; an installed copy asks the API.
+        // A pharmacy's backup cannot depend on a server being installed.
+        IBackupGateway BackupGateway() => AppHost.Engine is { } engine
+            ? new LocalBackupGateway(engine)
+            : new BackupApiClient(new System.Net.Http.HttpClient
+            {
+                BaseAddress = new Uri(AppHost.Config.ApiBaseUrl.TrimEnd('/') + "/"),
+                Timeout = TimeSpan.FromMinutes(5)
+            }, AppHost.Sessions);
+
         Pharmacy.Desktop.Core.Data.ShiftGateway ShiftGateway() => new(apiClient,
             () => new Pharmacy.Infrastructure.Persistence.EfShiftRepository(AppHost.Database.CreateContext()),
             AppHost.Session);
@@ -150,13 +161,7 @@ public static class ModuleRegistry
             () => new AdminView { DataContext = new AdminViewModel(apiClient, loc, AppHost.Config.ApiBaseUrl, AppHost.Config.Version) }));
         navigation.Register(new ScreenDefinition("system.backup", "backup.title", () => new BackupView
         {
-            DataContext = new BackupViewModel(
-                new BackupApiClient(new System.Net.Http.HttpClient
-                {
-                    BaseAddress = new Uri(AppHost.Config.ApiBaseUrl.TrimEnd('/') + "/"),
-                    Timeout = TimeSpan.FromMinutes(5)
-                }, AppHost.Sessions),
-                loc)
+            DataContext = new BackupViewModel(BackupGateway(), loc)
         }));
         navigation.Register(new ScreenDefinition("inventory.count", "menu.stockcount",
             () => new StockCountView

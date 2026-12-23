@@ -452,6 +452,76 @@ public static class ScreenshotHarness
 
         saleShellViewModel.Dispose();
 
+        // The backup button on a copy that carries its own engine: it dumps with the pg_dump that sits beside
+        // the engine, writes the manifest the screen lists, and says where the file went. Two launches drive it
+        // - one takes the backup, one restores it - so the proof can put a sale in between and count the sales
+        // afterwards, which is the only thing that shows the restore brought the database back.
+        var backupMode = Environment.GetEnvironmentVariable("PMS_BACKUP_MODE");
+        if (AppHost.Engine is not null && !string.IsNullOrWhiteSpace(backupMode))
+        {
+            var restoring = string.Equals(backupMode, "restore", StringComparison.OrdinalIgnoreCase);
+            var backupProofNavigation = new NavigationService();
+            ModuleRegistry.Register(backupProofNavigation, apiClient, loc);
+            var backupProofShell = new ShellViewModel(AppConfig.FromEnvironment(), session, backupProofNavigation, loc,
+                new DemoApiClient());
+            var backupProofWindow = new ShellWindow { DataContext = backupProofShell };
+
+            await RenderAsync(backupProofWindow, 1280, 760,
+                Path.Combine(directory, restoring ? "06b-backup-restored-en.png" : "06-backup-en.png"), async () =>
+                {
+                    backupProofNavigation.Select("system.backup");
+                    if (backupProofNavigation.CurrentContent is not BackupView { DataContext: BackupViewModel backup })
+                    {
+                        throw new InvalidOperationException("The backup screen did not open from its menu item.");
+                    }
+
+                    await backup.LoadAsync();
+                    if (restoring)
+                    {
+                        backup.Selected = backup.Backups.FirstOrDefault()
+                            ?? throw new InvalidOperationException("The backup screen lists no backup to restore.");
+                        backup.ConfirmRestore = _ => true;
+                        await backup.RestoreAsync();
+                        var restored = loc["backup.restored"];
+                        if (backup.StatusMessage is null ||
+                            !backup.StatusMessage.StartsWith(restored, StringComparison.Ordinal))
+                        {
+                            throw new InvalidOperationException(
+                                "The restore did not report success. The screen says: " +
+                                (backup.StatusMessage ?? "(nothing)"));
+                        }
+
+                        Console.WriteLine("restored: " + backup.StatusMessage);
+                        return;
+                    }
+
+                    var chosen = Environment.GetEnvironmentVariable("PMS_BACKUP_FOLDER");
+                    backup.Folder = string.IsNullOrWhiteSpace(chosen)
+                        ? Path.Combine(Path.GetTempPath(), "pms-backup-proof")
+                        : chosen!;
+                    backup.KeepCount = 5;
+                    await backup.CreateBackupAsync();
+                    if (backup.Backups.Count == 0)
+                    {
+                        throw new InvalidOperationException(
+                            "The backup button wrote nothing. The screen says: " +
+                            (backup.StatusMessage ?? "(nothing)"));
+                    }
+
+                    var newest = backup.Backups[0];
+                    var path = Path.Combine(backup.Folder, newest.FileName);
+                    var named = Environment.GetEnvironmentVariable("PMS_BACKUP_RESULT");
+                    if (!string.IsNullOrWhiteSpace(named))
+                    {
+                        File.WriteAllText(named!, path);
+                    }
+
+                    Console.WriteLine("backup written: " + path + " (" + newest.SizeLabel + ")");
+                });
+
+            backupProofShell.Dispose();
+        }
+
         // A code two items share, scanned at the till: the till must list both and leave the cart empty.
         // Its own window, because the frame is the proof and the cart behind it has to be visibly untouched.
         var sharedBarcode = Environment.GetEnvironmentVariable("PMS_SHARED_BARCODE");
@@ -986,7 +1056,19 @@ public static class ScreenshotHarness
 
         await RenderAsync(ratesWindow, 1280, 760, Path.Combine(directory, "22-consumption-rates-en.png"), async () =>
         {
-            ratesNavigation.Select("inventory.consumption");
+            // A screen that throws while it is built leaves the navigation showing a failure page, and the frame
+            // then says only "did not open". Keep the exception so the next person reads the real reason.
+            try
+            {
+                ratesNavigation.Select("inventory.consumption");
+            }
+            catch (Exception exception)
+            {
+                throw new InvalidOperationException(
+                    "The consumption rates screen threw while it was built: " + exception.GetBaseException().Message,
+                    exception);
+            }
+
             if (ratesNavigation.CurrentContent is ConsumptionRatesView { DataContext: ConsumptionRatesViewModel rates })
             {
                 await rates.LoadAsync();

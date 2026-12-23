@@ -71,6 +71,12 @@ public partial class SaleView : UserControl
             case SaleKeyAction.Pay:
                 await PayAsync();
                 break;
+            case SaleKeyAction.Confirm:
+                viewModel.Confirm();
+                break;
+            case SaleKeyAction.Save:
+                await viewModel.SaveAsync();
+                break;
             case SaleKeyAction.RemoveLine:
                 if (CartGrid.SelectedItem is SaleEntryRow { Line: { } selected })
                 {

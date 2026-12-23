@@ -10,7 +10,9 @@ public enum SaleKeyAction
     Hold,
     Pay,
     Prescription,
-    RemoveLine
+    RemoveLine,
+    Save,
+    Confirm
 }
 
 /// <summary>The spec's point-of-sale key map, resolved off Windows so it stays testable.</summary>
@@ -25,7 +27,9 @@ public static class SaleKeyMap
         "F7" => SaleKeyAction.Prescription,
         "F8" => SaleKeyAction.Hold,
         "F9" => SaleKeyAction.Pay,
-        "Escape" => SaleKeyAction.RemoveLine,
+        "Enter" => SaleKeyAction.Confirm,
+        "F10" => SaleKeyAction.Save,
+        "Escape" => SaleKeyAction.Save,
         _ => SaleKeyAction.None
     };
 }
