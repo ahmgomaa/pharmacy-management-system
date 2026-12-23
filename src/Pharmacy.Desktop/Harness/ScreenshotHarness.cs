@@ -2323,6 +2323,37 @@ public static class ScreenshotHarness
                 (prescriptions.StatusMessage ?? "(nothing)"));
         }, keepOpen: true);
 
+        // The ledger behind the dispense: the movement the sale left on that item's batch, what took it, and
+        // the shelf it left. A dispense that completes and leaves the wrong movement is the failure that
+        // matters most here, so the frame shows the row rather than the pane's summary of it.
+        await RenderAsync(dayWindow, 1280, 760, Path.Combine(directory, "52b-day-3-dispense-ledger-en.png"), async () =>
+        {
+            var sku = dayPrescriptionItems.FirstOrDefault();
+            dayNavigation.Select("catalog.products");
+            if (dayNavigation.CurrentContent is not ProductsView { DataContext: ProductsViewModel ledger })
+            {
+                dayWalk.Add("ledger\tthe products screen did not open");
+                return;
+            }
+
+            ledger.SearchText = sku ?? string.Empty;
+            await ledger.LoadAsync();
+            var row = ledger.Products.FirstOrDefault(product =>
+                    string.Equals(product.Sku, sku, StringComparison.OrdinalIgnoreCase))
+                ?? ledger.Products.FirstOrDefault();
+            if (row is null)
+            {
+                dayWalk.Add($"ledger\t{sku} is not in the catalogue");
+                return;
+            }
+
+            ledger.Selected = row;
+            await ledger.LoadBatchesAsync();
+            dayWalk.Add($"ledger\t{row.Sku} on hand {row.OnHand:0.###}, {ledger.Movements.Count} movement(s): " +
+                string.Join("; ", ledger.Movements.Take(3).Select(movement =>
+                    $"{movement.MovementType} {movement.QuantityChange:0.###} {movement.BatchNumber}")));
+        }, keepOpen: true);
+
         await RenderAsync(dayWindow, 1280, 760, Path.Combine(directory, "53-day-4-shift-close-en.png"), async () =>
         {
             dayNavigation.Select("sales.shift");

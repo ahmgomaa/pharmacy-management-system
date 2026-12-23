@@ -1,3 +1,4 @@
+using Pharmacy.Application.Abstractions;
 using System.Collections.ObjectModel;
 using System.Globalization;
 using Pharmacy.Desktop.Core.Data;
@@ -61,6 +62,9 @@ public sealed class ProductsViewModel : ObservableObject
     public ObservableCollection<ConsumptionDto> SelectedProducts { get; }
 
     public ObservableCollection<BatchDto> Batches { get; }
+
+    /// <summary>The movements behind the selected item's shelf: the ledger row a sale, a receipt or a count left.</summary>
+    public ObservableCollection<CatalogueMovement> Movements { get; } = new();
 
     public AsyncRelayCommand SearchCommand { get; }
 
@@ -475,7 +479,35 @@ public sealed class ProductsViewModel : ObservableObject
         // offers neither the reason box nor the button.
         var keep = SelectedBatch?.Id;
         SelectedBatch = keep is null ? null : Batches.FirstOrDefault(row => row.Id == keep);
+
+        await LoadMovementsAsync(selected.ProductId);
     }
+
+    /// <summary>
+    /// The item's ledger: what took stock or brought it, newest first. A shelf that changed and cannot say why
+    /// is the thing a pharmacist cannot answer for, and until now nothing in the program showed it.
+    /// </summary>
+    public async Task LoadMovementsAsync(Guid productId)
+    {
+        Movements.Clear();
+        if (_catalogue is { } catalogue && _catalogue.BranchId is { } branchId
+            && await catalogue.GetMovementsAsync(productId, branchId, 20, CancellationToken.None) is { } rows)
+        {
+            foreach (var row in rows)
+            {
+                Movements.Add(row);
+            }
+        }
+
+        OnPropertyChanged(nameof(HasMovements));
+        OnPropertyChanged(nameof(MovementsSummary));
+    }
+
+    public bool HasMovements => Movements.Count > 0;
+
+    public string MovementsSummary => Movements.Count == 0
+        ? string.Empty
+        : _loc.Counted(Movements.Count, "products.movements", "products.movementsOne");
 
     /// <summary>Reads the full product so the dialog starts from the server's copy, not the grid row.</summary>
     /// <summary>Opens a blank editor with the code the API says is next.</summary>

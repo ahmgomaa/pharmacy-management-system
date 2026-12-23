@@ -102,6 +102,9 @@ public sealed class ConsumptionRatesViewModelTests
         public Task<IReadOnlyList<CatalogueBatch>> GetBatchesAsync(Guid productId, Guid branchId,
             CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<CatalogueBatch>>([]);
 
+    public Task<IReadOnlyList<CatalogueMovement>> GetMovementsAsync(Guid productId, Guid branchId, int limit,
+        CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<CatalogueMovement>>([]);
+
         public Task<IReadOnlyList<Pharmacy.Application.Abstractions.CatalogueProduct>> SearchProductsAsync(
             string? term, int limit, CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<Pharmacy.Application.Abstractions.CatalogueProduct>>([]);
