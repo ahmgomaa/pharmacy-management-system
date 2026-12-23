@@ -21,10 +21,14 @@ public sealed class ReturnsListViewModel : ObservableObject
     private string? _statusMessage;
     private bool _isBusy;
 
-    public ReturnsListViewModel(IApiClient apiClient, Loc loc, Func<DateOnly>? today = null)
+    private readonly Pharmacy.Desktop.Core.Data.SalesReturnGateway? _returns;
+
+    public ReturnsListViewModel(IApiClient apiClient, Loc loc, Func<DateOnly>? today = null,
+        Pharmacy.Desktop.Core.Data.SalesReturnGateway? returns = null)
     {
         _apiClient = apiClient;
         _loc = loc;
+        _returns = returns;
         _today = today ?? (() => DateOnly.FromDateTime(DateTime.Today));
 
         var todayValue = _today();
@@ -130,8 +134,13 @@ public sealed class ReturnsListViewModel : ObservableObject
         IsBusy = true;
         try
         {
-            var result = await _apiClient.GetSalesReturnsAsync(from, to,
-                string.IsNullOrWhiteSpace(InvoiceFilter) ? null : InvoiceFilter, CancellationToken.None);
+            // The terminal's own returns first: the return itself is written in process, so the list of them
+            // cannot be a server read on an installed machine.
+            var result = _returns is { } returns
+                ? await returns.ListAsync(from, to,
+                    string.IsNullOrWhiteSpace(InvoiceFilter) ? null : InvoiceFilter, CancellationToken.None)
+                : await _apiClient.GetSalesReturnsAsync(from, to,
+                    string.IsNullOrWhiteSpace(InvoiceFilter) ? null : InvoiceFilter, CancellationToken.None);
 
             Returns.Clear();
             if (!result.IsSuccess || result.Value is null)
@@ -168,7 +177,9 @@ public sealed class ReturnsListViewModel : ObservableObject
         IsBusy = true;
         try
         {
-            var detail = await _apiClient.GetSalesReturnAsync(selected.Id, CancellationToken.None);
+            var detail = _returns is { } returns
+                ? await returns.GetAsync(selected.Id, CancellationToken.None)
+                : await _apiClient.GetSalesReturnAsync(selected.Id, CancellationToken.None);
             if (!detail.IsSuccess || detail.Value is null)
             {
                 StatusMessage = DescribeError(detail.Error, "returns.list.failed");

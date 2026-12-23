@@ -39,12 +39,14 @@ public static class DayCloseWriter
         text.AppendLine(loc["dayclose.drawer"]);
         text.AppendLine(Row(loc["dayclose.openingFloat"], Money(report.OpeningFloat, loc)));
         text.AppendLine(Row(loc["dayclose.expected"], Money(report.ExpectedDrawer, loc)));
-        text.AppendLine(Row(loc["dayclose.counted"], Money(report.CountedDrawer, loc)));
-        text.AppendLine(Row(loc["dayclose.variance"], Money(report.Variance, loc)));
+        text.AppendLine(Row(loc["dayclose.counted"], report.HasCount ? Money(report.CountedDrawer, loc) : "-"));
+        text.AppendLine(Row(loc["dayclose.variance"], report.HasCount ? Money(report.Variance, loc) : "-"));
         text.AppendLine();
 
         text.AppendLine(Row(loc["dayclose.shifts"], report.ShiftsClosed + "/" + report.ShiftsOpened));
-        text.AppendLine(report.IsBalanced ? loc["dayclose.balanced"] : loc["dayclose.notBalanced"]);
+        text.AppendLine(!report.HasCount
+            ? loc["dayclose.notCounted"]
+            : report.IsBalanced ? loc["dayclose.balanced"] : loc["dayclose.notBalanced"]);
         return text.ToString();
     }
 

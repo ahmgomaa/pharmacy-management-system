@@ -56,13 +56,19 @@ public sealed class DayCloseViewModel : ObservableObject
 
     public string ExpectedLabel => Money(_report?.ExpectedDrawer ?? 0m);
 
-    public string VarianceLabel => _report is null ? string.Empty : Money(_report.Variance);
+    public string VarianceLabel => _report is { HasCount: true } report ? Money(report.Variance) : "-";
 
-    public bool HasVariance => _report is { IsBalanced: false };
+    public bool HasVariance => _report is { HasCount: true, IsBalanced: false };
 
-    public bool DrawerBalances => _report is { IsBalanced: true };
+    public bool DrawerBalances => _report is { HasCount: true, IsBalanced: true };
 
-    public string VarianceCaption => DrawerBalances ? _loc["dayclose.balanced"] : _loc["dayclose.notBalanced"];
+    /// <summary>
+    /// A shift still open has no count, so there is no difference to state: the sheet says the drawer has not
+    /// been counted rather than showing a variance against zero.
+    /// </summary>
+    public string VarianceCaption => _report is { HasCount: false }
+        ? _loc["dayclose.notCounted"]
+        : DrawerBalances ? _loc["dayclose.balanced"] : _loc["dayclose.notBalanced"];
 
     public string ReceiptsLabel => (_report?.Receipts ?? 0).ToString(System.Globalization.CultureInfo.InvariantCulture);
 
@@ -104,8 +110,8 @@ public sealed class DayCloseViewModel : ObservableObject
         [
             new(_loc["dayclose.openingFloat"], Money(_report.OpeningFloat), false),
             new(_loc["dayclose.expected"], ExpectedLabel, false),
-            new(_loc["dayclose.counted"], Money(_report.CountedDrawer), false),
-            new(_loc["dayclose.variance"], VarianceLabel, !_report.IsBalanced)
+            new(_loc["dayclose.counted"], _report.HasCount ? Money(_report.CountedDrawer) : "-", false),
+            new(_loc["dayclose.variance"], VarianceLabel, HasVariance)
         ];
 
     private string MovementLabel(string kind) => kind switch

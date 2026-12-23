@@ -680,6 +680,11 @@ public static class ScreenshotHarness
         var importedShell = new ShellViewModel(AppConfig.FromEnvironment(), session, importedNavigation, loc, new DemoApiClient());
         var importedWindow = new ShellWindow { DataContext = importedShell };
         SaleViewModel? importedSaleInFrame = null;
+        // The code of the item this frame actually put on the till. Asserting a literal code was wrong: the
+        // capture's catalogue carries IMP-0001, and a clean install seeds and imports its own codes (PMS-*), so
+        // the frame sold a real imported item and then demanded a different one's line on the invoice. The
+        // guard has to check the sale it made, not the sale it expected to be able to make.
+        string? importedSkuInFrame = null;
         await RenderAsync(importedWindow, 1280, 760, Path.Combine(directory, "04h-sale-imported-item-en.png"), async () =>
         {
             importedNavigation.Select("sales.pos");
@@ -722,6 +727,7 @@ public static class ScreenshotHarness
                         ", so the frame would show a sale of nothing.");
                 }
 
+                importedSkuInFrame = imported.Sku;
                 importedSaleInFrame = importedSale;
             }
         });
@@ -731,7 +737,7 @@ public static class ScreenshotHarness
         if (importedSaleInFrame is not null)
         {
             await ConfirmAndPayAsync(importedSaleInFrame);
-            await AssertInvoiceCarriesAsync(importedSaleInFrame, "IMP-0001");
+            await AssertInvoiceCarriesAsync(importedSaleInFrame, importedSkuInFrame ?? string.Empty);
         }
 
         importedShell.Dispose();

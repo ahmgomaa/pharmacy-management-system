@@ -29,6 +29,59 @@ public sealed class ReturnScreenTests
         await db.Database.SqlQuery<Guid>($"SELECT id AS \"Value\" FROM branches WHERE is_active ORDER BY created_at, id LIMIT 1")
             .FirstAsync();
 
+    [Fact]
+    public async Task The_returns_list_reads_the_terminal_and_shows_the_return_it_just_took()
+    {
+        // The return is written in process; its list was a server read, so an installed machine could take a
+        // return and then show none.
+        await using var db = NewContext();
+        var branchId = await BranchIdAsync(db);
+        var userId = await AdminIdAsync(db);
+        var today = Pharmacy.Domain.Rules.CairoTime.Today;
+
+        // A posted return of this test's own, against any completed sale at this branch.
+        var sale = await db.Database.SqlQuery<SalePick>($"""
+            SELECT s.id AS "Id", s.invoice_number AS "InvoiceNumber",
+                   (SELECT si.id FROM sale_items si WHERE si.sale_id = s.id LIMIT 1) AS "ItemId"
+            FROM sales s
+            WHERE s.branch_id = {branchId} AND s.status = 'COMPLETED'
+              AND EXISTS (SELECT 1 FROM sale_items si WHERE si.sale_id = s.id)
+            ORDER BY s.sale_date DESC LIMIT 1
+            """).SingleAsync();
+
+        var returnId = Guid.NewGuid();
+        var number = "RET-" + Guid.NewGuid().ToString("N")[..8];
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO sales_returns (id, return_number, original_sale_id, branch_id, cash_session_id, reason,
+                                       total_refund, status, created_by, posted_at)
+            SELECT {returnId}, {number}, {sale.Id}, {branchId},
+                   (SELECT s.cash_session_id FROM sales s WHERE s.id = {sale.Id}),
+                   'list read', 5, 'POSTED', {userId}, now()
+            """);
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO sales_return_items (id, sales_return_id, sale_item_id, batch_id, quantity, refund_amount,
+                                            restockable)
+            SELECT {Guid.NewGuid()}, {returnId}, {sale.ItemId},
+                   (SELECT sib.batch_id FROM sale_item_batches sib WHERE sib.sale_item_id = {sale.ItemId} LIMIT 1),
+                   1, 5, TRUE
+            """);
+
+        var session = new SessionContext { UserId = userId, BranchId = branchId };
+        var gateway = new SalesReturnGateway(new DemoApiClient(), null, session, NewContext);
+
+        var list = await gateway.ListAsync(today.AddDays(-1), today.AddDays(1), null, CancellationToken.None);
+        Assert.True(list.IsSuccess, list.Error?.Message);
+        Assert.Contains(list.Value!, row => row.Id == returnId && row.ReturnNumber == number);
+
+        var detail = await gateway.GetAsync(returnId, CancellationToken.None);
+        Assert.True(detail.IsSuccess, detail.Error?.Message);
+        Assert.Equal(number, detail.Value!.ReturnNumber);
+        Assert.Equal(sale.InvoiceNumber, detail.Value.InvoiceNumber);
+        Assert.Single(detail.Value.Lines);
+    }
+
+    private sealed record SalePick(Guid Id, string InvoiceNumber, Guid ItemId);
+
     private static async Task<Guid> AdminIdAsync(PmsDbContext db) =>
         await db.Database.SqlQuery<Guid>($"SELECT id AS \"Value\" FROM users WHERE username = 'admin' LIMIT 1")
             .FirstAsync();

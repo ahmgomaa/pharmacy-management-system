@@ -65,7 +65,19 @@ public sealed class DayCloseTests(ApiFactory factory) : IClassFixture<ApiFactory
         Assert.Equal(2, files.Length);
         var printed = await File.ReadAllTextAsync(files.Single(file => file.EndsWith(".txt")));
         var exported = await File.ReadAllTextAsync(files.Single(file => file.EndsWith(".csv")));
-        Assert.Contains(loc.FormatMoney(report.CountedDrawer), printed);
+        // A day whose shift is still open has no count: the sheet must not report a difference against zero.
+        if (!report.HasCount)
+        {
+            Assert.Equal("-", viewModel.VarianceLabel);
+            Assert.Equal(loc["dayclose.notCounted"], viewModel.VarianceCaption);
+            Assert.Contains(loc["dayclose.notCounted"], printed);
+        }
+
+        if (report.HasCount)
+        {
+            Assert.Contains(loc.FormatMoney(report.CountedDrawer), printed);
+        }
+
         Assert.Contains("expected_drawer," + report.ExpectedDrawer.ToString(System.Globalization.CultureInfo.InvariantCulture),
             exported);
     }
