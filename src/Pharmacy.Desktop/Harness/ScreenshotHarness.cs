@@ -168,6 +168,7 @@ public static class ScreenshotHarness
     public static async Task RunAsync(string directory)
     {
         Directory.CreateDirectory(directory);
+        _captureDirectory = directory;
         try
         {
             await CaptureAsync(directory);
@@ -177,6 +178,9 @@ public static class ScreenshotHarness
         catch (Exception exception)
         {
             RecordFailure(Path.Combine(directory, "error.txt"), exception);
+            // A capture that dies still leaves the list of what it had already found. A run with no list is
+            // a run with no number, and the gate ratchets on that number.
+            CheckNoServerCalls(directory);
         }
     }
 
@@ -2048,11 +2052,22 @@ public static class ScreenshotHarness
     /// <summary>The screen being rendered, so a call can be named with the frame it broke.</summary>
     private static string _screenBeingRendered = "(before the first screen)";
 
+    /// <summary>The directory this capture writes into, so the list can be kept current as it goes.</summary>
+    private static string? _captureDirectory;
+
     private static void DrainUnreachableCalls()
     {
+        var added = false;
         while (ApiClient.UnreachableCalls.TryTake(out var call))
         {
-            ServerStillNeeded.Add(_screenBeingRendered + "\t" + call);
+            added |= ServerStillNeeded.Add(_screenBeingRendered + "\t" + call);
+        }
+
+        // Written on every change, not only at the end: a capture that dies half way still leaves the list,
+        // and the number is what the merge gate reads.
+        if (added && _captureDirectory is not null)
+        {
+            File.WriteAllLines(Path.Combine(_captureDirectory, "server-still-needed.txt"), ServerStillNeeded);
         }
     }
 
