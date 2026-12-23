@@ -312,6 +312,16 @@ public static class ScreenshotHarness
 
         AppHost.Sessions.Set(session);
 
+        // A backup launch exists to drive the button and nothing else. Running the capture first sold fourteen
+        // sales into the dump before the backup was written, and the proof then reported "the restore did not
+        // bring the database back: 5 expected, 19 found" - the restore was right and the dump was wrong. Jump
+        // straight to the button; the block below returns when it is done.
+        if (AppHost.Engine is not null
+            && !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("PMS_BACKUP_MODE")))
+        {
+            goto BackupLaunch;
+        }
+
         var navigation = new NavigationService();
         ModuleRegistry.Register(navigation, apiClient, loc);
         var shellViewModel = new ShellViewModel(AppConfig.FromEnvironment(), session, navigation, loc, new DemoApiClient());
@@ -635,6 +645,7 @@ public static class ScreenshotHarness
         });
         twoBatchReadShell.Dispose();
 
+        BackupLaunch:
         // The backup button on a copy that carries its own engine: it dumps with the pg_dump that sits beside
         // the engine, writes the manifest the screen lists, and says where the file went. Two launches drive it
         // - one takes the backup, one restores it - so the proof can put a sale in between and count the sales
