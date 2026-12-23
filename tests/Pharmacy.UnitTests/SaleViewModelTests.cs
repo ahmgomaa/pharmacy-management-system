@@ -14,6 +14,23 @@ public sealed class SaleViewModelTests
         return (new SaleViewModel(client, loc), client);
     }
 
+    /// <summary>
+    /// A till wired the way the terminal wires it: the sale is read and written through the terminal's own
+    /// repositories, so a test that says "no sale was posted" is looking at the store and not at a client that
+    /// only exists while the server does.
+    /// </summary>
+    private static (SaleViewModel ViewModel, SaleWithoutServerTests.FakeSaleStore Store, DemoApiClient Client)
+        CreateWired(bool arabic = false)
+    {
+        var loc = new Loc();
+        loc.SetLanguage(arabic);
+        var client = new DemoApiClient();
+        var session = new SessionContext { UserId = Guid.NewGuid(), BranchId = Guid.NewGuid() };
+        var store = new SaleWithoutServerTests.FakeSaleStore();
+        var gateway = new SaleGateway(client, () => new SaleTenderTests.StubSaleRepository(), session, () => store);
+        return (new SaleViewModel(client, loc, "tester", gateway), store, client);
+    }
+
     private static async Task<SaleViewModel> WithOneLineAsync(bool arabic = false)
     {
         var (viewModel, _) = Create(arabic);
@@ -100,7 +117,7 @@ public sealed class SaleViewModelTests
     [Fact]
     public async Task A_cart_that_is_not_on_the_prescription_is_refused_before_the_sale()
     {
-        var (viewModel, client) = Create();
+        var (viewModel, store, client) = CreateWired();
         viewModel.SearchText = "Cataflam";
         await viewModel.SearchAsync();
         await viewModel.AddProductAsync(viewModel.Results[0]);
@@ -110,7 +127,7 @@ public sealed class SaleViewModelTests
 
         viewModel.Confirm();
         Assert.False(await viewModel.PayAsync());
-        Assert.Null(client.LastSaleId);
+        Assert.Empty(store.Sales);
         Assert.Single(viewModel.Cart);
         Assert.Equal(0, client.DispenseCallCount);
     }
@@ -118,7 +135,7 @@ public sealed class SaleViewModelTests
     [Fact]
     public async Task A_controlled_item_without_a_prescription_asks_for_one()
     {
-        var (viewModel, client) = Create();
+        var (viewModel, store, client) = CreateWired();
         viewModel.SearchText = "Tramal";
         await viewModel.SearchAsync();
         Assert.NotEmpty(viewModel.Results);
@@ -126,7 +143,7 @@ public sealed class SaleViewModelTests
 
         viewModel.Confirm();
         Assert.False(await viewModel.PayAsync());
-        Assert.Null(client.LastSaleId);
+        Assert.Empty(store.Sales);
         Assert.Single(viewModel.Cart);
         Assert.Equal("This item needs a prescription. Attach one (F7), then pay again.", viewModel.StatusMessage);
     }
@@ -134,7 +151,7 @@ public sealed class SaleViewModelTests
     [Fact]
     public async Task A_sale_confirmed_at_one_total_does_not_post_a_different_one_after_the_cart_moves()
     {
-        var (viewModel, client) = Create();
+        var (viewModel, store, client) = CreateWired();
         viewModel.SearchText = "Cataflam";
         await viewModel.SearchAsync();
         await viewModel.AddProductAsync(viewModel.Results[0]);
@@ -150,18 +167,18 @@ public sealed class SaleViewModelTests
 
         // Saving writes nothing: the OK has to come again for the new total.
         Assert.False(await viewModel.SaveAsync());
-        Assert.Null(client.LastSaleId);
+        Assert.Empty(store.Sales);
         Assert.Contains("confirm", viewModel.StatusMessage, StringComparison.OrdinalIgnoreCase);
 
         // He confirms the number now on the screen, and that is the one that gets written.
         var newTotal = viewModel.Total;
         Assert.True(viewModel.Confirm());
         Assert.True(await viewModel.SaveAsync(), viewModel.StatusMessage);
-        Assert.NotNull(client.LastSaleId);
+        var posted = Assert.Single(store.Sales);
 
         // The sale that was written carries the cart as it stood when he confirmed it - two of the item, not the
         // one he confirmed the first time - so the total written is the one he agreed to.
-        Assert.Equal(2m, client.LastSaleLines.Single().Units);
+        Assert.Equal(2m, posted.Lines.Single().Units);
     }
 
     [Theory]
