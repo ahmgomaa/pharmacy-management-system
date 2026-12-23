@@ -311,6 +311,17 @@ jobs:
           $named = Join-Path $PWD 'backup-taken.txt'
           if (Test-Path $named) { Remove-Item $named -Force }
 
+          # The same catalogue every other proof photographs, loaded after the import: the frames here
+          # used to run against a database stocked differently from the capture workflows, and a sale that
+          # posted in one proof was refused in another because of it.
+          $psql = Join-Path $pg 'psql.exe'
+          if (-not (Test-Path $psql)) { throw 'no psql to load the capture catalogue with' }
+          Start-Cluster
+          $env:PGPASSWORD = (Get-Content (Join-Path $root 'pg-superuser.txt') -Raw).Trim()
+          & $psql -w -h 127.0.0.1 -p $port -U postgres -d pms -v ON_ERROR_STOP=1 -f (Join-Path $PWD 'database/seeds/capture_catalogue.sql')
+          if ($LASTEXITCODE -ne 0) { throw 'the capture catalogue failed to load in the portable proof' }
+          Stop-Cluster
+
           $env:PMS_BACKUP_MODE = 'take'
           $env:PMS_BACKUP_FOLDER = $backups
           $env:PMS_BACKUP_RESULT = $named

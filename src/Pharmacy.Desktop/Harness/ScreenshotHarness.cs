@@ -514,6 +514,67 @@ public static class ScreenshotHarness
 
         saleShellViewModel.Dispose();
 
+        // Two batches of ten for one item, and a line of twenty: the till has to draw from both, and the only
+        // proof of that is both batches reading zero afterwards. Neither batch can fill this line alone, so a
+        // till that picks one batch cannot post the sale at all - which is what makes it worth photographing.
+        // The portable proof is the only place this runs against a real engine.
+        var twoBatchNavigation = new NavigationService();
+        ModuleRegistry.Register(twoBatchNavigation, apiClient, loc);
+        var twoBatchShell = new ShellViewModel(AppConfig.FromEnvironment(), session, twoBatchNavigation, loc, new DemoApiClient());
+        var twoBatchWindow = new ShellWindow { DataContext = twoBatchShell };
+
+        await RenderAsync(twoBatchWindow, 1280, 760, Path.Combine(directory, "04f-sale-two-batches-en.png"), async () =>
+        {
+            twoBatchNavigation.Select("sales.pos");
+            if (twoBatchNavigation.CurrentContent is SaleView { DataContext: SaleViewModel twoBatch })
+            {
+                await twoBatch.EnsureShiftAsync();
+                twoBatch.SearchText = "TWO-BATCH";
+                await twoBatch.SearchAsync();
+                var twoBatchItem = twoBatch.Results.FirstOrDefault();
+                if (twoBatchItem is null)
+                {
+                    throw new InvalidOperationException(
+                        "The catalogue has no TWO-BATCH item, so the sale across two batches cannot be proved.");
+                }
+
+                await twoBatch.AddProductAsync(twoBatchItem);
+                await ConfirmAndPayAsync(twoBatch);
+            }
+        });
+        twoBatchShell.Dispose();
+
+        // Read the item back: both batches at zero, or the sale came out of one of them.
+        var twoBatchReadNavigation = new NavigationService();
+        ModuleRegistry.Register(twoBatchReadNavigation, apiClient, loc);
+        var twoBatchReadShell = new ShellViewModel(AppConfig.FromEnvironment(), session, twoBatchReadNavigation, loc, new DemoApiClient());
+        var twoBatchReadWindow = new ShellWindow { DataContext = twoBatchReadShell };
+        await RenderAsync(twoBatchReadWindow, 1280, 760, Path.Combine(directory, "04g-two-batches-drawn-en.png"), async () =>
+        {
+            twoBatchReadNavigation.Select("catalog.medicines");
+            if (twoBatchReadNavigation.CurrentContent is ProductsView { DataContext: ProductsViewModel products })
+            {
+                products.SearchText = "TWO-BATCH";
+                await products.LoadAsync();
+                products.Selected = products.Products.FirstOrDefault(row => row.Sku == "TWO-BATCH")
+                    ?? products.Products.FirstOrDefault();
+                if (products.Selected is null)
+                {
+                    throw new InvalidOperationException("The products screen could not find TWO-BATCH after the sale.");
+                }
+
+                await products.LoadBatchesAsync();
+                var leftOnShelf = products.Batches.Sum(batch => batch.OnHand);
+                if (leftOnShelf != 0m)
+                {
+                    throw new InvalidOperationException(
+                        "The sale across two batches left " + leftOnShelf.ToString("0.###") +
+                        " base units on the shelf; both batches have to be at zero.");
+                }
+            }
+        });
+        twoBatchReadShell.Dispose();
+
         // The backup button on a copy that carries its own engine: it dumps with the pg_dump that sits beside
         // the engine, writes the manifest the screen lists, and says where the file went. Two launches drive it
         // - one takes the backup, one restores it - so the proof can put a sale in between and count the sales
