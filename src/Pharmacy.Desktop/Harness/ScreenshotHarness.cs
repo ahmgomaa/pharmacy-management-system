@@ -3495,6 +3495,15 @@ public static class ScreenshotHarness
     {
         DrainUnreachableCalls();
         var calls = ServerStillNeeded.Lines.ToList();
+        var distinct = ServerStillNeeded.CallCount;
+
+        // The zero is written, not inferred. A reader of the artifact should not have to notice a file that is
+        // not there, and a recorder that silently stopped looks exactly like a clean run to anyone who does.
+        // The workflow fails when this line is missing, so the count is either stated or the run is red.
+        var recorded = "server calls recorded: " + distinct;
+        Console.WriteLine(recorded);
+        File.AppendAllText(Path.Combine(directory, "timings.log"), recorded + Environment.NewLine);
+
         if (calls.Count == 0)
         {
             return;
@@ -3503,7 +3512,6 @@ public static class ScreenshotHarness
         // The number is distinct calls, not lines: the same call can be made from two screens, and a call made
         // outside any frame is recorded once for the gap and once for the frame that followed it. The file
         // holds only the pairs - the message goes to the console - so a line count and a call count agree.
-        var distinct = ServerStillNeeded.CallCount;
         var message = "This capture ran with no server, and " + distinct
                       + " call(s) still went to one:" + Environment.NewLine
                       + string.Join(Environment.NewLine, calls.Select(call => "  " + call));
