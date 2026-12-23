@@ -351,7 +351,7 @@
                                                             Binding="{Binding BatchNumber}" />
                                         <DataGridTextColumn Width="*" MinWidth="100"
                                                             Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.movementReference]}"
-                                                            Binding="{Binding ReferenceType}" />
+                                                            Binding="{Binding Reference}" />
                                     </DataGrid.Columns>
                                 </DataGrid>
                             </Grid>
