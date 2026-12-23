@@ -211,6 +211,17 @@ public sealed class ShiftViewModel : ObservableObject
                 StatusMessage = DescribeError(current.Error, "shift.failed");
             }
 
+            // Nothing open: the float this shift starts with is the drawer the last one left. A box that opens
+            // at a remembered 200 is the cashier being asked to recall yesterday's count from memory.
+            if (Shift is null or { Status: "CLOSED" })
+            {
+                var lastClosed = await _gateway.GetLastClosedAsync(CancellationToken.None);
+                if (lastClosed?.ActualClosingAmount is { } counted && counted > 0)
+                {
+                    OpeningAmount = counted;
+                }
+            }
+
             // A fresh read starts from the drawer's own figures: an amount typed against the last shift
             // must not turn into a variance preview against this one.
             _hasClosingAmount = false;

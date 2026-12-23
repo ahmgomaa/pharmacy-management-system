@@ -140,6 +140,58 @@ public sealed class PrescriptionSearchTests
     }
 
     [Fact]
+    public async Task A_prescription_is_written_into_the_terminal_and_the_dialog_saves_it_with_no_server()
+    {
+        // A pharmacist on an installed machine could read a prescription and could not enter one. This is the
+        // write: the dialog's own save, through the gateway, into the terminal's tables.
+        await using var db = NewContext();
+        var branchId = await BranchIdAsync(db);
+
+        var pharmacistId = Guid.NewGuid();
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO users (id, username, password_hash, full_name, is_active)
+            VALUES ({pharmacistId}, {"rx-" + Guid.NewGuid().ToString("N")[..8]}, 'x', 'Prescription Pharmacist', TRUE)
+            """);
+        await PermissionGrants.GrantAsync(db, pharmacistId, "prescriptions.manage", "prescriptions.view");
+
+        var sku = "RXW-" + Guid.NewGuid().ToString("N")[..8];
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO medicines (sku, name_en, name_ar, tax_rate_id, selling_price)
+            SELECT {sku}, {"Written item " + sku}, 'صنف', (SELECT id FROM tax_rates ORDER BY tax_code LIMIT 1), 10
+            """);
+        var medicineId = await db.Database.SqlQuery<Guid>(
+            $"SELECT id AS \"Value\" FROM medicines WHERE sku = {sku}").SingleAsync();
+
+        var session = new SessionContext { UserId = pharmacistId, BranchId = branchId };
+        var gateway = new PrescriptionGateway(new DemoApiClient(), NewContext, session);
+        var loc = new Loc();
+        loc.SetLanguage(false);
+        var viewModel = new PrescriptionEditViewModel(new DemoApiClient(), loc, gateway);
+        viewModel.PatientName = "Written Patient";
+        viewModel.PrescriberName = "Dr Written";
+        viewModel.Items.Add(new PrescriptionLineEdit(medicineId, sku, "صنف", "Written item", "NONE", false)
+        {
+            Quantity = 3
+        });
+
+        Assert.True(await viewModel.SaveAsync(), viewModel.StatusMessage);
+
+        // The row and its line are in the terminal's tables, numbered by the branch's own sequence.
+        var saved = await db.Database.SqlQuery<WrittenRow>($"""
+            SELECT p.prescription_number AS "Number", p.status AS "Status",
+                   (SELECT count(*)::int FROM prescription_items pi WHERE pi.prescription_id = p.id) AS "Lines"
+            FROM prescriptions p
+            WHERE p.branch_id = {branchId} AND p.patient_name = 'Written Patient'
+            ORDER BY p.created_at DESC LIMIT 1
+            """).SingleAsync();
+        Assert.StartsWith("RX-", saved.Number);
+        Assert.Equal("PENDING", saved.Status);
+        Assert.Equal(1, saved.Lines);
+    }
+
+    private sealed record WrittenRow(string Number, string Status, int Lines);
+
+    [Fact]
     public async Task The_controlled_register_is_read_from_the_terminal_and_asks_for_its_permission()
     {
         // The register is a legal record and the screen that shows it is where a pharmacist answers an

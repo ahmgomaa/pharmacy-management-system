@@ -147,6 +147,26 @@ public sealed class CatalogueGateway(Func<ICatalogueRepository>? repositoryFacto
     }
 
     /// <summary>The product's batches on this branch's shelf.</summary>
+    /// <summary>The items matching what was typed, from the terminal's catalogue.</summary>
+    public async Task<IReadOnlyList<CatalogueProduct>?> SearchProductsAsync(string? term, int limit,
+        CancellationToken cancellationToken)
+    {
+        if (repositoryFactory is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            return await repositoryFactory().SearchProductsAsync(term, limit, cancellationToken);
+        }
+        catch (Exception exception)
+        {
+            UnavailableReason = exception.GetBaseException().Message;
+            return null;
+        }
+    }
+
     public async Task<IReadOnlyList<CatalogueBatch>?> GetBatchesAsync(Guid productId, Guid branchId,
         CancellationToken cancellationToken)
     {

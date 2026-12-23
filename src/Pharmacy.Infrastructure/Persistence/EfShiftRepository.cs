@@ -203,6 +203,22 @@ public sealed class EfShiftRepository(PmsDbContext db) : IShiftRepository
         return rows.FirstOrDefault();
     }
 
+    public async Task<ShiftDetail?> GetLastClosedAsync(Guid branchId, Guid? registerId,
+        CancellationToken cancellationToken = default)
+    {
+        var sql = ShiftSelect + """
+
+            WHERE s.branch_id = {0}
+              AND s.status = 'CLOSED'
+              AND (CAST({1} AS uuid) IS NULL OR s.register_id = CAST({1} AS uuid))
+            ORDER BY s.closed_at DESC NULLS LAST
+            LIMIT 1
+            """;
+
+        var rows = await db.Database.SqlQueryRaw<ShiftDetail>(sql, branchId, registerId).ToListAsync(cancellationToken);
+        return rows.FirstOrDefault();
+    }
+
     public async Task<ShiftDetail?> GetAsync(Guid shiftId, CancellationToken cancellationToken = default)
     {
         var sql = ShiftSelect + """

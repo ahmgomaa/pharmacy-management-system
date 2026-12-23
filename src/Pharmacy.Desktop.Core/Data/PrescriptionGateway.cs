@@ -330,7 +330,163 @@ public sealed class PrescriptionGateway(IApiClient apiClient, Func<PmsDbContext>
         }
     }
 
+    /// <summary>
+    /// Writing a prescription, in the terminal's own tables. A pharmacist on an installed machine could read a
+    /// prescription and could not enter one: the dialog posted to a server that is not there. The rules are the
+    /// server's own - a patient and a prescriber, at least one item, a refill count in range, a licence for any
+    /// controlled medicine, and a number from the branch's own sequence.
+    /// </summary>
+    public async Task<ApiResult<PrescriptionDetailDto>> CreateAsync(PrescriptionWrite write,
+        CancellationToken cancellationToken)
+    {
+        if (contextFactory is null || session.BranchId is not { } branchId)
+        {
+            UnavailableReason = "No database connection on this terminal.";
+            return AsDetail(await apiClient.CreatePrescriptionAsync(write, cancellationToken));
+        }
+
+        if (session.UserId is not { } userId)
+        {
+            return ApiResult<PrescriptionDetailDto>.Fail(
+                new ApiErrorBody("NOT_ALLOWED", "A signed-in user is required.", null), 401);
+        }
+
+        if (string.IsNullOrWhiteSpace(write.PatientName))
+        {
+            return Refuse("A prescription needs a patient name.");
+        }
+
+        if (string.IsNullOrWhiteSpace(write.PrescriberName))
+        {
+            return Refuse("A prescription needs the prescriber's name.");
+        }
+
+        if (write.Items.Count == 0)
+        {
+            return Refuse("A prescription needs at least one item.");
+        }
+
+        if (write.RefillsAllowed is < 0 or > 99)
+        {
+            return Refuse("The refill count has to be between 0 and 99.");
+        }
+
+        if (write.Items.Any(item => item.PrescribedQuantity <= 0))
+        {
+            return Refuse("Every item needs a prescribed quantity above zero.");
+        }
+
+        var licence = string.IsNullOrWhiteSpace(write.PrescriberLicense) ? null : write.PrescriberLicense.Trim();
+        if (licence is { Length: > 80 })
+        {
+            return Refuse("The prescriber's licence number is longer than 80 characters.");
+        }
+
+        var issueDate = write.IssueDate;
+        var validUntil = write.ValidUntil;
+        if (validUntil < issueDate)
+        {
+            return Refuse("A prescription cannot expire before it is issued.");
+        }
+
+        try
+        {
+            await using var database = contextFactory();
+
+            if (!await InProcessPermissions.HasAsync(database, userId, "prescriptions.manage", cancellationToken))
+            {
+                return ApiResult<PrescriptionDetailDto>.Fail(
+                    new ApiErrorBody("NOT_ALLOWED", "This needs the prescriptions.manage permission.", null), 403);
+            }
+
+            var medicineIds = write.Items.Select(item => item.MedicineId).ToList();
+            var controlled = await database.Database.SqlQuery<ControlledRow>($"""
+                SELECT m.id AS "Id", m.controlled_class AS "ControlledClass"
+                FROM medicines m
+                WHERE m.id = ANY({medicineIds}) AND m.is_active
+                """).ToListAsync(cancellationToken);
+
+            if (controlled.Count != medicineIds.Distinct().Count())
+            {
+                return ApiResult<PrescriptionDetailDto>.Fail(
+                    new ApiErrorBody("NOT_FOUND", "An item points at a medicine that does not exist or is not active.",
+                        null), 404);
+            }
+
+            // The register records the licence, so a controlled medicine cannot be prescribed without one.
+            if (licence is null && controlled.Any(row =>
+                    !string.Equals(row.ControlledClass, "NONE", StringComparison.OrdinalIgnoreCase)))
+            {
+                return Refuse("A prescription that carries a controlled medicine needs the prescriber's licence number.");
+            }
+
+            var prescriptionId = Guid.NewGuid();
+            await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
+
+            var periodKey = Pharmacy.Domain.Rules.CairoTime.Today.Year.ToString();
+            await database.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO number_sequences (document_type, branch_id, period_key, prefix, last_value)
+                VALUES ('PRESCRIPTION', {branchId}, {periodKey}, 'RX-', 1)
+                ON CONFLICT (document_type, branch_id, period_key)
+                DO UPDATE SET last_value = number_sequences.last_value + 1
+                """, cancellationToken);
+
+            var sequence = await database.Database.SqlQuery<long>($"""
+                SELECT last_value AS "Value" FROM number_sequences
+                WHERE document_type = 'PRESCRIPTION' AND branch_id = {branchId} AND period_key = {periodKey}
+                """).SingleAsync(cancellationToken);
+            var number = $"RX-{periodKey}-{sequence:D6}";
+
+            await database.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO prescriptions (id, prescription_number, branch_id, customer_id, patient_name,
+                                           prescriber_name, prescriber_license, issue_date, valid_until,
+                                           refills_allowed, refills_used, status)
+                VALUES ({prescriptionId}, {number}, {branchId}, {write.CustomerId}, {write.PatientName.Trim()},
+                        {write.PrescriberName.Trim()}, {licence}, {issueDate}, {validUntil},
+                        {(short)write.RefillsAllowed}, 0, 'PENDING')
+                """, cancellationToken);
+
+            foreach (var item in write.Items)
+            {
+                await database.Database.ExecuteSqlInterpolatedAsync($"""
+                    INSERT INTO prescription_items (id, prescription_id, medicine_id, prescribed_quantity,
+                                                    dispensed_quantity, instructions, dose, frequency, duration)
+                    VALUES ({Guid.NewGuid()}, {prescriptionId}, {item.MedicineId}, {item.PrescribedQuantity}, 0,
+                            {item.Instructions}, {item.Dose}, {item.Frequency}, {item.Duration})
+                    """, cancellationToken);
+            }
+
+            await transaction.CommitAsync(cancellationToken);
+
+            var detail = await GetDetailAsync(prescriptionId, cancellationToken);
+            if (!detail.IsSuccess)
+            {
+                return ApiResult<PrescriptionDetailDto>.Fail(
+                    new ApiErrorBody("NOT_FOUND", "The prescription was written and could not be read back.", null), 500);
+            }
+
+            UnavailableReason = null;
+            return detail;
+        }
+        catch (Exception exception)
+        {
+            UnavailableReason = "the database did not answer: " + exception.GetBaseException().Message;
+            return AsDetail(await apiClient.CreatePrescriptionAsync(write, cancellationToken));
+        }
+    }
+
+    /// <summary>The server answers a write with the header alone; the dialog reads the detail shape.</summary>
+    private static ApiResult<PrescriptionDetailDto> AsDetail(ApiResult<PrescriptionDto> result) =>
+        result.IsSuccess && result.Value is { } written
+            ? ApiResult<PrescriptionDetailDto>.Ok(new PrescriptionDetailDto(written, []), result.StatusCode)
+            : ApiResult<PrescriptionDetailDto>.Fail(result.Error!, result.StatusCode);
+
+    private static ApiResult<PrescriptionDetailDto> Refuse(string detail) =>
+        ApiResult<PrescriptionDetailDto>.Fail(new ApiErrorBody("INVALID_REQUEST", detail, null), 400);
+
     private static PmsDbContext db(Func<PmsDbContext> factory) => factory();
+
+    private sealed record ControlledRow(Guid Id, string ControlledClass);
 
     private sealed record RegisterRow(Guid Id, long RegisterSeq, DateTimeOffset DispensedAt, string ControlledClass,
         decimal QuantityDispensed, string Sku, string MedicineNameAr, string MedicineNameEn, string BatchNumber,
