@@ -1395,7 +1395,9 @@ public sealed partial class ApiClient : IApiClient
                     ReadDecimal(element, "perDay30") ?? 0m,
                     ReadDecimal(element, "perDay90") ?? 0m,
                     ReadDateTime(element, "lastSaleDate"),
-                    ReadDecimal(element, "onHand") ?? 0m));
+                    ReadDecimal(element, "onHand") ?? 0m,
+                    ReadDecimal(element, "sold30") ?? 0m,
+                    ReadDecimal(element, "returned30") ?? 0m));
             }
         }
 
