@@ -1428,7 +1428,10 @@ public static class ScreenshotHarness
                     if (CaptureCatalogueLoaded)
                     {
                         throw new InvalidOperationException(
-                            "The consumption rates screen lists no item, so its rate columns are never proved.");
+                            "The consumption rates screen lists no item, so its rate columns are never proved. "
+                            + "The frame needs an item with sales inside its window - the seed writes them - and a "
+                            + "database without them is a precondition this run did not meet, not a screen with "
+                            + "nothing on it.");
                     }
 
                     Console.Error.WriteLine(

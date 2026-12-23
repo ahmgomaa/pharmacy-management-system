@@ -141,6 +141,12 @@ jobs:
           # This database was loaded from database/seeds/capture_catalogue.sql, so the shortage screens must
           # have a shortage to show and the capture fails if they do not.
           PMS_CAPTURE_CATALOGUE: '1'
+          # The address the program is told about, and it is a closed port on purpose - this run has no server
+          # either. It is set rather than left empty because the two are not the same thing to the program:
+          # with no address at all it does not consider itself a terminal and screens that read the terminal's
+          # own tables come back empty. That is what made 22-consumption-rates draw nothing here while the
+          # serverless workflow, which sets this, drew it with rows.
+          PMS_API_URL: http://127.0.0.1:1/
           ConnectionStrings__Pms: Host=127.0.0.1;Port=55432;Database=pms;Username=postgres;Password=postgres
           Jwt__Key: ci-only-signing-key-0123456789abcdef0123456789
         run: |
