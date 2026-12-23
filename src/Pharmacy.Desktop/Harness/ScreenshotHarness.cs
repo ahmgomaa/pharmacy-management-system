@@ -1056,7 +1056,19 @@ public static class ScreenshotHarness
 
         await RenderAsync(ratesWindow, 1280, 760, Path.Combine(directory, "22-consumption-rates-en.png"), async () =>
         {
-            ratesNavigation.Select("inventory.consumption");
+            // A screen that throws while it is built leaves the navigation showing a failure page, and the frame
+            // then says only "did not open". Keep the exception so the next person reads the real reason.
+            try
+            {
+                ratesNavigation.Select("inventory.consumption");
+            }
+            catch (Exception exception)
+            {
+                throw new InvalidOperationException(
+                    "The consumption rates screen threw while it was built: " + exception.GetBaseException().Message,
+                    exception);
+            }
+
             if (ratesNavigation.CurrentContent is ConsumptionRatesView { DataContext: ConsumptionRatesViewModel rates })
             {
                 await rates.LoadAsync();
