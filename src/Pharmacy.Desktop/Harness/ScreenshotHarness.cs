@@ -301,6 +301,15 @@ public static class ScreenshotHarness
         var liveClient = await TryCreateLiveClientAsync();
         var apiClient = liveClient ?? (IApiClient)new ApiClient(ClosedServerClient(), AppHost.Sessions);
 
+        // Which client drew these frames, in the run's own log. A capture that quietly swaps in a client with
+        // nothing behind it photographs canned data and reads as proof; naming the client is what lets any
+        // frame be traced to what answered it.
+        File.AppendAllText(Path.Combine(directory, "timings.log"),
+            "client\t" + (liveClient is null
+                ? "no live server (PMS_API_URL/PMS_API_USER/PMS_API_PASSWORD unset): API-backed screens are named in server-still-needed.txt, not photographed as data"
+                : "live server " + (Environment.GetEnvironmentVariable("PMS_API_URL") ?? "?"))
+            + Environment.NewLine);
+
         AppHost.Sessions.Set(session);
 
         var navigation = new NavigationService();
