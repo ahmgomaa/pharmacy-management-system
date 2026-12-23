@@ -104,8 +104,16 @@ public sealed class PrescriptionSearchTests
         var branchId = await BranchIdAsync(db);
         var (id, number, _) = await PrescriptionAsync(db, branchId);
 
+        // Its own medicine, tagged per run: a fresh CI database has no active medicine to borrow, and a fixed
+        // sku collides with the same test's earlier row. This test failed on CI for the first reason.
+        var sku = "RXMED-" + Guid.NewGuid().ToString("N")[..8];
+        var nameEn = "Prescription pane item " + sku;
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO medicines (sku, name_en, name_ar, tax_rate_id, selling_price)
+            SELECT {sku}, {nameEn}, 'صنف', (SELECT id FROM tax_rates ORDER BY tax_code LIMIT 1), 10
+            """);
         var medicine = await db.Database.SqlQuery<MedicinePick>($"""
-            SELECT m.id AS "Id", m.name_en AS "NameEn" FROM medicines m WHERE m.is_active ORDER BY m.name_en LIMIT 1
+            SELECT m.id AS "Id", m.name_en AS "NameEn" FROM medicines m WHERE m.sku = {sku}
             """).SingleAsync();
 
         await db.Database.ExecuteSqlInterpolatedAsync($"""
