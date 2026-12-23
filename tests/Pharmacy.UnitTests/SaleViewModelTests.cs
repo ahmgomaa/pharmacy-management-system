@@ -131,6 +131,39 @@ public sealed class SaleViewModelTests
         Assert.Equal("This item needs a prescription. Attach one (F7), then pay again.", viewModel.StatusMessage);
     }
 
+    [Fact]
+    public async Task A_sale_confirmed_at_one_total_does_not_post_a_different_one_after_the_cart_moves()
+    {
+        var (viewModel, client) = Create();
+        viewModel.SearchText = "Cataflam";
+        await viewModel.SearchAsync();
+        await viewModel.AddProductAsync(viewModel.Results[0]);
+
+        viewModel.Tendered = 5000m;
+        var confirmedTotal = viewModel.Total;
+        Assert.True(viewModel.Confirm());
+
+        // The cashier scans one more of the same item after pressing OK. The total on the screen moves, so the
+        // number he agreed to is no longer the number in front of him.
+        viewModel.Cart[0].Units += 1;
+        Assert.NotEqual(confirmedTotal, viewModel.Total);
+
+        // Saving writes nothing: the OK has to come again for the new total.
+        Assert.False(await viewModel.SaveAsync());
+        Assert.Null(client.LastSaleId);
+        Assert.Contains("confirm", viewModel.StatusMessage, StringComparison.OrdinalIgnoreCase);
+
+        // He confirms the number now on the screen, and that is the one that gets written.
+        var newTotal = viewModel.Total;
+        Assert.True(viewModel.Confirm());
+        Assert.True(await viewModel.SaveAsync(), viewModel.StatusMessage);
+        Assert.NotNull(client.LastSaleId);
+
+        // The sale that was written carries the cart as it stood when he confirmed it - two of the item, not the
+        // one he confirmed the first time - so the total written is the one he agreed to.
+        Assert.Equal(2m, client.LastSaleLines.Single().Units);
+    }
+
     [Theory]
     [InlineData("F2", SaleKeyAction.Search)]
     [InlineData("F3", SaleKeyAction.Customer)]
