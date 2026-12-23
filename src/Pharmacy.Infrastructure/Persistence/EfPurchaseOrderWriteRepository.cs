@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Pharmacy.Application.Abstractions;
+using Pharmacy.Domain.Rules;
 
 namespace Pharmacy.Infrastructure.Persistence;
 
