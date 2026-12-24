@@ -306,7 +306,7 @@ public static class ModuleRegistry
             () => new StockCountView
             {
                 DataContext = new StockCountViewModel(apiClient, loc, AppHost.Sessions.Current?.UserId,
-                    new Pharmacy.Desktop.Core.Data.StockCountGateway(apiClient,
+                    new Pharmacy.Desktop.Core.Data.StockCountGateway(
                         () => new Pharmacy.Infrastructure.Persistence.EfStockCountWriteRepository(AppHost.Database.CreateContext()),
                         () => new Pharmacy.Infrastructure.Persistence.EfSaleRepository(AppHost.Database.CreateContext()),
                         AppHost.Session),
