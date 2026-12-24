@@ -67,7 +67,10 @@ public sealed class ReturnScreenTests
             """);
 
         var session = new SessionContext { UserId = userId, BranchId = branchId };
-        var gateway = new SalesReturnGateway(null, session, NewContext);
+        // The repository over the same connection: the sale lookup and the write both go to this database.
+        var gateway = new SalesReturnGateway(
+            () => new Pharmacy.Infrastructure.Persistence.EfSalesReturnWriteRepository(NewContext()), session,
+            NewContext);
 
         var list = await gateway.ListAsync(today.AddDays(-1), today.AddDays(1), null, CancellationToken.None);
         Assert.True(list.IsSuccess, list.Error?.Message);
@@ -136,7 +139,10 @@ public sealed class ReturnScreenTests
 
         // No server is configured here: the gateway is given the database and nothing else that could answer.
         var session = new SessionContext { UserId = userId, BranchId = branchId };
-        var gateway = new SalesReturnGateway(null, session, NewContext);
+        // The repository over the same connection: the sale lookup and the write both go to this database.
+        var gateway = new SalesReturnGateway(
+            () => new Pharmacy.Infrastructure.Persistence.EfSalesReturnWriteRepository(NewContext()), session,
+            NewContext);
         var loc = new Loc();
         loc.SetLanguage(false);
         var screen = new ReturnViewModel(new ServerMustNotBeCalled(), loc, gateway);
@@ -144,7 +150,7 @@ public sealed class ReturnScreenTests
         screen.ReceiptNo = posted.InvoiceNumber;
         await screen.FindAsync();
 
-        Assert.NotNull(screen.Sale);
+        Assert.True(screen.Sale is not null, screen.StatusMessage);
         Assert.NotEmpty(screen.Lines);
 
         // The customer paid by InstaPay, so that is how the money goes back - not cash out of the drawer.
@@ -160,7 +166,10 @@ public sealed class ReturnScreenTests
         var branchId = await BranchIdAsync(db);
         var userId = await AdminIdAsync(db);
         var session = new SessionContext { UserId = userId, BranchId = branchId };
-        var gateway = new SalesReturnGateway(null, session, NewContext);
+        // The repository over the same connection: the sale lookup and the write both go to this database.
+        var gateway = new SalesReturnGateway(
+            () => new Pharmacy.Infrastructure.Persistence.EfSalesReturnWriteRepository(NewContext()), session,
+            NewContext);
         var loc = new Loc();
         loc.SetLanguage(false);
         var screen = new ReturnViewModel(new ServerMustNotBeCalled(), loc, gateway);
