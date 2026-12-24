@@ -4,54 +4,40 @@ using Pharmacy.Desktop.Core.Infrastructure;
 namespace Pharmacy.Desktop.Core.Data;
 
 /// <summary>
-/// The stock count screen's reads that the database can answer itself: the approver picker and the batches of
-/// an item. The rest of the screen - building the sheet, starting the count, posting and approving it - is
-/// still on the server and comes next; each call here falls back to it, so nothing regresses while the screen
-/// moves over one call at a time.
+/// The stock count screen's one path: this terminal's own database. The approver picker, the batches of an
+/// item, the sheet, the count, its posting and its approval are all answered here. A count that cannot reach
+/// the database says so instead of asking a server that no longer exists - a count applied against the wrong
+/// stock is a shelf nobody can trust.
 /// </summary>
-public sealed class StockCountGateway(IApiClient apiClient, Func<IStockCountWriteRepository>? countFactory,
+public sealed class StockCountGateway(Func<IStockCountWriteRepository>? countFactory,
     Func<ISaleRepository>? saleFactory, SessionContext session)
 {
     public string? UnavailableReason { get; private set; }
 
-    private bool? _databaseAnswered;
+    /// <summary>
+    /// What the screen says when this terminal cannot reach its own database. The counter has to be able to act
+    /// on it: what was tried, and what to do about it.
+    /// </summary>
+    public string UnreachableSentence =>
+        "This terminal cannot reach its own database"
+        + (string.IsNullOrWhiteSpace(UnavailableReason) ? "." : " (" + UnavailableReason + ").")
+        + " Check that the database is running on this machine, then try again. Nothing was sent to a server.";
 
-    private async Task<bool> AvailableAsync(IStockCountWriteRepository repository, CancellationToken cancellationToken)
-    {
-        if (_databaseAnswered is { } known)
-        {
-            return known;
-        }
-
-        try
-        {
-            _databaseAnswered = await repository.CanReadAsync(cancellationToken);
-        }
-        catch (Exception exception)
-        {
-            _databaseAnswered = false;
-            UnavailableReason = exception.Message;
-        }
-
-        return _databaseAnswered is true;
-    }
+    private ApiResult<T> Unreachable<T>() =>
+        ApiResult<T>.Fail(new ApiErrorBody("NO_DATABASE", UnreachableSentence, null), 503);
 
     public async Task<ApiResult<IReadOnlyList<ApproverDto>>> GetApproversAsync(CancellationToken cancellationToken)
     {
         if (countFactory is null)
         {
-            return await apiClient.GetApproversAsync(cancellationToken);
+            UnavailableReason ??= "no database connection is configured on this terminal";
+            return Unreachable<IReadOnlyList<ApproverDto>>();
         }
 
         try
         {
-            var repository = countFactory();
-            if (!await AvailableAsync(repository, cancellationToken))
-            {
-                return await apiClient.GetApproversAsync(cancellationToken);
-            }
-
-            var approvers = await repository.GetApproversAsync(cancellationToken);
+            var approvers = await countFactory().GetApproversAsync(cancellationToken);
+            UnavailableReason = null;
             IReadOnlyList<ApproverDto> mapped = approvers
                 .Select(approver => new ApproverDto(approver.Id, approver.Username, approver.FullName))
                 .ToList();
@@ -59,8 +45,8 @@ public sealed class StockCountGateway(IApiClient apiClient, Func<IStockCountWrit
         }
         catch (Exception exception)
         {
-            return ApiResult<IReadOnlyList<ApproverDto>>.Fail(
-                new ApiErrorBody("DATABASE_ERROR", exception.GetBaseException().Message, null), 503);
+            UnavailableReason = "the database did not answer: " + exception.GetBaseException().Message;
+            return Unreachable<IReadOnlyList<ApproverDto>>();
         }
     }
 
@@ -68,13 +54,16 @@ public sealed class StockCountGateway(IApiClient apiClient, Func<IStockCountWrit
     {
         if (saleFactory is null || session.BranchId is not { } branchId)
         {
-            return await apiClient.GetBatchesAsync(productId, cancellationToken);
+            UnavailableReason ??= saleFactory is null
+                ? "no database connection is configured on this terminal"
+                : "no branch is signed in on this terminal";
+            return Unreachable<IReadOnlyList<BatchDto>>();
         }
 
         try
         {
-            var repository = saleFactory();
-            var batches = await repository.GetBatchesAsync(productId, branchId, cancellationToken);
+            var batches = await saleFactory().GetBatchesAsync(productId, branchId, cancellationToken);
+            UnavailableReason = null;
             IReadOnlyList<BatchDto> mapped = batches
                 .Select(batch => new BatchDto(batch.Id, productId, batch.BatchNumber, batch.ExpiryDate, batch.Status,
                     batch.OnHand, batch.UnitCost))
@@ -83,8 +72,8 @@ public sealed class StockCountGateway(IApiClient apiClient, Func<IStockCountWrit
         }
         catch (Exception exception)
         {
-            return ApiResult<IReadOnlyList<BatchDto>>.Fail(
-                new ApiErrorBody("DATABASE_ERROR", exception.GetBaseException().Message, null), 503);
+            UnavailableReason = "the database did not answer: " + exception.GetBaseException().Message;
+            return Unreachable<IReadOnlyList<BatchDto>>();
         }
     }
 
@@ -93,27 +82,25 @@ public sealed class StockCountGateway(IApiClient apiClient, Func<IStockCountWrit
     {
         if (countFactory is null || session.BranchId is not { } branchId || session.UserId is not { } userId)
         {
-            return await apiClient.CreateStockCountAsync(lines, scope, parentCountId, cancellationToken);
+            UnavailableReason ??= countFactory is null
+                ? "no database connection is configured on this terminal"
+                : "no branch or user is signed in on this terminal";
+            return Unreachable<StockCountDetailDto>();
         }
 
         try
         {
-            var repository = countFactory();
-            if (!await AvailableAsync(repository, cancellationToken))
-            {
-                return await apiClient.CreateStockCountAsync(lines, scope, parentCountId, cancellationToken);
-            }
-
             var request = new StockCountWriteRequest(branchId, userId,
                 lines.Select(line => new StockCountWriteLine(line.BatchId, line.CountedQuantity, line.Reason)).ToList(),
                 scope, parentCountId);
-            var result = await repository.CreateAsync(request, cancellationToken);
+            var result = await countFactory().CreateAsync(request, cancellationToken);
+            UnavailableReason = null;
             return Map(result);
         }
         catch (Exception exception)
         {
-            return ApiResult<StockCountDetailDto>.Fail(
-                new ApiErrorBody("DATABASE_ERROR", exception.GetBaseException().Message, null), 503);
+            UnavailableReason = "the database did not answer: " + exception.GetBaseException().Message;
+            return Unreachable<StockCountDetailDto>();
         }
     }
 
@@ -122,24 +109,22 @@ public sealed class StockCountGateway(IApiClient apiClient, Func<IStockCountWrit
     {
         if (countFactory is null || session.BranchId is not { } branchId || session.UserId is not { } userId)
         {
-            return await apiClient.PostStockCountAsync(countId, approverId, cancellationToken);
+            UnavailableReason ??= countFactory is null
+                ? "no database connection is configured on this terminal"
+                : "no branch or user is signed in on this terminal";
+            return Unreachable<StockCountDetailDto>();
         }
 
         try
         {
-            var repository = countFactory();
-            if (!await AvailableAsync(repository, cancellationToken))
-            {
-                return await apiClient.PostStockCountAsync(countId, approverId, cancellationToken);
-            }
-
-            var result = await repository.PostAsync(countId, approverId, userId, branchId, cancellationToken);
+            var result = await countFactory().PostAsync(countId, approverId, userId, branchId, cancellationToken);
+            UnavailableReason = null;
             return Map(result);
         }
         catch (Exception exception)
         {
-            return ApiResult<StockCountDetailDto>.Fail(
-                new ApiErrorBody("DATABASE_ERROR", exception.GetBaseException().Message, null), 503);
+            UnavailableReason = "the database did not answer: " + exception.GetBaseException().Message;
+            return Unreachable<StockCountDetailDto>();
         }
     }
 
@@ -147,24 +132,22 @@ public sealed class StockCountGateway(IApiClient apiClient, Func<IStockCountWrit
     {
         if (countFactory is null || session.BranchId is not { } branchId || session.UserId is not { } userId)
         {
-            return await apiClient.ApproveStockCountAsync(countId, cancellationToken);
+            UnavailableReason ??= countFactory is null
+                ? "no database connection is configured on this terminal"
+                : "no branch or user is signed in on this terminal";
+            return Unreachable<StockCountDetailDto>();
         }
 
         try
         {
-            var repository = countFactory();
-            if (!await AvailableAsync(repository, cancellationToken))
-            {
-                return await apiClient.ApproveStockCountAsync(countId, cancellationToken);
-            }
-
-            var result = await repository.ApproveAsync(countId, userId, branchId, cancellationToken);
+            var result = await countFactory().ApproveAsync(countId, userId, branchId, cancellationToken);
+            UnavailableReason = null;
             return Map(result);
         }
         catch (Exception exception)
         {
-            return ApiResult<StockCountDetailDto>.Fail(
-                new ApiErrorBody("DATABASE_ERROR", exception.GetBaseException().Message, null), 503);
+            UnavailableReason = "the database did not answer: " + exception.GetBaseException().Message;
+            return Unreachable<StockCountDetailDto>();
         }
     }
 
@@ -172,26 +155,23 @@ public sealed class StockCountGateway(IApiClient apiClient, Func<IStockCountWrit
     {
         if (countFactory is null)
         {
-            return await apiClient.GetStockCountAsync(countId, cancellationToken);
+            UnavailableReason ??= "no database connection is configured on this terminal";
+            return Unreachable<StockCountDetailDto>();
         }
 
         try
         {
-            var repository = countFactory();
-            if (!await AvailableAsync(repository, cancellationToken))
-            {
-                return await apiClient.GetStockCountAsync(countId, cancellationToken);
-            }
-
-            var detail = await repository.GetAsync(countId, cancellationToken);
+            var detail = await countFactory().GetAsync(countId, cancellationToken);
+            UnavailableReason = null;
             return detail is null
-                ? ApiResult<StockCountDetailDto>.Fail(new ApiErrorBody("NOT_FOUND", "No stock count exists with that identifier.", null), 404)
+                ? ApiResult<StockCountDetailDto>.Fail(
+                    new ApiErrorBody("NOT_FOUND", "No stock count exists with that identifier.", null), 404)
                 : ApiResult<StockCountDetailDto>.Ok(Map(detail), 200);
         }
         catch (Exception exception)
         {
-            return ApiResult<StockCountDetailDto>.Fail(
-                new ApiErrorBody("DATABASE_ERROR", exception.GetBaseException().Message, null), 503);
+            UnavailableReason = "the database did not answer: " + exception.GetBaseException().Message;
+            return Unreachable<StockCountDetailDto>();
         }
     }
 
@@ -213,18 +193,14 @@ public sealed class StockCountGateway(IApiClient apiClient, Func<IStockCountWrit
     {
         if (countFactory is null)
         {
-            return await apiClient.GetPageAsync(term, page, pageSize, cancellationToken);
+            UnavailableReason ??= "no database connection is configured on this terminal";
+            return Unreachable<MedicinePage>();
         }
 
         try
         {
-            var repository = countFactory();
-            if (!await AvailableAsync(repository, cancellationToken))
-            {
-                return await apiClient.GetPageAsync(term, page, pageSize, cancellationToken);
-            }
-
-            var found = await repository.SearchItemsAsync(term, page, pageSize, cancellationToken);
+            var found = await countFactory().SearchItemsAsync(term, page, pageSize, cancellationToken);
+            UnavailableReason = null;
             IReadOnlyList<MedicineDto> items = found.Items
                 .Select(item => new MedicineDto(item.Id, item.Sku, item.NameAr, item.NameEn, item.GenericName,
                     item.PharmaceuticalForm, item.Route, item.UnitsPerPack, item.SellingPrice,
@@ -234,8 +210,8 @@ public sealed class StockCountGateway(IApiClient apiClient, Func<IStockCountWrit
         }
         catch (Exception exception)
         {
-            return ApiResult<MedicinePage>.Fail(
-                new ApiErrorBody("DATABASE_ERROR", exception.GetBaseException().Message, null), 503);
+            UnavailableReason = "the database did not answer: " + exception.GetBaseException().Message;
+            return Unreachable<MedicinePage>();
         }
     }
 
@@ -244,18 +220,17 @@ public sealed class StockCountGateway(IApiClient apiClient, Func<IStockCountWrit
     {
         if (countFactory is null || session.BranchId is not { } branchId)
         {
-            return await apiClient.SearchStockCountsAsync(from, to, status, scope, page, pageSize, cancellationToken);
+            UnavailableReason ??= countFactory is null
+                ? "no database connection is configured on this terminal"
+                : "no branch is signed in on this terminal";
+            return Unreachable<StockCountPage>();
         }
 
         try
         {
-            var repository = countFactory();
-            if (!await AvailableAsync(repository, cancellationToken))
-            {
-                return await apiClient.SearchStockCountsAsync(from, to, status, scope, page, pageSize, cancellationToken);
-            }
-
-            var found = await repository.SearchAsync(branchId, from, to, status, scope, page, pageSize, cancellationToken);
+            var found = await countFactory().SearchAsync(branchId, from, to, status, scope, page, pageSize,
+                cancellationToken);
+            UnavailableReason = null;
             IReadOnlyList<StockCountRowDto> items = found.Items
                 .Select(row => new StockCountRowDto(row.Id, row.CountNumber, row.Status, row.Scope, row.CreatedAt,
                     row.ApprovedAt, row.CountedBy, row.ApprovedBy, row.ParentCountNumber, row.LineCount,
@@ -265,8 +240,8 @@ public sealed class StockCountGateway(IApiClient apiClient, Func<IStockCountWrit
         }
         catch (Exception exception)
         {
-            return ApiResult<StockCountPage>.Fail(
-                new ApiErrorBody("DATABASE_ERROR", exception.GetBaseException().Message, null), 503);
+            UnavailableReason = "the database did not answer: " + exception.GetBaseException().Message;
+            return Unreachable<StockCountPage>();
         }
     }
 }
