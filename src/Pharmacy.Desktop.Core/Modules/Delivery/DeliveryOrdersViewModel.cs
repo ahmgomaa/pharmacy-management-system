@@ -456,16 +456,27 @@ public sealed class DeliveryDispatchViewModel : ObservableObject
 
     public async Task LoadCouriersAsync()
     {
-        var result = await _apiClient.GetCouriersAsync(CancellationToken.None);
+        // The terminal's own couriers first: a terminal whose database answers has them, and a copy with no
+        // database keeps asking its server the way it always has.
+        var local = _local is null ? null : await _local.GetCouriersAsync(CancellationToken.None);
+        IReadOnlyList<CourierDto>? couriers = local;
+        ApiErrorBody? error = null;
+        if (couriers is null)
+        {
+            var result = await _apiClient.GetCouriersAsync(CancellationToken.None);
+            couriers = result.Value;
+            error = result.Error;
+        }
+
         Couriers.Clear();
 
-        if (!result.IsSuccess || result.Value is null)
+        if (couriers is null)
         {
-            StatusMessage = DescribeError(result.Error, "delivery.courierFailed");
+            StatusMessage = DescribeError(error, "delivery.courierFailed");
             return;
         }
 
-        foreach (var courier in result.Value.Where(x => x.IsActive))
+        foreach (var courier in couriers.Where(x => x.IsActive))
         {
             Couriers.Add(courier);
         }

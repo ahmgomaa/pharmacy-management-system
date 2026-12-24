@@ -49,6 +49,26 @@ public sealed class DeliveryOrdersGateway(Func<IDeliveryOrdersRepository>? repos
             : ApiResult<bool>.Fail(new ApiErrorBody(result.ErrorCode, result.ErrorMessage, null), result.StatusCode);
     }
 
+    /// <summary>
+    /// The couriers a dispatch can hand the order to, from the terminal's own table. Null means there is no
+    /// database to read, which is when the screen asks its server. Without this the dispatch dialog offered no
+    /// courier at all on a terminal whose database answers and whose server does not, so nothing could be sent out.
+    /// </summary>
+    public async Task<IReadOnlyList<Pharmacy.Desktop.Core.Modules.Delivery.CourierDto>?> GetCouriersAsync(
+        CancellationToken cancellationToken)
+    {
+        if (repositoryFactory is null || BranchId is not { } branchId)
+        {
+            return null;
+        }
+
+        var couriers = await repositoryFactory().GetCouriersAsync(branchId, cancellationToken);
+        return couriers
+            .Select(courier => new Pharmacy.Desktop.Core.Modules.Delivery.CourierDto(courier.Id, courier.FullName,
+                courier.Phone, courier.IsActive))
+            .ToList();
+    }
+
     public async Task<IReadOnlyList<DeliveryOrderSummary>?> GetOrdersAsync(string? status, int pageSize,
         CancellationToken cancellationToken)
     {

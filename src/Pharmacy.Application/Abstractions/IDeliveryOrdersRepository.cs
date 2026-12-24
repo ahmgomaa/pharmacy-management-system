@@ -30,4 +30,10 @@ public interface IDeliveryOrdersRepository
         CancellationToken cancellationToken);
 
     Task<DeliveryOrderCounts> GetCountsAsync(Guid branchId, CancellationToken cancellationToken);
+
+    /// <summary>The branch's couriers, for the dispatch dialog to hand an order to.</summary>
+    Task<IReadOnlyList<DeliveryCourier>> GetCouriersAsync(Guid branchId, CancellationToken cancellationToken);
 }
+
+/// <summary>A courier as the dispatch dialog lists them.</summary>
+public sealed record DeliveryCourier(Guid Id, string FullName, string Phone, bool IsActive);
