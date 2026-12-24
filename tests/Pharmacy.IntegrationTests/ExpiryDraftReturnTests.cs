@@ -100,10 +100,21 @@ public sealed class ExpiryDraftReturnTests(ApiFactory factory) : IClassFixture<A
     {
         await using var db = NewContext();
         var seed = await SaleSeed.CreateAsync(db);
-        // No grant: the seeded account holds purchases.view and not purchases.create.
+        // An account the install already has that does not hold purchases.create - the pharmacist or the
+        // cashier. A fresh account of the test's own would be wrong twice over: the audit line it wrote could
+        // not be deleted, and a leftover permissionless account becomes "the first user" for later tests.
+        var userId = await db.Database.SqlQuery<Guid>($"""
+            SELECT u.id AS "Value" FROM users u
+            WHERE u.deleted_at IS NULL AND u.is_active
+              AND NOT EXISTS (SELECT 1 FROM user_roles ur
+                              JOIN role_permissions rp ON rp.role_id = ur.role_id
+                              JOIN permissions p ON p.id = rp.permission_id
+                              WHERE ur.user_id = u.id AND p.code = 'purchases.create')
+            ORDER BY u.id LIMIT 1
+            """).SingleAsync();
         {
             var gateway = new ExpiryGateway(new DemoApiClient(), null,
-                new SessionContext { UserId = seed.UserId, BranchId = seed.BranchId },
+                new SessionContext { UserId = userId, BranchId = seed.BranchId },
                 () => new EfSupplierReturnWriteRepository(NewContext()));
 
             var result = await gateway.CreateDraftReturnAsync(seed.BatchId, 2m, "expiring", CancellationToken.None);
@@ -112,7 +123,7 @@ public sealed class ExpiryDraftReturnTests(ApiFactory factory) : IClassFixture<A
             Assert.Equal("FORBIDDEN", result.Error?.Code);
 
             var written = await db.Database.SqlQuery<int>(
-                $"SELECT count(*)::int AS \"Value\" FROM purchase_returns WHERE created_by = {seed.UserId}")
+                $"SELECT count(*)::int AS \"Value\" FROM purchase_returns WHERE created_by = {userId}")
                 .SingleAsync();
             Assert.Equal(0, written);
         }
