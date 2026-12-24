@@ -35,4 +35,12 @@ public interface IItemImportWriter
 public sealed record ItemImportBatch(int From, int Processed, int Next, bool HasMore, int Added, int Skipped, int Failed,
     IReadOnlyList<ImportFailure> Failures, int ConflictCount, IReadOnlyList<ImportConflict> Conflicts,
     int WithPackSize, int NeedsPackSize, int SingleContainers, IReadOnlyList<ImportPackRow> PackSamples,
-    IReadOnlyList<ImportNeedsRow> NeedsSamples);
+    IReadOnlyList<ImportNeedsRow> NeedsSamples, string? ErrorCode = null, string? ErrorMessage = null)
+{
+    /// <summary>
+    /// The batch that was refused before it wrote anything: the file's offset does not move and there is no
+    /// next batch, because half an import is worse than none.
+    /// </summary>
+    public static ItemImportBatch Refused(int from, string code, string message) =>
+        new(from, 0, from, false, 0, 0, 0, [], 0, [], 0, 0, 0, [], [], code, message);
+}

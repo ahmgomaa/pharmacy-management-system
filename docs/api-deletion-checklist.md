@@ -28,7 +28,7 @@ column blank.
 | `finance.view` | 4 | CashMovementsController (2), ExpensesController (2) | ShiftGateway asks the roles table for the drawer's history; the shift a cashier stands in is deliberately not behind it | CashMovementsViewPermissionTests: refused without it, and the till still reads its own shift |
 | `prescriptions.view` | 4 | PatientsController (2), PrescriptionsController (2) | PatientsGateway asks the roles table for the patient list and for one patient's card | ReportsGatewayTests.The_patient_card_is_refused_without_prescriptions_view_and_let_in_once_it_has_the_grant: the list and the card both refused with NOT_ALLOWED, both answered once the grant is written |
 | `finance.manage_payments` | 3 | CashMovementsController, CustomerCreditController, SupplierPaymentsController | EfShiftRepository.AddMovementAsync (drawer in/out/expense), EfSupplierPaymentsRepository (paying a supplier) and EfCustomerWriteRepository (a customer's receipt) all ask the roles table (InProcessPermissions); nothing under this permission is API-only any more | ShiftRepositoryTests: a cashier cannot take cash out of the drawer; SupplierPaymentWithoutServerTests and CustomerWithoutServerTests: the same for a payment and a receipt |
-| `medicines.create` | 3 | ProductImportController (2), ProductsController | ProductGateway.SaveAsync asks the roles table for medicines.create when the write has no id (a new item) | ProductSavePermissionTests.A_new_item_needs_medicines_create_and_an_edit_needs_medicines_edit: a user holding only medicines.edit is refused the new item and nothing is written |
+| `medicines.create` | 3 | ProductImportController (2), ProductsController | ProductGateway.SaveAsync asks the roles table for medicines.create when the write has no id (a new item); EfItemImportWriter.WriteBatchAsync asks it before the first batch, so a refused import writes none of the file rather than half of it, and LocalItemImportGateway asks it before the preview parses the file | ProductSavePermissionTests.A_new_item_needs_medicines_create_and_an_edit_needs_medicines_edit: a user holding only medicines.edit is refused the new item and nothing is written; ItemImportPermissionTests: a user without it lands zero medicines counted in the database, and the preview is refused before the parse |
 | `medicines.edit` | 3 | ActiveIngredientsController, LabelsController, ProductsController | ProductGateway.SaveAsync asks the roles table for medicines.edit when the write carries an id (an edit); EfCatalogueRepository.SetMinimumStockAsync asks it too | ProductSavePermissionTests: a user holding only medicines.create is refused the edit; MinimumStockTests: an account without it cannot set an item's minimum stock |
 | `customers.manage` | 2 | CustomersController (2) | EfCustomerWriteRepository asks the roles table before a customer is written | CustomerWithoutServerTests: a cashier cannot create or edit a customer |
 | `finance.manage_expenses` | 2 | ExpensesController (2) | EfExpenseWriteRepository asks the roles table before an expense is booked | ExpenseWithoutServerTests: an account without it cannot book an expense |
@@ -43,14 +43,21 @@ column blank.
 | `purchases.receive` | 1 | GoodsReceiptsController | EfReceivingWriteRepository.PostAsync asks the roles table (InProcessPermissions) | ReceivingWriteRepositoryTests: a pharmacist cannot book a delivery |
 | `sales.refund` | 1 | SalesReturnsController | EfSalesReturnWriteRepository.CreateAsync asks the roles table (InProcessPermissions) | SalesReturnWriteRepositoryTests: a cashier cannot take a return |
 
-## The item import writes the catalogue without a permission check
+## The item import asks medicines.create
 
-`LocalItemImportGateway` and `EfItemImportWriter` write medicines, units and barcodes and ask no permission: the
-API's `ProductImportController` carried `medicines.create` on the preview and the batch, and that attribute did
-not come across with the code. The screen sitting behind the catalogue menu is not the same thing as a rule.
+`ProductImportController` carried `medicines.create` on the preview and on the batch, and neither attribute came
+across with the code: `LocalItemImportGateway` and `EfItemImportWriter` wrote medicines, units and barcodes and
+asked nothing. Both are back in process now, in the two places the screen reaches.
 
-This is a gap rather than a decision, and it is the first row to close: the writer should ask `medicines.create`
-before the first batch and refuse the whole file, with a test that a user without it imports nothing.
+`EfItemImportWriter.WriteBatchAsync` asks the roles table before it loads the known rows and returns a refused
+batch: nothing written, and the offset where it was, so a user without the permission imports none of the file
+rather than the first hundred rows of it. `LocalItemImportGateway.PreviewAsync` asks the same question before it
+reads the file, so a pharmacist who cannot import hears it in a second instead of after waiting on a 38,728-row
+parse. The command-line importer passes no user and keeps its own behaviour.
+
+`ItemImportPermissionTests` counts medicines in the database rather than reading the batch's own counters: zero
+rows for a user without the permission, and the preview refused before the parse and answered for an account that
+holds it.
 
 ## The admin setting writes stay on the server, on purpose
 
@@ -89,7 +96,7 @@ grep -rn 'RequirePermission("' --include=*.cs src/Pharmacy.Api | wc -l
 and the in-process checks from the screens:
 
 ```
-grep -rn "permissions.Contains\|_permissions" --include=*.cs src/Pharmacy.Desktop.Core
+grep -rn "permissions.Contains\|_permissions\|InProcessPermissions.HasAsync" --include=*.cs src/Pharmacy.Desktop.Core src/Pharmacy.Infrastructure
 ```
 
 A permission that appears in the first list and not the second is a rule the program does not have.

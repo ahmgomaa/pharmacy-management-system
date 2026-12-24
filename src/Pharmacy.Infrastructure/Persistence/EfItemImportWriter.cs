@@ -58,6 +58,17 @@ public sealed class EfItemImportWriter(PmsDbContext db) : IItemImportWriter
     public async Task<ItemImportBatch> WriteBatchAsync(IReadOnlyList<ImportRow> rows, int from, int count,
         string barcodePolicy, Guid branchId, Guid userId, CancellationToken cancellationToken = default)
     {
+        // The import is the one action that can create hundreds of products at once, so it asks the same
+        // permission the API's controller carried before it writes a single row. The CLI importer passes no
+        // user and keeps its own behaviour; a signed-in user has to hold medicines.create.
+        if (userId != Guid.Empty
+            && !await InProcessPermissions.HasAsync(db, userId, InProcessPermissions.MedicinesCreate,
+                cancellationToken))
+        {
+            return ItemImportBatch.Refused(from, "NOT_ALLOWED",
+                "Importing items needs the medicines.create permission. Nothing was written.");
+        }
+
         var known = await LoadKnownAsync(cancellationToken);
         var seenBarcodes = new Dictionary<string, int>(StringComparer.Ordinal);
         var conflicts = new List<ImportConflict>();

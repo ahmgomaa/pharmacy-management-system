@@ -33,6 +33,14 @@ public sealed class LocalItemImportGateway(Func<PmsDbContext> contextFactory, Se
         try
         {
             await using var db = contextFactory();
+
+            // The same permission the write needs, asked before the parse: a pharmacist who cannot import is
+            // told so in a second rather than after waiting on a 38,728-row file.
+            if (!await CanImportAsync(db, cancellationToken))
+            {
+                return Refused<ImportPreviewDto>();
+            }
+
             var writer = new EfItemImportWriter(db);
             var rows = ReadFile(filePath);
             if (rows.Count == 0)
@@ -103,6 +111,14 @@ public sealed class LocalItemImportGateway(Func<PmsDbContext> contextFactory, Se
             var batch = await writer.WriteBatchAsync(data, from, count, barcodePolicy,
                 session?.BranchId ?? Guid.Empty, session?.UserId ?? Guid.Empty, cancellationToken);
 
+            // A refused batch wrote nothing and does not move the offset; the screen shows the reason and stops
+            // rather than walking on through the file a batch at a time.
+            if (batch.ErrorCode is { } refusal)
+            {
+                return ApiResult<ImportBatchResultDto>.Fail(
+                    new ApiErrorBody(refusal, batch.ErrorMessage ?? "The import was refused.", null), 403);
+            }
+
             return ApiResult<ImportBatchResultDto>.Ok(
                 new ImportBatchResultDto(
                     batch.From,
@@ -124,6 +140,25 @@ public sealed class LocalItemImportGateway(Func<PmsDbContext> contextFactory, Se
             return Fail<ImportBatchResultDto>("IMPORT_FAILED", exception.GetBaseException().Message);
         }
     }
+
+    /// <summary>
+    /// Whether the signed-in user may import at all. A terminal with no signed-in user cannot: the import
+    /// writes the catalogue, and there is nobody to attribute it to.
+    /// </summary>
+    private async Task<bool> CanImportAsync(PmsDbContext db, CancellationToken cancellationToken)
+    {
+        if (session?.UserId is not { } userId)
+        {
+            return false;
+        }
+
+        return await Pharmacy.Infrastructure.Persistence.InProcessPermissions.HasAsync(db, userId,
+            Pharmacy.Infrastructure.Persistence.InProcessPermissions.MedicinesCreate, cancellationToken);
+    }
+
+    private static ApiResult<T> Refused<T>() =>
+        ApiResult<T>.Fail(new ApiErrorBody("NOT_ALLOWED",
+            "Importing items needs the medicines.create permission. Nothing was written.", null), 403);
 
     private static ApiResult<T> Fail<T>(string code, string message) =>
         ApiResult<T>.Fail(new ApiErrorBody(code, message, null), 400);
