@@ -363,6 +363,53 @@ public sealed class CatalogueGateway(Func<ICatalogueRepository>? repositoryFacto
         }
     }
 
+    /// <summary>
+    /// The labels for these items, read from the terminal's own catalogue. Preparing a label gives an item with
+    /// no code one, which is a write, so it asks for medicines.edit - the permission the server's endpoint
+    /// carried. Null with no refusal means this gateway cannot ask, and the caller keeps its own path.
+    /// </summary>
+    public async Task<IReadOnlyList<Pharmacy.Desktop.Core.Infrastructure.LabelProductDto>?> GetLabelProductsAsync(
+        IReadOnlyList<Guid> productIds, CancellationToken cancellationToken)
+    {
+        if (repositoryFactory is null)
+        {
+            return null;
+        }
+
+        if (contextFactory is not null && session?.UserId is { } userId)
+        {
+            try
+            {
+                await using var database = contextFactory();
+                if (!await Pharmacy.Infrastructure.Persistence.InProcessPermissions.HasAsync(database, userId,
+                        "medicines.edit", cancellationToken))
+                {
+                    Refusal = "Preparing labels needs the medicines.edit permission.";
+                    return null;
+                }
+            }
+            catch (Exception)
+            {
+                return null;
+            }
+        }
+
+        try
+        {
+            var labels = await repositoryFactory().GetLabelsAsync(productIds, cancellationToken);
+            Refusal = null;
+            return labels
+                .Select(label => new Pharmacy.Desktop.Core.Infrastructure.LabelProductDto(label.ProductId,
+                    label.Sku, label.NameEn, label.NameAr, label.SellingPrice, label.Barcode, label.BarcodeType,
+                    label.IsNew, label.InternalCode))
+                .ToList();
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
     public async Task<string?> NextProductCodeAsync(CancellationToken cancellationToken)
     {
         if (repositoryFactory is null)

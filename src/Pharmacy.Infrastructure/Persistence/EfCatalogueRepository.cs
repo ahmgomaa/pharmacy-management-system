@@ -305,4 +305,114 @@ public sealed class EfCatalogueRepository(PmsDbContext db) : ICatalogueRepositor
 
         return prefix + ((highest ?? 0) + 1).ToString("D4", CultureInfo.InvariantCulture);
     }
+
+    /// <summary>
+    /// The label data for these items, read from the terminal's own catalogue. The barcode is the one the item
+    /// already carries; an item with none gets an internal EAN-13 made here and stored, so the label can be
+    /// scanned and the same item always gets the same code. A code another item already holds moves on to the
+    /// next attempt, and a lost race reads the stored row back instead of making a second code.
+    /// </summary>
+    public async Task<IReadOnlyList<CatalogueLabel>> GetLabelsAsync(IReadOnlyList<Guid> productIds,
+        CancellationToken cancellationToken = default)
+    {
+        var ids = productIds.Where(id => id != Guid.Empty).Distinct().Take(200).ToList();
+        if (ids.Count == 0)
+        {
+            return [];
+        }
+
+        var idList = string.Join(",", ids.Select(id => id.ToString("D")));
+        var products = await db.Database.SqlQuery<LabelRow>($"""
+            SELECT m.id AS "ProductId", m.sku AS "Sku", m.name_en AS "NameEn", m.name_ar AS "NameAr",
+                   m.selling_price AS "SellingPrice"
+            FROM medicines m
+            WHERE m.id = ANY(string_to_array({idList}, ',')::uuid[])
+              AND m.is_active
+            """).ToListAsync(cancellationToken);
+
+        var byId = products.ToDictionary(product => product.ProductId);
+        var labels = new List<CatalogueLabel>();
+        foreach (var id in ids)
+        {
+            if (!byId.TryGetValue(id, out var product))
+            {
+                continue;
+            }
+
+            var (barcode, barcodeType, isNew) = await EnsurePrimaryBarcodeAsync(id, cancellationToken);
+            var (internalCode, _, _) = await EnsureInternalBarcodeAsync(id, cancellationToken);
+            labels.Add(new CatalogueLabel(product.ProductId, product.Sku, product.NameEn, product.NameAr,
+                product.SellingPrice, barcode, barcodeType, isNew, internalCode));
+        }
+
+        return labels;
+    }
+
+    /// <summary>The item's primary barcode, or an internal one made and stored when it has none.</summary>
+    private async Task<(string Barcode, string BarcodeType, bool IsNew)> EnsurePrimaryBarcodeAsync(Guid productId,
+        CancellationToken cancellationToken)
+    {
+        var existing = await ReadBarcodeAsync(productId, "ORDER BY is_primary DESC", cancellationToken);
+        return existing ?? await MakeInternalBarcodeAsync(productId, cancellationToken);
+    }
+
+    /// <summary>
+    /// The item's own code, the one the label carries. An international barcode stays on the record and is never
+    /// printed, so this looks for an INTERNAL row and makes one when the item has none.
+    /// </summary>
+    private async Task<(string Barcode, string BarcodeType, bool IsNew)> EnsureInternalBarcodeAsync(Guid productId,
+        CancellationToken cancellationToken)
+    {
+        var existing = await ReadBarcodeAsync(productId, "AND barcode_type = '" + InternalBarcode.BarcodeType + "'", cancellationToken);
+        return existing ?? await MakeInternalBarcodeAsync(productId, cancellationToken);
+    }
+
+    private async Task<(string Barcode, string BarcodeType, bool IsNew)?> ReadBarcodeAsync(Guid productId,
+        string clause, CancellationToken cancellationToken)
+    {
+        var row = await db.Database.SqlQuery<ExistingBarcode>($"""
+            SELECT barcode AS "Barcode", barcode_type AS "BarcodeType"
+            FROM medicine_barcodes
+            WHERE medicine_id = {productId} {clause}
+            LIMIT 1
+            """).FirstOrDefaultAsync(cancellationToken);
+        return row is null ? null : (row.Barcode, row.BarcodeType, false);
+    }
+
+    /// <summary>
+    /// A code the pharmacy assigns itself. A code another item already holds moves on to the next attempt, and a
+    /// lost race reads the stored row back rather than giving the item a second code.
+    /// </summary>
+    private async Task<(string Barcode, string BarcodeType, bool IsNew)> MakeInternalBarcodeAsync(Guid productId,
+        CancellationToken cancellationToken)
+    {
+        for (var attempt = 0; attempt < 5; attempt++)
+        {
+            var code = InternalBarcode.Create(productId, attempt);
+            var inserted = await db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO medicine_barcodes (id, medicine_id, barcode, barcode_type, source, is_primary)
+                VALUES ({Guid.NewGuid()}, {productId}, {code}, {InternalBarcode.BarcodeType},
+                        {InternalBarcode.Source}, TRUE)
+                ON CONFLICT DO NOTHING
+                """, cancellationToken);
+
+            if (inserted > 0)
+            {
+                return (code, InternalBarcode.BarcodeType, true);
+            }
+
+            var raced = await ReadBarcodeAsync(productId,
+                "AND barcode_type = '" + InternalBarcode.BarcodeType + "'", cancellationToken);
+            if (raced is not null)
+            {
+                return raced.Value;
+            }
+        }
+
+        return (string.Empty, string.Empty, false);
+    }
+
+    private sealed record LabelRow(Guid ProductId, string Sku, string NameEn, string NameAr, decimal SellingPrice);
+
+    private sealed record ExistingBarcode(string Barcode, string BarcodeType);
 }

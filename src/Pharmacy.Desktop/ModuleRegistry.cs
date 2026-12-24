@@ -80,7 +80,11 @@ public static class ModuleRegistry
             var screen = new Pharmacy.Desktop.Core.Modules.Products.ProductsViewModel(apiClient, loc,
                 new Pharmacy.Desktop.Core.Data.CatalogueGateway(
                     () => new Pharmacy.Infrastructure.Persistence.EfCatalogueRepository(AppHost.Database.CreateContext()),
-                    AppHost.Session),
+                    AppHost.Session,
+                    // The context is what lets the gateway ask the roles table before it answers: the catalogue
+                    // read is medicines.view, and preparing a label is medicines.edit, which the server's
+                    // endpoints carried and an in-process screen would otherwise lose.
+                    () => AppHost.Database.CreateContext()),
                 // The product save goes into the database in process: on an installed machine there is no
                 // server, and a dialog that only writes through one saves nothing and says nothing.
                 new Pharmacy.Desktop.Core.Data.ProductGateway(apiClient,

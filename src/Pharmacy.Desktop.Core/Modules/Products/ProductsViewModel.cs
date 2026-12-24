@@ -271,6 +271,28 @@ public sealed class ProductsViewModel : ObservableObject
         IsBusy = true;
         try
         {
+            var expiry = EarliestExpiry();
+
+            // The labels come from this terminal's catalogue, and the code an item did not have is made and
+            // stored here: a label printed from a terminal with no server still carries a code the till reads.
+            if (_catalogue is { } catalogue)
+            {
+                var local = await catalogue.GetLabelProductsAsync(ids, CancellationToken.None);
+                if (local is not null)
+                {
+                    StatusMessage = null;
+                    return local
+                        .Select(product => BarcodeLabelFactory.From(product, _loc, ExpiryFor(product, expiry)))
+                        .ToList();
+                }
+
+                if (catalogue.Refusal is { } refusal)
+                {
+                    StatusMessage = refusal;
+                    return [];
+                }
+            }
+
             var result = await _apiClient.GetLabelProductsAsync(ids, CancellationToken.None);
             if (!result.IsSuccess || result.Value is null)
             {
@@ -279,7 +301,6 @@ public sealed class ProductsViewModel : ObservableObject
             }
 
             StatusMessage = null;
-            var expiry = EarliestExpiry();
             return result.Value
                 .Select(product => BarcodeLabelFactory.From(product, _loc, ExpiryFor(product, expiry)))
                 .ToList();

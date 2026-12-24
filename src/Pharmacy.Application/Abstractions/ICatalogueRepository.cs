@@ -42,6 +42,14 @@ public interface ICatalogueRepository
         CancellationToken cancellationToken);
 
     /// <summary>
+    /// What a shelf label prints for these items: the item, its price, the code the label carries and the
+    /// item's own internal code. An item with no internal code is given one here and it is stored, because a
+    /// label with no code cannot be scanned at the till and the same item must always get the same code.
+    /// </summary>
+    Task<IReadOnlyList<CatalogueLabel>> GetLabelsAsync(IReadOnlyList<Guid> productIds,
+        CancellationToken cancellationToken);
+
+    /// <summary>
     /// Items matching what was typed, for the screen that has to name a medicine before it can prescribe or
     /// receive one. The fields are the ones the prescription dialog reads: the code, both names, the price, and
     /// whether the medicine is prescription-only or controlled.
@@ -141,3 +149,7 @@ public sealed record CataloguePriceChange(decimal LastPrice, decimal? PreviousPr
 /// reserved for having no database at all, which is the only case that goes to the server.
 /// </summary>
 public sealed record CataloguePriceHistory(bool Available, CataloguePriceChange? Change);
+
+/// <summary>One item as a label needs it: its names, its price, the code on the bars and its own internal code.</summary>
+public sealed record CatalogueLabel(Guid ProductId, string Sku, string NameEn, string NameAr, decimal SellingPrice,
+    string Barcode, string BarcodeType, bool IsNew, string InternalCode);
