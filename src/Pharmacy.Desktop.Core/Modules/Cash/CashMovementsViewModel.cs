@@ -26,7 +26,7 @@ public sealed class CashMovementsViewModel : ObservableObject
     public CashMovementsViewModel(IApiClient apiClient, Loc loc, ShiftGateway? gateway = null)
     {
         _apiClient = apiClient;
-        _gateway = gateway ?? new ShiftGateway(apiClient, null, new SessionContext());
+        _gateway = gateway ?? new ShiftGateway(null, new SessionContext());
         _loc = loc;
 
         Movements = new ObservableCollection<MovementRow>();

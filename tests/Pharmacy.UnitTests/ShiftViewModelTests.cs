@@ -10,7 +10,10 @@ public sealed class ShiftViewModelTests
     {
         var loc = new Loc();
         loc.SetLanguage(arabic);
-        return new ShiftViewModel(new DemoApiClient(), loc);
+        var api = new DemoApiClient();
+        return new ShiftViewModel(api, loc, new Pharmacy.Desktop.Core.Data.ShiftGateway(
+            () => new DemoShiftRepository(api),
+            new Pharmacy.Desktop.Core.Data.SessionContext { BranchId = Guid.NewGuid(), UserId = Guid.NewGuid() }));
     }
 
     [Fact]
