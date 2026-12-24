@@ -196,6 +196,10 @@ also owns the create and update routes.
 
 ## Importing items from the owner's file
 
+The desktop imports in process and no longer calls these two routes: `LocalItemImportGateway` runs the same
+classifier and the same writer, so the screen and these endpoints cannot disagree about a row. The routes stay
+for a caller that runs the API.
+
 `POST /products/import/preview` takes the file as `file` and answers `totalRows`, `counts` per status
 (`ADD`, `DUPLICATE`, `CONFLICT`, `ERROR`), up to two hundred `samples` with the row number, status, name,
 company, barcode and reason, and the list of shared barcodes as `conflicts`. Nothing is written.
