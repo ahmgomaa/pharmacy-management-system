@@ -33,6 +33,7 @@
                     <Grid>
                         <DataGrid MinHeight="46" MaxHeight="132" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
                                   CanUserDeleteRows="False" SelectionUnit="FullRow"
+                                  HorizontalScrollBarVisibility="Disabled"
                                   ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow}">
                             <DataGrid.Columns>
                                 <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[expiry.item]}"
