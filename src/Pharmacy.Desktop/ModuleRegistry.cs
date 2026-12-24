@@ -227,6 +227,13 @@ public static class ModuleRegistry
                     new Pharmacy.Desktop.Core.Data.PatientsGateway(apiClient, () => AppHost.Database.CreateContext(),
                         AppHost.Session))
             }));
+        navigation.Register(new ScreenDefinition("system.audit", "audit.title",
+            () => new AuditLogView
+            {
+                DataContext = new Pharmacy.Desktop.Core.Modules.Operations.AuditLogViewModel(loc,
+                    new Pharmacy.Desktop.Core.Data.AuditLogGateway(() => AppHost.Database.CreateContext(),
+                        AppHost.Session))
+            }));
         navigation.Register(new ScreenDefinition("reports.controlled", "report.controlled.title",
             () => new ControlledReportView
             {

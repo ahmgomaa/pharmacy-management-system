@@ -1,0 +1,100 @@
+<UserControl x:Class="Pharmacy.Desktop.Views.AuditLogView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:loc="clr-namespace:Pharmacy.Desktop.Core.Localization;assembly=Pharmacy.Desktop.Core"
+             PreviewKeyDown="OnPreviewKeyDown">
+    <UserControl.Resources>
+        <Style x:Key="Caption" TargetType="TextBlock" BasedOn="{StaticResource HeaderLabel}" />
+        <Style x:Key="InlineMessage" TargetType="TextBlock">
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+        </Style>
+    </UserControl.Resources>
+
+    <Grid Background="{StaticResource AppBackgroundBrush}" Margin="4">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <Border Grid.Row="0" Style="{StaticResource GroupFrame}" Margin="0,0,0,4">
+            <StackPanel>
+                <TextBlock FontSize="14" FontWeight="SemiBold" Margin="0,0,0,4" Text="{Binding Title}" />
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Style="{StaticResource Caption}" Margin="0,0,6,0"
+                               Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[audit.from]}" />
+                    <TextBox x:Name="FromBox" Width="105" ToolTip="yyyy-MM-dd"
+                             Text="{Binding FromText, UpdateSourceTrigger=PropertyChanged}" />
+                    <TextBlock Style="{StaticResource Caption}" Margin="10,0,6,0"
+                               Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[audit.to]}" />
+                    <TextBox x:Name="ToBox" Width="105" ToolTip="yyyy-MM-dd"
+                             Text="{Binding ToText, UpdateSourceTrigger=PropertyChanged}" />
+                    <TextBlock Style="{StaticResource Caption}" Margin="10,0,6,0"
+                               Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[audit.action]}" />
+                    <TextBox x:Name="ActionBox" Width="150"
+                             Text="{Binding ActionFilter, UpdateSourceTrigger=PropertyChanged}" />
+                    <TextBlock Style="{StaticResource Caption}" Margin="10,0,6,0"
+                               Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[audit.entity]}" />
+                    <TextBox x:Name="EntityBox" Width="120"
+                             Text="{Binding EntityFilter, UpdateSourceTrigger=PropertyChanged}" />
+                    <TextBlock Style="{StaticResource Caption}" Margin="10,0,6,0"
+                               Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[audit.result]}" />
+                    <ComboBox x:Name="ResultBox" Width="95" ItemsSource="{Binding Results}"
+                              SelectedItem="{Binding ResultFilter}" />
+                    <Button MinWidth="90" Margin="10,0,0,0" Command="{Binding LoadCommand}"
+                            Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[audit.refresh]}" />
+                </StackPanel>
+            </StackPanel>
+        </Border>
+
+        <Border Grid.Row="1" Style="{StaticResource SunkenFrame}" Margin="0,0,0,4">
+            <DataGrid x:Name="AuditGrid" AutoGenerateColumns="False" IsReadOnly="True" ItemsSource="{Binding Rows}"
+                      SelectedItem="{Binding Selected}">
+                <DataGrid.Columns>
+                    <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.date]}"
+                                        Binding="{Binding AtLabel}" Width="140" />
+                    <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.user]}"
+                                        Binding="{Binding UserName}" Width="140" />
+                    <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[audit.action]}"
+                                        Binding="{Binding Action}" Width="*" MinWidth="170" />
+                    <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[audit.entity]}"
+                                        Binding="{Binding EntityLabel}" Width="180" />
+                    <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[audit.result]}"
+                                        Binding="{Binding Result}" Width="80" />
+                    <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[audit.workstation]}"
+                                        Binding="{Binding Workstation}" Width="120" />
+                </DataGrid.Columns>
+            </DataGrid>
+        </Border>
+
+        <Border Grid.Row="2" Style="{StaticResource GroupFrame}" Margin="0,0,0,4">
+            <StackPanel>
+                <TextBlock FontSize="12" FontWeight="SemiBold" Margin="0,0,0,3" Text="{Binding DetailTitle}" />
+                <TextBox x:Name="DetailBox" Height="86" IsReadOnly="True" AcceptsReturn="True"
+                         TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" FontFamily="Consolas"
+                         Text="{Binding Detail, Mode=OneWay}" />
+            </StackPanel>
+        </Border>
+
+        <Border Grid.Row="3" Style="{StaticResource GroupFrame}">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Grid.Column="0" Style="{StaticResource Caption}" VerticalAlignment="Center" Margin="0,0,8,0"
+                           Text="{Binding CountLabel}" />
+                <TextBlock Grid.Column="1" Style="{StaticResource InlineMessage}" Margin="10,0,10,0"
+                           Foreground="{Binding StatusTone, Converter={StaticResource StatusToneToBrush}}"
+                           Text="{Binding StatusMessage}"
+                           Visibility="{Binding HasStatus, Converter={StaticResource BoolToVisibility}}" />
+                <TextBlock Grid.Column="2" VerticalAlignment="Center" Margin="0,0,8,0"
+                           Foreground="{StaticResource MutedTextBrush}"
+                           Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[audit.hint]}" />
+            </Grid>
+        </Border>
+    </Grid>
+</UserControl>
