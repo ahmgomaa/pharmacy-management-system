@@ -93,9 +93,14 @@ public sealed class DeliveryOrdersWriteRepositoryTests(ApiFactory factory) : ICl
         var seed = await SaleSeed.CreateAsync(db);
         var (orderId, courierId) = await DeliveryAsync(db, seed);
         var repository = new EfDeliveryOrdersWriteRepository(db);
-        var stranger = await db.Database.SqlQuery<Guid>($"""
-            SELECT id AS "Value" FROM users WHERE id <> {seed.UserId} ORDER BY id LIMIT 1
-            """).FirstAsync();
+
+        // A user of this test's own, with no grants at all: another account in the seed may hold everything, so
+        // picking one and assuming it lacks sales.create is how this test went red on a tree nobody touched.
+        var stranger = Guid.NewGuid();
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO users (id, username, password_hash, full_name, is_active)
+            VALUES ({stranger}, {"delivery-" + Guid.NewGuid().ToString("N")[..8]}, 'x', 'Delivery user', TRUE)
+            """);
 
         var dispatch = await repository.DispatchAsync(orderId, seed.BranchId, stranger, courierId);
         var deliver = await repository.DeliverAsync(orderId, seed.BranchId, stranger);
