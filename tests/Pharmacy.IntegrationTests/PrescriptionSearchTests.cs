@@ -51,7 +51,7 @@ public sealed class PrescriptionSearchTests
         var loc = new Loc();
         loc.SetLanguage(false);
         var session = new SessionContext { BranchId = branchId };
-        var gateway = new PrescriptionGateway(new ServerMustNotBeCalled(), NewContext, session);
+        var gateway = new PrescriptionGateway(NewContext, session);
         var sale = new SaleViewModel(new ServerMustNotBeCalled(), loc, "Cashier");
         sale.AttachPrescriptionGateway(gateway);
 
@@ -75,7 +75,7 @@ public sealed class PrescriptionSearchTests
         var (id, number, _) = await PrescriptionAsync(db, branchId);
 
         var session = new SessionContext { BranchId = branchId };
-        var gateway = new PrescriptionGateway(new ServerMustNotBeCalled(), NewContext, session);
+        var gateway = new PrescriptionGateway(NewContext, session);
 
         var pending = await gateway.SearchAsync(number, "PENDING", 20, CancellationToken.None);
         Assert.Single(pending.Value!);
@@ -126,7 +126,7 @@ public sealed class PrescriptionSearchTests
         var session = new SessionContext { BranchId = branchId };
         // The demo client knows nothing about this prescription, so a line carrying this medicine can only have
         // come from the terminal's own tables.
-        var gateway = new PrescriptionGateway(new DemoApiClient(), NewContext, session);
+        var gateway = new PrescriptionGateway(NewContext, session);
         var viewModel = new PrescriptionsViewModel(new DemoApiClient(), loc, gateway);
 
         await viewModel.LoadAsync();
@@ -163,7 +163,7 @@ public sealed class PrescriptionSearchTests
             $"SELECT id AS \"Value\" FROM medicines WHERE sku = {sku}").SingleAsync();
 
         var session = new SessionContext { UserId = pharmacistId, BranchId = branchId };
-        var gateway = new PrescriptionGateway(new DemoApiClient(), NewContext, session);
+        var gateway = new PrescriptionGateway(NewContext, session);
         var loc = new Loc();
         loc.SetLanguage(false);
         var viewModel = new PrescriptionEditViewModel(new DemoApiClient(), loc, gateway);
@@ -206,7 +206,7 @@ public sealed class PrescriptionSearchTests
             """);
         await PermissionGrants.GrantAsync(db, pharmacistId, "clinical.view_controlled");
 
-        var allowed = new PrescriptionGateway(new DemoApiClient(), NewContext,
+        var allowed = new PrescriptionGateway(NewContext,
             new SessionContext { UserId = pharmacistId, BranchId = branchId });
         var read = await allowed.GetRegisterAsync(null, null, null, CancellationToken.None);
         Assert.True(read.IsSuccess, read.Error?.Message);
@@ -216,7 +216,7 @@ public sealed class PrescriptionSearchTests
             INSERT INTO users (id, username, password_hash, full_name, is_active)
             VALUES ({refusedId}, {"reg-" + Guid.NewGuid().ToString("N")[..8]}, 'x', 'No Register', TRUE)
             """);
-        var refused = new PrescriptionGateway(new DemoApiClient(), NewContext,
+        var refused = new PrescriptionGateway(NewContext,
             new SessionContext { UserId = refusedId, BranchId = branchId });
         var denied = await refused.GetRegisterAsync(null, null, null, CancellationToken.None);
 

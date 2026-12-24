@@ -80,8 +80,8 @@ public sealed class PrescriptionPermissionTests(ApiFactory factory) : IClassFixt
             SELECT medicine_id AS "Value" FROM batches WHERE id = {batchId}
             """).SingleAsync();
 
-    private static PrescriptionGateway Gateway(SaleSeed.Seed seed, Guid userId) => new(new DemoApiClient(),
-        NewContext, new SessionContext { UserId = userId, BranchId = seed.BranchId });
+    private static PrescriptionGateway Gateway(SaleSeed.Seed seed, Guid userId) =>
+        new(NewContext, new SessionContext { UserId = userId, BranchId = seed.BranchId });
 
     private static async Task<Guid> NewUserAsync(PmsDbContext db)
     {

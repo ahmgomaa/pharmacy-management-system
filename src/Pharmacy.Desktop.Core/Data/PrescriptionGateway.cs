@@ -9,9 +9,21 @@ namespace Pharmacy.Desktop.Core.Data;
 /// counter is not a pharmacy, so the search and the list read the terminal's own database; the server is only
 /// the fallback for a copy that still points at one.
 /// </summary>
-public sealed class PrescriptionGateway(IApiClient apiClient, Func<PmsDbContext>? contextFactory, SessionContext session)
+public sealed class PrescriptionGateway(Func<PmsDbContext>? contextFactory, SessionContext session)
 {
     public string? UnavailableReason { get; private set; }
+
+    /// <summary>
+    /// What the screen says when this terminal cannot reach its own database. A prescription that cannot be read
+    /// is a customer standing at the counter, so the sentence has to say what was tried and what to do.
+    /// </summary>
+    public string UnreachableSentence =>
+        "This terminal cannot reach its own database"
+        + (string.IsNullOrWhiteSpace(UnavailableReason) ? "." : " (" + UnavailableReason + ").")
+        + " Check that the database is running on this machine, then try again. Nothing was sent to a server.";
+
+    private ApiResult<T> Unreachable<T>() =>
+        ApiResult<T>.Fail(new ApiErrorBody("NO_DATABASE", UnreachableSentence, null), 503);
 
     public async Task<ApiResult<IReadOnlyList<PrescriptionDto>>> SearchAsync(string? term, string? status,
         int limit, CancellationToken cancellationToken)
@@ -19,9 +31,9 @@ public sealed class PrescriptionGateway(IApiClient apiClient, Func<PmsDbContext>
         if (contextFactory is null || session.BranchId is not { } branchId)
         {
             UnavailableReason = contextFactory is null
-                ? "No database connection on this terminal."
-                : "No branch on this session.";
-            return await apiClient.GetPrescriptionsAsync(term, status, cancellationToken);
+                ? "no database connection is configured on this terminal"
+                : "no branch is signed in on this terminal";
+            return Unreachable<IReadOnlyList<PrescriptionDto>>();
         }
 
         try
@@ -29,7 +41,9 @@ public sealed class PrescriptionGateway(IApiClient apiClient, Func<PmsDbContext>
             var wanted = string.IsNullOrWhiteSpace(term) ? null : term.Trim();
             var wantedStatus = string.IsNullOrWhiteSpace(status) ? null : status.Trim().ToUpperInvariant();
 
-            var rows = await db(contextFactory).Database.SqlQuery<PrescriptionRow>($"""
+            await using var database = contextFactory();
+
+            var rows = await database.Database.SqlQuery<PrescriptionRow>($"""
                 SELECT p.id AS "Id", p.prescription_number AS "PrescriptionNumber", p.customer_id AS "CustomerId",
                        c.full_name AS "CustomerName", p.patient_name AS "PatientName",
                        p.prescriber_name AS "PrescriberName", p.prescriber_license AS "PrescriberLicense",
@@ -64,7 +78,7 @@ public sealed class PrescriptionGateway(IApiClient apiClient, Func<PmsDbContext>
         catch (Exception exception)
         {
             UnavailableReason = "the database did not answer: " + exception.Message;
-            return await apiClient.GetPrescriptionsAsync(term, status, cancellationToken);
+            return Unreachable<IReadOnlyList<PrescriptionDto>>();
         }
     }
 
@@ -77,8 +91,8 @@ public sealed class PrescriptionGateway(IApiClient apiClient, Func<PmsDbContext>
     {
         if (contextFactory is null || session.BranchId is not { } branchId)
         {
-            UnavailableReason = "No database connection on this terminal.";
-            return await apiClient.GetPrescriptionAsync(prescriptionId, cancellationToken);
+            UnavailableReason = "no database connection is configured on this terminal";
+            return Unreachable<PrescriptionDetailDto>();
         }
 
         try
@@ -139,7 +153,7 @@ public sealed class PrescriptionGateway(IApiClient apiClient, Func<PmsDbContext>
         catch (Exception exception)
         {
             UnavailableReason = "the database did not answer: " + exception.Message;
-            return await apiClient.GetPrescriptionAsync(prescriptionId, cancellationToken);
+            return Unreachable<PrescriptionDetailDto>();
         }
     }
 
@@ -153,8 +167,8 @@ public sealed class PrescriptionGateway(IApiClient apiClient, Func<PmsDbContext>
     {
         if (contextFactory is null || session.BranchId is not { } branchId)
         {
-            UnavailableReason = "No database connection on this terminal.";
-            return await apiClient.ValidatePrescriptionAsync(prescriptionId, lines, cancellationToken);
+            UnavailableReason = "no database connection is configured on this terminal";
+            return Unreachable<PrescriptionCheckDto>();
         }
 
         if (lines.Count == 0)
@@ -223,8 +237,8 @@ public sealed class PrescriptionGateway(IApiClient apiClient, Func<PmsDbContext>
     {
         if (contextFactory is null || session.BranchId is not { } branchId || session.UserId is not { } userId)
         {
-            UnavailableReason = "No database connection on this terminal.";
-            return await apiClient.DispensePrescriptionAsync(prescriptionId, saleId, cancellationToken);
+            UnavailableReason = "no database connection is configured on this terminal";
+            return Unreachable<PrescriptionDetailDto>();
         }
 
         await using var database = contextFactory();
@@ -263,8 +277,8 @@ public sealed class PrescriptionGateway(IApiClient apiClient, Func<PmsDbContext>
     {
         if (contextFactory is null || session.BranchId is not { } branchId)
         {
-            UnavailableReason = "No database connection on this terminal.";
-            return await apiClient.GetControlledRegisterAsync(query, from, to, cancellationToken);
+            UnavailableReason = "no database connection is configured on this terminal";
+            return Unreachable<IReadOnlyList<ControlledRegisterEntryDto>>();
         }
 
         if (session.UserId is not { } userId)
@@ -347,8 +361,8 @@ public sealed class PrescriptionGateway(IApiClient apiClient, Func<PmsDbContext>
     {
         if (contextFactory is null || session.BranchId is not { } branchId)
         {
-            UnavailableReason = "No database connection on this terminal.";
-            return AsDetail(await apiClient.CreatePrescriptionAsync(write, cancellationToken));
+            UnavailableReason = "no database connection is configured on this terminal";
+            return Unreachable<PrescriptionDetailDto>();
         }
 
         if (session.UserId is not { } userId)
@@ -486,16 +500,8 @@ public sealed class PrescriptionGateway(IApiClient apiClient, Func<PmsDbContext>
         }
     }
 
-    /// <summary>The server answers a write with the header alone; the dialog reads the detail shape.</summary>
-    private static ApiResult<PrescriptionDetailDto> AsDetail(ApiResult<PrescriptionDto> result) =>
-        result.IsSuccess && result.Value is { } written
-            ? ApiResult<PrescriptionDetailDto>.Ok(new PrescriptionDetailDto(written, []), result.StatusCode)
-            : ApiResult<PrescriptionDetailDto>.Fail(result.Error!, result.StatusCode);
-
     private static ApiResult<PrescriptionDetailDto> Refuse(string detail) =>
         ApiResult<PrescriptionDetailDto>.Fail(new ApiErrorBody("INVALID_REQUEST", detail, null), 400);
-
-    private static PmsDbContext db(Func<PmsDbContext> factory) => factory();
 
     private sealed record ControlledRow(Guid Id, string ControlledClass);
 
