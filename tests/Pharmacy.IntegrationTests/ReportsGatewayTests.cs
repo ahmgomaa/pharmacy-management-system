@@ -115,7 +115,7 @@ public sealed class ReportsGatewayTests(ApiFactory factory) : IClassFixture<ApiF
         await PermissionGrants.GrantAsync(db, userId, "users.manage", "settings.manage");
 
         var session = new SessionContext { UserId = userId, BranchId = branchId };
-        var gateway = new AdminGateway(new DemoApiClient(), NewContext, session);
+        var gateway = new AdminGateway(() => new SqlAdminStore(NewContext, session), session, NewContext);
 
         // The counts are the tables' own, not a page of somebody else's answer. Read before and after the
         // gateway: another test class writes users while this one runs, so an equality against a single read
@@ -146,8 +146,9 @@ public sealed class ReportsGatewayTests(ApiFactory factory) : IClassFixture<ApiF
 
         // A signed-in account with neither permission is refused both lists, and told which one it lacks.
         var refusedId = await NewUserAsync(db);
-        var refused = new AdminGateway(new DemoApiClient(), NewContext,
-            new SessionContext { UserId = refusedId, BranchId = branchId });
+        var refused = new AdminGateway(() => new SqlAdminStore(NewContext,
+                new SessionContext { UserId = refusedId, BranchId = branchId }),
+            new SessionContext { UserId = refusedId, BranchId = branchId }, NewContext);
         Assert.Equal(403, (await refused.GetUsersAsync(null, 1, 25, CancellationToken.None)).StatusCode);
         Assert.Equal(403, (await refused.GetRolesAsync(CancellationToken.None)).StatusCode);
         Assert.Equal(403, (await refused.GetSettingsAsync(CancellationToken.None)).StatusCode);

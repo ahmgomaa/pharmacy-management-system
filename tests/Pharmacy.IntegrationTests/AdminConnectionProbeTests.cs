@@ -27,7 +27,7 @@ public sealed class AdminConnectionProbeTests(ApiFactory factory) : IClassFixtur
         await using var db = NewContext();
         var database = db.Database.GetDbConnection().Database;
 
-        var gateway = new AdminGateway(new DemoApiClient(), NewContext, new SessionContext());
+        var gateway = new AdminGateway(() => new SqlAdminStore(NewContext, new SessionContext()), new SessionContext(), NewContext);
         var probe = await gateway.ProbeDatabaseAsync(CancellationToken.None);
 
         Assert.True(probe.Answered, probe.Error);
@@ -43,7 +43,7 @@ public sealed class AdminConnectionProbeTests(ApiFactory factory) : IClassFixtur
     {
         // The client is a demo one that always reports healthy, so a probe that fell through to it would come
         // back answered; it must not.
-        var gateway = new AdminGateway(new DemoApiClient(), null, new SessionContext());
+        var gateway = new AdminGateway(() => new SqlAdminStore(null, new SessionContext()), new SessionContext(), null);
 
         var probe = await gateway.ProbeDatabaseAsync(CancellationToken.None);
 

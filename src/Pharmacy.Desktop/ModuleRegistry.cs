@@ -299,8 +299,9 @@ public static class ModuleRegistry
             () => new AdminView
             {
                 DataContext = new AdminViewModel(apiClient, loc, AppHost.Config.ApiBaseUrl, AppHost.Config.Version,
-                    admin: new Pharmacy.Desktop.Core.Data.AdminGateway(apiClient, () => AppHost.Database.CreateContext(),
-                        AppHost.Session))
+                    admin: new Pharmacy.Desktop.Core.Data.AdminGateway(() => new Pharmacy.Desktop.Core.Data.SqlAdminStore(
+                        () => AppHost.Database.CreateContext(), AppHost.Session), AppHost.Session,
+                    () => AppHost.Database.CreateContext()))
             }));
         navigation.Register(new ScreenDefinition("system.backup", "backup.title", () => new BackupView
         {
