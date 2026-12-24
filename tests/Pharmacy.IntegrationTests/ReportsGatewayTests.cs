@@ -213,6 +213,43 @@ public sealed class ReportsGatewayTests(ApiFactory factory) : IClassFixture<ApiF
         Assert.Equal(403, denied.StatusCode);
     }
 
+    /// <summary>
+    /// The takings report is the branch's money, so it is sales.view's and nobody else's. The account here holds
+    /// inventory.view, which is what the shelf reads need: it is refused the takings with the permission's own
+    /// refusal rather than an empty day, keeps the shelf reads it is entitled to, and is let in the moment the
+    /// grant is there. Both halves in one test, because a guard that only ever refuses is a screen nobody can use.
+    /// </summary>
+    [Fact]
+    public async Task An_account_without_sales_view_is_refused_the_takings_and_let_in_once_it_has_the_grant()
+    {
+        await using var db = NewContext();
+        var branchId = await BranchIdAsync(db);
+        var userId = await NewUserAsync(db);
+        await PermissionGrants.GrantAsync(db, userId, "inventory.view");
+
+        var gateway = new ReportsGateway(new DemoApiClient(), NewContext,
+            new SessionContext { UserId = userId, BranchId = branchId });
+
+        var refused = await gateway.GetSalesSummaryAsync(Pharmacy.Domain.Rules.CairoTime.Today.AddDays(-7),
+            Pharmacy.Domain.Rules.CairoTime.Today, CancellationToken.None);
+
+        Assert.False(refused.IsSuccess);
+        Assert.Equal(403, refused.StatusCode);
+        Assert.Equal("NOT_ALLOWED", refused.Error?.Code);
+        Assert.Contains("sales.view", refused.Error!.Message);
+
+        // The shelf reads are the account's own and still answer: the guard on the takings does not reach them.
+        var stock = await gateway.GetStockOnHandAsync(CancellationToken.None);
+        Assert.True(stock.IsSuccess, stock.Error?.Message);
+
+        await PermissionGrants.GrantAsync(db, userId, "sales.view");
+
+        var allowed = await gateway.GetSalesSummaryAsync(Pharmacy.Domain.Rules.CairoTime.Today.AddDays(-7),
+            Pharmacy.Domain.Rules.CairoTime.Today, CancellationToken.None);
+
+        Assert.True(allowed.IsSuccess, allowed.Error?.Message);
+    }
+
     [Fact]
     public async Task An_account_without_the_inventory_permission_is_refused_the_stock_and_the_expiry_read()
     {
