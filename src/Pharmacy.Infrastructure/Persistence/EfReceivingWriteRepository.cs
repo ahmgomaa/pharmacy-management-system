@@ -14,6 +14,33 @@ public sealed class EfReceivingWriteRepository(PmsDbContext db) : IReceivingWrit
     public async Task<GoodsReceiptWriteResult> PostAsync(GoodsReceiptWriteRequest request,
         CancellationToken cancellationToken = default)
     {
+        // The commit is the boundary. Anything thrown before it wrote nothing, and telling the person holding
+        // the delivery note that it "may have been booked" sends them to check a shelf that never changed;
+        // anything thrown by the commit itself may have landed, and then unknown is the honest answer. The
+        // commit is the last statement in this method, so the flag is only true while it runs.
+        var committing = false;
+        try
+        {
+            return await PostInProcessAsync(request, () => committing = true, cancellationToken);
+        }
+        catch (Exception exception) when (!committing)
+        {
+            return GoodsReceiptWriteResult.Fail("NOT_SAVED",
+                "The delivery was not booked. The terminal's database refused the write: "
+                + exception.GetBaseException().Message, 500);
+        }
+        catch (Exception exception)
+        {
+            return GoodsReceiptWriteResult.Fail("OUTCOME_UNKNOWN",
+                "The delivery may have been booked: the write reached the terminal's own database and the commit's "
+                + "answer was lost. Check the receiving history before posting it again. "
+                + exception.GetBaseException().Message, 500);
+        }
+    }
+
+    private async Task<GoodsReceiptWriteResult> PostInProcessAsync(GoodsReceiptWriteRequest request,
+        Action startingCommit, CancellationToken cancellationToken)
+    {
         // A receipt puts stock on the shelf and a payable in the books. On the server this method carried
         // [RequirePermission("purchases.receive")]; the copy has to ask the roles table itself.
         if (!await InProcessPermissions.HasAsync(db, request.UserId, InProcessPermissions.PurchasesReceive,
@@ -418,6 +445,7 @@ public sealed class EfReceivingWriteRepository(PmsDbContext db) : IReceivingWrit
         await AuditSql.WriteAsync(db, branchId, request.UserId, "GOODS_RECEIPT_POSTED", "goods_receipts", receiptId,
             new { receiptNumber, lineCount = prepared.Count, purchaseOrderId }, cancellationToken);
 
+        startingCommit();
         await transaction.CommitAsync(cancellationToken);
 
         return new GoodsReceiptWriteResult(true, receiptId, receiptNumber, "POSTED", prepared.Count,
