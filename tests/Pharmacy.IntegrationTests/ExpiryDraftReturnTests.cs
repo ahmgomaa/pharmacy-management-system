@@ -21,15 +21,35 @@ public sealed class ExpiryDraftReturnTests(ApiFactory factory) : IClassFixture<A
     private static PmsDbContext NewContext() =>
         new(new DbContextOptionsBuilder<PmsDbContext>().UseNpgsql(ConnectionString).Options);
 
-    private static async Task<Guid> NewUserAsync(PmsDbContext db)
+    /// <summary>
+    /// The grant is written on the seeded account and taken away again afterwards. The account is not deleted
+    /// and no account is created: a supplier return writes an audit line, the audit log is append-only, and an
+    /// account that has written one cannot be deleted - a leftover account with no permissions would also
+    /// become "the first user" for every later test that picks one.
+    /// </summary>
+    private static async Task GrantAsync(PmsDbContext db, Guid userId, string permission)
     {
-        var id = Guid.NewGuid();
-        var username = "expiry-" + Guid.NewGuid().ToString("N")[..8];
+        var roleName = "test-role-" + Guid.NewGuid().ToString("N")[..8];
+        var roleId = Guid.NewGuid();
         await db.Database.ExecuteSqlInterpolatedAsync($"""
-            INSERT INTO users (id, username, password_hash, full_name, is_active)
-            VALUES ({id}, {username}, 'x', {"Expiry draft test"}, TRUE)
+            INSERT INTO roles (id, name, description, is_read_only) VALUES ({roleId}, {roleName}, 'test role', TRUE)
             """);
-        return id;
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO user_roles (user_id, role_id) VALUES ({userId}, {roleId})
+            """);
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO role_permissions (role_id, permission_id)
+            SELECT {roleId}, id FROM permissions WHERE code = {permission}
+            """);
+    }
+
+    private static async Task RevokeAsync(PmsDbContext db, Guid userId)
+    {
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            DELETE FROM role_permissions WHERE role_id IN (SELECT role_id FROM user_roles WHERE user_id = {userId});
+            DELETE FROM user_roles WHERE user_id = {userId};
+            DELETE FROM roles WHERE name LIKE 'test-role-%' AND id NOT IN (SELECT role_id FROM user_roles);
+            """);
     }
 
     private sealed record DraftRow(string Status, string ReturnType, decimal Credit, Guid Id);
@@ -45,13 +65,11 @@ public sealed class ExpiryDraftReturnTests(ApiFactory factory) : IClassFixture<A
     {
         await using var db = NewContext();
         var seed = await SaleSeed.CreateAsync(db);
-        var user = await NewUserAsync(db);
-        // The account is left behind on purpose: a supplier return writes an audit line, and the audit log is
-        // append-only, so an account that has written one cannot be deleted. The test database is thrown away.
-        await PermissionGrants.GrantAsync(db, user, "purchases.create");
+        await GrantAsync(db, seed.UserId, "purchases.create");
+        try
         {
             var gateway = new ExpiryGateway(new DemoApiClient(), null,
-                new SessionContext { UserId = user, BranchId = seed.BranchId },
+                new SessionContext { UserId = seed.UserId, BranchId = seed.BranchId },
                 () => new EfSupplierReturnWriteRepository(NewContext()));
 
             var result = await gateway.CreateDraftReturnAsync(seed.BatchId, 2m, "expiring with the supplier",
@@ -71,6 +89,10 @@ public sealed class ExpiryDraftReturnTests(ApiFactory factory) : IClassFixture<A
                 .SingleAsync();
             Assert.Equal(0, movements);
         }
+        finally
+        {
+            await RevokeAsync(db, seed.UserId);
+        }
     }
 
     [Fact]
@@ -78,10 +100,10 @@ public sealed class ExpiryDraftReturnTests(ApiFactory factory) : IClassFixture<A
     {
         await using var db = NewContext();
         var seed = await SaleSeed.CreateAsync(db);
-        var user = await NewUserAsync(db);
+        // No grant: the seeded account holds purchases.view and not purchases.create.
         {
             var gateway = new ExpiryGateway(new DemoApiClient(), null,
-                new SessionContext { UserId = user, BranchId = seed.BranchId },
+                new SessionContext { UserId = seed.UserId, BranchId = seed.BranchId },
                 () => new EfSupplierReturnWriteRepository(NewContext()));
 
             var result = await gateway.CreateDraftReturnAsync(seed.BatchId, 2m, "expiring", CancellationToken.None);
@@ -90,7 +112,8 @@ public sealed class ExpiryDraftReturnTests(ApiFactory factory) : IClassFixture<A
             Assert.Equal("FORBIDDEN", result.Error?.Code);
 
             var written = await db.Database.SqlQuery<int>(
-                $"SELECT count(*)::int AS \"Value\" FROM purchase_returns WHERE created_by = {user}").SingleAsync();
+                $"SELECT count(*)::int AS \"Value\" FROM purchase_returns WHERE created_by = {seed.UserId}")
+                .SingleAsync();
             Assert.Equal(0, written);
         }
     }
