@@ -927,7 +927,7 @@ public sealed class InProcessBasicDataGateway(Func<PmsDbContext>? contextFactory
 
         return await InProcessPermissions.HasAsync(db, userId, permission, cancellationToken)
             ? null
-            : new ApiErrorBody("NOT_ALLOWED", "This account does not hold the basic data permission.", null);
+            : new ApiErrorBody("NOT_ALLOWED", "This needs the " + permission + " permission.", null);
     }
 
     private ApiResult<T> NoDatabase<T>() => ApiResult<T>.Fail(
