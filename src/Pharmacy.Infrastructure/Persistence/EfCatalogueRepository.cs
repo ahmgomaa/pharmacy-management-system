@@ -352,7 +352,7 @@ public sealed class EfCatalogueRepository(PmsDbContext db) : ICatalogueRepositor
     private async Task<(string Barcode, string BarcodeType, bool IsNew)> EnsurePrimaryBarcodeAsync(Guid productId,
         CancellationToken cancellationToken)
     {
-        var existing = await ReadBarcodeAsync(productId, "ORDER BY is_primary DESC", cancellationToken);
+        var existing = await ReadBarcodeAsync(productId, true, cancellationToken);
         return existing ?? await MakeInternalBarcodeAsync(productId, cancellationToken);
     }
 
@@ -363,19 +363,32 @@ public sealed class EfCatalogueRepository(PmsDbContext db) : ICatalogueRepositor
     private async Task<(string Barcode, string BarcodeType, bool IsNew)> EnsureInternalBarcodeAsync(Guid productId,
         CancellationToken cancellationToken)
     {
-        var existing = await ReadBarcodeAsync(productId, "AND barcode_type = '" + InternalBarcode.BarcodeType + "'", cancellationToken);
+        var existing = await ReadBarcodeAsync(productId, false, cancellationToken);
         return existing ?? await MakeInternalBarcodeAsync(productId, cancellationToken);
     }
 
+    /// <summary>
+    /// One stored barcode: the primary one, or the internal one the label prints. The two queries are written out
+    /// rather than built from a fragment, because an interpolated fragment becomes a parameter and not SQL.
+    /// </summary>
     private async Task<(string Barcode, string BarcodeType, bool IsNew)?> ReadBarcodeAsync(Guid productId,
-        string clause, CancellationToken cancellationToken)
+        bool primary, CancellationToken cancellationToken)
     {
-        var row = await db.Database.SqlQuery<ExistingBarcode>($"""
-            SELECT barcode AS "Barcode", barcode_type AS "BarcodeType"
-            FROM medicine_barcodes
-            WHERE medicine_id = {productId} {clause}
-            LIMIT 1
-            """).FirstOrDefaultAsync(cancellationToken);
+        var row = primary
+            ? await db.Database.SqlQuery<ExistingBarcode>($"""
+                SELECT barcode AS "Barcode", barcode_type AS "BarcodeType"
+                FROM medicine_barcodes
+                WHERE medicine_id = {productId}
+                ORDER BY is_primary DESC
+                LIMIT 1
+                """).FirstOrDefaultAsync(cancellationToken)
+            : await db.Database.SqlQuery<ExistingBarcode>($"""
+                SELECT barcode AS "Barcode", barcode_type AS "BarcodeType"
+                FROM medicine_barcodes
+                WHERE medicine_id = {productId} AND barcode_type = {InternalBarcode.BarcodeType}
+                LIMIT 1
+                """).FirstOrDefaultAsync(cancellationToken);
+
         return row is null ? null : (row.Barcode, row.BarcodeType, false);
     }
 
@@ -401,11 +414,10 @@ public sealed class EfCatalogueRepository(PmsDbContext db) : ICatalogueRepositor
                 return (code, InternalBarcode.BarcodeType, true);
             }
 
-            var raced = await ReadBarcodeAsync(productId,
-                "AND barcode_type = '" + InternalBarcode.BarcodeType + "'", cancellationToken);
+            var raced = await ReadBarcodeAsync(productId, false, cancellationToken);
             if (raced is not null)
             {
-                return raced.Value;
+                return (raced.Value.Barcode, raced.Value.BarcodeType, false);
             }
         }
 
