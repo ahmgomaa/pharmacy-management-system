@@ -395,6 +395,7 @@ public sealed class PrescriptionGateway(IApiClient apiClient, Func<PmsDbContext>
             return Refuse("A prescription cannot expire before it is issued.");
         }
 
+        var committed = false;
         try
         {
             await using var database = contextFactory();
@@ -429,19 +430,10 @@ public sealed class PrescriptionGateway(IApiClient apiClient, Func<PmsDbContext>
             var prescriptionId = Guid.NewGuid();
             await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
 
-            var periodKey = Pharmacy.Domain.Rules.CairoTime.Today.Year.ToString();
-            await database.Database.ExecuteSqlInterpolatedAsync($"""
-                INSERT INTO number_sequences (document_type, branch_id, period_key, prefix, last_value)
-                VALUES ('PRESCRIPTION', {branchId}, {periodKey}, 'RX-', 1)
-                ON CONFLICT (document_type, branch_id, period_key)
-                DO UPDATE SET last_value = number_sequences.last_value + 1
-                """, cancellationToken);
+            var number = await Pharmacy.Infrastructure.Persistence.PrescriptionNumbers.NextAsync(database, branchId,
+                cancellationToken);
 
-            var sequence = await database.Database.SqlQuery<long>($"""
-                SELECT last_value AS "Value" FROM number_sequences
-                WHERE document_type = 'PRESCRIPTION' AND branch_id = {branchId} AND period_key = {periodKey}
-                """).SingleAsync(cancellationToken);
-            var number = $"RX-{periodKey}-{sequence:D6}";
+
 
             await database.Database.ExecuteSqlInterpolatedAsync($"""
                 INSERT INTO prescriptions (id, prescription_number, branch_id, customer_id, patient_name,
@@ -463,6 +455,7 @@ public sealed class PrescriptionGateway(IApiClient apiClient, Func<PmsDbContext>
             }
 
             await transaction.CommitAsync(cancellationToken);
+            committed = true;
 
             var detail = await GetDetailAsync(prescriptionId, cancellationToken);
             if (!detail.IsSuccess)
@@ -476,15 +469,20 @@ public sealed class PrescriptionGateway(IApiClient apiClient, Func<PmsDbContext>
         }
         catch (Exception exception)
         {
-            // The prescription is written and committed before the read-back inside this try, so a failure
-            // here does not mean nothing was written - and retrying it against the server is how the same
-            // prescription gets written twice. Unknown is the honest answer, and the screen's job is to send
-            // the pharmacist to the patient's list rather than to the save button again.
-            UnavailableReason = "the database did not answer: " + exception.GetBaseException().Message;
-            return ApiResult<PrescriptionDetailDto>.Fail(
-                new ApiErrorBody("OUTCOME_UNKNOWN",
-                    "The prescription may already be saved: the write reached the terminal's own database and "
-                    + "the answer was lost. Check the patient's prescriptions before saving it again.", null), 500);
+            // The boundary is the commit, not the try. A throw before it means nothing was written, and saying
+            // "it may already be saved" sends the pharmacist looking for a prescription that does not exist or
+            // entering it twice. After it, the write may have landed, and then unknown is the honest answer.
+            var reason = exception.GetBaseException().Message;
+            UnavailableReason = "the database did not answer: " + reason;
+            return committed
+                ? ApiResult<PrescriptionDetailDto>.Fail(
+                    new ApiErrorBody("OUTCOME_UNKNOWN",
+                        "The prescription may already be saved: the write reached the terminal's own database and "
+                        + "the answer was lost. Check the patient's prescriptions before saving it again.", null), 500)
+                : ApiResult<PrescriptionDetailDto>.Fail(
+                    new ApiErrorBody("NOT_SAVED",
+                        "The prescription was not saved. The terminal's database refused the write: " + reason,
+                        null), 500);
         }
     }
 
