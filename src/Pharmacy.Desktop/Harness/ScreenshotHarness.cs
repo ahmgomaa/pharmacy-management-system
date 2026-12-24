@@ -3275,6 +3275,39 @@ public static class ScreenshotHarness
             }
         }, keepOpen: true);
 
+        // The claim on the supplier, through the screen: the batch inside the thirty-day horizon is written as
+        // a draft return by the same repository the server used, and the frame shows the document it got back.
+        // A draft moves nothing, which is why the quarantine below can still take the same batch off the shelf.
+        await RenderAsync(expiryWindow, 1280, 760,
+            Path.Combine(directory, "15c-expiry-draft-return-en.png"), async () =>
+            {
+                if (expiryNavigation.CurrentContent is not ExpiryView { DataContext: ExpiryViewModel expiry })
+                {
+                    throw new InvalidOperationException("15c-expiry-draft-return: the expiry screen did not open.");
+                }
+
+                var horizon = expiry.Horizons[0];
+                var row = horizon.SelectedRow ?? horizon.Rows.FirstOrDefault();
+                if (row is null)
+                {
+                    throw new InvalidOperationException(
+                        "15c-expiry-draft-return: no batch inside the thirty-day horizon to claim back. "
+                        + "Session branch " + (AppHost.Session.BranchId?.ToString() ?? "(none)")
+                        + ", windows " + string.Join("/", expiry.Horizons.Select(h => h.Rows.Count.ToString())));
+                }
+
+                expiry.Reason = "Expiring with the supplier";
+                await expiry.DraftReturnAsync(horizon);
+
+                var said = expiry.StatusMessage ?? string.Empty;
+                if (!said.Contains("PRET-", StringComparison.Ordinal))
+                {
+                    throw new InvalidOperationException(
+                        "15c-expiry-draft-return: the screen did not write a draft return; it said: "
+                        + (said.Length == 0 ? "(nothing)" : said));
+                }
+            }, keepOpen: true);
+
         // The quarantine itself, through the screen: a batch inside the thirty-day horizon is taken off the
         // shelf by the same write the server used, and the frame fails by name if the row is still sellable
         // afterwards. A picture of the button is not a picture of the write.
