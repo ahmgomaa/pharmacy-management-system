@@ -149,13 +149,12 @@ public sealed class PurchasingDbGateway(Func<PmsDbContext> contextFactory, Guid?
         }
         catch (Exception exception)
         {
-            // The same rule the receiving screen follows: a receipt whose answer was lost is not a receipt to
-            // post again, because the stock, the invoice and the money owed may already be written.
+            // The repository draws the boundary: OUTCOME_UNKNOWN only for a throw from the commit, NOT_SAVED for
+            // anything before it. A throw that reaches this catch never reached the commit at all.
             return ApiResult<PurchaseReceiptResultDto>.Fail(
-                new ApiErrorBody("OUTCOME_UNKNOWN",
-                    "The goods receipt may have been posted: the write reached the terminal's own database and the "
-                    + "answer was lost. Check the receiving history before posting it again. " +
-                    exception.GetBaseException().Message, null), 500);
+                new ApiErrorBody("NOT_SAVED",
+                    "The delivery was not booked: the terminal could not complete the write. "
+                    + exception.GetBaseException().Message, null), 500);
         }
     }
 

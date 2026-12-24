@@ -170,15 +170,14 @@ public sealed class ReceivingGateway(
         }
         catch (Exception exception)
         {
-            // The in-process receipt runs inside the try, so anything thrown after it commits used to be
-            // retried against the server: stock added twice, the supplier's invoice twice, money owed twice.
-            // A write whose outcome is unknown is not a write to repeat - it is a question for the person
-            // holding the delivery note.
+            // The repository draws the boundary itself: it answers OUTCOME_UNKNOWN only for a throw from the
+            // commit, and NOT_SAVED for anything before it. A throw that reaches this catch never got that far -
+            // it is the adapter's own failure, and nothing was written, so it says so with the reason.
             UnavailableReason = exception.GetBaseException().Message;
             return ApiResult<GoodsReceiptResultDto>.Fail(
-                new ApiErrorBody("OUTCOME_UNKNOWN",
-                    "The goods receipt may have been posted: the write reached the terminal's own database and "
-                    + "the answer was lost. Check the receiving history before posting it again.", null), 500);
+                new ApiErrorBody("NOT_SAVED",
+                    "The delivery was not booked: the terminal could not complete the write. "
+                    + exception.GetBaseException().Message, null), 500);
         }
     }
 
