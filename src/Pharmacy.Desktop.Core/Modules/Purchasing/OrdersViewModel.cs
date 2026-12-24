@@ -716,16 +716,33 @@ public sealed class OrdersViewModel : ObservableObject
         IsBusy = true;
         try
         {
-            var result = await _apiClient.GetPageAsync(ReturnSearchText, 1, 15, CancellationToken.None);
-            if (!result.IsSuccess || result.Value is null)
-            {
-                StatusMessage = _loc["medicines.failed"];
-                return;
-            }
+            // The same search as the order side, and the same reason: a return written at a terminal with no
+            // server has to be able to find the item it is sending back. The server answers only when this
+            // copy has no database behind it.
+            var local = _catalogue is { } catalogue
+                ? await catalogue.SearchProductsAsync(ReturnSearchText, 15, CancellationToken.None)
+                : null;
 
-            foreach (var product in result.Value.Items)
+            if (local is not null)
             {
-                ReturnProductResults.Add(product);
+                foreach (var product in local)
+                {
+                    ReturnProductResults.Add(ToMedicine(product));
+                }
+            }
+            else
+            {
+                var result = await _apiClient.GetPageAsync(ReturnSearchText, 1, 15, CancellationToken.None);
+                if (!result.IsSuccess || result.Value is null)
+                {
+                    StatusMessage = _loc["medicines.failed"];
+                    return;
+                }
+
+                foreach (var product in result.Value.Items)
+                {
+                    ReturnProductResults.Add(product);
+                }
             }
 
             if (ReturnProductResults.Count == 0)
