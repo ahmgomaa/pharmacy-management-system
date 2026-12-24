@@ -110,7 +110,7 @@ public static class ModuleRegistry
         navigation.Register(new ScreenDefinition("catalog.import", "menu.importItems",
             () => new ProductImportView
             {
-                DataContext = new ProductImportViewModel(apiClient, loc,
+                DataContext = new ProductImportViewModel(loc,
                     new Pharmacy.Desktop.Core.Data.LocalItemImportGateway(() => AppHost.Database.CreateContext(), AppHost.Session))
             }));
 

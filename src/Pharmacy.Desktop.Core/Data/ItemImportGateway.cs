@@ -19,18 +19,6 @@ public interface IItemImportGateway
         CancellationToken cancellationToken);
 }
 
-/// <summary>The server path, kept for a pharmacy that runs one.</summary>
-public sealed class HttpItemImportGateway(IApiClient apiClient) : IItemImportGateway
-{
-    public Task<ApiResult<ImportPreviewDto>> PreviewAsync(string filePath, string barcodePolicy,
-        CancellationToken cancellationToken) =>
-        apiClient.ImportPreviewAsync(filePath, barcodePolicy, cancellationToken);
-
-    public Task<ApiResult<ImportBatchResultDto>> ImportBatchAsync(string filePath, int from, int count,
-        string barcodePolicy, CancellationToken cancellationToken) =>
-        apiClient.ImportBatchAsync(filePath, from, count, barcodePolicy, cancellationToken);
-}
-
 /// <summary>
 /// The item file imported in process, on the same classifier the API endpoint and the command-line importer
 /// use (<see cref="ItemImportPreview"/>, <see cref="ItemClassifier"/>) and the same writer that owns the

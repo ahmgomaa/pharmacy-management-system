@@ -108,6 +108,52 @@ public sealed class ItemImportWriterTests
         }
     }
 
+    /// <summary>
+    /// The failure that would quietly cost the pharmacy its catalogue: the same file imported twice. The writer
+    /// loads what is already there before it writes, so the second run has to recognise every row as present -
+    /// nothing added, nothing doubled, and the item count unchanged.
+    /// </summary>
+    [Fact]
+    public async Task The_same_file_imported_twice_adds_nothing_the_second_time()
+    {
+        var prefix = NewPrefix("IMPD");
+        var rows = Enumerable.Range(1, 40).Select(number => Row(prefix, number)).ToList();
+
+        try
+        {
+            await using var db = NewContext();
+            var writer = new EfItemImportWriter(db);
+
+            var first = await writer.WriteBatchAsync(rows, 0, rows.Count, ItemClassifier.BarcodeStore);
+            Assert.Equal(rows.Count, first.Added);
+            Assert.Equal(0, first.Failed);
+
+            var afterFirst = await ScalarAsync(db,
+                "SELECT count(*)::int AS \"Value\" FROM medicines WHERE sku LIKE {0}", prefix + "-%");
+            var unitsAfterFirst = await ScalarAsync(db, """
+                SELECT count(*)::int AS "Value" FROM medicine_units u JOIN medicines m ON m.id = u.medicine_id
+                WHERE m.sku LIKE {0}
+                """, prefix + "-%");
+            Assert.Equal(rows.Count, afterFirst);
+
+            var second = await writer.WriteBatchAsync(rows, 0, rows.Count, ItemClassifier.BarcodeStore);
+
+            Assert.Equal(0, second.Added);
+            Assert.Equal(rows.Count, second.Skipped);
+            Assert.Equal(0, second.Failed);
+            Assert.Equal(afterFirst, await ScalarAsync(db,
+                "SELECT count(*)::int AS \"Value\" FROM medicines WHERE sku LIKE {0}", prefix + "-%"));
+            Assert.Equal(unitsAfterFirst, await ScalarAsync(db, """
+                SELECT count(*)::int AS "Value" FROM medicine_units u JOIN medicines m ON m.id = u.medicine_id
+                WHERE m.sku LIKE {0}
+                """, prefix + "-%"));
+        }
+        finally
+        {
+            await CleanUpAsync(prefix);
+        }
+    }
+
     [Fact]
     public async Task A_row_that_throws_rolls_back_alone_and_the_offset_still_moves_by_the_window()
     {

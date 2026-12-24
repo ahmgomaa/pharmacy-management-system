@@ -14,10 +14,15 @@ frames said nothing about whether that path worked.
 That is why the fallbacks are being removed one gateway at a time, each with a sentence the screen shows instead -
 what it tried, which database, and what to do - and a test that holds the sentence rather than the absence of a
 call. The till, receiving, the sales return, the stock count, the prescriptions, the patient card, the reports,
-the expiry screen, the shift and cash screens and the administration screen are done: each screen's reads and
-writes live behind one store or repository, so no screen has a second path and the tests drive the same seam the
-program does. Item import comes next. The admin screen's setting writes stay as they are, by the owner's earlier
-decision, and are listed in the checklist.
+the expiry screen, the shift and cash screens, the administration screen and the item import are done: each
+screen's reads and writes live behind one store, repository or gateway, so no screen has a second path and the
+tests drive the same seam the program does. The admin screen's setting writes stay as they are, by the owner's
+earlier decision, and are listed in the checklist.
+
+The item import was the last server path in the desktop: the screen already imported in process through
+`LocalItemImportGateway` (the same classifier and writer the API endpoint and the command-line importer use), and
+the HTTP gateway beside it is gone. A test holds the failure that matters - the same file imported twice adds
+nothing the second time.
 
 The sales return was the screen where the dead fallback hurt most: the lookup that finds the sale behind a receipt
 was a server call, so on an installed machine the pharmacist typed the number in front of the customer and got
