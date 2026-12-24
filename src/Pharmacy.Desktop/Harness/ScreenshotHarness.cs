@@ -2517,6 +2517,17 @@ public static class ScreenshotHarness
                     await orders.LoadReturnEditorAsync(orders.SelectedReturn);
                 }
 
+                // The search a person makes to put the item on the return. It reads this terminal's catalogue,
+                // so the frame fails by name when the shelf cannot be searched without a server.
+                orders.ReturnSearchText = "para";
+                await orders.SearchReturnProductsAsync();
+                if (orders.ReturnProductResults.Count == 0)
+                {
+                    throw new InvalidOperationException(
+                        "12-orders-returns: the return's product search found nothing on this terminal. It said: "
+                        + (orders.StatusMessage ?? "(nothing)"));
+                }
+
                 await Task.Delay(120);
             }
         });
