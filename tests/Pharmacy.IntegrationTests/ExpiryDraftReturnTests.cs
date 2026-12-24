@@ -34,7 +34,12 @@ public sealed class ExpiryDraftReturnTests(ApiFactory factory) : IClassFixture<A
 
     private static async Task DeleteUserAsync(PmsDbContext db, Guid userId)
     {
+        // The return this test wrote names the user as its author, so the document goes before the account does:
+        // items, then the header, then the grants, then the user.
         await db.Database.ExecuteSqlInterpolatedAsync($"""
+            DELETE FROM purchase_return_items
+            WHERE purchase_return_id IN (SELECT id FROM purchase_returns WHERE created_by = {userId});
+            DELETE FROM purchase_returns WHERE created_by = {userId};
             DELETE FROM role_permissions WHERE role_id IN (SELECT role_id FROM user_roles WHERE user_id = {userId});
             DELETE FROM user_roles WHERE user_id = {userId};
             DELETE FROM roles WHERE name LIKE 'test-role-%' AND id NOT IN (SELECT role_id FROM user_roles);
