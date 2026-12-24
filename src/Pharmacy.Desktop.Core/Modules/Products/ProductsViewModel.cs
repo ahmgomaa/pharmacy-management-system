@@ -17,6 +17,15 @@ public sealed class ProductsViewModel : ObservableObject
 {
     private readonly IApiClient _apiClient;
     private readonly ProductGateway? _productGateway;
+
+    /// <summary>
+    /// The expiry screen's gateway, for taking a batch off the shelf. The products screen used to ask a server
+    /// for that, on the screen where a stock keeper blocks a batch; it is the same write and the same permission.
+    /// </summary>
+    private Pharmacy.Desktop.Core.Data.ExpiryGateway? _expiry;
+
+    /// <summary>The expiry screen's gateway, so blocking a batch is one write with one permission behind it.</summary>
+    public void AttachExpiry(Pharmacy.Desktop.Core.Data.ExpiryGateway expiry) => _expiry = expiry;
     private readonly Loc _loc;
     private string _searchText = string.Empty;
     private bool _sortByConsumption;
@@ -364,7 +373,9 @@ public sealed class ProductsViewModel : ObservableObject
         IsBusy = true;
         try
         {
-            var result = await _apiClient.QuarantineBatchAsync(batch.Id, QuarantineReason.Trim(), CancellationToken.None);
+            var result = _expiry is { } expiry
+                ? await expiry.QuarantineAsync(batch.Id, QuarantineReason.Trim(), CancellationToken.None)
+                : await _apiClient.QuarantineBatchAsync(batch.Id, QuarantineReason.Trim(), CancellationToken.None);
             if (!result.IsSuccess)
             {
                 StatusMessage = string.Equals(result.Error?.Code, "BATCH_BLOCKED", StringComparison.OrdinalIgnoreCase)

@@ -3268,6 +3268,42 @@ public static class ScreenshotHarness
                 expiry.Horizons[0].SelectedRow = expiry.Horizons[0].Rows.FirstOrDefault();
             }
         });
+
+        // The quarantine itself, through the screen: a batch inside the thirty-day horizon is taken off the
+        // shelf by the same write the server used, and the frame fails by name if the row is still sellable
+        // afterwards. A picture of the button is not a picture of the write.
+        await RenderAsync(expiryWindow, 1280, 760,
+            Path.Combine(directory, "15b-expiry-quarantined-en.png"), async () =>
+            {
+                if (expiryNavigation.CurrentContent is not ExpiryView { DataContext: ExpiryViewModel expiry })
+                {
+                    throw new InvalidOperationException("15b-expiry-quarantined: the expiry screen did not open.");
+                }
+
+                var horizon = expiry.Horizons[0];
+                var row = horizon.SelectedRow ?? horizon.Rows.FirstOrDefault()
+                          ?? throw new InvalidOperationException(
+                              "15b-expiry-quarantined: no batch inside the thirty-day horizon to quarantine.");
+
+                var batchNumber = row.BatchNumber;
+                expiry.Reason = "Boxes crushed in the back";
+                await expiry.QuarantineAsync(horizon);
+
+                if (expiry.StatusTone == Pharmacy.Desktop.Core.Infrastructure.StatusTone.Refusal)
+                {
+                    throw new InvalidOperationException(
+                        "15b-expiry-quarantined: the screen refused the quarantine: "
+                        + (expiry.StatusMessage ?? "no reason given"));
+                }
+
+                var still = horizon.Rows.FirstOrDefault(candidate =>
+                    string.Equals(candidate.BatchNumber, batchNumber, StringComparison.OrdinalIgnoreCase));
+                if (still is not null && !string.Equals(still.Status, "QUARANTINED", StringComparison.OrdinalIgnoreCase))
+                {
+                    throw new InvalidOperationException(
+                        "15b-expiry-quarantined: the batch is still " + still.Status + " after the quarantine.");
+                }
+            });
         expiryShellViewModel.Dispose();
 
         // The day close: the sheet a pharmacist prints at the end of the day. Print and export are both

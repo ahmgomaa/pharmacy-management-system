@@ -63,6 +63,15 @@ public sealed class EfExpiryRepository(PmsDbContext db) : IExpiryRepository
     public async Task<ExpiryActionResult> QuarantineAsync(Guid batchId, Guid userId, Guid branchId, string? reason,
         CancellationToken cancellationToken = default)
     {
+        // Taking a batch off the shelf is inventory.adjust, the permission the server's endpoint carried. The
+        // roles table is asked here because in process nothing else carries it, and the check comes before the
+        // batch is read so a refused account learns nothing about the shelf.
+        if (!await InProcessPermissions.HasAsync(db, userId, InProcessPermissions.InventoryAdjust, cancellationToken))
+        {
+            return ExpiryActionResult.Fail("FORBIDDEN", "Quarantining a batch needs the inventory.adjust permission.",
+                403);
+        }
+
         var batch = await BlockStateAsync(batchId, branchId, cancellationToken);
         if (batch is null)
         {
@@ -108,6 +117,12 @@ public sealed class EfExpiryRepository(PmsDbContext db) : IExpiryRepository
     public async Task<ExpiryActionResult> ReleaseAsync(Guid batchId, Guid userId, Guid branchId, string? reason,
         CancellationToken cancellationToken = default)
     {
+        // Putting a batch back on the shelf is the same permission as taking it off: both move stock.
+        if (!await InProcessPermissions.HasAsync(db, userId, InProcessPermissions.InventoryAdjust, cancellationToken))
+        {
+            return ExpiryActionResult.Fail("FORBIDDEN", "Releasing a batch needs the inventory.adjust permission.", 403);
+        }
+
         var batch = await BlockStateAsync(batchId, branchId, cancellationToken);
         if (batch is null)
         {

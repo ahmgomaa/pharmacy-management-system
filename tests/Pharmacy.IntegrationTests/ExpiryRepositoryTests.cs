@@ -75,6 +75,23 @@ public sealed class ExpiryRepositoryTests
 
             var repository = new EfExpiryRepository(db);
 
+            // Taking a batch off the shelf is inventory.adjust, and an account without it is refused before the
+            // shelf is touched: the units stay where they are and the batch stays sellable.
+            var refusedUserId = Guid.NewGuid();
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO users (id, username, password_hash, full_name)
+                VALUES ({refusedUserId}, {"expiry-refused-" + tag}, 'x', 'No adjust')
+                """);
+
+            var refused = await repository.QuarantineAsync(batchId, refusedUserId, branchId, "not mine to block");
+            Assert.False(refused.Success);
+            Assert.Equal("FORBIDDEN", refused.ErrorCode);
+            Assert.Equal(403, refused.StatusCode);
+            Assert.Equal(40m, await ScalarAsync(db, "SELECT on_hand::numeric AS \"Value\" FROM stock_balances WHERE batch_id = {0}", batchId));
+            Assert.Equal("ACTIVE", await ScalarAsync<string>(db, "SELECT status AS \"Value\" FROM batches WHERE id = {0}", batchId));
+
+            await PermissionGrants.GrantAsync(db, userId, "inventory.adjust");
+
             // The batch is inside the window, so the screen lists it with what is on the shelf.
             var alerts = await repository.GetAlertsAsync(branchId, 90);
             var alert = Assert.Single(alerts, row => row.BatchId == batchId);
