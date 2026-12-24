@@ -20,6 +20,13 @@ public sealed class ExpensesViewModel : ObservableObject
 {
     private readonly IApiClient _apiClient;
     private readonly Pharmacy.Desktop.Core.Data.ExpensesGateway? _expenses;
+
+    /// <summary>
+    /// The branch's cash containers - the drawer, the safe, the bank - read from the terminal's own table. The
+    /// edit card used to ask a server which containers an expense could come out of, on the screen where money
+    /// leaves the drawer.
+    /// </summary>
+    private readonly Pharmacy.Desktop.Core.Data.SupplierPaymentsGateway? _containers;
     private readonly Pharmacy.Desktop.Core.Data.ExpenseGateway? _expenseWriter;
     private readonly Loc _loc;
     private readonly Func<DateOnly> _today;
@@ -32,11 +39,13 @@ public sealed class ExpensesViewModel : ObservableObject
 
     public ExpensesViewModel(IApiClient apiClient, Loc loc, Func<DateOnly>? today = null,
         Pharmacy.Desktop.Core.Data.ExpensesGateway? expenses = null,
-        Pharmacy.Desktop.Core.Data.ExpenseGateway? expenseWriter = null)
+        Pharmacy.Desktop.Core.Data.ExpenseGateway? expenseWriter = null,
+        Pharmacy.Desktop.Core.Data.SupplierPaymentsGateway? containers = null)
     {
         _apiClient = apiClient;
         _expenses = expenses;
         _expenseWriter = expenseWriter;
+        _containers = containers;
         _loc = loc;
         _today = today ?? (() => CairoTime.Today);
 
@@ -238,6 +247,16 @@ public sealed class ExpensesViewModel : ObservableObject
 
     public async Task<IReadOnlyList<CashContainerDto>> ContainersAsync()
     {
+        // The terminal's own containers first: the same list the supplier payments screen already reads in
+        // process. The server is asked only when this copy has no database behind it.
+        if (_containers is { } local && await local.GetContainersAsync(CancellationToken.None) is { } containers)
+        {
+            return containers
+                .Select(container => new CashContainerDto(container.Id, container.NameEn, container.NameAr,
+                    container.ContainerType))
+                .ToList();
+        }
+
         var result = await _apiClient.GetCashContainersAsync(CancellationToken.None);
         return result.IsSuccess && result.Value is not null ? result.Value : Array.Empty<CashContainerDto>();
     }

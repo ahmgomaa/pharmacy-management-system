@@ -258,7 +258,11 @@ public static class ModuleRegistry
         navigation.Register(new ScreenDefinition("finance.expenses", "menu.expenses",
             () => new ExpensesView
             {
-                DataContext = new ExpensesViewModel(apiClient, loc, null, ExpensesGateway(), ExpenseWriter())
+                DataContext = new ExpensesViewModel(apiClient, loc, null, ExpensesGateway(), ExpenseWriter(),
+                    new Pharmacy.Desktop.Core.Data.SupplierPaymentsGateway(
+                        () => new Pharmacy.Infrastructure.Persistence.EfSupplierPaymentsRepository(
+                            AppHost.Database.CreateContext()),
+                        AppHost.Session))
             }));
         navigation.Register(new ScreenDefinition("dashboard.home", "menu.dashboard",
             () => new DashboardView
