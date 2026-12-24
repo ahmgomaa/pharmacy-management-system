@@ -74,6 +74,9 @@ public sealed class PatientNoteWithoutServerTests(ApiFactory factory) : IClassFi
         var saved = await gateway.SaveNoteAsync(key, "Allergic to penicillin", CancellationToken.None);
         Assert.True(saved.IsSuccess, saved.Error?.Message);
 
+        // The card is prescriptions.view's read, a different permission from writing the note; the note is
+        // written by an account that may not read the card, which is the case this test just proved.
+        await PermissionGrants.GrantAsync(db, userId, "prescriptions.view");
         var card = await gateway.GetCardAsync(key, CancellationToken.None);
         Assert.True(card.IsSuccess, card.Error?.Message);
         Assert.Equal("Allergic to penicillin", card.Value!.Patient.Note);
