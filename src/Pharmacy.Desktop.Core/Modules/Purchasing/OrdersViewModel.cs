@@ -14,6 +14,14 @@ namespace Pharmacy.Desktop.Core.Modules.Purchasing;
 public sealed class OrdersViewModel : ObservableObject
 {
     private readonly IPurchasingGateway _gateway;
+
+    /// <summary>
+    /// The terminal's own catalogue, for the two reads a buyer makes every time an order is raised: the product
+    /// search and the batches a return is drawn from. Both used to be requests to a server, on the screen that
+    /// decides what the pharmacy spends. It is optional so a copy with no database behind it still asks the
+    /// server; when it answers, its answer is the one used.
+    /// </summary>
+    private readonly Pharmacy.Desktop.Core.Data.CatalogueGateway? _catalogue;
     private readonly IApiClient _apiClient;
     private readonly Loc _loc;
     private readonly List<PurchaseOrderDto> _loadedOrders = [];
@@ -41,11 +49,13 @@ public sealed class OrdersViewModel : ObservableObject
     private string _fromDateText = string.Empty;
     private string _toDateText = string.Empty;
 
-    public OrdersViewModel(IPurchasingGateway gateway, IApiClient apiClient, Loc loc)
+    public OrdersViewModel(IPurchasingGateway gateway, IApiClient apiClient, Loc loc,
+        Pharmacy.Desktop.Core.Data.CatalogueGateway? catalogue = null)
     {
         _gateway = gateway;
         _apiClient = apiClient;
         _loc = loc;
+        _catalogue = catalogue;
 
         Suppliers = new ObservableCollection<SupplierDto>();
         SupplierFilterOptions = new ObservableCollection<SupplierOption>();
@@ -656,16 +666,32 @@ public sealed class OrdersViewModel : ObservableObject
         IsBusy = true;
         try
         {
-            var result = await _apiClient.GetPageAsync(ProductSearchText, 1, 15, CancellationToken.None);
-            if (!result.IsSuccess || result.Value is null)
-            {
-                StatusMessage = _loc["medicines.failed"];
-                return;
-            }
+            // The terminal's own catalogue first: the same search the buyer would make on a machine with no
+            // server. The server is asked only when there is no database behind this copy.
+            var local = _catalogue is { } catalogue
+                ? await catalogue.SearchProductsAsync(ProductSearchText, 15, CancellationToken.None)
+                : null;
 
-            foreach (var product in result.Value.Items)
+            if (local is not null)
             {
-                ProductResults.Add(product);
+                foreach (var product in local)
+                {
+                    ProductResults.Add(ToMedicine(product));
+                }
+            }
+            else
+            {
+                var result = await _apiClient.GetPageAsync(ProductSearchText, 1, 15, CancellationToken.None);
+                if (!result.IsSuccess || result.Value is null)
+                {
+                    StatusMessage = _loc["medicines.failed"];
+                    return;
+                }
+
+                foreach (var product in result.Value.Items)
+                {
+                    ProductResults.Add(product);
+                }
             }
 
             if (ProductResults.Count == 0)
@@ -743,7 +769,17 @@ public sealed class OrdersViewModel : ObservableObject
             return;
         }
 
-        var batches = await _apiClient.GetBatchesAsync(product.Id, CancellationToken.None);
+        // The batches on the terminal's own shelf, so a return is drawn from what is actually in the branch.
+        IReadOnlyList<BatchDto>? localBatches = _catalogue is { BranchId: { } branchId } shelf
+            ? (await shelf.GetBatchesAsync(product.Id, branchId, CancellationToken.None))?
+                .Select(batch => new BatchDto(batch.Id, batch.ProductId, batch.BatchNumber, batch.ExpiryDate,
+                    batch.Status, batch.OnHand, batch.UnitCost))
+                .ToList()
+            : null;
+
+        var batches = localBatches is not null
+            ? ApiResult<IReadOnlyList<BatchDto>>.Ok(localBatches, 200)
+            : await _apiClient.GetBatchesAsync(product.Id, CancellationToken.None);
         var sellable = batches.Value?.Where(batch => batch.OnHand > 0).ToList() ?? [];
         if (sellable.Count == 0)
         {
@@ -1580,6 +1616,15 @@ public sealed class OrdersViewModel : ObservableObject
 
         return string.IsNullOrWhiteSpace(error.Message) ? fallback : error.Message!;
     }
+
+    /// <summary>
+    /// The catalogue's product as the screens' own item shape. The route has no counterpart in the catalogue
+    /// read, so it is left empty rather than invented: an order line does not use it.
+    /// </summary>
+    private static MedicineDto ToMedicine(Pharmacy.Application.Abstractions.CatalogueProduct product) =>
+        new(product.Id, product.Sku, product.NameAr, product.NameEn, product.GenericName, product.DosageForm, null,
+            product.UnitsPerPack, product.SellingPrice, product.RequiresRx, product.ControlSchedule ?? string.Empty,
+            product.IsActive);
 }
 
 /// <summary>One entry of the supplier filter: no id means every supplier.</summary>

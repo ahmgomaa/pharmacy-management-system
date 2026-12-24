@@ -1905,23 +1905,19 @@ public static class ScreenshotHarness
                     ?? throw new InvalidOperationException(
                         "12b-purchase-order-raised: this terminal has no supplier, so an order has nobody to go to.");
 
-                // The screen's product search asks the server and this run has none, so the catalogue comes
-                // from the terminal's tables - the same tables the order is written into.
-                var orderCatalogue = new Pharmacy.Desktop.Core.Data.CatalogueGateway(
-                    () => new Pharmacy.Infrastructure.Persistence.EfCatalogueRepository(
-                        AppHost.Database.CreateContext()), AppHost.Session);
-                var orderProducts = await orderCatalogue.SearchProductsAsync(null, 5, CancellationToken.None);
-                if (orderProducts is not { Count: > 0 })
+                // The screen's own product search, answered from the terminal's catalogue. The frame takes the
+                // path a buyer takes - type a term, pick a result, add it to the order - instead of stepping
+                // around the search with the gateway, which is what it did while the search still needed a server.
+                raised.ProductSearchText = "SEED-1";
+                await raised.SearchProductsAsync();
+                if (raised.ProductResults.Count == 0)
                 {
                     throw new InvalidOperationException(
-                        "12b-purchase-order-raised: the catalogue answered nothing, so there is nothing to order.");
+                        "12b-purchase-order-raised: the screen's product search found nothing for SEED-1 in the "
+                        + "terminal's own catalogue: " + (raised.StatusMessage ?? "no reason given"));
                 }
 
-                var orderedProduct = orderProducts[0];
-                raised.AddProduct(new Pharmacy.Desktop.Core.Infrastructure.MedicineDto(orderedProduct.Id,
-                    orderedProduct.Sku, orderedProduct.NameAr, orderedProduct.NameEn, orderedProduct.GenericName,
-                    orderedProduct.DosageForm, null, orderedProduct.UnitsPerPack, orderedProduct.SellingPrice,
-                    orderedProduct.RequiresRx, orderedProduct.ControlSchedule ?? string.Empty, orderedProduct.IsActive));
+                raised.AddProduct(raised.ProductResults[0]);
                 raised.NewOrderLines[0].Quantity = 12m;
                 raised.NewOrderLines[0].UnitCost = 5m;
 

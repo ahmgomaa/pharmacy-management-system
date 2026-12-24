@@ -162,7 +162,10 @@ public static class ModuleRegistry
         navigation.Register(new ScreenDefinition("purchases.orders", "menu.purchases",
             () => new OrdersView
             {
-                DataContext = new OrdersViewModel(PurchasingGatewayFactory.Create(AppHost.Sessions, AppHost.Config.ApiBaseUrl, () => AppHost.Database.CreateContext(), AppHost.Session.BranchId), apiClient, loc)
+                DataContext = new OrdersViewModel(PurchasingGatewayFactory.Create(AppHost.Sessions, AppHost.Config.ApiBaseUrl, () => AppHost.Database.CreateContext(), AppHost.Session.BranchId), apiClient, loc,
+                    new Pharmacy.Desktop.Core.Data.CatalogueGateway(
+                        () => new Pharmacy.Infrastructure.Persistence.EfCatalogueRepository(AppHost.Database.CreateContext()),
+                        AppHost.Session))
             }));
         navigation.Register(new ScreenDefinition("purchases.supplierPayments", "menu.supplierPayments",
             () => new SupplierPaymentsView
@@ -182,7 +185,10 @@ public static class ModuleRegistry
                     PurchasingGatewayFactory.Create(AppHost.Sessions, AppHost.Config.ApiBaseUrl,
                         () => AppHost.Database.CreateContext(), AppHost.Session.BranchId),
                     apiClient,
-                    loc) { OpenOnReorder = true }
+                    loc,
+                    new Pharmacy.Desktop.Core.Data.CatalogueGateway(
+                        () => new Pharmacy.Infrastructure.Persistence.EfCatalogueRepository(AppHost.Database.CreateContext()),
+                        AppHost.Session)) { OpenOnReorder = true }
             }));
         navigation.Register(new ScreenDefinition("inventory.consumption", "menu.shortageRates",
             () => new ConsumptionRatesView { DataContext = new ConsumptionRatesViewModel(apiClient, loc, CatalogueGateway()) }));
