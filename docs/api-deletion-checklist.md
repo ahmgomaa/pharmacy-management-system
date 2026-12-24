@@ -34,7 +34,8 @@ two facts to re-read before trusting them are the attribute counts and the in-pr
 | `prescriptions.validate` | 2 | PrescriptionsController (2) | **none** | **none** |
 | `settings.manage` | 2 | BackupController, SettingsController | **none** | **none** |
 | `users.manage` | 2 | RolesController, UsersController | **none** | **none** |
-| `audit.view` | 1 | AuditLogsController | **none, and no screen asks for it**: the desktop has no audit read at all, so there is nothing in process to guard | **none** |
+| `owner.view_summary` | 1 | OwnerController | **none, and no screen asks for it**: the desktop has no owner-summary read, so the permission gates an endpoint the program never calls | **none** |
+| `audit.view` | 1 | AuditLogsController | **none** | **none** |
 | `clinical.view_controlled` | 1 | PrescriptionsController | **none** | **none** |
 | `inventory.approve_adjustment` | 1 | StockCountsController | EfStockCountWriteRepository.ApproveAsync asks the roles table (InProcessPermissions), on top of StockCountRules.MayApprove's four-eyes rule in the screen | StockCountApprovalPermissionTests, StockCountWriteRepositoryTests: a cashier cannot approve |
 | `purchases.receive` | 1 | GoodsReceiptsController | EfReceivingWriteRepository.PostAsync asks the roles table (InProcessPermissions) | ReceivingWriteRepositoryTests: a pharmacist cannot book a delivery |
