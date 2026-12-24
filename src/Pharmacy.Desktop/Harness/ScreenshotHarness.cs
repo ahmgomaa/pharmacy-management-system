@@ -3804,11 +3804,13 @@ public static class ScreenshotHarness
                         await adminView.TestConnectionAsync();
                         var connection = adminView.ConnectionResult;
                         if (string.IsNullOrEmpty(connection)
-                            || !connection.Contains(localDatabase, StringComparison.OrdinalIgnoreCase))
+                            || !connection.Contains(localDatabase, StringComparison.OrdinalIgnoreCase)
+                            || connection.Contains('/'))
                         {
                             throw new InvalidOperationException(
                                 "20-admin-connection: the connection test did not name the local database it "
-                                + "checked (" + localDatabase + "); it said: " + (connection ?? "(nothing)"));
+                                + "checked (" + localDatabase + "), or named it with a masked address; it said: "
+                                + (connection ?? "(nothing)"));
                         }
                     }
 

@@ -189,7 +189,7 @@ public sealed class AdminGateway(IApiClient apiClient, Func<PmsDbContext>? conte
             // One string rather than three columns: the answer is read the same way every other one-value
             // query in the program is, and a probe that cannot be read fails here instead of at the screen.
             var line = await database.Database.SqlQuery<string>($"""
-                SELECT current_database() || '|' || coalesce(inet_server_addr()::text, 'local socket')
+                SELECT current_database() || '|' || coalesce(host(inet_server_addr()), 'local socket')
                        || '|' || coalesce(inet_server_port(), 0)::text AS "Value"
                 """).SingleAsync(cancellationToken);
 

@@ -33,6 +33,9 @@ public sealed class AdminConnectionProbeTests(ApiFactory factory) : IClassFixtur
         Assert.True(probe.Answered, probe.Error);
         Assert.Equal(database, probe.Database);
         Assert.False(string.IsNullOrWhiteSpace(probe.Host));
+        // host() rather than the address's own text: inet_server_addr() prints "127.0.0.1/32", and a netmask in
+        // the middle of an address is not something the screen can put in front of a pharmacist.
+        Assert.DoesNotContain("/", probe.Host);
     }
 
     [Fact]
