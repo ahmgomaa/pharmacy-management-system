@@ -3281,9 +3281,18 @@ public static class ScreenshotHarness
                 }
 
                 var horizon = expiry.Horizons[0];
-                var row = horizon.SelectedRow ?? horizon.Rows.FirstOrDefault()
-                          ?? throw new InvalidOperationException(
-                              "15b-expiry-quarantined: no batch inside the thirty-day horizon to quarantine.");
+                var row = horizon.SelectedRow ?? horizon.Rows.FirstOrDefault();
+                if (row is null)
+                {
+                    // Say what the screen was looking at, not just that it was empty: the branch the session
+                    // carries, the rows each window holds, and whatever the screen wrote under them. An empty
+                    // horizon is a fact about the database, and the next person needs it in the log.
+                    throw new InvalidOperationException(
+                        "15b-expiry-quarantined: no batch inside the thirty-day horizon to quarantine. "
+                        + "Session branch " + (AppHost.Session.BranchId?.ToString() ?? "(none)")
+                        + ", windows " + string.Join("/", expiry.Horizons.Select(h => h.Rows.Count.ToString()))
+                        + ", screen says: " + (expiry.StatusMessage ?? "(nothing)"));
+                }
 
                 var batchNumber = row.BatchNumber;
                 expiry.Reason = "Boxes crushed in the back";
