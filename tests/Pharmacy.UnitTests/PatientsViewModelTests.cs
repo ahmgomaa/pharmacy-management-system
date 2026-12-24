@@ -21,7 +21,9 @@ public sealed class PatientsViewModelTests
     {
         var loc = new Loc();
         loc.SetLanguage(arabic);
-        return new ControlledReportViewModel(client ?? new DemoApiClient(), loc);
+        var api = client ?? new DemoApiClient();
+        return new ControlledReportViewModel(api, loc,
+            new Pharmacy.Desktop.Core.Data.PrescriptionGateway(() => new DemoPrescriptionStore((DemoApiClient)api)));
     }
 
     [Fact]

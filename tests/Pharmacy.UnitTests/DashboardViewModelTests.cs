@@ -13,7 +13,9 @@ public sealed class DashboardViewModelTests
     {
         var loc = new Loc();
         loc.SetLanguage(false);
-        return new DashboardViewModel(new DemoApiClient(), loc, () => today);
+        var api = new DemoApiClient();
+        return new DashboardViewModel(api, loc, () => today,
+            new Pharmacy.Desktop.Core.Data.ReportsGateway(() => new DemoReportsStore(api)));
     }
 
     [Fact]
