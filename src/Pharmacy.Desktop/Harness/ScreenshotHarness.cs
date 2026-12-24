@@ -21,6 +21,7 @@ using Pharmacy.Desktop.Core.Modules.Receivables;
 using Pharmacy.Desktop.Core.Modules.Dashboard;
 using Pharmacy.Desktop.Core.Modules.DayClose;
 using Pharmacy.Desktop.Core.Modules.Expenses;
+using Pharmacy.Desktop.Core.Modules.Operations;
 using Pharmacy.Desktop.Core.Modules.Patients;
 using Pharmacy.Desktop.Core.Modules.Prescriptions;
 using Pharmacy.Desktop.Core.Modules.Products;
@@ -3607,6 +3608,35 @@ public static class ScreenshotHarness
             }
         });
         adminShell.Dispose();
+
+        // The audit trail, read-only, drawn from the rows this capture's own writes have just recorded: the day's
+        // sales, the receiving, the dispense. The frame fails by name when the trail is empty, because a picture
+        // of an empty list looks like a working screen and proves nothing.
+        var auditNavigation = new NavigationService();
+        ModuleRegistry.Register(auditNavigation, apiClient, loc);
+        var auditShell = new ShellViewModel(AppConfig.FromEnvironment(), session, auditNavigation, loc,
+            new DemoApiClient());
+        var auditWindow = new ShellWindow { DataContext = auditShell };
+
+        await RenderAsync(auditWindow, 1280, 760, Path.Combine(directory, "60-audit-log-en.png"), async () =>
+        {
+            auditNavigation.Select("system.audit");
+            if (auditNavigation.CurrentContent is AuditLogView { DataContext: AuditLogViewModel audit })
+            {
+                audit.FromText = Pharmacy.Domain.Rules.CairoTime.Today.AddDays(-1)
+                    .ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+                audit.ToText = Pharmacy.Domain.Rules.CairoTime.Today
+                    .ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+                await audit.LoadAsync();
+                if (audit.Rows.Count == 0)
+                {
+                    throw new InvalidOperationException(
+                        "The audit log is empty for the day this capture has been writing to, so the frame "
+                        + "proves nothing: " + (audit.StatusMessage ?? "no reason given"));
+                }
+            }
+        });
+        auditShell.Dispose();
 
         foreach (var (index, name) in new[] { (4, "18-admin-printers-en.png"), (5, "19-admin-updates-en.png") })
         {
