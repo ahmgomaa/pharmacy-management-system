@@ -478,29 +478,49 @@ public static class ScreenshotHarness
                     throw new InvalidOperationException("The import screen did not open from its menu item.");
                 }
 
+                // The file is named in the log and in every message: this is the only picture of the screen
+                // that can create hundreds of items, so a red run has to say which file it imported and what
+                // the screen made of it instead of leaving the cause in a workflow variable.
+                Console.WriteLine("import frame: file " + importFile);
+
                 import.SetFile(importFile);
                 await import.PreviewAsync();
                 if (import.HasStatus)
                 {
-                    throw new InvalidOperationException("The import preview refused the file: " + import.StatusMessage);
+                    throw new InvalidOperationException(
+                        "The import preview refused " + importFile + ": " + import.StatusMessage);
                 }
 
-                if (import.Rows.Count == 0)
+                if (import.TotalRows == 0 || import.Rows.Count == 0)
                 {
-                    throw new InvalidOperationException("The import preview listed no rows.");
+                    throw new InvalidOperationException(
+                        "The import preview of " + importFile + " listed no rows, so nothing could be imported.");
                 }
+
+                Console.WriteLine("import frame: previewed " + import.TotalRows + " row(s) of " + importFile
+                    + ", " + import.Counts.Add + " to add");
 
                 await import.ImportAsync();
+                if (import.HasStatus)
+                {
+                    throw new InvalidOperationException(
+                        "The import of " + importFile + " was refused: " + import.StatusMessage);
+                }
+
                 if (import.Failed > 0)
                 {
                     throw new InvalidOperationException(
-                        "The import screen failed " + import.Failed + " row(s): " + string.Join(" | ", import.Failures));
+                        "The import screen failed " + import.Failed + " row(s) of " + importFile + ": "
+                        + string.Join(" | ", import.Failures));
                 }
 
                 if (import.Added <= 0)
                 {
-                    throw new InvalidOperationException("The import screen added no items, so the screen cannot write.");
+                    throw new InvalidOperationException(
+                        "The import screen added no items from " + importFile + ", so the screen cannot write.");
                 }
+
+                Console.WriteLine("import frame: added " + import.Added + " item(s) from " + importFile);
             });
 
             importShellViewModel.Dispose();
