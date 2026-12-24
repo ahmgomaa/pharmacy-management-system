@@ -70,7 +70,7 @@ public sealed class PrescriptionValidationTests
             DateOnly.FromDateTime(DateTime.Today).AddDays(20), (product, 10m));
 
         var session = new SessionContext { BranchId = branchId };
-        var gateway = new PrescriptionGateway(new ServerMustNotBeCalled(), NewContext, session);
+        var gateway = new PrescriptionGateway(NewContext, session);
 
         var fits = await gateway.ValidateAsync(prescription,
             [new PrescriptionCartLineInput(product, 6m)], CancellationToken.None);
@@ -96,7 +96,7 @@ public sealed class PrescriptionValidationTests
             DateOnly.FromDateTime(DateTime.Today).AddDays(20), (prescribed, 10m));
 
         var session = new SessionContext { BranchId = branchId };
-        var gateway = new PrescriptionGateway(new ServerMustNotBeCalled(), NewContext, session);
+        var gateway = new PrescriptionGateway(NewContext, session);
 
         var refused = await gateway.ValidateAsync(prescription,
             [new PrescriptionCartLineInput(other, 1m)], CancellationToken.None);
@@ -115,7 +115,7 @@ public sealed class PrescriptionValidationTests
         var prescription = await PrescriptionAsync(db, branchId, "PENDING", yesterday, (product, 10m));
 
         var session = new SessionContext { BranchId = branchId };
-        var gateway = new PrescriptionGateway(new ServerMustNotBeCalled(), NewContext, session);
+        var gateway = new PrescriptionGateway(NewContext, session);
 
         var refused = await gateway.ValidateAsync(prescription,
             [new PrescriptionCartLineInput(product, 1m)], CancellationToken.None);
@@ -135,7 +135,7 @@ public sealed class PrescriptionValidationTests
 
         // The session is on a branch that is not this one, so the prescription is not the till's to dispense.
         var session = new SessionContext { BranchId = Guid.NewGuid() };
-        var gateway = new PrescriptionGateway(new ServerMustNotBeCalled(), NewContext, session);
+        var gateway = new PrescriptionGateway(NewContext, session);
 
         var refused = await gateway.ValidateAsync(prescription,
             [new PrescriptionCartLineInput(product, 1m)], CancellationToken.None);
@@ -182,7 +182,7 @@ public sealed class PrescriptionValidationTests
             DateOnly.FromDateTime(DateTime.Today).AddDays(20), (product, 10m));
 
         var session = new SessionContext { BranchId = branchId, UserId = userId };
-        var gateway = new PrescriptionGateway(new ServerMustNotBeCalled(), NewContext, session);
+        var gateway = new PrescriptionGateway(NewContext, session);
 
         var dispensed = await gateway.DispenseAsync(prescription, sale.SaleId, CancellationToken.None);
         Assert.True(dispensed.IsSuccess, dispensed.Error?.Message);
@@ -244,7 +244,7 @@ public sealed class PrescriptionValidationTests
         var server = new ServerMustNotBeCalled();
         var screen = new Pharmacy.Desktop.Core.Modules.Prescriptions.PrescriptionsViewModel(
             server, Pharmacy.Desktop.Core.Localization.Loc.Instance,
-            new PrescriptionGateway(server, NewContext, session), null,
+            new PrescriptionGateway(NewContext, session), null,
             new SaleGateway(() => new EfSaleRepository(NewContext()), session));
 
         await screen.LoadAsync();
