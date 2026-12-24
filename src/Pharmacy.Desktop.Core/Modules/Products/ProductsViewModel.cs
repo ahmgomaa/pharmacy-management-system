@@ -291,6 +291,12 @@ public sealed class ProductsViewModel : ObservableObject
                     StatusMessage = refusal;
                     return [];
                 }
+
+                if (catalogue.Failure is { } failure)
+                {
+                    StatusMessage = _loc["label.failed"] + " " + failure;
+                    return [];
+                }
             }
 
             var result = await _apiClient.GetLabelProductsAsync(ids, CancellationToken.None);

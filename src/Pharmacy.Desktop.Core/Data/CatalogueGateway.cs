@@ -18,6 +18,12 @@ public sealed class CatalogueGateway(Func<ICatalogueRepository>? repositoryFacto
     public string? Refusal { get; private set; }
 
     /// <summary>
+    /// Why the terminal could not answer a read it was asked for, when it could not. A refusal is a decision
+    /// and this is a failure, and the screen has to be able to tell a pharmacist which one it met.
+    /// </summary>
+    public string? Failure { get; private set; }
+
+    /// <summary>
     /// The refusal a user without customers.view gets on the credit side of the customer card - the receivables
     /// list and a customer's statement. The till's customer lookup is deliberately not behind it: a cashier has
     /// to find the person in front of them to take their money.
@@ -398,14 +404,16 @@ public sealed class CatalogueGateway(Func<ICatalogueRepository>? repositoryFacto
         {
             var labels = await repositoryFactory().GetLabelsAsync(productIds, cancellationToken);
             Refusal = null;
+            Failure = null;
             return labels
                 .Select(label => new Pharmacy.Desktop.Core.Infrastructure.LabelProductDto(label.ProductId,
                     label.Sku, label.NameEn, label.NameAr, label.SellingPrice, label.Barcode, label.BarcodeType,
                     label.IsNew, label.InternalCode))
                 .ToList();
         }
-        catch (Exception)
+        catch (Exception exception)
         {
+            Failure = exception.GetBaseException().Message;
             return null;
         }
     }

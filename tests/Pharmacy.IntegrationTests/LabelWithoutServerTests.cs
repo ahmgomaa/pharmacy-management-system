@@ -77,7 +77,8 @@ public sealed class LabelWithoutServerTests(ApiFactory factory) : IClassFixture<
                 new SessionContext { UserId = user }, NewContext);
 
             var first = await gateway.GetLabelProductsAsync([item], CancellationToken.None);
-            Assert.NotNull(first);
+            Assert.True(first is not null, gateway.Failure ?? gateway.Refusal);
+            Assert.NotNull(first); // the gateway's Failure says why when this fails
             var label = Assert.Single(first!);
             Assert.Equal(13, label.InternalCode.Length);
             Assert.True(Pharmacy.Domain.Rules.InternalBarcode.IsEan13(label.InternalCode));
