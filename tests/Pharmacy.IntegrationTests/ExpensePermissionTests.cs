@@ -63,11 +63,16 @@ public sealed class ExpensePermissionTests
         }
         finally
         {
-            await db.Database.ExecuteSqlRawAsync("DELETE FROM expenses WHERE description = {0}", description);
-            // The booked expense writes its own audit line against this account, so the account cannot be
-            // removed until the line is: the schema's foreign key says so, and a test that leaves it behind
-            // fails the next run rather than this one.
+            // A booked expense writes its journal entry and its audit line against the account that booked it,
+            // and the schema's foreign keys will not let that account go while they exist: the lines first, then
+            // the entry, then the audit line, then the expense itself.
+            await db.Database.ExecuteSqlRawAsync("""
+                DELETE FROM journal_lines WHERE journal_entry_id IN (
+                    SELECT id FROM journal_entries WHERE posted_by = {0})
+                """, userId);
+            await db.Database.ExecuteSqlRawAsync("DELETE FROM journal_entries WHERE posted_by = {0}", userId);
             await db.Database.ExecuteSqlRawAsync("DELETE FROM audit_logs WHERE user_id = {0}", userId);
+            await db.Database.ExecuteSqlRawAsync("DELETE FROM expenses WHERE description = {0}", description);
             await db.Database.ExecuteSqlRawAsync("DELETE FROM expense_categories WHERE id = {0}", categoryId);
             await CleanUpAsync(userId);
         }
