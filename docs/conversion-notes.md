@@ -13,7 +13,12 @@ frames said nothing about whether that path worked.
 
 That is why the fallbacks are being removed one gateway at a time, each with a sentence the screen shows instead -
 what it tried, which database, and what to do - and a test that holds the sentence rather than the absence of a
-call. The till is done; receiving, the sales return, the stock count, then the read-only screens follow.
+call. The till, receiving and the sales return are done; the stock count comes next, then the read-only screens.
+
+The sales return was the screen where the dead fallback hurt most: the lookup that finds the sale behind a receipt
+was a server call, so on an installed machine the pharmacist typed the number in front of the customer and got
+nothing. It reads the terminal's own `sales`, `sale_items` and `sale_payments` now, through the same repository that
+takes the return.
 
 ## The fallback probe is temporary
 

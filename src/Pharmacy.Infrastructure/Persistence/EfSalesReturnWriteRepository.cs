@@ -27,6 +27,46 @@ public sealed class EfSalesReturnWriteRepository(PmsDbContext db) : ISalesReturn
     private static readonly string[] DrawerRefundMethods = ["CASH", "CREDIT"];
     private static readonly string[] ElectronicRefundMethods = ["INSTAPAY", "WALLET"];
 
+    public async Task<SalesReturnSale?> FindSaleAsync(Guid branchId, string receipt,
+        CancellationToken cancellationToken = default)
+    {
+        var sale = await db.Database.SqlQuery<SaleRow>($"""
+            SELECT s.id AS "Id", s.invoice_number AS "InvoiceNumber", s.sale_date AS "SaleDate",
+                   s.total_amount AS "TotalAmount", s.payment_status AS "PaymentStatus", s.status AS "Status"
+            FROM sales s
+            WHERE s.branch_id = {branchId} AND s.invoice_number = {receipt.Trim()}
+            ORDER BY s.sale_date DESC
+            LIMIT 1
+            """).FirstOrDefaultAsync(cancellationToken);
+
+        if (sale is null)
+        {
+            return null;
+        }
+
+        var lines = await db.Database.SqlQuery<SalesReturnSaleLine>($"""
+            SELECT si.id AS "Id", si.medicine_id AS "ProductId", m.name_ar AS "NameAr", m.name_en AS "NameEn",
+                   si.quantity AS "Units", si.unit_price AS "UnitPrice", si.tax_amount AS "TaxAmount",
+                   si.line_total AS "LineTotal"
+            FROM sale_items si
+            JOIN medicines m ON m.id = si.medicine_id
+            WHERE si.sale_id = {sale.Id}
+            ORDER BY m.name_en
+            """).ToListAsync(cancellationToken);
+
+        var tenders = await db.Database.SqlQuery<string>($"""
+            SELECT payment_method AS "Value" FROM sale_payments
+            WHERE sale_id = {sale.Id}
+            ORDER BY amount DESC
+            """).ToListAsync(cancellationToken);
+
+        return new SalesReturnSale(sale.Id, sale.InvoiceNumber, sale.SaleDate, sale.TotalAmount, sale.PaymentStatus,
+            sale.Status, lines, tenders);
+    }
+
+    private sealed record SaleRow(Guid Id, string InvoiceNumber, DateTimeOffset SaleDate, decimal TotalAmount,
+        string PaymentStatus, string Status);
+
     public async Task<SalesReturnWriteResult> CreateAsync(SalesReturnWriteRequest request,
         CancellationToken cancellationToken = default)
     {

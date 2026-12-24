@@ -34,9 +34,9 @@ public static class ModuleRegistry
 {
     public static void Register(NavigationService navigation, IApiClient apiClient, Loc loc)
     {
-        // The shift and cash screens read and write the drawer in process; the server stays only as the
-        // fallback while the rest of the screens move over.
-        Pharmacy.Desktop.Core.Data.SalesReturnGateway SalesReturnGateway() => new(apiClient,
+        // The return screen reads and writes the terminal's own tables: the return, the list of them, and the
+        // sale a receipt number names. There is no server behind it any more.
+        Pharmacy.Desktop.Core.Data.SalesReturnGateway SalesReturnGateway() => new(
             () => new Pharmacy.Infrastructure.Persistence.EfSalesReturnWriteRepository(AppHost.Database.CreateContext()),
             AppHost.Session,
             () => AppHost.Database.CreateContext());

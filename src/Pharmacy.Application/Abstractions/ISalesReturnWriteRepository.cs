@@ -13,7 +13,20 @@ public interface ISalesReturnWriteRepository
     Task<bool> CanReadAsync(CancellationToken cancellationToken = default);
 
     Task<SalesReturnWriteResult> CreateAsync(SalesReturnWriteRequest request, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// The sale a receipt number names at this branch, with its lines and how it was paid - what the return
+    /// screen shows before anything is returned. Null when no sale carries that number.
+    /// </summary>
+    Task<SalesReturnSale?> FindSaleAsync(Guid branchId, string receipt, CancellationToken cancellationToken = default);
 }
+
+/// <summary>One sale as the return screen needs it: the header, its lines and the tenders behind it.</summary>
+public sealed record SalesReturnSale(Guid Id, string InvoiceNumber, DateTimeOffset SaleDate, decimal TotalAmount,
+    string PaymentStatus, string Status, IReadOnlyList<SalesReturnSaleLine> Lines, IReadOnlyList<string> Tenders);
+
+public sealed record SalesReturnSaleLine(Guid Id, Guid ProductId, string NameAr, string NameEn, decimal Units,
+    decimal UnitPrice, decimal TaxAmount, decimal LineTotal);
 
 public sealed record SalesReturnWriteRequest(Guid BranchId, Guid UserId, Guid SaleId, string Reason,
     string RefundMethod, IReadOnlyList<SalesReturnWriteLine> Lines, DateOnly? ReturnDate = null,

@@ -22,7 +22,7 @@ public sealed class ReturnViewModel : ObservableObject
     public ReturnViewModel(IApiClient apiClient, Loc loc, SalesReturnGateway? gateway = null)
     {
         _apiClient = apiClient;
-        _gateway = gateway ?? new SalesReturnGateway(apiClient, null, new SessionContext());
+        _gateway = gateway ?? new SalesReturnGateway(null, new SessionContext());
         _loc = loc;
 
         Lines = new ObservableCollection<ReturnLineItem>();
