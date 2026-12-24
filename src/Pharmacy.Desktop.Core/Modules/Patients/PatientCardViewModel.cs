@@ -378,10 +378,27 @@ public sealed class PatientCardViewModel : ObservableObject
             return;
         }
 
-        var result = await _apiClient.SavePatientNoteAsync(_patient.Key, Note, CancellationToken.None);
-        if (!result.IsSuccess)
+        ApiErrorBody? failure = null;
+        if (_patients is { } patients)
         {
-            SetError(DescribeError(result.Error));
+            var saved = await patients.SaveNoteAsync(_patient.Key, Note, CancellationToken.None);
+            if (!saved.IsSuccess)
+            {
+                failure = saved.Error;
+            }
+        }
+        else
+        {
+            var saved = await _apiClient.SavePatientNoteAsync(_patient.Key, Note, CancellationToken.None);
+            if (!saved.IsSuccess)
+            {
+                failure = saved.Error;
+            }
+        }
+
+        if (failure is not null)
+        {
+            SetError(DescribeError(failure));
             return;
         }
 

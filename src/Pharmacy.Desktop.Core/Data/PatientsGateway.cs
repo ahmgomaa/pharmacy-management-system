@@ -89,6 +89,85 @@ public sealed class PatientsGateway(IApiClient apiClient, Func<PmsDbContext>? co
     }
 
     /// <summary>
+    /// The note the pharmacy keeps by hand against a patient. The server's endpoint carried prescriptions.manage
+    /// and refused a note longer than 2000 characters; both rules live here now, because in process nothing else
+    /// carries them. A patient the card cannot find is refused rather than given a note nobody will read.
+    /// </summary>
+    public async Task<ApiResult<string>> SaveNoteAsync(string key, string? note, CancellationToken cancellationToken)
+    {
+        if (contextFactory is null)
+        {
+            UnavailableReason = "No database connection on this terminal.";
+            return ApiResult<string>.Fail(new ApiErrorBody("NO_DATABASE", UnavailableReason, null), 503);
+        }
+
+        if (session.BranchId is not { } branchId)
+        {
+            return ApiResult<string>.Fail(
+                new ApiErrorBody("NOT_ALLOWED", "A branch is required.", null), 401);
+        }
+
+        if (session.UserId is not { } userId)
+        {
+            return ApiResult<string>.Fail(
+                new ApiErrorBody("NOT_ALLOWED", "A signed-in user is required.", null), 401);
+        }
+
+        if (note is { Length: > 2000 })
+        {
+            return ApiResult<string>.Fail(
+                new ApiErrorBody("INVALID_REQUEST", "The note is at most 2000 characters.", null), 400);
+        }
+
+        try
+        {
+            await using var database = contextFactory();
+
+            if (!await InProcessPermissions.HasAsync(database, userId, "prescriptions.manage", cancellationToken))
+            {
+                return ApiResult<string>.Fail(
+                    new ApiErrorBody("NOT_ALLOWED", "This needs the prescriptions.manage permission.", null), 403);
+            }
+
+            // The name is read here rather than through the card: the card is prescriptions.view's, and a
+            // pharmacist allowed to write the note need not hold the card's read. The server resolved the name
+            // the same way, from the key alone.
+            var name = await database.Database.SqlQuery<string?>($"""
+                SELECT coalesce(
+                    (SELECT c.full_name FROM customers c WHERE 'customer:' || c.id::text = {key}),
+                    (SELECT min(p.patient_name) FROM prescriptions p
+                     WHERE p.branch_id = {branchId}
+                       AND 'name:' || lower(trim(p.patient_name)) = {key})) AS "Value"
+                """).FirstOrDefaultAsync(cancellationToken);
+
+            if (string.IsNullOrWhiteSpace(name))
+            {
+                return ApiResult<string>.Fail(
+                    new ApiErrorBody("NOT_FOUND", "No patient matches this card.", null), 404);
+            }
+            await database.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO patient_notes (patient_key, patient_name, note, updated_by)
+                VALUES ({key}, {name}, {note}, {userId})
+                ON CONFLICT (patient_key) DO UPDATE
+                SET note = EXCLUDED.note,
+                    patient_name = EXCLUDED.patient_name,
+                    row_version = patient_notes.row_version + 1,
+                    updated_by = EXCLUDED.updated_by,
+                    updated_at = NOW()
+                """, cancellationToken);
+
+            UnavailableReason = null;
+            return ApiResult<string>.Ok(note ?? string.Empty, 200);
+        }
+        catch (Exception exception)
+        {
+            UnavailableReason = exception.GetBaseException().Message;
+            return ApiResult<string>.Fail(
+                new ApiErrorBody("NOT_SAVED", "The note was not saved: " + UnavailableReason, null), 500);
+        }
+    }
+
+    /// <summary>
     /// One patient's card: their details, the prescriptions written for them, what was dispensed against those
     /// prescriptions, and the controlled register entries. The same four reads the API makes, from the same
     /// tables, so a card cannot say one thing on this machine and another over HTTP.
