@@ -37,7 +37,9 @@ public sealed class PrescriptionPermissionTests(ApiFactory factory) : IClassFixt
         await PermissionGrants.GrantAsync(db, nurse, "prescriptions.manage");
         var written = await Gateway(seed, nurse).CreateAsync(Write(await ProductOfBatchAsync(db, seed.BatchId)), CancellationToken.None);
 
-        Assert.True(written.IsSuccess, written.Error?.Message);
+        // The message carries the database's own words when the write is refused before it commits, so a red
+        // here says what went wrong rather than that the outcome is unknown.
+        Assert.True(written.IsSuccess, written.Error?.Code + ": " + written.Error?.Message);
     }
 
     [Fact]
@@ -48,7 +50,7 @@ public sealed class PrescriptionPermissionTests(ApiFactory factory) : IClassFixt
         var pharmacist = await NewUserAsync(db);
         await PermissionGrants.GrantAsync(db, pharmacist, "prescriptions.manage");
         var entered = await Gateway(seed, pharmacist).CreateAsync(Write(await ProductOfBatchAsync(db, seed.BatchId)), CancellationToken.None);
-        Assert.True(entered.IsSuccess, entered.Error?.Message);
+        Assert.True(entered.IsSuccess, entered.Error?.Code + ": " + entered.Error?.Message);
         var prescriptionId = entered.Value!.Header.Id;
 
         // The sale the dispense is recorded against.
