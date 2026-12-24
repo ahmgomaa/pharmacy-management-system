@@ -67,7 +67,7 @@ public sealed class ReturnScreenTests
             """);
 
         var session = new SessionContext { UserId = userId, BranchId = branchId };
-        var gateway = new SalesReturnGateway(new DemoApiClient(), null, session, NewContext);
+        var gateway = new SalesReturnGateway(null, session, NewContext);
 
         var list = await gateway.ListAsync(today.AddDays(-1), today.AddDays(1), null, CancellationToken.None);
         Assert.True(list.IsSuccess, list.Error?.Message);
@@ -136,7 +136,7 @@ public sealed class ReturnScreenTests
 
         // No server is configured here: the gateway is given the database and nothing else that could answer.
         var session = new SessionContext { UserId = userId, BranchId = branchId };
-        var gateway = new SalesReturnGateway(new ServerMustNotBeCalled(), null, session, NewContext);
+        var gateway = new SalesReturnGateway(null, session, NewContext);
         var loc = new Loc();
         loc.SetLanguage(false);
         var screen = new ReturnViewModel(new ServerMustNotBeCalled(), loc, gateway);
@@ -160,7 +160,7 @@ public sealed class ReturnScreenTests
         var branchId = await BranchIdAsync(db);
         var userId = await AdminIdAsync(db);
         var session = new SessionContext { UserId = userId, BranchId = branchId };
-        var gateway = new SalesReturnGateway(new ServerMustNotBeCalled(), null, session, NewContext);
+        var gateway = new SalesReturnGateway(null, session, NewContext);
         var loc = new Loc();
         loc.SetLanguage(false);
         var screen = new ReturnViewModel(new ServerMustNotBeCalled(), loc, gateway);

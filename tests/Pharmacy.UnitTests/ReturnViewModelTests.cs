@@ -1,3 +1,5 @@
+using Pharmacy.Application.Abstractions;
+using Pharmacy.Desktop.Core.Data;
 using Pharmacy.Desktop.Core.Infrastructure;
 using Pharmacy.Desktop.Core.Localization;
 using Pharmacy.Desktop.Core.Modules.Returns;
@@ -10,7 +12,51 @@ public sealed class ReturnViewModelTests
     {
         var loc = new Loc();
         loc.SetLanguage(arabic);
-        return new ReturnViewModel(new DemoApiClient(), loc);
+        var demo = new DemoApiClient();
+        var gateway = new SalesReturnGateway(() => new DemoReturnRepository(demo),
+            new SessionContext { BranchId = Guid.NewGuid(), UserId = Guid.NewGuid() });
+        return new ReturnViewModel(demo, loc, gateway);
+    }
+
+    /// <summary>
+    /// The demo sale behind the screen, served the way the real repository serves it: the receipt has to name a
+    /// sale or the answer is null, and a line the sale does not carry is a mistake, not an empty answer.
+    /// </summary>
+    private sealed class DemoReturnRepository(DemoApiClient demo) : ISalesReturnWriteRepository
+    {
+        public Task<bool> CanReadAsync(CancellationToken cancellationToken = default) => Task.FromResult(true);
+
+        public async Task<SalesReturnSale?> FindSaleAsync(Guid branchId, string receipt,
+            CancellationToken cancellationToken = default)
+        {
+            var sale = (await demo.GetSaleAsync(Guid.Empty, cancellationToken)).Value!;
+            if (!string.Equals(sale.InvoiceNumber, receipt.Trim(), StringComparison.OrdinalIgnoreCase))
+            {
+                return null;
+            }
+
+            return new SalesReturnSale(sale.Id, sale.InvoiceNumber, sale.SaleDate, sale.TotalAmount,
+                sale.PaymentStatus, sale.Status,
+                sale.Lines.Select(line => new SalesReturnSaleLine(line.Id, line.ProductId, line.NameAr, line.NameEn,
+                    line.Units, line.UnitPrice, line.TaxAmount, line.LineTotal)).ToList(),
+                ["CASH"]);
+        }
+
+        public async Task<SalesReturnWriteResult> CreateAsync(SalesReturnWriteRequest request,
+            CancellationToken cancellationToken = default)
+        {
+            var sale = (await demo.GetSaleAsync(request.SaleId, cancellationToken)).Value!;
+            var lines = request.Lines.Select(line =>
+            {
+                var sold = sale.Lines.SingleOrDefault(item => item.Id == line.SaleLineId)
+                    ?? throw new InvalidOperationException("The sale does not carry line " + line.SaleLineId + ".");
+                var refund = Math.Round(sold.UnitPrice * line.Quantity, 2, MidpointRounding.AwayFromZero);
+                return new SalesReturnLineResult(line.SaleLineId, line.Quantity, refund, line.Restockable);
+            }).ToList();
+
+            return new SalesReturnWriteResult(true, Guid.NewGuid(), "RET-0001", request.SaleId, sale.InvoiceNumber,
+                lines.Sum(line => line.Refund), request.RefundMethod, "POSTED", lines);
+        }
     }
 
     [Fact]
@@ -21,7 +67,7 @@ public sealed class ReturnViewModelTests
 
         await viewModel.FindAsync();
 
-        Assert.True(viewModel.HasSale);
+        Assert.True(viewModel.HasSale, viewModel.StatusMessage);
         Assert.Equal(2, viewModel.Lines.Count);
         Assert.Equal(0m, viewModel.RefundTotal);
         Assert.Contains("INV-2026-000001", viewModel.SaleSummary);
