@@ -167,6 +167,35 @@ public sealed class AdminGateway(IApiClient apiClient, Func<PmsDbContext>? conte
         }
     }
 
+    /// <summary>
+    /// Asks the terminal's own database what it is, so the connection test can name the database it checked
+    /// instead of asking a server whether it is awake. A database that cannot be reached is reported as an
+    /// answer of "no", not as an exception: the screen has to say that the local database did not answer.
+    /// </summary>
+    public async Task<LocalDatabaseProbe> ProbeDatabaseAsync(CancellationToken cancellationToken)
+    {
+        if (contextFactory is null)
+        {
+            return new LocalDatabaseProbe { Answered = false };
+        }
+
+        try
+        {
+            await using var database = contextFactory();
+            var probe = await database.Database.SqlQuery<LocalDatabaseProbe>($"""
+                SELECT current_database() AS "Database",
+                       coalesce(inet_server_addr()::text, 'local socket') AS "Host",
+                       coalesce(inet_server_port(), 0) AS "Port"
+                """).SingleAsync(cancellationToken);
+            probe.Answered = true;
+            return probe;
+        }
+        catch
+        {
+            return new LocalDatabaseProbe { Answered = false };
+        }
+    }
+
     private sealed record UserRow(Guid Id, string Username, string FullName, string? Phone, string? LicenseNumber,
         bool IsActive, bool MustChangePassword, DateTimeOffset? LockedUntil, DateTimeOffset? LastLoginAt,
         int RowVersion, string[]? Roles);
@@ -177,4 +206,17 @@ public sealed class AdminGateway(IApiClient apiClient, Func<PmsDbContext>? conte
 
     private sealed record SettingRow(string Key, Guid? BranchId, string ValueJson, string? Description, int RowVersion,
         DateTimeOffset UpdatedAt);
+
+    /// <summary>What the terminal's database said about itself: its name, and where it is listening.</summary>
+    public sealed class LocalDatabaseProbe
+    {
+        public bool Answered { get; set; }
+        public string Database { get; set; } = string.Empty;
+        public string Host { get; set; } = string.Empty;
+        public int Port { get; set; }
+
+        public string Where => Port > 0
+            ? Host + ":" + Port.ToString(System.Globalization.CultureInfo.InvariantCulture)
+            : Host;
+    }
 }
