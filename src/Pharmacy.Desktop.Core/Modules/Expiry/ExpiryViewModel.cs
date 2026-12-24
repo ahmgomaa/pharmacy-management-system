@@ -244,7 +244,7 @@ public sealed class ExpiryViewModel : ObservableObject
         }
 
         IsBusy = true;
-        var result = await _apiClient.CreateDraftSupplierReturnAsync(row.BatchId, row.OnHand, Reason, CancellationToken.None);
+        var result = await _expiry.CreateDraftReturnAsync(row.BatchId, row.OnHand, Reason, CancellationToken.None);
         IsBusy = false;
 
         if (!result.IsSuccess || result.Value is null)
@@ -254,7 +254,7 @@ public sealed class ExpiryViewModel : ObservableObject
         }
 
         StatusTone = StatusToneOf.Saved;
-        StatusMessage = $"{_loc["expiry.draftReturn"]} {result.Value.ReturnNumber} · {row.ItemName} · {row.BatchNumber} · {row.OnHand:0.###}. {_loc["expiry.draftReturnHint"]}";
+        StatusMessage = $"{_loc["expiry.draftReturn"]} {result.Value} · {row.ItemName} · {row.BatchNumber} · {row.OnHand:0.###}. {_loc["expiry.draftReturnHint"]}";
     }
 
     /// <summary>

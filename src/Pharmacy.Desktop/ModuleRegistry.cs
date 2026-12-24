@@ -91,7 +91,10 @@ public static class ModuleRegistry
                     () => AppHost.Database.CreateContext(), AppHost.Session));
             screen.AttachExpiry(new Pharmacy.Desktop.Core.Data.ExpiryGateway(apiClient,
                 () => new Pharmacy.Infrastructure.Persistence.EfExpiryRepository(AppHost.Database.CreateContext()),
-                AppHost.Session));
+                AppHost.Session,
+                // The supplier return a batch is claimed back on: the same repository the API wrote it with.
+                () => new Pharmacy.Infrastructure.Persistence.EfSupplierReturnWriteRepository(
+                    AppHost.Database.CreateContext())));
             return screen;
         }
 
@@ -318,7 +321,9 @@ public static class ModuleRegistry
                     AppHost.Sessions.Current?.Permissions,
                     new Pharmacy.Desktop.Core.Data.ExpiryGateway(apiClient,
                         () => new Pharmacy.Infrastructure.Persistence.EfExpiryRepository(AppHost.Database.CreateContext()),
-                        AppHost.Session))
+                        AppHost.Session,
+                        () => new Pharmacy.Infrastructure.Persistence.EfSupplierReturnWriteRepository(
+                            AppHost.Database.CreateContext())))
             }));
         // The day close: the sheet a pharmacist prints at the end of the day and hands to the accountant, read
         // from the terminal's own tables. Print opens the printer dialog; the capture gets the same sheet as a file.

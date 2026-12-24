@@ -9,7 +9,9 @@ namespace Pharmacy.Desktop.Core.Data;
 /// once for the life of the gateway, so a terminal whose database is down says so once rather than throwing
 /// on every keystroke.
 /// </summary>
-public sealed class ExpiryGateway(IApiClient apiClient, Func<IExpiryRepository>? repositoryFactory, SessionContext session)
+public sealed class ExpiryGateway(IApiClient apiClient, Func<IExpiryRepository>? repositoryFactory,
+    SessionContext session,
+    Func<ISupplierReturnWriteRepository>? returnRepositoryFactory = null)
 {
     public string? UnavailableReason { get; private set; }
 
@@ -107,5 +109,42 @@ public sealed class ExpiryGateway(IApiClient apiClient, Func<IExpiryRepository>?
         return result.Success
             ? ApiResult<string>.Ok(result.BatchNumber, 200)
             : ApiResult<string>.Fail(new ApiErrorBody(result.ErrorCode ?? "INVALID_REQUEST", result.ErrorMessage ?? "The batch could not be released.", null), result.StatusCode);
+    }
+
+    /// <summary>
+    /// A draft supplier return for a whole batch: the claim a pharmacy makes on its supplier for stock that is
+    /// about to expire. A draft moves nothing - the stock leaves only when it is posted - and the write is the
+    /// same repository the API used, so a terminal with no server can still make the claim. The server answers
+    /// only when this terminal has no return repository or the write could not be attempted at all.
+    /// </summary>
+    public async Task<ApiResult<string>> CreateDraftReturnAsync(Guid batchId, decimal quantity, string reason,
+        CancellationToken cancellationToken)
+    {
+        if (returnRepositoryFactory is not null && session.UserId is { } userId && session.BranchId is { } branchId)
+        {
+            try
+            {
+                var result = await returnRepositoryFactory().CreateAsync(new SupplierReturnWriteRequest(null,
+                    reason, "EXPIRY", true, [new SupplierReturnWriteLine(batchId, quantity)], branchId, userId),
+                    cancellationToken);
+
+                if (result.Success && result.Return is { } created)
+                {
+                    return ApiResult<string>.Ok(created.Number, 200);
+                }
+
+                return ApiResult<string>.Fail(new ApiErrorBody(result.ErrorCode, result.ErrorMessage, null),
+                    result.StatusCode);
+            }
+            catch (Exception exception)
+            {
+                UnavailableReason = exception.GetBaseException().Message;
+            }
+        }
+
+        var server = await apiClient.CreateDraftSupplierReturnAsync(batchId, quantity, reason, cancellationToken);
+        return server.IsSuccess && server.Value is { } draft
+            ? ApiResult<string>.Ok(draft.ReturnNumber, 200)
+            : ApiResult<string>.Fail(server.Error, (int)server.StatusCode);
     }
 }
