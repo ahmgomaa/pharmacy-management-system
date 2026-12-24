@@ -18,9 +18,9 @@ two facts to re-read before trusting them are the attribute counts and the in-pr
 | `basicdata.view` | 14 | CategoriesController (2), CompaniesController (3), CouriersController (2), DoctorsController (3), PaymentAccountsController (2), StorageLocationsController (2) | **none** | **none** |
 | `basicdata.manage` | 12 | CategoriesController (2), CompaniesController (2), CouriersController (2), DoctorsController (2), PaymentAccountsController (2), StorageLocationsController (2) | **none** | **none** |
 | `medicines.view` | 8 | ActiveIngredientsController, BarcodesController, ConsumptionController, ProductCardController, ProductsController (3), RecallAndAlternativesController | **none** | **none** |
-| `sales.view` | 7 | DeliveryOrdersController, ReportsController, SalesController (2), SalesReturnsController (2), ShiftsController | **none** | **none** |
+| `sales.view` | 7 | DeliveryOrdersController, ReportsController, SalesController (2), SalesReturnsController (2), ShiftsController | ReportsGateway (the sales summary asks the roles table) | **none** |
 | `inventory.adjust` | 6 | RecallAndAlternativesController, StockAdjustmentsController, StockCountsController (2), TraceabilityController (2) | EfStockCountWriteRepository.PostAsync asks the roles table (InProcessPermissions); ExpiryViewModel.CanAdjust (expiry only); the count's start still has no check | StockCountWriteRepositoryTests: a cashier cannot post a count |
-| `inventory.view` | 6 | BatchesController, PurchasingController, StockCountsController (2), SupplierCatalogueController (2) | **none** | **none** |
+| `inventory.view` | 6 | BatchesController, PurchasingController, StockCountsController (2), SupplierCatalogueController (2) | ReportsGateway (stock on hand and the expiry alerts ask the roles table) | **none** |
 | `sales.create` | 6 | DeliveryOrdersController (3), SalesController, ShiftsController (2) | EfDeliveryOrdersWriteRepository (dispatch and deliver ask the roles table), EfSaleWriteRepository | DeliveryOrdersWriteRepositoryTests: a user without it cannot move an order |
 | `customers.view` | 4 | CustomerCreditController (2), CustomersController (2) | **none** | **none** |
 | `finance.view` | 4 | CashMovementsController (2), ExpensesController (2) | **none** | **none** |
