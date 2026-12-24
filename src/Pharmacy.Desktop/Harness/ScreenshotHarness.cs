@@ -2041,6 +2041,103 @@ public static class ScreenshotHarness
                 await Task.Delay(50);
             });
         supplierReturnListShell.Dispose();
+
+        // The delivery booked from the orders screen, and the order afterwards. The receipt is a money write -
+        // stock on the shelf, the supplier's ledger, the books - so the frame is made by booking one through the
+        // screen against the order raised above, and the second frame reads the order back to show the quantity
+        // that landed on it.
+        var receiptNavigation = new NavigationService();
+        ModuleRegistry.Register(receiptNavigation, apiClient, loc);
+        var receiptShell = new ShellViewModel(AppConfig.FromEnvironment(), session, receiptNavigation, loc,
+            new DemoApiClient());
+        var receiptWindow = new ShellWindow { DataContext = receiptShell };
+        await RenderAsync(receiptWindow, 1280, 760,
+            Path.Combine(directory, "12f-delivery-booked-en.png"), async () =>
+            {
+                receiptNavigation.Select("purchases.orders");
+                if (receiptNavigation.CurrentContent is not OrdersView { DataContext: OrdersViewModel receiptVm })
+                {
+                    throw new InvalidOperationException(
+                        "12f-delivery-booked: the purchases.orders screen did not open, so no delivery was booked.");
+                }
+
+                await receiptVm.LoadAsync();
+                receiptVm.SelectedTab = 1;
+                var ordered = receiptVm.Orders.FirstOrDefault(row => row.Number == raisedOrderNumber)
+                    ?? throw new InvalidOperationException(
+                        "12f-delivery-booked: the order raised above (" + raisedOrderNumber + ") is not in the list, " +
+                        "so there is nothing to receive against. The screen shows " + receiptVm.Orders.Count + " order(s).");
+                receiptVm.SelectedOrder = ordered;
+                await receiptVm.LoadSelectedOrderAsync();
+                if (receiptVm.ReceiveLines.Count == 0)
+                {
+                    throw new InvalidOperationException(
+                        "12f-delivery-booked: the order carries no lines to receive.");
+                }
+
+                var line = receiptVm.ReceiveLines[0];
+                line.BatchNumber = "B-DLV-01";
+                line.ExpiryDate = new DateTime(2030, 1, 1);
+                line.Quantity = Math.Min(5m, line.Remaining);
+                receiptVm.SupplierInvoiceNumber = "INV-DLV-01";
+                receiptVm.SupplierInvoiceDateText = "2026-12-24";
+
+                if (!await receiptVm.ReceiveAsync())
+                {
+                    throw new InvalidOperationException(
+                        "12f-delivery-booked: the delivery was not booked. The screen says: " +
+                        (receiptVm.StatusMessage ?? "(nothing)"));
+                }
+
+                await Task.Delay(50);
+            });
+        receiptShell.Dispose();
+
+        var deliveredNavigation = new NavigationService();
+        ModuleRegistry.Register(deliveredNavigation, apiClient, loc);
+        var deliveredShell = new ShellViewModel(AppConfig.FromEnvironment(), session, deliveredNavigation, loc,
+            new DemoApiClient());
+        var deliveredWindow = new ShellWindow { DataContext = deliveredShell };
+        await RenderAsync(deliveredWindow, 1280, 760,
+            Path.Combine(directory, "12g-delivery-on-the-order-en.png"), async () =>
+            {
+                deliveredNavigation.Select("purchases.orders");
+                if (deliveredNavigation.CurrentContent is not OrdersView { DataContext: OrdersViewModel deliveredVm })
+                {
+                    throw new InvalidOperationException(
+                        "12g-delivery-on-the-order: the purchases.orders screen did not open.");
+                }
+
+                await deliveredVm.LoadAsync();
+                deliveredVm.SelectedTab = 0;
+                var delivered = deliveredVm.Orders.FirstOrDefault(row => row.Number == raisedOrderNumber);
+                if (delivered is null)
+                {
+                    throw new InvalidOperationException(
+                        "12g-delivery-on-the-order: the order the delivery was booked against (" + raisedOrderNumber +
+                        ") is not in the list. The screen shows " + deliveredVm.Orders.Count + " order(s).");
+                }
+
+                if (delivered.Status == "APPROVED")
+                {
+                    throw new InvalidOperationException(
+                        "12g-delivery-on-the-order: the order still reads APPROVED after a delivery was booked " +
+                        "against it, so the receipt did not reach it.");
+                }
+
+                deliveredVm.SelectedOrder = delivered;
+                await deliveredVm.LoadSelectedOrderAsync();
+                var received = deliveredVm.ReceiveLines.Sum(row => row.AlreadyReceived);
+                if (received <= 0m)
+                {
+                    throw new InvalidOperationException(
+                        "12g-delivery-on-the-order: the order reads " + delivered.Status +
+                        " but no line shows a received quantity.");
+                }
+
+                await Task.Delay(50);
+            });
+        deliveredShell.Dispose();
         // The statement frame needs a customer, and the customers are rows in the terminal's own tables; a
         // copy with no database asks the server, as before.
         var statementCatalogue = new Pharmacy.Desktop.Core.Data.CatalogueGateway(
