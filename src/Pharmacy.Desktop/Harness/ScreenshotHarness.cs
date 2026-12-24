@@ -2876,26 +2876,35 @@ public static class ScreenshotHarness
         var daySaleId = Guid.Empty;
         var dayPrescriptionItems = new List<string>();
 
+        // The prescription the day sells is entered through the dialog's own view model, not seeded for it.
+        // The counter's entry path is the one that was broken - a duplicate number refused every prescription a
+        // pharmacist tried to write, and the walk never saw it because the prescription it dispensed had been
+        // put in the table by the seed. The number below comes back from the write itself.
+        var dayPrescriptionNumber = await EnterPrescriptionThroughTheDialogAsync(
+            await DayWalkLinesAsync(), loc);
+        dayWalk.Add("prescription\tentered through the prescription dialog: " + dayPrescriptionNumber);
+
         await RenderAsync(dayWindow, 1280, 760, Path.Combine(directory, "51-day-2-sale-en.png"), async () =>
         {
             dayNavigation.Select("clinical.prescriptions");
             if (dayNavigation.CurrentContent is PrescriptionsView { DataContext: PrescriptionsViewModel rx })
             {
                 await rx.LoadAsync();
-                var chosen = rx.Prescriptions.FirstOrDefault(row => row.IsDispensable);
-                if (chosen is not null)
+                var chosen = rx.Prescriptions.FirstOrDefault(row =>
+                    row.PrescriptionNumber == dayPrescriptionNumber);
+                if (chosen is null)
                 {
-                    rx.Selected = chosen;
-                    await rx.LoadItemsAsync(force: true);
-                    dayPrescriptionId = chosen.Id;
-                    dayPrescriptionItems.AddRange(rx.Items.Select(item => item.Sku));
-                    dayWalk.Add($"prescription\t{chosen.PrescriptionNumber} ({chosen.Status}), " +
-                        $"{rx.Items.Count} item(s) on it: " + string.Join(", ", rx.Items.Select(item => item.Sku)));
+                    throw new InvalidOperationException(
+                        "The prescription the dialog entered (" + dayPrescriptionNumber + ") is not in the "
+                        + "screen's list, so the day would dispense something nobody entered.");
                 }
-                else
-                {
-                    dayWalk.Add("prescription\tnone on this database is dispensable");
-                }
+
+                rx.Selected = chosen;
+                await rx.LoadItemsAsync(force: true);
+                dayPrescriptionId = chosen.Id;
+                dayPrescriptionItems.AddRange(rx.Items.Select(item => item.Sku));
+                dayWalk.Add($"prescription\t{chosen.PrescriptionNumber} ({chosen.Status}), " +
+                    $"{rx.Items.Count} item(s) on it: " + string.Join(", ", rx.Items.Select(item => item.Sku)));
             }
 
             dayNavigation.Select("sales.pos");
@@ -4050,6 +4059,26 @@ public static class ScreenshotHarness
         }
 
         return number;
+    }
+
+    /// <summary>
+    /// The one item the pharmacist's day sells, named by the catalogue rather than by a made-up id, so the
+    /// prescription entered for it covers exactly what the till will ring up.
+    /// </summary>
+    private static async Task<IReadOnlyList<(Guid ProductId, string Sku, decimal Units)>> DayWalkLinesAsync()
+    {
+        await using var db = AppHost.Database.CreateContext();
+        var ids = await db.Database.SqlQuery<Guid>(
+            $"SELECT id AS \"Value\" FROM medicines WHERE sku = 'SEED-1' ORDER BY created_at LIMIT 1")
+            .ToListAsync(CancellationToken.None);
+
+        if (ids.Count != 1)
+        {
+            throw new InvalidOperationException(
+                "The day walk's item SEED-1 is not in the terminal's catalogue, so the day has nothing to prescribe.");
+        }
+
+        return new List<(Guid, string, decimal)> { (ids[0], "SEED-1", 1m) };
     }
 
     /// <summary>
