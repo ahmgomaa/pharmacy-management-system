@@ -17,7 +17,8 @@ public static class PurchasingGatewayFactory
             ? server
             : new PurchasingDbGateway(contextFactory, branchId, server,
                 () => new Pharmacy.Infrastructure.Persistence.EfPurchaseOrderWriteRepository(contextFactory()),
-                returnWriteRepositoryFactory: () => new Pharmacy.Infrastructure.Persistence.EfSupplierReturnWriteRepository(contextFactory()));
+                returnWriteRepositoryFactory: () => new Pharmacy.Infrastructure.Persistence.EfSupplierReturnWriteRepository(contextFactory()),
+                receivingWriteRepositoryFactory: () => new Pharmacy.Infrastructure.Persistence.EfReceivingWriteRepository(contextFactory()));
     }
 
     private static IPurchasingGateway CreateServerGateway(SessionStore sessions, string apiBaseUrl)

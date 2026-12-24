@@ -456,6 +456,9 @@ public sealed class NoServer : IPurchasingGateway
 {
     public int ReturnCalls { get; private set; }
 
+    /// <summary>How many times the orders screen's delivery went looking for a server it should not need.</summary>
+    public int ReceiptCalls { get; private set; }
+
     public string? UnavailableReason => "no server in this test";
 
     private static ApiResult<T> Refuse<T>() =>
@@ -501,7 +504,11 @@ public sealed class NoServer : IPurchasingGateway
         CancellationToken cancellationToken) => Task.FromResult(Refuse<PurchaseOrderDto>());
 
     public Task<ApiResult<PurchaseReceiptResultDto>> PostGoodsReceiptAsync(PurchaseReceiptInput input,
-        CancellationToken cancellationToken) => Task.FromResult(Refuse<PurchaseReceiptResultDto>());
+        CancellationToken cancellationToken)
+    {
+        ReceiptCalls++;
+        return Task.FromResult(Refuse<PurchaseReceiptResultDto>());
+    }
 
     public Task<ApiResult<IReadOnlyList<SupplierReturnDto>>> GetReturnsAsync(OrderFilter filter,
         CancellationToken cancellationToken) => Task.FromResult(Refuse<IReadOnlyList<SupplierReturnDto>>());
