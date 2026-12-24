@@ -8,22 +8,24 @@ So deletion is gated on this list. Every permission attribute in `src/Pharmacy.A
 is complete when the in-process path that now enforces it is named and a test proves a user without
 the permission is refused. A row with no home blocks the deletion until it has one.
 
-112 attributes across 25 permissions, read from the code.
+112 attributes across 25 permissions, read from the code. The rows below were last read at main 40881ca; the
+two facts to re-read before trusting them are the attribute counts and the in-process checks named in the
+"How to keep it current" section, because a row that says none may have been converted since.
 
 | Permission | Attributes | Controllers | Enforced in process today | Test |
 | --- | --- | --- | --- | --- |
-| `purchases.create` | 15 | PurchasingController (8), ReorderController, SupplierCatalogueController (3), SupplierPaymentsController (2), SupplierReturnReadController | ExpiryViewModel.CanReturn (expiry only) | none yet |
+| `purchases.create` | 15 | PurchasingController (8), ReorderController, SupplierCatalogueController (3), SupplierPaymentsController (2), SupplierReturnReadController | EfPurchaseOrderWriteRepository (raising an order), EfSupplierReturnWriteRepository (writing, editing, posting and deleting a return), EfSupplierPaymentsRepository (paying a supplier); ExpiryViewModel.CanReturn (expiry only) | PurchaseOrderWriteRepositoryTests and SupplierReturnWriteRepositoryTests grant it and prove the write; SupplierReturnWithoutServerTests: a user without it is refused |
 | `basicdata.view` | 14 | CategoriesController (2), CompaniesController (3), CouriersController (2), DoctorsController (3), PaymentAccountsController (2), StorageLocationsController (2) | **none** | **none** |
 | `basicdata.manage` | 12 | CategoriesController (2), CompaniesController (2), CouriersController (2), DoctorsController (2), PaymentAccountsController (2), StorageLocationsController (2) | **none** | **none** |
 | `medicines.view` | 8 | ActiveIngredientsController, BarcodesController, ConsumptionController, ProductCardController, ProductsController (3), RecallAndAlternativesController | **none** | **none** |
 | `sales.view` | 7 | DeliveryOrdersController, ReportsController, SalesController (2), SalesReturnsController (2), ShiftsController | **none** | **none** |
 | `inventory.adjust` | 6 | RecallAndAlternativesController, StockAdjustmentsController, StockCountsController (2), TraceabilityController (2) | EfStockCountWriteRepository.PostAsync asks the roles table (InProcessPermissions); ExpiryViewModel.CanAdjust (expiry only); the count's start still has no check | StockCountWriteRepositoryTests: a cashier cannot post a count |
 | `inventory.view` | 6 | BatchesController, PurchasingController, StockCountsController (2), SupplierCatalogueController (2) | **none** | **none** |
-| `sales.create` | 6 | DeliveryOrdersController (3), SalesController, ShiftsController (2) | **none** | **none** |
+| `sales.create` | 6 | DeliveryOrdersController (3), SalesController, ShiftsController (2) | EfDeliveryOrdersWriteRepository (dispatch and deliver ask the roles table), EfSaleWriteRepository | DeliveryOrdersWriteRepositoryTests: a user without it cannot move an order |
 | `customers.view` | 4 | CustomerCreditController (2), CustomersController (2) | **none** | **none** |
 | `finance.view` | 4 | CashMovementsController (2), ExpensesController (2) | **none** | **none** |
 | `prescriptions.view` | 4 | PatientsController (2), PrescriptionsController (2) | **none** | **none** |
-| `finance.manage_payments` | 3 | CashMovementsController, CustomerCreditController, SupplierPaymentsController | EfShiftRepository.AddMovementAsync (drawer in/out/expense) asks the roles table (InProcessPermissions); customer credit and supplier payments are still API-only | ShiftRepositoryTests: a cashier cannot take cash out of the drawer |
+| `finance.manage_payments` | 3 | CashMovementsController, CustomerCreditController, SupplierPaymentsController | EfShiftRepository.AddMovementAsync (drawer in/out/expense), EfSupplierPaymentsRepository (paying a supplier) and EfCustomerWriteRepository (a customer's receipt) all ask the roles table (InProcessPermissions); nothing under this permission is API-only any more | ShiftRepositoryTests: a cashier cannot take cash out of the drawer; SupplierPaymentWithoutServerTests and CustomerWithoutServerTests: the same for a payment and a receipt |
 | `medicines.create` | 3 | ProductImportController (2), ProductsController | **none** | **none** |
 | `medicines.edit` | 3 | ActiveIngredientsController, LabelsController, ProductsController | **none** | **none** |
 | `customers.manage` | 2 | CustomersController (2) | **none** | **none** |
