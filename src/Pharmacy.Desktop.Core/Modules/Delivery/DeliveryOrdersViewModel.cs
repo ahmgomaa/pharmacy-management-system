@@ -4,6 +4,8 @@ using Pharmacy.Application.Abstractions;
 using Pharmacy.Desktop.Core.Infrastructure;
 using Pharmacy.Desktop.Core.Localization;
 
+using Pharmacy.Desktop.Core.Data;
+
 namespace Pharmacy.Desktop.Core.Modules.Delivery;
 
 public sealed class DeliveryOrderRow
@@ -292,8 +294,8 @@ public sealed class DeliveryOrdersViewModel : ObservableObject
             return;
         }
 
-        var editor = new DeliveryDispatchViewModel(_apiClient, _loc, _selected);
-        editor.Saved += saved => { _ = LoadAsync(); };
+        var editor = new DeliveryDispatchViewModel(_apiClient, _loc, _selected, _local);
+        editor.Saved += () => { _ = LoadAsync(); };
         DispatchRequested?.Invoke(editor);
     }
 
@@ -307,11 +309,23 @@ public sealed class DeliveryOrdersViewModel : ObservableObject
         IsBusy = true;
         try
         {
-            var result = await _apiClient.MarkDeliveryOrderDeliveredAsync(row.Id, CancellationToken.None);
-            if (!result.IsSuccess)
+            // The terminal's own tables answer first; a copy with no database keeps asking its server, which is
+            // how that copy has always worked.
+            var local = _local is null ? null : await _local.DeliverAsync(row.Id, CancellationToken.None);
+            if (local is not null && !local.IsSuccess)
             {
-                StatusMessage = DescribeError(result.Error, "delivery.deliverFailed");
+                StatusMessage = DescribeError(local.Error, "delivery.deliverFailed");
                 return;
+            }
+
+            if (local is null)
+            {
+                var delivered = await _apiClient.MarkDeliveryOrderDeliveredAsync(row.Id, CancellationToken.None);
+                if (!delivered.IsSuccess)
+                {
+                    StatusMessage = DescribeError(delivered.Error, "delivery.deliverFailed");
+                    return;
+                }
             }
 
             StatusMessage = null;
@@ -375,9 +389,13 @@ public sealed class DeliveryDispatchViewModel : ObservableObject
     private string? _statusMessage;
     private bool _isBusy;
 
-    public DeliveryDispatchViewModel(IApiClient apiClient, Loc loc, DeliveryOrderRow row)
+    private readonly DeliveryOrdersGateway? _local;
+
+    public DeliveryDispatchViewModel(IApiClient apiClient, Loc loc, DeliveryOrderRow row,
+        DeliveryOrdersGateway? local = null)
     {
         _apiClient = apiClient;
+        _local = local;
         _loc = loc;
         _row = row;
 
@@ -386,7 +404,7 @@ public sealed class DeliveryDispatchViewModel : ObservableObject
         CancelCommand = new RelayCommand(() => Cancelled?.Invoke());
     }
 
-    public event Action<DeliveryOrderDetailDto>? Saved;
+    public event Action? Saved;
 
     public event Action? Cancelled;
 
@@ -466,15 +484,28 @@ public sealed class DeliveryDispatchViewModel : ObservableObject
         IsBusy = true;
         try
         {
-            var result = await _apiClient.DispatchDeliveryOrderAsync(_row.Id, SelectedCourier.Id, CancellationToken.None);
-            if (!result.IsSuccess || result.Value is null)
+            var local = _local is null
+                ? null
+                : await _local.DispatchAsync(_row.Id, SelectedCourier.Id, CancellationToken.None);
+            if (local is not null && !local.IsSuccess)
             {
-                StatusMessage = DescribeError(result.Error, "delivery.dispatchFailed");
+                StatusMessage = DescribeError(local.Error, "delivery.dispatchFailed");
                 return false;
             }
 
+            if (local is null)
+            {
+                var sent = await _apiClient.DispatchDeliveryOrderAsync(_row.Id, SelectedCourier.Id,
+                    CancellationToken.None);
+                if (!sent.IsSuccess || sent.Value is null)
+                {
+                    StatusMessage = DescribeError(sent.Error, "delivery.dispatchFailed");
+                    return false;
+                }
+            }
+
             StatusMessage = null;
-            Saved?.Invoke(result.Value);
+            Saved?.Invoke();
             return true;
         }
         finally
