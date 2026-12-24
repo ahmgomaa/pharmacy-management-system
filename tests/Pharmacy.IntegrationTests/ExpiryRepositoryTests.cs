@@ -28,6 +28,7 @@ public sealed class ExpiryRepositoryTests
         var sku = "EXPR-" + tag;
         var branchId = Guid.NewGuid();
         var userId = Guid.NewGuid();
+        var refusedUserId = Guid.NewGuid();
         var username = "expiry-" + tag;
         var batchId = Guid.NewGuid();
         var medicineId = Guid.NewGuid();
@@ -77,7 +78,6 @@ public sealed class ExpiryRepositoryTests
 
             // Taking a batch off the shelf is inventory.adjust, and an account without it is refused before the
             // shelf is touched: the units stay where they are and the batch stays sellable.
-            var refusedUserId = Guid.NewGuid();
             await db.Database.ExecuteSqlInterpolatedAsync($"""
                 INSERT INTO users (id, username, password_hash, full_name)
                 VALUES ({refusedUserId}, {"expiry-refused-" + tag}, 'x', 'No adjust')
@@ -139,7 +139,17 @@ public sealed class ExpiryRepositoryTests
             await db.Database.ExecuteSqlRawAsync("DELETE FROM medicines WHERE id = {0}", medicineId);
             await db.Database.ExecuteSqlRawAsync("DELETE FROM tax_rates WHERE id = {0}", taxRateId);
             await db.Database.ExecuteSqlRawAsync("DELETE FROM branches WHERE id = {0}", branchId);
+
+            // The grants this test wrote live on roles it created; they go before the users they point at, or
+            // the delete is refused by the foreign key.
+            await db.Database.ExecuteSqlRawAsync(
+                "DELETE FROM role_permissions WHERE role_id IN (SELECT role_id FROM user_roles WHERE user_id = {0})",
+                userId);
+            await db.Database.ExecuteSqlRawAsync("DELETE FROM user_roles WHERE user_id = {0}", userId);
+            await db.Database.ExecuteSqlRawAsync(
+                "DELETE FROM roles WHERE name LIKE 'test-role-%' AND id NOT IN (SELECT role_id FROM user_roles)");
             await db.Database.ExecuteSqlRawAsync("DELETE FROM users WHERE id = {0}", userId);
+            await db.Database.ExecuteSqlRawAsync("DELETE FROM users WHERE id = {0}", refusedUserId);
         }
     }
 
