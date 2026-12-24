@@ -29,7 +29,7 @@ public sealed class PrescriptionEditViewModel : ObservableObject
     private bool _isPatientFixed;
     private Guid? _fixedCustomerId;
 
-    private readonly Pharmacy.Desktop.Core.Data.PrescriptionGateway? _prescriptions;
+    private readonly Pharmacy.Desktop.Core.Data.PrescriptionGateway _prescriptions;
     private readonly Pharmacy.Desktop.Core.Data.CatalogueGateway? _catalogue;
 
     public PrescriptionEditViewModel(IApiClient apiClient, Loc loc,
@@ -38,7 +38,7 @@ public sealed class PrescriptionEditViewModel : ObservableObject
     {
         _apiClient = apiClient;
         _loc = loc;
-        _prescriptions = prescriptions;
+        _prescriptions = prescriptions ?? new Pharmacy.Desktop.Core.Data.PrescriptionGateway(null);
         _catalogue = catalogue;
 
         Customers = new ObservableCollection<CustomerDto>();
@@ -358,9 +358,7 @@ public sealed class PrescriptionEditViewModel : ObservableObject
                 Blank(line.Dose), Blank(line.Frequency), Blank(line.Duration))).ToList());
 
         // The prescription is written into the terminal's own tables when there is a database to write to.
-        var result = _prescriptions is { } prescriptions
-            ? AsWriteResult(await prescriptions.CreateAsync(write, CancellationToken.None))
-            : await _apiClient.CreatePrescriptionAsync(write, CancellationToken.None);
+        var result = AsWriteResult(await _prescriptions.CreateAsync(write, CancellationToken.None));
         if (!result.IsSuccess || result.Value is null)
         {
             StatusMessage = DescribeError(result.Error);

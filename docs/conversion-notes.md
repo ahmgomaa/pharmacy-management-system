@@ -13,9 +13,9 @@ frames said nothing about whether that path worked.
 
 That is why the fallbacks are being removed one gateway at a time, each with a sentence the screen shows instead -
 what it tried, which database, and what to do - and a test that holds the sentence rather than the absence of a
-call. The till, receiving, the sales return and the stock count are done; the prescriptions gateway has lost its
-server fallbacks too, and its two screens still carry a "no gateway configured" branch that goes once the
-prescription reads have a repository the unit tests can stand in for. The read-only screens come next.
+call. The till, receiving, the sales return, the stock count and the prescriptions are done: the prescription
+reads and writes live in one IPrescriptionStore, so the screens have no second path and the tests drive the same
+seam the program does. The read-only screens come next.
 
 The sales return was the screen where the dead fallback hurt most: the lookup that finds the sale behind a receipt
 was a server call, so on an installed machine the pharmacist typed the number in front of the customer and got

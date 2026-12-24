@@ -10,8 +10,7 @@ namespace Pharmacy.UnitTests;
 /// </summary>
 public sealed class PrescriptionGatewayUnreachableTests
 {
-    private static PrescriptionGateway Closed() =>
-        new(null, new SessionContext { BranchId = Guid.NewGuid(), UserId = Guid.NewGuid() });
+    private static PrescriptionGateway Closed() => new(null);
 
     private static void HoldsTheSentence(string? message)
     {

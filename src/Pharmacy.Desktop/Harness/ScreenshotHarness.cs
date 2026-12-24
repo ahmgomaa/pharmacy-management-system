@@ -3707,7 +3707,8 @@ public static class ScreenshotHarness
         // the machine would offer a pharmacist rather than a demo list.
         var editor = new PrescriptionEditViewModel(new DemoApiClient(), loc,
             new Pharmacy.Desktop.Core.Data.PrescriptionGateway(
-                () => AppHost.Database.CreateContext(), AppHost.Session),
+                () => new Pharmacy.Desktop.Core.Data.SqlPrescriptionStore(
+                    () => AppHost.Database.CreateContext(), AppHost.Session)),
             new Pharmacy.Desktop.Core.Data.CatalogueGateway(
                 () => new Pharmacy.Infrastructure.Persistence.EfCatalogueRepository(AppHost.Database.CreateContext()),
                 AppHost.Session));
@@ -4246,7 +4247,8 @@ public static class ScreenshotHarness
         }
 
         var prescriptions = new Pharmacy.Desktop.Core.Data.PrescriptionGateway(
-            () => AppHost.Database.CreateContext(), AppHost.Session);
+            () => new Pharmacy.Desktop.Core.Data.SqlPrescriptionStore(
+                () => AppHost.Database.CreateContext(), AppHost.Session));
         var catalogue = new Pharmacy.Desktop.Core.Data.CatalogueGateway(
             () => new Pharmacy.Infrastructure.Persistence.EfCatalogueRepository(AppHost.Database.CreateContext()),
             AppHost.Session);

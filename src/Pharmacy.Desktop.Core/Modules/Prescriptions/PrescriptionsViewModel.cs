@@ -27,7 +27,7 @@ public sealed class PrescriptionsViewModel : ObservableObject
     private StatusOption? _selectedStatus;
     private Guid? _itemsFor;
 
-    private readonly Pharmacy.Desktop.Core.Data.PrescriptionGateway? _prescriptions;
+    private readonly Pharmacy.Desktop.Core.Data.PrescriptionGateway _prescriptions;
     private readonly Pharmacy.Desktop.Core.Data.CatalogueGateway? _catalogue;
     private readonly Pharmacy.Desktop.Core.Data.SaleGateway? _sales;
 
@@ -38,7 +38,7 @@ public sealed class PrescriptionsViewModel : ObservableObject
     {
         _apiClient = apiClient;
         _loc = loc;
-        _prescriptions = prescriptions;
+        _prescriptions = prescriptions ?? new Pharmacy.Desktop.Core.Data.PrescriptionGateway(null);
         _catalogue = catalogue;
         _sales = sales;
 
@@ -204,9 +204,7 @@ public sealed class PrescriptionsViewModel : ObservableObject
         try
         {
             var keep = Selected?.Id;
-            var result = _prescriptions is null
-                ? await _apiClient.GetPrescriptionsAsync(SearchText, StatusFilter, CancellationToken.None)
-                : await _prescriptions.SearchAsync(SearchText, StatusFilter, 100, CancellationToken.None);
+            var result = await _prescriptions.SearchAsync(SearchText, StatusFilter, 100, CancellationToken.None);
             Prescriptions.Clear();
 
             if (!result.IsSuccess || result.Value is null)
@@ -256,9 +254,7 @@ public sealed class PrescriptionsViewModel : ObservableObject
 
         // The terminal's own copy first: the pane under the list has to fill on an installed machine, where the
         // prescription and its lines are in the database and there is no server to ask.
-        var result = _prescriptions is { } prescriptions
-            ? await prescriptions.GetDetailAsync(Selected.Id, CancellationToken.None)
-            : await _apiClient.GetPrescriptionAsync(Selected.Id, CancellationToken.None);
+        var result = await _prescriptions.GetDetailAsync(Selected.Id, CancellationToken.None);
         Items.Clear();
 
         if (!result.IsSuccess || result.Value is null)
@@ -282,11 +278,8 @@ public sealed class PrescriptionsViewModel : ObservableObject
         try
         {
             // The register is a legal record kept in the terminal's own table: the screen reads it there.
-            var result = _prescriptions is { } prescriptions
-                ? await prescriptions.GetRegisterAsync(RegisterQuery, ParseDate(RegisterFromText),
-                    ParseDate(RegisterToText), CancellationToken.None)
-                : await _apiClient.GetControlledRegisterAsync(RegisterQuery, ParseDate(RegisterFromText),
-                    ParseDate(RegisterToText), CancellationToken.None);
+            var result = await _prescriptions.GetRegisterAsync(RegisterQuery, ParseDate(RegisterFromText),
+                ParseDate(RegisterToText), CancellationToken.None);
             Register.Clear();
 
             if (!result.IsSuccess || result.Value is null)
@@ -381,9 +374,7 @@ public sealed class PrescriptionsViewModel : ObservableObject
         // EfPrescriptionDispenseRepository, which is the same code the API runs. The screen used to post to the
         // server, so an installed terminal could take a patient's money and then not dispense the prescription
         // it had just been paid for.
-        var dispensed = _prescriptions is { } prescriptions
-            ? await prescriptions.DispenseAsync(Selected.Id, receiptSales[0].Id, CancellationToken.None)
-            : await _apiClient.DispensePrescriptionAsync(Selected.Id, receiptSales[0].Id, CancellationToken.None);
+        var dispensed = await _prescriptions.DispenseAsync(Selected.Id, receiptSales[0].Id, CancellationToken.None);
         if (!dispensed.IsSuccess || dispensed.Value is null)
         {
             // Loudly, and with the reason: "no in-process path" tells a pharmacist nothing they can act on.
