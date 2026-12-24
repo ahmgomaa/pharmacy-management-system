@@ -591,10 +591,10 @@ public static class ScreenshotHarness
         // The till's two lookups, photographed: the customer search and the prescription search, both read from
         // the terminal's own database. The frame fails by name if either finds nothing, because a conversion no
         // frame exercises is a conversion the next person can undo without noticing.
-        var prescriptionNumber = await SeedPrescriptionAsync(
+        var prescriptionNumber = await EnterPrescriptionThroughTheDialogAsync(
             saleNavigation.CurrentContent is SaleView { DataContext: SaleViewModel till }
-                ? till.Cart.Select(line => (line.ProductId, line.Units)).ToList()
-                : []);
+                ? till.Cart.Select(line => (line.ProductId, line.Sku, line.Units)).ToList()
+                : [], loc);
 
         await RenderAsync(saleWindow, 1280, 760, Path.Combine(directory, "04f-sale-customer-and-prescription-en.png"), async () =>
         {
@@ -3539,7 +3539,14 @@ public static class ScreenshotHarness
         });
         reportShell.Dispose();
 
-        var editor = new PrescriptionEditViewModel(new DemoApiClient(), loc);
+        // The dialog drawn with the terminal's own catalogue behind it, so the medicines it shows are the ones
+        // the machine would offer a pharmacist rather than a demo list.
+        var editor = new PrescriptionEditViewModel(new DemoApiClient(), loc,
+            new Pharmacy.Desktop.Core.Data.PrescriptionGateway(
+                new DemoApiClient(), () => AppHost.Database.CreateContext(), AppHost.Session),
+            new Pharmacy.Desktop.Core.Data.CatalogueGateway(
+                () => new Pharmacy.Infrastructure.Persistence.EfCatalogueRepository(AppHost.Database.CreateContext()),
+                AppHost.Session));
         editor.FixPatient("Ahmed Gamal", Guid.Parse("88888888-8888-8888-8888-888888888881"));
         editor.PrescriberName = "Dr. Hany Farouk";
         editor.PrescriberLicense = "EG-PH-4471";
@@ -3973,7 +3980,18 @@ public static class ScreenshotHarness
     /// A prescription in the terminal's database for the items the cart holds, so the till's search and its
     /// pre-check both have something real to find. Written for this frame and left behind like the catalogue.
     /// </summary>
-    private static async Task<string> SeedPrescriptionAsync(IReadOnlyList<(Guid ProductId, decimal Units)> lines)
+    /// <summary>
+    /// A prescription entered the way a pharmacist enters one: through the dialog's own view model, with the
+    /// terminal's own gateways behind it, writing to the terminal's own tables. It used to be seeded with raw
+    /// INSERTs, and that is why the duplicate prescription number that refused every entry at the counter was
+    /// invisible here - the walk photographed a prescription nobody had entered, so the one path that was
+    /// broken was the one path the capture never took.
+    ///
+    /// The number comes back from the write itself, and the row is read back from the table, so a save that
+    /// returns without writing fails this frame by name instead of leaving a picture of a filled-in form.
+    /// </summary>
+    private static async Task<string> EnterPrescriptionThroughTheDialogAsync(
+        IReadOnlyList<(Guid ProductId, string Sku, decimal Units)> lines, Loc loc)
     {
         if (lines.Count == 0)
         {
@@ -3981,26 +3999,54 @@ public static class ScreenshotHarness
                 "The till has no lines, so there is nothing for a prescription to cover.");
         }
 
-        await using var db = AppHost.Database.CreateContext();
-        var branchId = AppHost.Session.BranchId
-            ?? throw new InvalidOperationException("The capture has no branch to write a prescription on.");
-        var number = "RX-CAP-" + Guid.NewGuid().ToString("N")[..8];
+        var prescriptions = new Pharmacy.Desktop.Core.Data.PrescriptionGateway(
+            new DemoApiClient(), () => AppHost.Database.CreateContext(), AppHost.Session);
+        var catalogue = new Pharmacy.Desktop.Core.Data.CatalogueGateway(
+            () => new Pharmacy.Infrastructure.Persistence.EfCatalogueRepository(AppHost.Database.CreateContext()),
+            AppHost.Session);
 
-        // The id is made here rather than returned by the insert: EF cannot compose a query over
-        // INSERT ... RETURNING, and the capture died on exactly that.
-        var id = Guid.NewGuid();
-        await db.Database.ExecuteSqlInterpolatedAsync($"""
-            INSERT INTO prescriptions (id, prescription_number, branch_id, patient_name, prescriber_name,
-                                       issue_date, valid_until, refills_allowed, refills_used, status)
-            VALUES ({id}, {number}, {branchId}, 'Capture patient', 'Dr Capture', CURRENT_DATE, CURRENT_DATE + 30, 1, 0, 'PENDING')
-            """, CancellationToken.None);
-
-        foreach (var (productId, units) in lines)
+        var editor = new PrescriptionEditViewModel(new DemoApiClient(), loc, prescriptions, catalogue)
         {
-            await db.Database.ExecuteSqlInterpolatedAsync($"""
-                INSERT INTO prescription_items (prescription_id, medicine_id, prescribed_quantity, dispensed_quantity)
-                VALUES ({id}, {productId}, {units + 5}, 0)
-                """);
+            PatientName = "Capture patient",
+            PrescriberName = "Dr Capture",
+            RefillsAllowed = 1
+        };
+
+        foreach (var (productId, sku, units) in lines)
+        {
+            editor.MedicineQuery = sku;
+            await editor.AddMedicineAsync();
+
+            var line = editor.Items.FirstOrDefault(item => item.MedicineId == productId)
+                ?? throw new InvalidOperationException(
+                    "The prescription dialog could not add " + sku + " to the prescription: "
+                    + (editor.StatusMessage ?? "no reason given"));
+
+            // Five more than the sale takes, so the prescription covers the cart rather than being short of it.
+            line.Quantity = units + 5;
+        }
+
+        if (!await editor.SaveAsync())
+        {
+            throw new InvalidOperationException(
+                "The prescription dialog refused to save: " + (editor.StatusMessage ?? "no reason given"));
+        }
+
+        var number = editor.Number;
+        if (string.IsNullOrWhiteSpace(number))
+        {
+            throw new InvalidOperationException(
+                "The prescription dialog reported a save and gave no prescription number back.");
+        }
+
+        await using var db = AppHost.Database.CreateContext();
+        var stored = await db.Database.SqlQuery<string>(
+            $"SELECT prescription_number AS \"Value\" FROM prescriptions WHERE prescription_number = {number}")
+            .ToListAsync(CancellationToken.None);
+        if (stored.Count != 1)
+        {
+            throw new InvalidOperationException(
+                "The prescription dialog said it saved " + number + " and the prescriptions table does not hold it.");
         }
 
         return number;
