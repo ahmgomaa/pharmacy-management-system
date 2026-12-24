@@ -1879,6 +1879,11 @@ public static class ScreenshotHarness
                            ?? throw new InvalidOperationException(
                                "04j-sale-alternatives: the till would not put SEED-1 on the cart.");
 
+                // The substitutes are drawn beside the search results, in the panel the results open, so the
+                // search is made again after the item went on the cart - otherwise the picture is a cart with no
+                // panel in it and the substitutes the frame proved are off-screen.
+                till.SearchText = "SEED-1";
+                await till.SearchAsync();
                 await till.LoadAlternativesAsync(line);
 
                 if (!till.Alternatives.Any(row => string.Equals(row.Sku, "SEED-ALT", StringComparison.OrdinalIgnoreCase)))

@@ -277,11 +277,13 @@ public sealed class SaleViewModel : ObservableObject
             return;
         }
 
-        var to = CairoTime.Today;
-        var statement = await _apiClient.GetCustomerStatementAsync(customer.Id, to.AddDays(-365), to, CancellationToken.None);
-        if (statement.IsSuccess && statement.Value is { } value && CustomerId == customer.Id)
+        // The till does not ask a server for the customer's statement any more. The receivables screen reads the
+        // same ledger from the terminal's own tables, and two places reading one ledger is how they drift - the
+        // till showed a limit while the screen showed another. With no ledger to read, the credit is unknown, and
+        // an unknown credit is refused at the counter with its own sentence rather than guessed at.
+        if (CustomerId == customer.Id)
         {
-            CreditAvailable = CreditPolicy.Available(customer.CreditLimit, value.ClosingBalance);
+            CreditAvailable = null;
         }
     }
 
