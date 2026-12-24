@@ -49,7 +49,7 @@ public sealed class ReportsGatewayTests(ApiFactory factory) : IClassFixture<ApiF
         await PermissionGrants.GrantAsync(db, userId, "sales.view", "inventory.view");
 
         var session = new SessionContext { UserId = userId, BranchId = branchId };
-        var gateway = new ReportsGateway(new DemoApiClient(), NewContext, session);
+        var gateway = new ReportsGateway(() => new SqlReportsStore(NewContext, session));
 
         var sales = await gateway.GetSalesSummaryAsync(Pharmacy.Domain.Rules.CairoTime.Today.AddDays(-30),
             Pharmacy.Domain.Rules.CairoTime.Today, CancellationToken.None);
@@ -218,7 +218,7 @@ public sealed class ReportsGatewayTests(ApiFactory factory) : IClassFixture<ApiF
         await PermissionGrants.GrantAsync(db, userId, "finance.view_profit");
 
         var session = new SessionContext { UserId = userId, BranchId = branchId };
-        var gateway = new ReportsGateway(new DemoApiClient(), NewContext, session);
+        var gateway = new ReportsGateway(() => new SqlReportsStore(NewContext, session));
         var today = Pharmacy.Domain.Rules.CairoTime.Today;
 
         var profit = await gateway.GetProfitAsync(today.AddDays(-30), today, CancellationToken.None);
@@ -232,8 +232,8 @@ public sealed class ReportsGatewayTests(ApiFactory factory) : IClassFixture<ApiF
 
         // A user with no permission is refused, and the refusal is the permission's, not the query's.
         var refusedId = await NewUserAsync(db);
-        var refused = new ReportsGateway(new DemoApiClient(), NewContext,
-            new SessionContext { UserId = refusedId, BranchId = branchId });
+        var refused = new ReportsGateway(() => new SqlReportsStore(NewContext,
+            new SessionContext { UserId = refusedId, BranchId = branchId }));
         var denied = await refused.GetProfitAsync(today.AddDays(-30), today, CancellationToken.None);
 
         Assert.False(denied.IsSuccess);
@@ -254,8 +254,8 @@ public sealed class ReportsGatewayTests(ApiFactory factory) : IClassFixture<ApiF
         var userId = await NewUserAsync(db);
         await PermissionGrants.GrantAsync(db, userId, "inventory.view");
 
-        var gateway = new ReportsGateway(new DemoApiClient(), NewContext,
-            new SessionContext { UserId = userId, BranchId = branchId });
+        var gateway = new ReportsGateway(() => new SqlReportsStore(NewContext,
+            new SessionContext { UserId = userId, BranchId = branchId }));
 
         var refused = await gateway.GetSalesSummaryAsync(Pharmacy.Domain.Rules.CairoTime.Today.AddDays(-7),
             Pharmacy.Domain.Rules.CairoTime.Today, CancellationToken.None);
@@ -286,7 +286,7 @@ public sealed class ReportsGatewayTests(ApiFactory factory) : IClassFixture<ApiF
         await PermissionGrants.GrantAsync(db, userId, "sales.view");
 
         var session = new SessionContext { UserId = userId, BranchId = branchId };
-        var gateway = new ReportsGateway(new DemoApiClient(), NewContext, session);
+        var gateway = new ReportsGateway(() => new SqlReportsStore(NewContext, session));
 
         var stock = await gateway.GetStockOnHandAsync(CancellationToken.None);
         var expiry = await gateway.GetExpiryAlertsAsync(90, CancellationToken.None);

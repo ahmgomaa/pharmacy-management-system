@@ -13,7 +13,9 @@ public sealed class ReportsViewModelTests
     {
         var loc = new Loc();
         loc.SetLanguage(false);
-        return new ReportsViewModel(new DemoApiClient(), loc, () => today);
+        var api = new DemoApiClient();
+        return new ReportsViewModel(api, loc, () => today,
+            new Pharmacy.Desktop.Core.Data.ReportsGateway(() => new DemoReportsStore(api)));
     }
 
     [Fact]

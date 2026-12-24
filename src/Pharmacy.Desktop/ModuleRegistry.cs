@@ -285,13 +285,15 @@ public static class ModuleRegistry
             () => new DashboardView
             {
                 DataContext = new DashboardViewModel(apiClient, loc, null, new Pharmacy.Desktop.Core.Data.ReportsGateway(
-                    apiClient, () => AppHost.Database.CreateContext(), AppHost.Session))
+                    () => new Pharmacy.Desktop.Core.Data.SqlReportsStore(
+                        () => AppHost.Database.CreateContext(), AppHost.Session)))
             }));
         navigation.Register(new ScreenDefinition("reports.center", "menu.reports",
             () => new ReportsView
             {
                 DataContext = new ReportsViewModel(apiClient, loc, null, new Pharmacy.Desktop.Core.Data.ReportsGateway(
-                    apiClient, () => AppHost.Database.CreateContext(), AppHost.Session))
+                    () => new Pharmacy.Desktop.Core.Data.SqlReportsStore(
+                        () => AppHost.Database.CreateContext(), AppHost.Session)))
             }));
         navigation.Register(new ScreenDefinition("settings.general", "menu.settings",
             () => new AdminView

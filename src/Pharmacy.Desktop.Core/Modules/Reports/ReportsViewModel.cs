@@ -20,13 +20,13 @@ public sealed class ReportsViewModel : ObservableObject
     private string? _statusMessage;
     private bool _isBusy;
 
-    private readonly Pharmacy.Desktop.Core.Data.ReportsGateway? _reports;
+    private readonly Pharmacy.Desktop.Core.Data.ReportsGateway _reports;
 
     public ReportsViewModel(IApiClient apiClient, Loc loc, Func<DateOnly>? today = null,
         Pharmacy.Desktop.Core.Data.ReportsGateway? reports = null)
     {
         _apiClient = apiClient;
-        _reports = reports;
+        _reports = reports ?? new Pharmacy.Desktop.Core.Data.ReportsGateway(null);
         _loc = loc;
         _today = today ?? (() => CairoTime.Today);
 
@@ -130,9 +130,7 @@ public sealed class ReportsViewModel : ObservableObject
         var failures = 0;
         try
         {
-            var sales = _reports is { } reports
-                ? await reports.GetSalesSummaryAsync(from, to, CancellationToken.None)
-                : await _apiClient.GetSalesSummaryAsync(from, to, CancellationToken.None);
+            var sales = await _reports.GetSalesSummaryAsync(from, to, CancellationToken.None);
             SalesRows.Clear();
             if (sales.IsSuccess && sales.Value is not null)
             {
@@ -146,9 +144,7 @@ public sealed class ReportsViewModel : ObservableObject
                 failures++;
             }
 
-            var stock = _reports is { } stockReports
-                ? await stockReports.GetStockOnHandAsync(CancellationToken.None)
-                : await _apiClient.GetStockOnHandAsync(CancellationToken.None);
+            var stock = await _reports.GetStockOnHandAsync(CancellationToken.None);
             StockRows.Clear();
             if (stock.IsSuccess && stock.Value is not null)
             {
@@ -162,9 +158,7 @@ public sealed class ReportsViewModel : ObservableObject
                 failures++;
             }
 
-            var profit = _reports is { } profitReports
-                ? await profitReports.GetProfitAsync(from, to, CancellationToken.None)
-                : await _apiClient.GetProfitAsync(from, to, CancellationToken.None);
+            var profit = await _reports.GetProfitAsync(from, to, CancellationToken.None);
             ProfitRows.Clear();
             if (profit.IsSuccess && profit.Value is not null)
             {
