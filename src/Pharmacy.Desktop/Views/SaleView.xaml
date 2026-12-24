@@ -242,7 +242,7 @@
                                           ItemsSource="{Binding Results}" MouseDoubleClick="OnResultDoubleClick">
                                     <DataGrid.Columns>
                                         <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.itemCode]}" Binding="{Binding Sku}" Width="90" MinWidth="90" />
-                                        <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.itemName]}" Binding="{Binding NameAr}" Width="300" MinWidth="220" />
+                                        <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.itemName]}" Binding="{Binding NameEn}" Width="300" MinWidth="220" />
                                         <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.pack]}" Binding="{Binding UnitsPerPack}" Width="80" MinWidth="70" />
                                         <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[column.price]}" Binding="{Binding SellingPrice, StringFormat={}{0:0.00}}" Width="100" MinWidth="90" />
                                     </DataGrid.Columns>
@@ -251,7 +251,7 @@
                                     <TextBlock FontWeight="Bold" Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[sale.alternatives]}" />
                                     <ListBox x:Name="AlternativesList" Width="200" Height="100" BorderThickness="1"
                                              BorderBrush="{StaticResource BevelDarkBrush}" Background="{StaticResource FieldBackgroundBrush}"
-                                             ItemsSource="{Binding Alternatives}" DisplayMemberPath="NameAr" MouseDoubleClick="OnAlternativeDoubleClick" />
+                                             ItemsSource="{Binding Alternatives}" DisplayMemberPath="NameEn" MouseDoubleClick="OnAlternativeDoubleClick" />
                                 </StackPanel>
                             </StackPanel>
                         </Border>

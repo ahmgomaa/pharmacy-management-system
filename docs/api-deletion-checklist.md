@@ -34,7 +34,7 @@ column blank.
 | `finance.manage_expenses` | 2 | ExpensesController (2) | **none** | **none** |
 | `prescriptions.manage` | 2 | PatientsController, PrescriptionsController | PrescriptionGateway asks the roles table before it writes a prescription | PrescriptionPermissionTests.Entering_a_prescription_needs_prescriptions_manage: refused with the permission's code, written once granted |
 | `prescriptions.validate` | 2 | PrescriptionsController (2) | PrescriptionGateway asks the roles table before it dispenses | PrescriptionPermissionTests.Dispensing_a_prescription_needs_prescriptions_validate: refused with the permission's code, dispensed once granted |
-| `settings.manage` | 2 | BackupController, SettingsController | **none** | **none** |
+| `settings.manage` | 2 | BackupController, SettingsController | The settings list is read from the terminal's own tables (`AdminGateway.GetSettingsAsync`); **the write stays on the server on purpose** - see below | **none**, because the write did not move |
 | `users.manage` | 2 | RolesController, UsersController | **none** | **none** |
 | `owner.view_summary` | 1 | OwnerController | **none, and no screen asks for it**: the desktop has no owner-summary read, so the permission gates an endpoint the program never calls | **none** |
 | `audit.view` | 1 | AuditLogsController | **none, and no screen asks for it**: nothing in the desktop reads the audit log, so the permission gates an endpoint the program never calls | **none** |
@@ -42,6 +42,21 @@ column blank.
 | `inventory.approve_adjustment` | 1 | StockCountsController | EfStockCountWriteRepository.ApproveAsync asks the roles table (InProcessPermissions), on top of StockCountRules.MayApprove's four-eyes rule in the screen | StockCountApprovalPermissionTests, StockCountWriteRepositoryTests: a cashier cannot approve |
 | `purchases.receive` | 1 | GoodsReceiptsController | EfReceivingWriteRepository.PostAsync asks the roles table (InProcessPermissions) | ReceivingWriteRepositoryTests: a pharmacist cannot book a delivery |
 | `sales.refund` | 1 | SalesReturnsController | EfSalesReturnWriteRepository.CreateAsync asks the roles table (InProcessPermissions) | SalesReturnWriteRepositoryTests: a cashier cannot take a return |
+
+## The admin setting writes stay on the server, on purpose
+
+`AdminViewModel.SaveSettingAsync` still writes through `ApiClient.UpdateSettingAsync`. That is a decision,
+not a leftover: a system setting is read by more than the screen that edits it, and the row version the
+write checks against is the server's. Converting the write would put the version check and the meaning of
+each setting in two places while both paths exist, to save a handful of rows a pharmacy changes at
+installation and then leaves alone.
+
+The list is read from the terminal's tables; the write is not. On a terminal with no server the save fails
+with the client's own message and nothing is written, which is the honest outcome - the setting did not
+change, and the screen says so rather than showing a value that only the window believes.
+
+So `settings.manage` stays a gap in the table above. It closes when the write moves in process, or when the
+settings endpoint goes and the write goes with it.
 
 ## Two permissions the API never carried
 
