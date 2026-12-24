@@ -71,7 +71,8 @@ public static class ModuleRegistry
 
         Pharmacy.Desktop.Core.Data.ShiftGateway ShiftGateway() => new(apiClient,
             () => new Pharmacy.Infrastructure.Persistence.EfShiftRepository(AppHost.Database.CreateContext()),
-            AppHost.Session);
+            AppHost.Session,
+            () => AppHost.Database.CreateContext());
 
         navigation.Register(new ScreenDefinition("catalog.medicines", "screen.medicines",
             () => new ProductsView
