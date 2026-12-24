@@ -86,7 +86,7 @@ public sealed class CreditRefusalTests
         var session = new SessionContext { UserId = Guid.NewGuid(), BranchId = Guid.NewGuid() };
         var writer = new RecordingWriteRepository();
         var catalogue = new LedgerCatalogue();
-        var gateway = new SaleGateway(new DemoApiClient(), () => new StubSaleRepository(), session, () => writer);
+        var gateway = new SaleGateway(() => new StubSaleRepository(), session, () => writer);
         var viewModel = new SaleViewModel(new DemoApiClient(), loc, "tester", gateway);
 
         await viewModel.EnsureShiftAsync();

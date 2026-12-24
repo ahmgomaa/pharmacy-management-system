@@ -21,7 +21,7 @@ public sealed class SaleTenderTests
         loc.SetLanguage(false);
         var session = new SessionContext { UserId = Guid.NewGuid(), BranchId = Guid.NewGuid() };
         var writer = new RecordingWriteRepository();
-        var gateway = new SaleGateway(new DemoApiClient(), () => new StubSaleRepository(), session, () => writer);
+        var gateway = new SaleGateway(() => new StubSaleRepository(), session, () => writer);
         var viewModel = new SaleViewModel(new DemoApiClient(), loc, "tester", gateway);
 
         await viewModel.EnsureShiftAsync();
@@ -53,7 +53,7 @@ public sealed class SaleTenderTests
         loc.SetLanguage(false);
         var session = new SessionContext { UserId = Guid.NewGuid(), BranchId = Guid.NewGuid() };
         var writer = new RecordingWriteRepository();
-        var gateway = new SaleGateway(new DemoApiClient(), () => new StubSaleRepository(), session, () => writer);
+        var gateway = new SaleGateway(() => new StubSaleRepository(), session, () => writer);
         var viewModel = new SaleViewModel(new DemoApiClient(), loc, "tester", gateway);
 
         await viewModel.EnsureShiftAsync();
@@ -162,7 +162,7 @@ public sealed class SaleTenderTests
         loc.SetLanguage(false);
         var session = new SessionContext { UserId = Guid.NewGuid(), BranchId = Guid.NewGuid() };
         var writer = new RecordingWriteRepository();
-        var gateway = new SaleGateway(new DemoApiClient(), () => new StubSaleRepository(), session, () => writer);
+        var gateway = new SaleGateway(() => new StubSaleRepository(), session, () => writer);
         var viewModel = new SaleViewModel(new DemoApiClient(), loc, "tester", gateway);
 
         await viewModel.EnsureShiftAsync();
@@ -200,7 +200,7 @@ public sealed class SaleTenderTests
         loc.SetLanguage(false);
         var session = new SessionContext { UserId = Guid.NewGuid(), BranchId = Guid.NewGuid() };
         var repository = new StubSaleRepository { FailReadsLeft = 1 };
-        var gateway = new SaleGateway(new DemoApiClient(), () => repository, session, () => new RecordingWriteRepository());
+        var gateway = new SaleGateway(() => repository, session, () => new RecordingWriteRepository());
         var viewModel = new SaleViewModel(new DemoApiClient(), loc, "tester", gateway);
 
         await viewModel.EnsureShiftAsync();
@@ -217,7 +217,7 @@ public sealed class SaleTenderTests
         loc.SetLanguage(false);
         var session = new SessionContext { UserId = Guid.NewGuid(), BranchId = Guid.NewGuid() };
         var writer = new RecordingWriteRepository();
-        var gateway = new SaleGateway(new DemoApiClient(), () => new StubSaleRepository(), session, () => writer);
+        var gateway = new SaleGateway(() => new StubSaleRepository(), session, () => writer);
         var viewModel = new SaleViewModel(new DemoApiClient(), loc, "tester", gateway);
 
         await viewModel.EnsureShiftAsync();
@@ -246,7 +246,7 @@ public sealed class SaleTenderTests
         repository.Batches.Add(new SaleBatch(expiredId, Guid.Empty, "OLD", new DateOnly(2020, 1, 1), 10m, 5m, "ACTIVE", "DAY"));
         repository.Batches.Add(new SaleBatch(freshId, Guid.Empty, "NEW", new DateOnly(2030, 1, 1), 10m, 5m, "ACTIVE", "DAY"));
 
-        var gateway = new SaleGateway(new DemoApiClient(), () => repository, session, () => new RecordingWriteRepository());
+        var gateway = new SaleGateway(() => repository, session, () => new RecordingWriteRepository());
         var viewModel = new SaleViewModel(new DemoApiClient(), loc, "tester", gateway);
 
         await viewModel.EnsureShiftAsync();
@@ -268,7 +268,7 @@ public sealed class SaleTenderTests
     public async Task A_till_with_no_database_refuses_the_sale_rather_than_posting_it_to_a_server()
     {
         var session = new SessionContext { UserId = Guid.NewGuid(), BranchId = Guid.NewGuid() };
-        var gateway = new SaleGateway(new DemoApiClient(), () => new StubSaleRepository(), session);
+        var gateway = new SaleGateway(() => new StubSaleRepository(), session);
 
         var result = await gateway.CreateSaleAsync(Guid.NewGuid(),
             [new SaleLineInput(Guid.NewGuid(), 1m, null)], [new SalePaymentInput("CASH", 25m)],

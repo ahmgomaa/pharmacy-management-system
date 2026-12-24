@@ -61,7 +61,7 @@ public sealed class SaleWithoutServerTests
         loc.SetLanguage(false);
         var session = new SessionContext { UserId = Guid.NewGuid(), BranchId = Guid.NewGuid() };
         var terminal = FakeTerminal.WithOneProduct();
-        var gateway = new SaleGateway(new DemoApiClient(), () => terminal, session, () => terminal);
+        var gateway = new SaleGateway(() => terminal, session, () => terminal);
         var viewModel = new SaleViewModel(new DemoApiClient(), loc, "tester", gateway);
 
         viewModel.SearchText = "Paracetamol";
@@ -247,6 +247,10 @@ public sealed class FakeTerminal : ISaleRepository, ISaleWriteRepository
     }
 
     public List<Product> Products { get; } = new();
+
+    /// <summary>Codes the shelf answers to. A code that is not here matches nothing, the way a scanner at a
+    /// counter finds nothing on a bottle the pharmacy never stocked.</summary>
+    public Dictionary<string, Guid> Barcodes { get; } = new(StringComparer.OrdinalIgnoreCase);
     public List<Batch> Batches { get; } = new();
     public Dictionary<Guid, Customer> Customers { get; } = new();
     public List<SaleWriteRequest> Sales { get; } = new();
@@ -258,6 +262,13 @@ public sealed class FakeTerminal : ISaleRepository, ISaleWriteRepository
     public Action? BeforeLockedCreditCheck { get; set; }
 
     private int _next;
+
+    /// <summary>Puts a code on the shelf, the way a label on a box does.</summary>
+    public FakeTerminal WithBarcode(string code, Guid productId)
+    {
+        Barcodes[code] = productId;
+        return this;
+    }
 
     public static FakeTerminal WithOneProduct()
     {
@@ -496,8 +507,17 @@ public sealed class FakeTerminal : ISaleRepository, ISaleWriteRepository
     }
 
     public Task<IReadOnlyList<SaleCatalogueItem>> GetByBarcodeMatchesAsync(string code, Guid branchId,
-        CancellationToken cancellationToken = default) =>
-        Task.FromResult<IReadOnlyList<SaleCatalogueItem>>([]);
+        CancellationToken cancellationToken = default)
+    {
+        var matches = Barcodes.TryGetValue(code, out var productId)
+            ? Products.Where(product => product.Id == productId).ToList()
+            : [];
+        return Task.FromResult<IReadOnlyList<SaleCatalogueItem>>(matches
+            .Select(product => new SaleCatalogueItem(product.Id, product.Sku, product.NameEn, product.NameAr,
+                product.SellingPrice, Batches.Where(batch => batch.ProductId == product.Id).Sum(batch => batch.OnHand),
+                product.RequiresRx, product.UnitsPerPack))
+            .ToList());
+    }
 
     public Task<IReadOnlyList<SaleUnit>> GetUnitsAsync(Guid productId, CancellationToken cancellationToken = default) =>
         Task.FromResult<IReadOnlyList<SaleUnit>>(

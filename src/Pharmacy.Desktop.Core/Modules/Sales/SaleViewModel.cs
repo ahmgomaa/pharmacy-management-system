@@ -45,7 +45,7 @@ public sealed class SaleViewModel : ObservableObject
     public SaleViewModel(IApiClient apiClient, Loc loc, string userName = "", SaleGateway? gateway = null)
     {
         _apiClient = apiClient;
-        _gateway = gateway ?? new SaleGateway(apiClient, null, new SessionContext());
+        _gateway = gateway ?? new SaleGateway(null, new SessionContext());
         _loc = loc;
         ReceiverLabel = string.IsNullOrWhiteSpace(userName) ? "-" : userName;
         UserLabel = ReceiverLabel;
@@ -1262,6 +1262,15 @@ public sealed class SaleViewModel : ObservableObject
         }
 
         var found = await _gateway.GetPageAsync(code, 1, 5, CancellationToken.None);
+        if (!found.IsSuccess && found.Error?.Code == "NO_DATABASE")
+        {
+            // Not "no such item": the till could not read its own shelf, and that is what it says.
+            row.Error = _gateway.UnreachableSentence;
+            StatusMessage = _gateway.UnreachableSentence;
+            StatusTone = StatusToneOf.Refused;
+            return false;
+        }
+
         // Exact code only. A prefix that happened to match some product used to add that product to the
         // cart, so a mistyped code sold the wrong medicine.
         var product = found.IsSuccess && found.Value is not null

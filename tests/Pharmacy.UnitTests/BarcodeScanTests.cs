@@ -1,3 +1,4 @@
+using Pharmacy.Desktop.Core.Data;
 using Pharmacy.Desktop.Core.Infrastructure;
 using Pharmacy.Desktop.Core.Localization;
 using Pharmacy.Desktop.Core.Modules.Sales;
@@ -10,21 +11,27 @@ namespace Pharmacy.UnitTests;
 /// </summary>
 public sealed class BarcodeScanTests
 {
-    private static (SaleViewModel ViewModel, DemoApiClient Client) Create()
+    /// <summary>
+    /// A till with a terminal behind it: the codes are looked up on the shelf this test gives it, which is the
+    /// only path the till has now that it no longer asks a server when the database is missing.
+    /// </summary>
+    private static (SaleViewModel ViewModel, FakeTerminal Store) Create()
     {
         var loc = new Loc();
         loc.SetLanguage(false);
-        var client = new DemoApiClient();
-        return (new SaleViewModel(client, loc), client);
+        var session = new SessionContext { UserId = Guid.NewGuid(), BranchId = Guid.NewGuid() };
+        var store = FakeTerminal.WithOneProduct();
+        var gateway = new SaleGateway(() => store, session, () => store);
+        return (new SaleViewModel(new DemoApiClient(), loc, "tester", gateway), store);
     }
 
     [Fact]
     public async Task A_scanned_barcode_fills_the_row_with_its_item()
     {
-        var (viewModel, client) = Create();
-        var catalogue = await client.GetPageAsync(null, 1, 50, CancellationToken.None);
-        var product = catalogue.Value!.Items.First();
-        var barcode = DemoApiClient.DemoBarcode(product.Id);
+        var (viewModel, store) = Create();
+        var product = store.Products.Single();
+        const string barcode = "6221023010013";
+        store.WithBarcode(barcode, product.Id);
 
         var row = new SaleEntryRow { Code = barcode };
         var committed = await viewModel.CommitRowAsync(row);
@@ -38,9 +45,8 @@ public sealed class BarcodeScanTests
     [Fact]
     public async Task A_typed_sku_still_fills_the_row()
     {
-        var (viewModel, client) = Create();
-        var catalogue = await client.GetPageAsync(null, 1, 50, CancellationToken.None);
-        var product = catalogue.Value!.Items.First();
+        var (viewModel, store) = Create();
+        var product = store.Products.Single();
 
         var row = new SaleEntryRow { Code = product.Sku };
         var committed = await viewModel.CommitRowAsync(row);

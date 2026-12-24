@@ -18,7 +18,7 @@ public sealed class SaleBarcodeAmbiguityTests
         var loc = new Loc();
         loc.SetLanguage(false);
         var session = new SessionContext { UserId = Guid.NewGuid(), BranchId = Guid.NewGuid() };
-        var gateway = new SaleGateway(new DemoApiClient(), () => new SharedBarcodeRepository(), session);
+        var gateway = new SaleGateway(() => new SharedBarcodeRepository(), session);
         var viewModel = new SaleViewModel(new DemoApiClient(), loc, "tester", gateway);
         await viewModel.EnsureShiftAsync();
 

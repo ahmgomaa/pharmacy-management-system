@@ -45,7 +45,7 @@ public sealed class SaleBatchChoiceTests
         loc.SetLanguage(false);
         var session = new SessionContext { UserId = Guid.NewGuid(), BranchId = Guid.NewGuid() };
         var repository = new BatchStub(batches);
-        var gateway = new SaleGateway(new DemoApiClient(), () => repository, session, () => new NoWrite());
+        var gateway = new SaleGateway(() => repository, session, () => new NoWrite());
         return new SaleViewModel(new DemoApiClient(), loc, "tester", gateway);
     }
 
