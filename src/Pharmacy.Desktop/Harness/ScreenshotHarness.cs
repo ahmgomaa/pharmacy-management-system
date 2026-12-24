@@ -3612,31 +3612,56 @@ public static class ScreenshotHarness
         // The audit trail, read-only, drawn from the rows this capture's own writes have just recorded: the day's
         // sales, the receiving, the dispense. The frame fails by name when the trail is empty, because a picture
         // of an empty list looks like a working screen and proves nothing.
-        var auditNavigation = new NavigationService();
-        ModuleRegistry.Register(auditNavigation, apiClient, loc);
-        var auditShell = new ShellViewModel(AppConfig.FromEnvironment(), session, auditNavigation, loc,
-            new DemoApiClient());
-        var auditWindow = new ShellWindow { DataContext = auditShell };
+        //
+        // It is drawn as the administrator, because the walk before it left the session signed in as the
+        // pharmacist, who does not hold audit.view - and photographing the refusal as if it were the screen is
+        // the thing this frame exists to prevent. A mode with no account that holds the permission skips it and
+        // says so in the log rather than drawing an empty list and calling it the trail.
+        var auditSession = await SignInAsStaffAsync(
+            Environment.GetEnvironmentVariable("PMS_ADMIN_USER") is { Length: > 0 } auditAdmin ? auditAdmin : "admin",
+            "PMS_ADMIN_PASSWORD", "Admin#2026");
 
-        await RenderAsync(auditWindow, 1280, 760, Path.Combine(directory, "60-audit-log-en.png"), async () =>
+        if (auditSession is null || !auditSession.Permissions.Contains("audit.view"))
         {
-            auditNavigation.Select("system.audit");
-            if (auditNavigation.CurrentContent is AuditLogView { DataContext: AuditLogViewModel audit })
+            File.AppendAllText(Path.Combine(directory, "timings.log"),
+                "60-audit-log-en.png\tskipped, no account holding audit.view in this mode" + Environment.NewLine);
+        }
+        else
+        {
+            var sessionBeforeAudit = AppHost.Sessions.Current;
+            AppHost.Sessions.Set(auditSession);
+
+            var auditNavigation = new NavigationService();
+            ModuleRegistry.Register(auditNavigation, apiClient, loc);
+            var auditShell = new ShellViewModel(AppConfig.FromEnvironment(), auditSession, auditNavigation, loc,
+                new DemoApiClient());
+            var auditWindow = new ShellWindow { DataContext = auditShell };
+
+            await RenderAsync(auditWindow, 1280, 760, Path.Combine(directory, "60-audit-log-en.png"), async () =>
             {
-                audit.FromText = Pharmacy.Domain.Rules.CairoTime.Today.AddDays(-1)
-                    .ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
-                audit.ToText = Pharmacy.Domain.Rules.CairoTime.Today
-                    .ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
-                await audit.LoadAsync();
-                if (audit.Rows.Count == 0)
+                auditNavigation.Select("system.audit");
+                if (auditNavigation.CurrentContent is AuditLogView { DataContext: AuditLogViewModel audit })
                 {
-                    throw new InvalidOperationException(
-                        "The audit log is empty for the day this capture has been writing to, so the frame "
-                        + "proves nothing: " + (audit.StatusMessage ?? "no reason given"));
+                    audit.FromText = Pharmacy.Domain.Rules.CairoTime.Today.AddDays(-1)
+                        .ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+                    audit.ToText = Pharmacy.Domain.Rules.CairoTime.Today
+                        .ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+                    await audit.LoadAsync();
+                    if (audit.Rows.Count == 0)
+                    {
+                        throw new InvalidOperationException(
+                            "The audit log is empty for the day this capture has been writing to, so the frame "
+                            + "proves nothing: " + (audit.StatusMessage ?? "no reason given"));
+                    }
                 }
+            });
+            auditShell.Dispose();
+
+            if (sessionBeforeAudit is not null)
+            {
+                AppHost.Sessions.Set(sessionBeforeAudit);
             }
-        });
-        auditShell.Dispose();
+        }
 
         foreach (var (index, name) in new[] { (4, "18-admin-printers-en.png"), (5, "19-admin-updates-en.png") })
         {
