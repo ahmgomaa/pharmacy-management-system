@@ -1847,6 +1847,55 @@ public static class ScreenshotHarness
         });
         rxShell.Dispose();
 
+        // The substitutes the till offers when the shelf is short: the same medicine in the same strength and
+        // form, with what this branch holds. The seed carries a pair and a different medicine for exactly this
+        // picture, and the frame fails by name if the pair is missing or the different medicine is offered -
+        // a substitutes panel that offers the wrong medicine is worse than no panel.
+        var alternativesNavigation = new NavigationService();
+        ModuleRegistry.Register(alternativesNavigation, apiClient, loc);
+        var alternativesShell = new ShellViewModel(AppConfig.FromEnvironment(), session, alternativesNavigation,
+            loc, new DemoApiClient());
+        var alternativesWindow = new ShellWindow { DataContext = alternativesShell };
+
+        await RenderAsync(alternativesWindow, 1280, 760,
+            Path.Combine(directory, "04j-sale-alternatives-en.png"), async () =>
+            {
+                alternativesNavigation.Select("sales.pos");
+                if (alternativesNavigation.CurrentContent is not SaleView { DataContext: SaleViewModel till })
+                {
+                    throw new InvalidOperationException("04j-sale-alternatives: the till did not open.");
+                }
+
+                await till.EnsureShiftAsync();
+                till.SearchText = "SEED-1";
+                await till.SearchAsync();
+                var wanted = till.Results.FirstOrDefault(row =>
+                                 string.Equals(row.Sku, "SEED-1", StringComparison.OrdinalIgnoreCase))
+                             ?? throw new InvalidOperationException(
+                                 "04j-sale-alternatives: SEED-1 is not in the till's catalogue.");
+
+                await till.AddProductAsync(wanted);
+                var line = till.Cart.FirstOrDefault(row => row.ProductId == wanted.Id)
+                           ?? throw new InvalidOperationException(
+                               "04j-sale-alternatives: the till would not put SEED-1 on the cart.");
+
+                await till.LoadAlternativesAsync(line);
+
+                if (!till.Alternatives.Any(row => string.Equals(row.Sku, "SEED-ALT", StringComparison.OrdinalIgnoreCase)))
+                {
+                    throw new InvalidOperationException(
+                        "04j-sale-alternatives: the till did not offer SEED-ALT as a substitute for SEED-1, so the "
+                        + "panel proves nothing: " + (till.StatusMessage ?? "no reason given"));
+                }
+
+                if (till.Alternatives.Any(row => string.Equals(row.Sku, "SEED-2", StringComparison.OrdinalIgnoreCase)))
+                {
+                    throw new InvalidOperationException(
+                        "04j-sale-alternatives: the till offered SEED-2, a different medicine, as a substitute.");
+                }
+            });
+        alternativesShell.Dispose();
+
         var ordersNavigation = new NavigationService();
         ModuleRegistry.Register(ordersNavigation, apiClient, loc);
         var ordersShellViewModel = new ShellViewModel(AppConfig.FromEnvironment(), session, ordersNavigation, loc, new DemoApiClient());
