@@ -245,7 +245,7 @@ public sealed class PrescriptionValidationTests
         var screen = new Pharmacy.Desktop.Core.Modules.Prescriptions.PrescriptionsViewModel(
             server, Pharmacy.Desktop.Core.Localization.Loc.Instance,
             new PrescriptionGateway(server, NewContext, session), null,
-            new SaleGateway(server, () => new EfSaleRepository(NewContext()), session));
+            new SaleGateway(() => new EfSaleRepository(NewContext()), session));
 
         await screen.LoadAsync();
         screen.Selected = screen.Prescriptions.FirstOrDefault(row => row.Id == prescription);

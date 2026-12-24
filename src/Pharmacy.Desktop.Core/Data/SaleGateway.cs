@@ -4,11 +4,11 @@ using Pharmacy.Desktop.Core.Infrastructure;
 namespace Pharmacy.Desktop.Core.Data;
 
 /// <summary>
-/// The till's adapter. It calls the database in process when a repository is available and falls back to
-/// the HTTP client for the screens that have not moved yet, so a screen keeps working while the API is
-/// taken away underneath it.
+/// The till's adapter, and the till has one path: this terminal's own database. It used to fall back to the
+/// HTTP client when the database did not answer, which meant a misconfigured connection string produced a
+/// till that half worked against a server that is not there. It now says what it could not reach and stops.
 /// </summary>
-public sealed class SaleGateway(IApiClient apiClient, Func<ISaleRepository>? repositoryFactory, SessionContext session,
+public sealed class SaleGateway(Func<ISaleRepository>? repositoryFactory, SessionContext session,
     Func<ISaleWriteRepository>? writeRepositoryFactory = null)
 {
     /// <summary>
@@ -28,15 +28,14 @@ public sealed class SaleGateway(IApiClient apiClient, Func<ISaleRepository>? rep
     private bool? _databaseAnswered;
 
     /// <summary>
-    /// A repository when the database is reachable and the session knows the branch. A terminal with no
-    /// database falls back to the server rather than failing the screen, and a database that answers is
-    /// the path the till takes. The fallback is temporary: it goes when sale and receiving are both
-    /// converted, and then the program says plainly that it cannot reach the database.
+    /// A repository when the database is reachable and the session knows the branch. There is no second path:
+    /// a terminal that cannot reach its database says so on the screen, with the database it tried.
     /// </summary>
     private async Task<ISaleRepository?> OpenAsync(CancellationToken cancellationToken)
     {
         if (repositoryFactory is null)
         {
+            UnavailableReason = "no database connection is configured on this terminal";
             return null;
         }
 
@@ -72,11 +71,24 @@ public sealed class SaleGateway(IApiClient apiClient, Func<ISaleRepository>? rep
         }
     }
 
+    /// <summary>
+    /// What the screen says when this terminal cannot read its own database. It names the database that was
+    /// tried and tells the person what to do about it, because "the sale could not be posted" leaves a
+    /// pharmacist at a counter with nothing to act on.
+    /// </summary>
+    public string UnreachableSentence =>
+        "This terminal cannot reach its own database"
+        + (string.IsNullOrWhiteSpace(UnavailableReason) ? "." : " (" + UnavailableReason + ").")
+        + " Check that the database is running on this machine, then try again. Nothing was sent to a server.";
+
+    private ApiResult<T> Unreachable<T>() =>
+        ApiResult<T>.Fail(new ApiErrorBody("NO_DATABASE", UnreachableSentence, null), 503);
+
     public async Task<ApiResult<ShiftDto>> GetCurrentShiftAsync(CancellationToken cancellationToken)
     {
         if (await OpenAsync(cancellationToken) is not { } repository || session.BranchId is not { } branchId)
         {
-            return await apiClient.GetCurrentShiftAsync(cancellationToken);
+            return Unreachable<ShiftDto>();
         }
 
         try
@@ -98,7 +110,7 @@ public sealed class SaleGateway(IApiClient apiClient, Func<ISaleRepository>? rep
     {
         if (await OpenAsync(cancellationToken) is not { } repository || session.BranchId is not { } branchId || session.UserId is not { } userId)
         {
-            return await apiClient.OpenShiftAsync(openingAmount, cancellationToken);
+            return Unreachable<ShiftDto>();
         }
 
         try
@@ -117,7 +129,7 @@ public sealed class SaleGateway(IApiClient apiClient, Func<ISaleRepository>? rep
     {
         if (await OpenAsync(cancellationToken) is not { } repository || session.BranchId is not { } branchId)
         {
-            return await apiClient.GetPageAsync(term, page, pageSize, cancellationToken);
+            return Unreachable<MedicinePage>();
         }
 
         var items = await repository.SearchAsync(term, branchId, Math.Max(pageSize, 1), cancellationToken);
@@ -207,8 +219,9 @@ public sealed class SaleGateway(IApiClient apiClient, Func<ISaleRepository>? rep
     {
         if (await OpenAsync(cancellationToken) is not { } repository || session.BranchId is not { } branchId)
         {
-            var fromServer = await apiClient.GetByBarcodeMatchesAsync(code, cancellationToken);
-            return fromServer.IsSuccess && fromServer.Value is not null ? fromServer.Value : [];
+            // No server to ask, and an empty list alone would read as "no such item": the reason is kept for
+            // the screen to show, which the till does when it finds nothing.
+            return [];
         }
 
         var matches = await repository.GetByBarcodeMatchesAsync(code, branchId, cancellationToken);
@@ -221,7 +234,7 @@ public sealed class SaleGateway(IApiClient apiClient, Func<ISaleRepository>? rep
     {
         if (await OpenAsync(cancellationToken) is not { } repository)
         {
-            return await apiClient.GetUnitsAsync(productId, cancellationToken);
+            return Unreachable<IReadOnlyList<MedicineUnitDto>>();
         }
 
         var units = await repository.GetUnitsAsync(productId, cancellationToken);
@@ -236,7 +249,7 @@ public sealed class SaleGateway(IApiClient apiClient, Func<ISaleRepository>? rep
     {
         if (await OpenAsync(cancellationToken) is not { } repository || session.BranchId is not { } branchId)
         {
-            return await apiClient.GetBatchesAsync(productId, cancellationToken);
+            return Unreachable<IReadOnlyList<BatchDto>>();
         }
 
         var batches = await repository.GetBatchesAsync(productId, branchId, cancellationToken);

@@ -8,12 +8,101 @@ namespace Pharmacy.UnitTests;
 
 public sealed class SaleViewModelTests
 {
+    /// <summary>
+    /// The till with a terminal behind it. It used to be built on the API client alone and lean on the gateway's
+    /// fallback to a server; the till has no fallback now, so these tests give it a repository whose shelf is the
+    /// demo catalogue - the same items, prices and batches they have always asserted, reached the way the
+    /// terminal reaches its own database.
+    /// </summary>
     private static (SaleViewModel ViewModel, DemoApiClient Client) Create(bool arabic = false)
     {
         var loc = new Loc();
         loc.SetLanguage(arabic);
         var client = new DemoApiClient();
-        return (new SaleViewModel(client, loc), client);
+        var session = new SessionContext { UserId = Guid.NewGuid(), BranchId = Guid.NewGuid() };
+        var repository = new DemoCatalogueRepository(client);
+        var gateway = new SaleGateway(() => repository, session, () => new FakeTerminal());
+        return (new SaleViewModel(client, loc, "tester", gateway), client);
+    }
+
+    /// <summary>
+    /// A terminal whose shelf is the demo catalogue: every read the till makes is answered from the demo client
+    /// behind this class, so the figures in these tests are the ones they were written against, while the till
+    /// itself goes through a repository and has no server path left to fall back on.
+    /// </summary>
+    private sealed class DemoCatalogueRepository(DemoApiClient client, bool hasStock = true) : ISaleRepository
+    {
+        public string Target => "demo catalogue";
+
+        public Task<bool> CanReadAsync(CancellationToken cancellationToken = default) => Task.FromResult(true);
+
+        public Task<IReadOnlyList<SaleSummary>> SearchSalesAsync(Guid branchId, string? receiptNo, Guid? customerId,
+            int limit, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<SaleSummary>>([]);
+
+        public async Task<SaleShift?> GetCurrentShiftAsync(Guid branchId, Guid? registerId,
+            CancellationToken cancellationToken = default)
+        {
+            var shift = await client.GetCurrentShiftAsync(cancellationToken);
+            return shift.IsSuccess && shift.Value is { } current
+                ? new SaleShift(current.Id, current.RegisterId, branchId, current.OpeningAmount, current.Status,
+                    current.OpenedAt)
+                : null;
+        }
+
+        public async Task<SaleShift> OpenShiftAsync(Guid branchId, Guid userId, decimal openingAmount,
+            Guid? registerId, CancellationToken cancellationToken = default)
+        {
+            var opened = await client.OpenShiftAsync(openingAmount, cancellationToken);
+            var shift = opened.Value!;
+            return new SaleShift(shift.Id, shift.RegisterId, branchId, shift.OpeningAmount, shift.Status,
+                shift.OpenedAt);
+        }
+
+        public async Task<IReadOnlyList<SaleCatalogueItem>> SearchAsync(string? term, Guid branchId, int limit = 20,
+            CancellationToken cancellationToken = default)
+        {
+            var page = await client.GetPageAsync(term, 1, limit, cancellationToken);
+            return page.IsSuccess && page.Value is { } found ? Map(found.Items) : [];
+        }
+
+        public async Task<IReadOnlyList<SaleCatalogueItem>> GetByBarcodeMatchesAsync(string code, Guid branchId,
+            CancellationToken cancellationToken = default)
+        {
+            var matches = await client.GetByBarcodeMatchesAsync(code, cancellationToken);
+            return matches.IsSuccess && matches.Value is { } found ? Map(found) : [];
+        }
+
+        public async Task<IReadOnlyList<SaleUnit>> GetUnitsAsync(Guid productId,
+            CancellationToken cancellationToken = default)
+        {
+            var units = await client.GetUnitsAsync(productId, cancellationToken);
+            return units.IsSuccess && units.Value is { } found
+                ? found.Select(unit => new SaleUnit(unit.Id, unit.NameEn, unit.NameAr, unit.Conversion, unit.IsBaseUnit))
+                    .ToList()
+                : [];
+        }
+
+        public async Task<IReadOnlyList<SaleBatch>> GetBatchesAsync(Guid productId, Guid branchId,
+            CancellationToken cancellationToken = default)
+        {
+            if (!hasStock)
+            {
+                // A shelf with the item on it and nothing left of it: the case the till has to refuse.
+                return [];
+            }
+
+            var batches = await client.GetBatchesAsync(productId, cancellationToken);
+            return batches.IsSuccess && batches.Value is { } found
+                ? found.Select(batch => new SaleBatch(batch.Id, batch.ProductId, batch.BatchNumber, batch.ExpiryDate,
+                    batch.OnHand, batch.UnitCost, batch.Status)).ToList()
+                : [];
+        }
+
+        private static IReadOnlyList<SaleCatalogueItem> Map(IReadOnlyList<MedicineDto> items) => items
+            .Select(item => new SaleCatalogueItem(item.Id, item.Sku, item.NameEn, item.NameAr, item.SellingPrice,
+                OnHand: 52m, item.PrescriptionRequired, item.UnitsPerPack ?? 1))
+            .ToList();
     }
 
     /// <summary>
@@ -31,7 +120,7 @@ public sealed class SaleViewModelTests
         var store = FakeTerminal.WithOneProduct();
         store.AddProduct("RX-1", "Tramal 50", 60m, requiresRx: true, controlledClass: "SCHEDULE_2");
         store.AddProduct("CATA-1", "Cataflam 50", 30m);
-        var gateway = new SaleGateway(client, () => store, session, () => store);
+        var gateway = new SaleGateway(() => store, session, () => store);
         return (new SaleViewModel(client, loc, "tester", gateway), store, client);
     }
 
@@ -54,7 +143,7 @@ public sealed class SaleViewModelTests
         // id so the till's "is this cart on the prescription" check is answered by the prescription itself.
         store.AddProduct("AUG-1G14", "Augmentin 1g 14 tabs", 90m, requiresRx: true,
             id: Guid.Parse("11111111-1111-1111-1111-111111111112"));
-        var gateway = new SaleGateway(client, () => store, session, () => write ?? store);
+        var gateway = new SaleGateway(() => store, session, () => write ?? store);
         return (new SaleViewModel(client, loc, "tester", gateway), store, client);
     }
 
@@ -373,7 +462,10 @@ public sealed class SaleViewModelTests
     {
         var loc = new Loc();
         loc.SetLanguage(false);
-        var viewModel = new SaleViewModel(new NoStockApiClient(), loc);
+        var session = new SessionContext { UserId = Guid.NewGuid(), BranchId = Guid.NewGuid() };
+        var emptyShelf = new DemoCatalogueRepository(new DemoApiClient(), hasStock: false);
+        var viewModel = new SaleViewModel(new NoStockApiClient(), loc, "tester",
+            new SaleGateway(() => emptyShelf, session, () => new FakeTerminal()));
         viewModel.SearchText = "Cataflam";
         await viewModel.SearchAsync();
 

@@ -54,7 +54,7 @@ public static class ModuleRegistry
 
         // The patient card finds the sale a prescription is dispensed against, so it reads sales the same way
         // the till writes them: in process when the database is there.
-        Pharmacy.Desktop.Core.Data.SaleGateway SaleGatewayForCard() => new(apiClient,
+        Pharmacy.Desktop.Core.Data.SaleGateway SaleGatewayForCard() => new(
             () => new Pharmacy.Infrastructure.Persistence.EfSaleRepository(AppHost.Database.CreateContext()),
             AppHost.Session);
 
@@ -142,8 +142,7 @@ public static class ModuleRegistry
         {
             var till = new Pharmacy.Desktop.Core.Modules.Sales.SaleViewModel(apiClient, loc,
                 AppHost.Sessions.Current?.FullName ?? string.Empty,
-                new Pharmacy.Desktop.Core.Data.SaleGateway(apiClient,
-                    () => new Pharmacy.Infrastructure.Persistence.EfSaleRepository(AppHost.Database.CreateContext()),
+                new Pharmacy.Desktop.Core.Data.SaleGateway(() => new Pharmacy.Infrastructure.Persistence.EfSaleRepository(AppHost.Database.CreateContext()),
                     AppHost.Session,
                     () => new Pharmacy.Infrastructure.Persistence.EfSaleWriteRepository(AppHost.Database.CreateContext())));
             var catalogue = CatalogueGateway();
@@ -239,8 +238,7 @@ public static class ModuleRegistry
                     new Pharmacy.Desktop.Core.Data.CatalogueGateway(
                         () => new Pharmacy.Infrastructure.Persistence.EfCatalogueRepository(AppHost.Database.CreateContext()),
                         AppHost.Session),
-                    new Pharmacy.Desktop.Core.Data.SaleGateway(apiClient,
-                        () => new Pharmacy.Infrastructure.Persistence.EfSaleRepository(AppHost.Database.CreateContext()),
+                    new Pharmacy.Desktop.Core.Data.SaleGateway(() => new Pharmacy.Infrastructure.Persistence.EfSaleRepository(AppHost.Database.CreateContext()),
                         AppHost.Session))
             }));
         navigation.Register(new ScreenDefinition("patients.card", "patient.title",
