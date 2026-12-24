@@ -167,6 +167,51 @@ public sealed class AdminGateway(IApiClient apiClient, Func<PmsDbContext>? conte
         }
     }
 
+    /// <summary>
+    /// Asks the terminal's own database what it is, so the connection test can name the database it checked
+    /// instead of asking a server whether it is awake. A database that cannot be reached is reported as an
+    /// answer of "no", not as an exception: the screen has to say that the local database did not answer.
+    /// </summary>
+    public async Task<LocalDatabaseProbe> ProbeDatabaseAsync(CancellationToken cancellationToken)
+    {
+        if (contextFactory is null)
+        {
+            return new LocalDatabaseProbe
+            {
+                Answered = false,
+                Error = "No database connection on this terminal."
+            };
+        }
+
+        try
+        {
+            await using var database = contextFactory();
+            // One string rather than three columns: the answer is read the same way every other one-value
+            // query in the program is, and a probe that cannot be read fails here instead of at the screen.
+            var line = await database.Database.SqlQuery<string>($"""
+                SELECT current_database() || '|' || coalesce(inet_server_addr()::text, 'local socket')
+                       || '|' || coalesce(inet_server_port(), 0)::text AS "Value"
+                """).SingleAsync(cancellationToken);
+
+            var parts = (line ?? string.Empty).Split('|');
+            return new LocalDatabaseProbe
+            {
+                Answered = parts.Length == 3,
+                Database = parts.Length > 0 ? parts[0] : string.Empty,
+                Host = parts.Length > 1 ? parts[1] : string.Empty,
+                Port = parts.Length > 2 && int.TryParse(parts[2], out var port) ? port : 0
+            };
+        }
+        catch (Exception exception)
+        {
+            return new LocalDatabaseProbe
+            {
+                Answered = false,
+                Error = exception.GetBaseException().Message
+            };
+        }
+    }
+
     private sealed record UserRow(Guid Id, string Username, string FullName, string? Phone, string? LicenseNumber,
         bool IsActive, bool MustChangePassword, DateTimeOffset? LockedUntil, DateTimeOffset? LastLoginAt,
         int RowVersion, string[]? Roles);
@@ -177,4 +222,21 @@ public sealed class AdminGateway(IApiClient apiClient, Func<PmsDbContext>? conte
 
     private sealed record SettingRow(string Key, Guid? BranchId, string ValueJson, string? Description, int RowVersion,
         DateTimeOffset UpdatedAt);
+
+    /// <summary>What the terminal's database said about itself: its name, and where it is listening.</summary>
+    public sealed class LocalDatabaseProbe
+    {
+        public bool Answered { get; set; }
+
+        /// <summary>Why the database could not be asked, when it could not. Empty when it answered.</summary>
+        public string? Error { get; set; }
+
+        public string Database { get; set; } = string.Empty;
+        public string Host { get; set; } = string.Empty;
+        public int Port { get; set; }
+
+        public string Where => Port > 0
+            ? Host + ":" + Port.ToString(System.Globalization.CultureInfo.InvariantCulture)
+            : Host;
+    }
 }

@@ -123,6 +123,10 @@ jobs:
           psql -h 127.0.0.1 -p 55432 -U postgres -d pms -v ON_ERROR_STOP=1 -c "SELECT count(*) AS balances FROM stock_balances"
           psql -h 127.0.0.1 -p 55432 -U postgres -d pms -v ON_ERROR_STOP=1 -c "SELECT m.sku, m.minimum_stock FROM medicines m WHERE m.minimum_stock > 0"
           psql -h 127.0.0.1 -p 55432 -U postgres -d pms -v ON_ERROR_STOP=1 -c "SELECT count(*) AS register FROM registers"
+          # What the expiry screen is going to look for, printed where a red run can be read: the batch, its
+          # balance, and the branch the balance sits on, against the branches the program can sign into.
+          psql -h 127.0.0.1 -p 55432 -U postgres -d pms -v ON_ERROR_STOP=1 -c "SELECT b.batch_number, b.status, b.expiration_date, sb.on_hand, sb.branch_id FROM batches b LEFT JOIN stock_balances sb ON sb.batch_id = b.id WHERE b.batch_number IN ('SEED-NEAR','SEED-ALT-1','SEED-1') ORDER BY b.batch_number"
+          psql -h 127.0.0.1 -p 55432 -U postgres -d pms -v ON_ERROR_STOP=1 -c "SELECT id, code, name_en, is_active FROM branches ORDER BY name_en"
 
       - name: Capture with no API running
         timeout-minutes: 8

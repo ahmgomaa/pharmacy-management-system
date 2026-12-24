@@ -673,6 +673,17 @@ public sealed class AdminViewModel : ObservableObject
         IsBusy = true;
         try
         {
+            // The question a terminal can answer is about the database beside the program, so that is what is
+            // asked, and the answer names it. A terminal with no database keeps the server test it always had.
+            if (_admin is not null)
+            {
+                var local = await _admin.ProbeDatabaseAsync(CancellationToken.None);
+                ConnectionResult = local.Answered
+                    ? string.Format(_loc["admin.connection.local"], local.Database, local.Where)
+                    : _loc["admin.connection.localDown"];
+                return;
+            }
+
             var healthy = await _apiClient.IsHealthyAsync(CancellationToken.None);
             ConnectionResult = healthy ? _loc["admin.connection.ok"] : _loc["admin.connection.down"];
         }

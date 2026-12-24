@@ -1,3 +1,4 @@
+using Pharmacy.Desktop.Core.Data;
 using Pharmacy.Desktop.Core.Infrastructure;
 using Pharmacy.Desktop.Core.Localization;
 using Pharmacy.Desktop.Core.Modules.Admin;
@@ -120,6 +121,23 @@ public sealed class AdminViewModelTests
 
         Assert.True(viewModel.HasConnectionResult);
         Assert.Equal("The server answers.", viewModel.ConnectionResult);
+    }
+
+    [Fact]
+    public async Task The_connection_test_says_the_local_database_did_not_answer_when_it_cannot_be_opened()
+    {
+        var loc = new Loc();
+        loc.SetLanguage(false);
+        var gateway = new AdminGateway(new DemoApiClient(),
+            () => throw new InvalidOperationException("the database is not there"), new SessionContext());
+        var viewModel = new AdminViewModel(new DemoApiClient(), loc, "http://localhost:5443", "0.2.0", null,
+            new ClientSettingsStore(TemporarySettingsPath()), admin: gateway);
+
+        await viewModel.TestConnectionAsync();
+
+        // Not "The server answers.": a terminal with a database connection that cannot be opened is a fact
+        // about the terminal, and the screen must not paper over it with a server nobody asked.
+        Assert.Equal("The local database did not answer.", viewModel.ConnectionResult);
     }
 
     [Fact]

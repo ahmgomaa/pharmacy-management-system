@@ -3252,6 +3252,12 @@ public static class ScreenshotHarness
         });
         suppliersShell.Dispose();
 
+        // The day walk before this left the pharmacist signed in, and the pharmacist may not take a batch off
+        // the shelf: inventory.adjust is the administrator's and the inventory manager's. These frames are about
+        // the expiry screen doing its job, so they run as an account that may do it - and the refusal itself is
+        // proved, refused and allowed on one account, in ExpiryRepositoryTests.
+        AppHost.Sessions.Set(session);
+
         // The expiry screen: three horizons, what each batch cost, and the actions a row offers.
         var expiryNavigation = new NavigationService();
         ModuleRegistry.Register(expiryNavigation, apiClient, loc);
@@ -3767,7 +3773,20 @@ public static class ScreenshotHarness
             }
         }
 
-        foreach (var (index, name) in new[] { (4, "18-admin-printers-en.png"), (5, "19-admin-updates-en.png") })
+        // The connection tab is photographed after its own button has been pressed, because the thing worth
+        // seeing is the answer and which database it names, not the form that asks.
+        string localDatabase;
+        await using (var probeDb = AppHost.Database.CreateContext())
+        {
+            localDatabase = await probeDb.Database
+                .SqlQuery<string>($"SELECT current_database() AS \"Value\"").FirstAsync();
+        }
+
+        foreach (var (index, name) in new[]
+                 {
+                     (3, "20-admin-connection-en.png"), (4, "18-admin-printers-en.png"),
+                     (5, "19-admin-updates-en.png")
+                 })
         {
             var tabNavigation = new NavigationService();
             ModuleRegistry.Register(tabNavigation, apiClient, loc);
@@ -3780,6 +3799,19 @@ public static class ScreenshotHarness
                 if (tabNavigation.CurrentContent is AdminView tabView && tabView.DataContext is AdminViewModel adminView)
                 {
                     await adminView.LoadAsync();
+                    if (index == 3)
+                    {
+                        await adminView.TestConnectionAsync();
+                        var connection = adminView.ConnectionResult;
+                        if (string.IsNullOrEmpty(connection)
+                            || !connection.Contains(localDatabase, StringComparison.OrdinalIgnoreCase))
+                        {
+                            throw new InvalidOperationException(
+                                "20-admin-connection: the connection test did not name the local database it "
+                                + "checked (" + localDatabase + "); it said: " + (connection ?? "(nothing)"));
+                        }
+                    }
+
                     if (index == 4)
                     {
                         // A capture machine has no printers, so the tab is shown with the demo queue names
