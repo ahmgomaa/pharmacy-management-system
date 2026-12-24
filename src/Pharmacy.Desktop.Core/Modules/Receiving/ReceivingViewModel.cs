@@ -20,7 +20,7 @@ public sealed class ReceivingViewModel : ObservableObject
     public ReceivingViewModel(IApiClient apiClient, Loc loc, ReceivingGateway? gateway = null)
     {
         _apiClient = apiClient;
-        _gateway = gateway ?? new ReceivingGateway(apiClient, null, null, new SessionContext());
+        _gateway = gateway ?? new ReceivingGateway(null, null, new SessionContext());
         _loc = loc;
 
         Results = new ObservableCollection<MedicineDto>();

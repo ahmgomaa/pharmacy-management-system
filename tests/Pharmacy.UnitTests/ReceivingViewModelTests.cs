@@ -1,3 +1,5 @@
+using Pharmacy.Application.Abstractions;
+using Pharmacy.Desktop.Core.Data;
 using Pharmacy.Desktop.Core.Infrastructure;
 using Pharmacy.Desktop.Core.Localization;
 using Pharmacy.Desktop.Core.Modules.Receiving;
@@ -6,11 +8,108 @@ namespace Pharmacy.UnitTests;
 
 public sealed class ReceivingViewModelTests
 {
-    private static ReceivingViewModel Create(bool arabic = false)
+    /// <summary>
+    /// The receiving screen over a terminal whose shelf and suppliers are the demo catalogue's. It used to be
+    /// built on the API client alone and lean on the gateway's server fallback; the gateway has no fallback now,
+    /// so the screen is given a terminal to read.
+    /// </summary>
+    private static ReceivingViewModel Create(bool arabic = false) => Create(out _);
+
+    private static ReceivingViewModel Create(out DemoReceivingTerminal terminal, bool arabic = false)
     {
         var loc = new Loc();
         loc.SetLanguage(arabic);
-        return new ReceivingViewModel(new DemoApiClient(), loc);
+        var client = new DemoApiClient();
+        var store = new DemoReceivingTerminal(client);
+        terminal = store;
+        var session = new SessionContext { UserId = Guid.NewGuid(), BranchId = Guid.NewGuid() };
+        return new ReceivingViewModel(client, loc,
+            new ReceivingGateway(() => store, () => store, session, () => store));
+    }
+
+    /// <summary>
+    /// A terminal for the receiving screen: its shelf is the demo catalogue and its suppliers are the demo
+    /// suppliers, so the figures these tests assert are the ones they were written against, while the screen
+    /// itself goes through repositories and has no server path left.
+    /// </summary>
+    private sealed class DemoReceivingTerminal(DemoApiClient client)
+        : ISaleRepository, IReceivingRepository, IReceivingWriteRepository
+    {
+        public string Target => "demo catalogue";
+
+        public Task<bool> CanReadAsync(CancellationToken cancellationToken = default) => Task.FromResult(true);
+
+        public async Task<IReadOnlyList<ReceivingSupplier>> ListSuppliersAsync(string? term,
+            CancellationToken cancellationToken = default)
+        {
+            var suppliers = await client.GetSuppliersAsync(term, cancellationToken);
+            return suppliers.IsSuccess && suppliers.Value is { } found
+                ? found.Select(supplier => new ReceivingSupplier(supplier.Id, supplier.SupplierCode, supplier.Name,
+                    supplier.Phone, supplier.TaxRegNo, supplier.Balance)).ToList()
+                : [];
+        }
+
+        public async Task<IReadOnlyList<SaleCatalogueItem>> SearchAsync(string? term, Guid branchId, int limit = 20,
+            CancellationToken cancellationToken = default)
+        {
+            var page = await client.GetPageAsync(term, 1, limit, cancellationToken);
+            return page.IsSuccess && page.Value is { } found
+                ? found.Items.Select(item => new SaleCatalogueItem(item.Id, item.Sku, item.NameEn, item.NameAr,
+                    item.SellingPrice, 52m, item.PrescriptionRequired, item.UnitsPerPack ?? 1,
+                    item.DefaultLocationCode)).ToList()
+                : [];
+        }
+
+        public async Task<IReadOnlyList<SaleCatalogueItem>> GetByBarcodeMatchesAsync(string code, Guid branchId,
+            CancellationToken cancellationToken = default)
+        {
+            var matches = await client.GetByBarcodeMatchesAsync(code, cancellationToken);
+            return matches.IsSuccess && matches.Value is { } found
+                ? found.Select(item => new SaleCatalogueItem(item.Id, item.Sku, item.NameEn, item.NameAr,
+                    item.SellingPrice, 52m, item.PrescriptionRequired, item.UnitsPerPack ?? 1,
+                    item.DefaultLocationCode)).ToList()
+                : [];
+        }
+
+        public async Task<IReadOnlyList<SaleUnit>> GetUnitsAsync(Guid productId,
+            CancellationToken cancellationToken = default)
+        {
+            var units = await client.GetUnitsAsync(productId, cancellationToken);
+            return units.IsSuccess && units.Value is { } found
+                ? found.Select(unit => new SaleUnit(unit.Id, unit.NameEn, unit.NameAr, unit.Conversion,
+                    unit.IsBaseUnit)).ToList()
+                : [];
+        }
+
+        public async Task<IReadOnlyList<SaleBatch>> GetBatchesAsync(Guid productId, Guid branchId,
+            CancellationToken cancellationToken = default)
+        {
+            var batches = await client.GetBatchesAsync(productId, cancellationToken);
+            return batches.IsSuccess && batches.Value is { } found
+                ? found.Select(batch => new SaleBatch(batch.Id, batch.ProductId, batch.BatchNumber, batch.ExpiryDate,
+                    batch.OnHand, batch.UnitCost, batch.Status)).ToList()
+                : [];
+        }
+
+        public Task<IReadOnlyList<SaleSummary>> SearchSalesAsync(Guid branchId, string? receiptNo, Guid? customerId,
+            int limit, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<SaleSummary>>([]);
+
+        public Task<SaleShift?> GetCurrentShiftAsync(Guid branchId, Guid? registerId,
+            CancellationToken cancellationToken = default) => Task.FromResult<SaleShift?>(null);
+
+        public Task<SaleShift> OpenShiftAsync(Guid branchId, Guid userId, decimal openingAmount, Guid? registerId,
+            CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
+        public GoodsReceiptWriteRequest? Posted { get; private set; }
+
+        public Task<GoodsReceiptWriteResult> PostAsync(GoodsReceiptWriteRequest request,
+            CancellationToken cancellationToken = default)
+        {
+            Posted = request;
+            return Task.FromResult(new GoodsReceiptWriteResult(true, Guid.NewGuid(),
+                "GRN-" + request.Lines.Count.ToString("D2"), "POSTED", request.Lines.Count));
+        }
     }
 
     private static async Task<ReceivingViewModel> WithOneLineAsync()
@@ -48,10 +147,7 @@ public sealed class ReceivingViewModelTests
     [Fact]
     public async Task A_receipt_carries_the_supplier_the_invoice_number_the_bonus_and_the_shelf()
     {
-        var loc = new Loc();
-        loc.SetLanguage(false);
-        var client = new DemoApiClient();
-        var viewModel = new ReceivingViewModel(client, loc);
+        var viewModel = Create(out var terminal);
 
         await viewModel.LoadSuppliersAsync();
         Assert.NotEmpty(viewModel.Suppliers);
@@ -70,9 +166,9 @@ public sealed class ReceivingViewModelTests
         line.UnitCost = 20m;
 
         Assert.True(await viewModel.PostAsync(), viewModel.StatusMessage);
-        Assert.Equal(viewModel.Suppliers[1].Id, client.LastReceiptSupplierId);
-        Assert.Equal("INV-88213", client.LastReceiptInvoiceNumber);
-        var sent = Assert.Single(client.LastReceiptLines);
+        Assert.Equal(viewModel.Suppliers[1].Id, terminal.Posted!.SupplierId);
+        Assert.Equal("INV-88213", terminal.Posted.SupplierInvoiceNumber);
+        var sent = Assert.Single(terminal.Posted.Lines);
         Assert.Equal(3m, sent.BonusQuantity);
         Assert.Equal("Z1-C03-S2", sent.LocationCode);
     }
@@ -207,10 +303,7 @@ public sealed class ReceivingViewModelTests
     [Fact]
     public async Task The_receiver_can_put_one_line_on_another_shelf()
     {
-        var loc = new Loc();
-        loc.SetLanguage(false);
-        var client = new DemoApiClient();
-        var viewModel = new ReceivingViewModel(client, loc);
+        var viewModel = Create(out var terminal);
         await viewModel.LoadSuppliersAsync();
 
         viewModel.SearchText = "Cataflam";
@@ -221,6 +314,6 @@ public sealed class ReceivingViewModelTests
         line.UnitCost = 20m;
 
         Assert.True(await viewModel.PostAsync(), viewModel.StatusMessage);
-        Assert.Equal("Z2-C09", Assert.Single(client.LastReceiptLines).LocationCode);
+        Assert.Equal("Z2-C09", Assert.Single(terminal.Posted!.Lines).LocationCode);
     }
 }

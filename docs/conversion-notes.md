@@ -3,6 +3,18 @@
 The desktop talks to PostgreSQL directly. The API stays in the tree until the last screen moves,
 and `ApiClient` stays as the thin adapter for the screens that have not moved yet.
 
+## The fallback was never photographed
+
+Worth writing down so nobody reads the frame count as proof: no capture has ever exercised the gateway fallback.
+Both capture workflows give the desktop a database (`ConnectionStrings__Pms`), and the with-server capture points
+`PMS_API_URL` at `http://127.0.0.1:1/` - a closed port. Every frame therefore took the in-process path, and the
+"ask the server when the database does not answer" branches were dead in all of them. A hundred and thirteen green
+frames said nothing about whether that path worked.
+
+That is why the fallbacks are being removed one gateway at a time, each with a sentence the screen shows instead -
+what it tried, which database, and what to do - and a test that holds the sentence rather than the absence of a
+call. The till is done; receiving, the sales return, the stock count, then the read-only screens follow.
+
 ## The fallback probe is temporary
 
 `SaleGateway` asks the database whether it answers before using it, and falls back to the HTTP

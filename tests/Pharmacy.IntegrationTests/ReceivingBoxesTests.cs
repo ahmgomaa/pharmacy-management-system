@@ -70,7 +70,7 @@ public sealed class ReceivingBoxesTests(ApiFactory factory) : IClassFixture<ApiF
         Assert.Equal(10m, line.BaseUnitCost);
 
         var session = new SessionContext { UserId = userId, BranchId = branchId };
-        var gateway = new ReceivingGateway(new DemoApiClient(), null, null, session,
+        var gateway = new ReceivingGateway(null, null, session,
             () => new EfReceivingWriteRepository(NewContext()));
 
         var posted = await gateway.PostAsync(null,

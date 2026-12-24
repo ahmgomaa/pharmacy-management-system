@@ -4,11 +4,12 @@ using Pharmacy.Desktop.Core.Infrastructure;
 namespace Pharmacy.Desktop.Core.Data;
 
 /// <summary>
-/// The receiving screen's adapter, the same shape as the till's: read from the database when it answers,
-/// keep the server path while it does not, and never fall back without saying why.
+/// The receiving screen's adapter, the same shape as the till's: it reads and writes this terminal's own
+/// database, and when it cannot, it says which database it tried and what to do about it. It used to keep a
+/// server path for the case where the database did not answer, which made a misconfigured terminal book stock
+/// against a server that is not there.
 /// </summary>
 public sealed class ReceivingGateway(
-    IApiClient apiClient,
     Func<ISaleRepository>? saleRepositoryFactory,
     Func<IReceivingRepository>? receivingRepositoryFactory,
     SessionContext session,
@@ -23,12 +24,25 @@ public sealed class ReceivingGateway(
     /// </summary>
     private bool? _databaseAnswered;
 
+    /// <summary>
+    /// What the screen says when this terminal cannot read its own database. It names the database that was
+    /// tried and tells the person what to do, because a delivery that cannot be booked needs an answer the
+    /// storekeeper can act on, not an exception.
+    /// </summary>
+    public string UnreachableSentence =>
+        "This terminal cannot reach its own database"
+        + (string.IsNullOrWhiteSpace(UnavailableReason) ? "." : " (" + UnavailableReason + ").")
+        + " Check that the database is running on this machine, then try again. Nothing was sent to a server.";
+
+    private ApiResult<T> Unreachable<T>() =>
+        ApiResult<T>.Fail(new ApiErrorBody("NO_DATABASE", UnreachableSentence, null), 503);
+
     public async Task<ApiResult<IReadOnlyList<SupplierDto>>> GetSuppliersAsync(string? term,
         CancellationToken cancellationToken)
     {
         if (await OpenAsync(cancellationToken) is not { } repository || session.BranchId is null)
         {
-            return await apiClient.GetSuppliersAsync(term, cancellationToken);
+            return Unreachable<IReadOnlyList<SupplierDto>>();
         }
 
         var suppliers = await repository.ListSuppliersAsync(term, cancellationToken);
@@ -44,7 +58,7 @@ public sealed class ReceivingGateway(
     {
         if (saleRepositoryFactory is null || session.BranchId is not { } branchId)
         {
-            return await apiClient.GetPageAsync(term, page, pageSize, cancellationToken);
+            return Unreachable<MedicinePage>();
         }
 
         try
@@ -53,18 +67,19 @@ public sealed class ReceivingGateway(
             if (!await saleRepository.CanReadAsync(cancellationToken))
             {
                 UnavailableReason = saleRepository.Target;
-                return await apiClient.GetPageAsync(term, page, pageSize, cancellationToken);
+                return Unreachable<MedicinePage>();
             }
 
             var items = await saleRepository.SearchAsync(term, branchId, Math.Max(pageSize, 1), cancellationToken);
             var mapped = items.Select(item => new MedicineDto(item.ProductId, item.Sku, item.NameAr, item.NameEn,
-                null, null, null, null, item.SellingPrice, item.RequiresPrescription, string.Empty, true)).ToList();
+                null, null, null, null, item.SellingPrice, item.RequiresPrescription, string.Empty, true,
+                item.DefaultLocationCode)).ToList();
             return ApiResult<MedicinePage>.Ok(new MedicinePage(mapped, page, pageSize, mapped.Count), 200);
         }
         catch (Exception exception)
         {
-            UnavailableReason = exception.Message;
-            return await apiClient.GetPageAsync(term, page, pageSize, cancellationToken);
+            UnavailableReason = exception.GetBaseException().Message;
+            return Unreachable<MedicinePage>();
         }
     }
 
@@ -77,10 +92,7 @@ public sealed class ReceivingGateway(
     {
         if (saleRepositoryFactory is null || session.BranchId is not { } branchId)
         {
-            return await apiClient.GetPageAsync(code, 1, 5, cancellationToken) is { } page && page.IsSuccess
-                ? ApiResult<IReadOnlyList<MedicineDto>>.Ok(page.Value?.Items ?? [], page.StatusCode)
-                : ApiResult<IReadOnlyList<MedicineDto>>.Fail(
-                    new ApiErrorBody("NO_DATABASE", "This terminal has no catalogue to look the code up in.", null), 500);
+            return Unreachable<IReadOnlyList<MedicineDto>>();
         }
 
         try
@@ -89,7 +101,7 @@ public sealed class ReceivingGateway(
             var items = await saleRepository.GetByBarcodeMatchesAsync(code, branchId, cancellationToken);
             IReadOnlyList<MedicineDto> mapped = items
                 .Select(item => new MedicineDto(item.ProductId, item.Sku, item.NameAr, item.NameEn, null, null, null,
-                    null, item.SellingPrice, item.RequiresPrescription, string.Empty, true))
+                    null, item.SellingPrice, item.RequiresPrescription, string.Empty, true, item.DefaultLocationCode))
                 .ToList();
             return ApiResult<IReadOnlyList<MedicineDto>>.Ok(mapped, 200);
         }
@@ -111,14 +123,7 @@ public sealed class ReceivingGateway(
     {
         if (saleRepositoryFactory is null)
         {
-            var fromServer = await apiClient.GetUnitsAsync(productId, cancellationToken);
-            return fromServer.IsSuccess && fromServer.Value is { } unitsFromServer
-                ? ApiResult<IReadOnlyList<SaleUnit>>.Ok(unitsFromServer
-                    .Select(unit => new SaleUnit(unit.Id, unit.NameEn, unit.NameAr, unit.Conversion, unit.IsBaseUnit))
-                    .ToList(), 200)
-                : ApiResult<IReadOnlyList<SaleUnit>>.Fail(
-                    fromServer.Error ?? new ApiErrorBody("UNITS_FAILED", "The units could not be read.", null),
-                    fromServer.StatusCode);
+            return Unreachable<IReadOnlyList<SaleUnit>>();
         }
 
         try
@@ -140,7 +145,11 @@ public sealed class ReceivingGateway(
     {
         if (writeRepositoryFactory is null || session.BranchId is not { } branchId || session.UserId is not { } userId)
         {
-            return await apiClient.CreateGoodsReceiptAsync(supplierId, lines, null, invoiceNumber, cancellationToken);
+            // No second path for a write: a delivery that cannot reach its database is not booked anywhere.
+            UnavailableReason ??= writeRepositoryFactory is null
+                ? "no database connection is configured on this terminal"
+                : "no branch or user is signed in on this terminal";
+            return Unreachable<GoodsReceiptResultDto>();
         }
 
         try
@@ -186,6 +195,7 @@ public sealed class ReceivingGateway(
     {
         if (receivingRepositoryFactory is null)
         {
+            UnavailableReason = "no database connection is configured on this terminal";
             return null;
         }
 
