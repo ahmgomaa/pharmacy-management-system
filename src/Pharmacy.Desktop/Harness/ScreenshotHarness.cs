@@ -2109,7 +2109,9 @@ public static class ScreenshotHarness
                 }
 
                 await deliveredVm.LoadAsync();
-                deliveredVm.SelectedTab = 0;
+                // The receiving tab, not the new-order tab: the frame has to show the quantity that landed on
+                // the line, and the list's status column alone only says something arrived.
+                deliveredVm.SelectedTab = 1;
                 var delivered = deliveredVm.Orders.FirstOrDefault(row => row.Number == raisedOrderNumber);
                 if (delivered is null)
                 {
