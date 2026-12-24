@@ -460,4 +460,25 @@ public sealed class ReceivingWriteRepositoryTests(ApiFactory factory) : IClassFi
     private sealed record MovementRow(string MovementType, decimal Quantity, string ReferenceType, Guid ReferenceId);
 
     private sealed record SupplierLedgerRow(string DocumentType, decimal Credit, decimal BalanceAfter);
+
+    /// <summary>
+    /// A delivery the database itself refuses - a batch number longer than the column holds - is a delivery that
+    /// was not booked. The write used to answer "it may already be booked" for anything thrown, which sends the
+    /// person holding the delivery note to check a shelf that never changed.
+    /// </summary>
+    [Fact]
+    public async Task A_write_the_database_refuses_says_it_was_not_saved()
+    {
+        await using var db = NewContext();
+        var repository = new EfReceivingWriteRepository(db);
+        var seed = await ReceivingSeed.CreateAsync(db);
+
+        var result = await repository.PostAsync(new GoodsReceiptWriteRequest(seed.BranchId, seed.UserId, null,
+            [new GoodsReceiptWriteLine(seed.ProductId, new string('B', 200), new DateOnly(2030, 1, 1), 1m, 5m)],
+            SupplierInvoiceNumber: "INV-LONG-" + Guid.NewGuid().ToString("N")[..6]));
+
+        Assert.False(result.Success);
+        Assert.Equal("NOT_SAVED", result.ErrorCode);
+        Assert.Contains("was not booked", result.ErrorMessage);
+    }
 }
