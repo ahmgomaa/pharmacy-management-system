@@ -51,13 +51,22 @@ public sealed class OrdersReceiptGatewayTests(ApiFactory factory) : IClassFixtur
         Assert.StartsWith("GRN-", result.Value!.ReceiptNumber);
         Assert.Equal(1, result.Value.LineCount);
 
-        // The receipt, its invoice and the batch the pack carried.
+        // The receipt, the invoice behind it and the batch the pack carried. The invoice is its own row, not a
+        // column on the receipt: a distributor's invoice can cover a delivery and be paid separately.
         var receipt = await db.Database.SqlQuery<ReceiptRow>($"""
-            SELECT r.receipt_number AS "Number", r.supplier_invoice_number AS "Invoice", r.status AS "Status"
+            SELECT r.receipt_number AS "Number", r.status AS "Status"
             FROM goods_receipts r WHERE r.id = {result.Value.Id}
             """).SingleAsync();
         Assert.Equal(result.Value.ReceiptNumber, receipt.Number);
-        Assert.Equal(invoice, receipt.Invoice);
+        Assert.Equal("POSTED", receipt.Status);
+
+        var billed = await db.Database.SqlQuery<InvoiceRow>($"""
+            SELECT i.invoice_number AS "Number", i.invoice_date AS "Date", i.total_amount AS "Total"
+            FROM supplier_invoices i WHERE i.goods_receipt_id = {result.Value.Id}
+            """).SingleAsync();
+        Assert.Equal(invoice, billed.Number);
+        Assert.Equal(new DateOnly(2026, 12, 20), billed.Date);
+        Assert.Equal(50m, billed.Total);
 
         var batch = await db.Database.SqlQuery<BatchRow>($"""
             SELECT b.id AS "Id", b.effective_unit_cost AS "Cost", b.expiration_date AS "Expiry"
@@ -135,7 +144,9 @@ public sealed class OrdersReceiptGatewayTests(ApiFactory factory) : IClassFixtur
             CancellationToken cancellationToken) => throw Reached();
     }
 
-    private sealed record ReceiptRow(string Number, string Invoice, string Status);
+    private sealed record ReceiptRow(string Number, string Status);
+
+    private sealed record InvoiceRow(string Number, DateOnly Date, decimal Total);
 
     private sealed record BatchRow(Guid Id, decimal Cost, DateOnly Expiry);
 
