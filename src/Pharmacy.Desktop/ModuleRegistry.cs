@@ -134,7 +134,8 @@ public static class ModuleRegistry
                 AppHost.Session);
 
         Pharmacy.Desktop.Core.Data.PrescriptionGateway PrescriptionGateway() =>
-            new(() => AppHost.Database.CreateContext(), AppHost.Session);
+            new(() => new Pharmacy.Desktop.Core.Data.SqlPrescriptionStore(
+                () => AppHost.Database.CreateContext(), AppHost.Session));
 
         // The till: the sale gateway for the money, and a customer search that reads the terminal's database,
         // because a credit sale has to name a customer and the cashier has to find one at the counter.
@@ -259,7 +260,8 @@ public static class ModuleRegistry
             () => new ControlledReportView
             {
                 DataContext = new ControlledReportViewModel(apiClient, loc, new Pharmacy.Desktop.Core.Data.PrescriptionGateway(
-                    () => AppHost.Database.CreateContext(), AppHost.Session))
+                    () => new Pharmacy.Desktop.Core.Data.SqlPrescriptionStore(
+                        () => AppHost.Database.CreateContext(), AppHost.Session)))
             }));
         navigation.Register(new ScreenDefinition("suppliers.master", "menu.suppliers", () => new SuppliersView
         {

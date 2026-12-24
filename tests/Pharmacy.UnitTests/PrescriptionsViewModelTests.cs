@@ -6,18 +6,23 @@ namespace Pharmacy.UnitTests;
 
 public sealed class PrescriptionsViewModelTests
 {
+    private static Pharmacy.Desktop.Core.Data.PrescriptionGateway Gateway(IApiClient client) =>
+        new(() => new DemoPrescriptionStore((DemoApiClient)client));
+
     private static PrescriptionsViewModel Create(IApiClient? client = null, bool arabic = false)
     {
         var loc = new Loc();
         loc.SetLanguage(arabic);
-        return new PrescriptionsViewModel(client ?? new DemoApiClient(), loc);
+        var api = client ?? new DemoApiClient();
+        return new PrescriptionsViewModel(api, loc, Gateway(api));
     }
 
     private static PrescriptionEditViewModel CreateEditor(IApiClient? client = null)
     {
         var loc = new Loc();
         loc.SetLanguage(false);
-        return new PrescriptionEditViewModel(client ?? new DemoApiClient(), loc);
+        var api = client ?? new DemoApiClient();
+        return new PrescriptionEditViewModel(api, loc, Gateway(api));
     }
 
     [Fact]

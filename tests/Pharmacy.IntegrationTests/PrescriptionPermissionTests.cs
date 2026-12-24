@@ -81,7 +81,8 @@ public sealed class PrescriptionPermissionTests(ApiFactory factory) : IClassFixt
             """).SingleAsync();
 
     private static PrescriptionGateway Gateway(SaleSeed.Seed seed, Guid userId) =>
-        new(NewContext, new SessionContext { UserId = userId, BranchId = seed.BranchId });
+        new(() => new SqlPrescriptionStore(NewContext,
+            new SessionContext { UserId = userId, BranchId = seed.BranchId }));
 
     private static async Task<Guid> NewUserAsync(PmsDbContext db)
     {
