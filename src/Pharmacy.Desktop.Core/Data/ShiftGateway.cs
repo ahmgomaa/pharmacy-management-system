@@ -11,7 +11,8 @@ namespace Pharmacy.Desktop.Core.Data;
 public sealed class ShiftGateway(
     IApiClient apiClient,
     Func<IShiftRepository>? repositoryFactory,
-    SessionContext session)
+    SessionContext session,
+    Func<Pharmacy.Infrastructure.Persistence.PmsDbContext>? contextFactory = null)
 {
     public string? UnavailableReason { get; private set; }
 
@@ -181,6 +182,15 @@ public sealed class ShiftGateway(
     public async Task<ApiResult<IReadOnlyList<CashMovementDto>>> GetCashMovementsAsync(Guid? shiftId,
         CancellationToken cancellationToken)
     {
+        // The drawer's history is the shop's money, and the API asked finance.view for it. The refusal is the
+        // screen's own: a user without the grant is told so, and is not sent to the server for the same rows.
+        // The shift a cashier is standing in is a different read and is not behind this - the till needs it to
+        // sell, and a guard that stopped a cashier selling would be worse than the gap it closes.
+        if (await RefuseAsync(cancellationToken) is { } refusal)
+        {
+            return ApiResult<IReadOnlyList<CashMovementDto>>.Fail(refusal, 403);
+        }
+
         if (await OpenAsync(cancellationToken) is not { } repository || session.BranchId is not { } branchId)
         {
             return await apiClient.GetCashMovementsAsync(shiftId, cancellationToken);
@@ -202,6 +212,34 @@ public sealed class ShiftGateway(
         "ADJUSTMENT" => "adjustment",
         _ => movementType.ToLowerInvariant()
     };
+
+    /// <summary>
+    /// The refusal a user without finance.view gets on the drawer's history, or null when they may read it. Null
+    /// also when the question cannot be asked in process, which leaves the caller on the path it was on.
+    /// </summary>
+    private async Task<ApiErrorBody?> RefuseAsync(CancellationToken cancellationToken)
+    {
+        if (contextFactory is null || session.UserId is not { } userId)
+        {
+            return null;
+        }
+
+        try
+        {
+            await using var database = contextFactory();
+            if (await Pharmacy.Infrastructure.Persistence.InProcessPermissions.HasAsync(database, userId,
+                    "finance.view", cancellationToken))
+            {
+                return null;
+            }
+
+            return new ApiErrorBody("FORBIDDEN", "The drawer's history needs the finance.view permission.", null);
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
 
     private static ShiftDetailDto Map(ShiftDetail shift) =>
         new(shift.Id, shift.RegisterId, shift.BranchId, shift.OpeningAmount, shift.ExpectedClosingAmount,
