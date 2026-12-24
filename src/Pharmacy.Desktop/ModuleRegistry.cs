@@ -203,7 +203,9 @@ public static class ModuleRegistry
                     new Pharmacy.Desktop.Core.Data.DeliveryOrdersGateway(
                         () => new Pharmacy.Infrastructure.Persistence.EfDeliveryOrdersRepository(
                             AppHost.Database.CreateContext()),
-                        AppHost.Session))
+                        AppHost.Session,
+                        () => new Pharmacy.Infrastructure.Persistence.EfDeliveryOrdersWriteRepository(
+                            AppHost.Database.CreateContext())))
             }));
         navigation.Register(new ScreenDefinition("clinical.prescriptions", "prescription.title",
             () => new PrescriptionsView

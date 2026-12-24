@@ -41,4 +41,11 @@ public sealed class EfDeliveryOrdersRepository(PmsDbContext db) : IDeliveryOrder
             WHERE d.branch_id = {branchId}
             """).SingleAsync(cancellationToken);
     }
+
+    public async Task<IReadOnlyList<DeliveryCourier>> GetCouriersAsync(Guid branchId,
+        CancellationToken cancellationToken) =>
+        await db.Database.SqlQuery<DeliveryCourier>($"""
+            SELECT id AS "Id", full_name AS "FullName", phone AS "Phone", is_active AS "IsActive"
+            FROM couriers WHERE branch_id = {branchId} ORDER BY full_name
+            """).ToListAsync(cancellationToken);
 }

@@ -2093,16 +2093,16 @@ public static class ScreenshotHarness
             });
         receiptShell.Dispose();
 
-        var deliveredNavigation = new NavigationService();
-        ModuleRegistry.Register(deliveredNavigation, apiClient, loc);
-        var deliveredShell = new ShellViewModel(AppConfig.FromEnvironment(), session, deliveredNavigation, loc,
+        var deliveryDoneNavigation = new NavigationService();
+        ModuleRegistry.Register(deliveryDoneNavigation, apiClient, loc);
+        var deliveryDoneShell = new ShellViewModel(AppConfig.FromEnvironment(), session, deliveryDoneNavigation, loc,
             new DemoApiClient());
-        var deliveredWindow = new ShellWindow { DataContext = deliveredShell };
-        await RenderAsync(deliveredWindow, 1280, 760,
+        var deliveryDoneWindow = new ShellWindow { DataContext = deliveryDoneShell };
+        await RenderAsync(deliveryDoneWindow, 1280, 760,
             Path.Combine(directory, "12g-delivery-on-the-order-en.png"), async () =>
             {
-                deliveredNavigation.Select("purchases.orders");
-                if (deliveredNavigation.CurrentContent is not OrdersView { DataContext: OrdersViewModel deliveredVm })
+                deliveryDoneNavigation.Select("purchases.orders");
+                if (deliveryDoneNavigation.CurrentContent is not OrdersView { DataContext: OrdersViewModel deliveredVm })
                 {
                     throw new InvalidOperationException(
                         "12g-delivery-on-the-order: the purchases.orders screen did not open.");
@@ -2139,7 +2139,7 @@ public static class ScreenshotHarness
 
                 await Task.Delay(50);
             });
-        deliveredShell.Dispose();
+        deliveryDoneShell.Dispose();
         // The statement frame needs a customer, and the customers are rows in the terminal's own tables; a
         // copy with no database asks the server, as before.
         var statementCatalogue = new Pharmacy.Desktop.Core.Data.CatalogueGateway(
@@ -2178,6 +2178,111 @@ public static class ScreenshotHarness
             }
         });
         deliveryShellViewModel.Dispose();
+
+        // The two moves the delivery board makes, from the board itself: an order is sent out with a courier and
+        // then marked delivered, and the frames read the row back in the list. The order and the courier are
+        // seeded here because the capture database has no deliveries of its own, and a frame of an empty board
+        // would show nothing about either write.
+        var (seededOrderId, seededCourierId) = await SeedDeliveryOrderAsync();
+        var dispatchedNavigation = new NavigationService();
+        ModuleRegistry.Register(dispatchedNavigation, apiClient, loc);
+        var dispatchedShell = new ShellViewModel(AppConfig.FromEnvironment(), session, dispatchedNavigation, loc,
+            new DemoApiClient());
+        var dispatchedWindow = new ShellWindow { DataContext = dispatchedShell };
+        await RenderAsync(dispatchedWindow, 1280, 760,
+            Path.Combine(directory, "20b-delivery-dispatched-en.png"), async () =>
+            {
+                dispatchedNavigation.Select("delivery.orders");
+                if (dispatchedNavigation.CurrentContent is not DeliveryOrdersView
+                    { DataContext: DeliveryOrdersViewModel board })
+                {
+                    throw new InvalidOperationException(
+                        "20b-delivery-dispatched: the delivery board did not open, so nothing was sent out.");
+                }
+
+                await board.LoadAsync();
+                board.Selected = board.Orders.FirstOrDefault(row => row.Id == seededOrderId)
+                    ?? throw new InvalidOperationException(
+                        "20b-delivery-dispatched: the seeded order is not on the board. The board shows " +
+                        board.Orders.Count + " order(s).");
+
+                // The screen's own dispatch editor: F9 raises it, and the dialog's own SaveAsync is what writes.
+                DeliveryDispatchViewModel? editor = null;
+                board.DispatchRequested += raised => editor = raised;
+                board.OpenDispatch();
+                if (editor is null)
+                {
+                    throw new InvalidOperationException(
+                        "20b-delivery-dispatched: the board did not raise a dispatch editor for the selected order.");
+                }
+
+                await editor.LoadCouriersAsync();
+                editor.SelectedCourier = editor.Couriers.FirstOrDefault(courier => courier.Id == seededCourierId)
+                    ?? editor.Couriers.FirstOrDefault()
+                    ?? throw new InvalidOperationException(
+                        "20b-delivery-dispatched: the dispatch editor lists no courier, so the order cannot go out.");
+
+                if (!await editor.SaveAsync())
+                {
+                    throw new InvalidOperationException(
+                        "20b-delivery-dispatched: the dispatch was refused. The editor says: " +
+                        (editor.StatusMessage ?? "(nothing)"));
+                }
+
+                await board.LoadAsync();
+                board.Selected = board.Orders.FirstOrDefault(row => row.Id == seededOrderId);
+                if (board.Selected?.Row.Status != "OUT_FOR_DELIVERY")
+                {
+                    throw new InvalidOperationException(
+                        "20b-delivery-dispatched: the board reads " + (board.Selected?.Row.Status ?? "(nothing)") +
+                        " after a dispatch that was accepted.");
+                }
+
+                await Task.Delay(50);
+            });
+        dispatchedShell.Dispose();
+
+        var deliveredNavigation = new NavigationService();
+        ModuleRegistry.Register(deliveredNavigation, apiClient, loc);
+        var deliveredShell = new ShellViewModel(AppConfig.FromEnvironment(), session, deliveredNavigation, loc,
+            new DemoApiClient());
+        var deliveredWindow = new ShellWindow { DataContext = deliveredShell };
+        await RenderAsync(deliveredWindow, 1280, 760,
+            Path.Combine(directory, "20c-delivery-delivered-en.png"), async () =>
+            {
+                deliveredNavigation.Select("delivery.orders");
+                if (deliveredNavigation.CurrentContent is not DeliveryOrdersView
+                    { DataContext: DeliveryOrdersViewModel board })
+                {
+                    throw new InvalidOperationException(
+                        "20c-delivery-delivered: the delivery board did not open.");
+                }
+
+                await board.LoadAsync();
+                board.Selected = board.Orders.FirstOrDefault(row => row.Id == seededOrderId)
+                    ?? throw new InvalidOperationException(
+                        "20c-delivery-delivered: the order that was sent out is not on the board.");
+                if (board.Selected.Row.Status != "OUT_FOR_DELIVERY")
+                {
+                    throw new InvalidOperationException(
+                        "20c-delivery-delivered: the order reads " + board.Selected.Row.Status +
+                        " rather than out for delivery, so there is nothing to deliver.");
+                }
+
+                await board.DeliverAsync();
+                await board.LoadAsync();
+                var delivered = board.Orders.FirstOrDefault(row => row.Id == seededOrderId);
+                if (delivered?.Row.Status != "DELIVERED")
+                {
+                    throw new InvalidOperationException(
+                        "20c-delivery-delivered: the board reads " + (delivered?.Row.Status ?? "(nothing)") +
+                        " after the delivery was accepted.");
+                }
+
+                board.Selected = delivered;
+                await Task.Delay(50);
+            });
+        deliveredShell.Dispose();
 
         var reorderNavigation = new NavigationService();
         ModuleRegistry.Register(reorderNavigation, apiClient, loc);
@@ -4340,5 +4445,47 @@ public static class ScreenshotHarness
 
     private sealed record ReturnBatch(string Sku, string ProductName,
         Pharmacy.Desktop.Core.Infrastructure.BatchDto Batch);
+
+    /// <summary>
+    /// A delivery order on a sale of this branch, and a courier to take it, for the two frames that move it.
+    /// The capture database seeds no deliveries, so the frames seed their own; the order goes on a sale that has
+    /// none, because a sale carries at most one.
+    /// </summary>
+    private static async Task<(Guid OrderId, Guid CourierId)> SeedDeliveryOrderAsync()
+    {
+        var branch = AppHost.Session.BranchId
+            ?? throw new InvalidOperationException("the harness has no branch, so there is nowhere to deliver from.");
+        await using var context = AppHost.Database.CreateContext();
+
+        var saleId = await context.Database.SqlQuery<Guid>($"""
+            SELECT s.id AS "Value" FROM sales s
+            WHERE s.branch_id = {branch}
+              AND NOT EXISTS (SELECT 1 FROM delivery_orders d WHERE d.sale_id = s.id)
+            ORDER BY s.sale_date DESC LIMIT 1
+            """).FirstOrDefaultAsync();
+        if (saleId == Guid.Empty)
+        {
+            throw new InvalidOperationException(
+                "no sale on this branch is without a delivery order, so there is nothing to send out.");
+        }
+
+        var courierId = await context.Database.SqlQuery<Guid>($"""
+            SELECT id AS "Value" FROM couriers WHERE branch_id = {branch} AND is_active ORDER BY full_name LIMIT 1
+            """).FirstOrDefaultAsync();
+        if (courierId == Guid.Empty)
+        {
+            courierId = Guid.NewGuid();
+            await context.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO couriers (id, branch_id, full_name, phone) VALUES ({courierId}, {branch}, 'Delivery courier', '0100')
+                """);
+        }
+
+        var orderId = Guid.NewGuid();
+        await context.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO delivery_orders (id, branch_id, sale_id, delivery_address, delivery_fee, cod_amount, status)
+            VALUES ({orderId}, {branch}, {saleId}, '14 Nile Street, Giza', 15, 0, 'PENDING')
+            """);
+        return (orderId, courierId);
+    }
 
 }
