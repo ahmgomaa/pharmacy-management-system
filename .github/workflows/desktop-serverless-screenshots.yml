@@ -140,9 +140,20 @@ jobs:
           PMS_API_URL: http://127.0.0.1:1/
           # The code the seed puts on two items, so the capture can scan it and show the list.
           PMS_SHARED_BARCODE: 2000000000017
+          # The import screen is the one that can create hundreds of items in a single action, and until now it
+          # was the one screen with no picture: the frame was skipped because nothing gave it a file. It gets
+          # the sample stock file here, which is thirteen items the capture catalogue does not carry, each with
+          # a quantity and an expiry, so the frame previews them, imports them and leaves one sellable.
+          PMS_IMPORT_FILE: ${{ github.workspace }}\database\seeds\sample-stock.csv
         run: |
           $output = Join-Path $PWD "screenshots"
           New-Item -ItemType Directory -Force -Path $output | Out-Null
+          # Named here as well as in the frame's own log line: a red import frame has to say which file it was
+          # given, and how many rows that file holds, without anyone opening the workflow to find out.
+          $importFile = $env:PMS_IMPORT_FILE
+          if (-not (Test-Path $importFile)) { Write-Host "::error::the import file the frame is given does not exist: $importFile"; exit 1 }
+          $importRows = (Get-Content $importFile | Measure-Object -Line).Lines - 1
+          Write-Host "import frame: $importFile, $importRows data row(s)"
           $exe = Join-Path $PWD "src\Pharmacy.Desktop\bin\Release\net10.0-windows\Pharmacy.Desktop.exe"
           $proc = Start-Process -FilePath $exe -ArgumentList "--screenshots", $output -PassThru
           if (-not $proc.WaitForExit(330000)) {
