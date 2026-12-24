@@ -331,6 +331,14 @@ public sealed class ProductsViewModelTests
     private class FixedCatalogue(string code, CataloguePriceChange? priceChange = null)
         : Pharmacy.Application.Abstractions.ICatalogueRepository
     {
+
+    /// <summary>
+    /// This fake serves no substitutes. It throws rather than answering an empty list, so a test that starts
+    /// asking for them fails here instead of quietly reading a shelf that does not exist.
+    /// </summary>
+    public Task<IReadOnlyList<Pharmacy.Application.Abstractions.CatalogueAlternative>> GetAlternativesAsync(
+        Guid productId, Guid branchId, CancellationToken cancellationToken) =>
+        throw new NotSupportedException("This fake does not serve substitutes.");
     public Task<decimal> GetStatementOpeningAsync(Guid customerId, Guid branchId, DateOnly from,
         CancellationToken cancellationToken) => Task.FromResult(0m);
 

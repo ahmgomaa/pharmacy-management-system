@@ -776,16 +776,34 @@ public sealed class SaleViewModel : ObservableObject
     public async Task LoadAlternativesAsync(SaleLineItem line)
     {
         Alternatives.Clear();
-        var result = await _apiClient.GetAlternativesAsync(line.ProductId, CancellationToken.None);
-        if (!result.IsSuccess || result.Value is null)
-        {
-            StatusMessage = DescribeError(result.Error);
-            return;
-        }
 
-        foreach (var product in result.Value)
+        var local = _catalogue is { BranchId: { } branchId } shelf
+            ? await shelf.GetAlternativesAsync(line.ProductId, branchId, CancellationToken.None)
+            : null;
+
+        if (local is not null)
         {
-            Alternatives.Add(product);
+            foreach (var alternative in local)
+            {
+                Alternatives.Add(new MedicineDto(alternative.Id, alternative.Sku, alternative.NameAr,
+                    alternative.NameEn, null, alternative.PharmaceuticalForm, null, alternative.UnitsPerPack,
+                    alternative.SellingPrice, alternative.RequiresRx, alternative.ControlSchedule ?? string.Empty,
+                    true));
+            }
+        }
+        else
+        {
+            var result = await _apiClient.GetAlternativesAsync(line.ProductId, CancellationToken.None);
+            if (!result.IsSuccess || result.Value is null)
+            {
+                StatusMessage = DescribeError(result.Error);
+                return;
+            }
+
+            foreach (var product in result.Value)
+            {
+                Alternatives.Add(product);
+            }
         }
 
         if (Alternatives.Count == 0)
