@@ -222,6 +222,14 @@ public sealed class PrescriptionSearchTests
 
         Assert.False(denied.IsSuccess);
         Assert.Equal(403, denied.StatusCode);
+        Assert.Equal("NOT_ALLOWED", denied.Error?.Code);
+        Assert.Contains("clinical.view_controlled", denied.Error!.Message);
+
+        // The same account, let in once the grant is written: a guard that refuses everybody would pass the
+        // refusal above and fail here, and the register is a record a pharmacist has to be able to read.
+        await PermissionGrants.GrantAsync(db, refusedId, "clinical.view_controlled");
+        var allowedNow = await refused.GetRegisterAsync(null, null, null, CancellationToken.None);
+        Assert.True(allowedNow.IsSuccess, allowedNow.Error?.Message);
     }
 
     private sealed record MedicinePick(Guid Id, string NameEn);
