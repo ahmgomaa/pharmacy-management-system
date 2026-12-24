@@ -62,6 +62,12 @@ public sealed class ConsumptionRatesViewModelTests
 
     private sealed class StubCatalogue : ICatalogueRepository
     {
+    // This fake serves no labels: a test that prepares one is about labels, and an empty list from a stub that
+    // never read a catalogue would be a quiet lie rather than a refusal.
+    public Task<IReadOnlyList<CatalogueLabel>> GetLabelsAsync(IReadOnlyList<Guid> productIds,
+        CancellationToken cancellationToken) =>
+        throw new NotSupportedException("this fake serves no labels");
+
 
     /// <summary>
     /// This fake serves no substitutes. It throws rather than answering an empty list, so a test that starts
