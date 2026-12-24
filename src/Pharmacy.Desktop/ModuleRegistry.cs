@@ -49,7 +49,8 @@ public static class ModuleRegistry
 
         Pharmacy.Desktop.Core.Data.CatalogueGateway CatalogueGateway() => new(
             () => new Pharmacy.Infrastructure.Persistence.EfCatalogueRepository(AppHost.Database.CreateContext()),
-            AppHost.Session);
+            AppHost.Session,
+            () => AppHost.Database.CreateContext());
 
         // The patient card finds the sale a prescription is dispensed against, so it reads sales the same way
         // the till writes them: in process when the database is there.
