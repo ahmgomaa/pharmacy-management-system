@@ -3267,7 +3267,7 @@ public static class ScreenshotHarness
                 await expiry.LoadAsync();
                 expiry.Horizons[0].SelectedRow = expiry.Horizons[0].Rows.FirstOrDefault();
             }
-        });
+        }, keepOpen: true);
 
         // The quarantine itself, through the screen: a batch inside the thirty-day horizon is taken off the
         // shelf by the same write the server used, and the frame fails by name if the row is still sellable
