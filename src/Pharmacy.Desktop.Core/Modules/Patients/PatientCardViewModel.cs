@@ -26,13 +26,13 @@ public sealed class PatientCardViewModel : ObservableObject
     private bool _isBusy;
     private string _receiptNo = string.Empty;
 
-    private readonly Pharmacy.Desktop.Core.Data.PatientsGateway? _patients;
+    private readonly Pharmacy.Desktop.Core.Data.PatientsGateway _patients;
 
     public PatientCardViewModel(IApiClient apiClient, Loc loc, Pharmacy.Desktop.Core.Data.SaleGateway? sales = null,
         Pharmacy.Desktop.Core.Data.PatientsGateway? patients = null)
     {
         _apiClient = apiClient;
-        _patients = patients;
+        _patients = patients ?? new Pharmacy.Desktop.Core.Data.PatientsGateway(null);
         _loc = loc;
         _sales = sales;
 
@@ -193,9 +193,7 @@ public sealed class PatientCardViewModel : ObservableObject
         try
         {
             // The terminal's own people: customers and the patients prescriptions were written for.
-            var result = _patients is { } patients
-                ? await patients.SearchAsync(SearchText, 100, CancellationToken.None)
-                : await _apiClient.SearchPatientsAsync(SearchText, CancellationToken.None);
+            var result = await _patients.SearchAsync(SearchText, 100, CancellationToken.None);
             Patients.Clear();
 
             if (!result.IsSuccess || result.Value is null)
@@ -235,9 +233,7 @@ public sealed class PatientCardViewModel : ObservableObject
         try
         {
             // The card's four reads are the terminal's own tables; a copy with no database asks the server.
-            var result = _patients is { } patients
-                ? await patients.GetCardAsync(key, CancellationToken.None)
-                : await _apiClient.GetPatientCardAsync(key, CancellationToken.None);
+            var result = await _patients.GetCardAsync(key, CancellationToken.None);
             if (!result.IsSuccess || result.Value is null)
             {
                 SetError(DescribeError(result.Error));
@@ -379,21 +375,10 @@ public sealed class PatientCardViewModel : ObservableObject
         }
 
         ApiErrorBody? failure = null;
-        if (_patients is { } patients)
+        var saved = await _patients.SaveNoteAsync(_patient.Key, Note, CancellationToken.None);
+        if (!saved.IsSuccess)
         {
-            var saved = await patients.SaveNoteAsync(_patient.Key, Note, CancellationToken.None);
-            if (!saved.IsSuccess)
-            {
-                failure = saved.Error;
-            }
-        }
-        else
-        {
-            var saved = await _apiClient.SavePatientNoteAsync(_patient.Key, Note, CancellationToken.None);
-            if (!saved.IsSuccess)
-            {
-                failure = saved.Error;
-            }
+            failure = saved.Error;
         }
 
         if (failure is not null)

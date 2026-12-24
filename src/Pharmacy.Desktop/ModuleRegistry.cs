@@ -246,8 +246,8 @@ public static class ModuleRegistry
             () => new PatientCardView
             {
                 DataContext = new PatientCardViewModel(apiClient, loc, SaleGatewayForCard(),
-                    new Pharmacy.Desktop.Core.Data.PatientsGateway(apiClient, () => AppHost.Database.CreateContext(),
-                        AppHost.Session))
+                    new Pharmacy.Desktop.Core.Data.PatientsGateway(() => new Pharmacy.Desktop.Core.Data.SqlPatientsStore(
+                        () => AppHost.Database.CreateContext(), AppHost.Session)))
             }));
         navigation.Register(new ScreenDefinition("system.audit", "audit.title",
             () => new AuditLogView

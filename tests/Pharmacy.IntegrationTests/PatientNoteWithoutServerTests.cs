@@ -56,7 +56,7 @@ public sealed class PatientNoteWithoutServerTests(ApiFactory factory) : IClassFi
 
         var userId = await NewUserAsync(db);
         var session = new SessionContext { UserId = userId, BranchId = branchId };
-        var gateway = new PatientsGateway(new DemoApiClient(), NewContext, session);
+        var gateway = new PatientsGateway(() => new SqlPatientsStore(NewContext, session));
 
         var refused = await gateway.SaveNoteAsync(key, "Allergic to penicillin", CancellationToken.None);
         Assert.False(refused.IsSuccess);

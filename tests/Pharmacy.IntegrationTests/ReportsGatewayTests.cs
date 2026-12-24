@@ -171,7 +171,7 @@ public sealed class ReportsGatewayTests(ApiFactory factory) : IClassFixture<ApiF
 
         var userId = await NewUserAsync(db);
         var session = new SessionContext { UserId = userId, BranchId = branchId };
-        var gateway = new PatientsGateway(new DemoApiClient(), NewContext, session);
+        var gateway = new PatientsGateway(() => new SqlPatientsStore(NewContext, session));
 
         var refusedList = await gateway.SearchAsync(patient, 100, CancellationToken.None);
         Assert.False(refusedList.IsSuccess);
