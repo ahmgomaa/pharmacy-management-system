@@ -32,21 +32,6 @@ public sealed class ExpiryDraftReturnTests(ApiFactory factory) : IClassFixture<A
         return id;
     }
 
-    private static async Task DeleteUserAsync(PmsDbContext db, Guid userId)
-    {
-        // The return this test wrote names the user as its author, so the document goes before the account does:
-        // items, then the header, then the grants, then the user.
-        await db.Database.ExecuteSqlInterpolatedAsync($"""
-            DELETE FROM purchase_return_items
-            WHERE purchase_return_id IN (SELECT id FROM purchase_returns WHERE created_by = {userId});
-            DELETE FROM purchase_returns WHERE created_by = {userId};
-            DELETE FROM role_permissions WHERE role_id IN (SELECT role_id FROM user_roles WHERE user_id = {userId});
-            DELETE FROM user_roles WHERE user_id = {userId};
-            DELETE FROM roles WHERE name LIKE 'test-role-%' AND id NOT IN (SELECT role_id FROM user_roles);
-            DELETE FROM users WHERE id = {userId};
-            """);
-    }
-
     private sealed record DraftRow(string Status, string ReturnType, decimal Credit, Guid Id);
 
     private static async Task<DraftRow> ReadAsync(PmsDbContext db, string number) =>
@@ -61,8 +46,9 @@ public sealed class ExpiryDraftReturnTests(ApiFactory factory) : IClassFixture<A
         await using var db = NewContext();
         var seed = await SaleSeed.CreateAsync(db);
         var user = await NewUserAsync(db);
+        // The account is left behind on purpose: a supplier return writes an audit line, and the audit log is
+        // append-only, so an account that has written one cannot be deleted. The test database is thrown away.
         await PermissionGrants.GrantAsync(db, user, "purchases.create");
-        try
         {
             var gateway = new ExpiryGateway(new DemoApiClient(), null,
                 new SessionContext { UserId = user, BranchId = seed.BranchId },
@@ -85,10 +71,6 @@ public sealed class ExpiryDraftReturnTests(ApiFactory factory) : IClassFixture<A
                 .SingleAsync();
             Assert.Equal(0, movements);
         }
-        finally
-        {
-            await DeleteUserAsync(db, user);
-        }
     }
 
     [Fact]
@@ -97,7 +79,6 @@ public sealed class ExpiryDraftReturnTests(ApiFactory factory) : IClassFixture<A
         await using var db = NewContext();
         var seed = await SaleSeed.CreateAsync(db);
         var user = await NewUserAsync(db);
-        try
         {
             var gateway = new ExpiryGateway(new DemoApiClient(), null,
                 new SessionContext { UserId = user, BranchId = seed.BranchId },
@@ -111,10 +92,6 @@ public sealed class ExpiryDraftReturnTests(ApiFactory factory) : IClassFixture<A
             var written = await db.Database.SqlQuery<int>(
                 $"SELECT count(*)::int AS \"Value\" FROM purchase_returns WHERE created_by = {user}").SingleAsync();
             Assert.Equal(0, written);
-        }
-        finally
-        {
-            await DeleteUserAsync(db, user);
         }
     }
 }
