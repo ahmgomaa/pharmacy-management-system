@@ -153,33 +153,60 @@ public sealed class ReportsGatewayTests(ApiFactory factory) : IClassFixture<ApiF
         Assert.Equal(403, (await refused.GetSettingsAsync(CancellationToken.None)).StatusCode);
     }
 
+    /// <summary>
+    /// The patient card is a person's prescription history, so both reads on it - the list and one person's
+    /// card - are prescriptions.view's. One account, both halves: refused with the permission's own code and
+    /// nothing returned, then let in the moment the grant is written. A guard that refuses everybody would
+    /// pass the first half and fail the second, which is why they are in the same test.
+    /// </summary>
     [Fact]
-    public async Task The_patient_list_is_read_from_the_terminal_and_asks_for_its_permission()
+    public async Task The_patient_card_is_refused_without_prescriptions_view_and_let_in_once_it_has_the_grant()
     {
         await using var db = NewContext();
         var branchId = await BranchIdAsync(db);
-        var userId = await NewUserAsync(db);
-        await PermissionGrants.GrantAsync(db, userId, "prescriptions.view");
+        var patient = await NewPrescriptionPatientAsync(db, branchId);
 
+        // The card's key for somebody who never became a customer is the lowercased name the list shows.
+        var cardKey = "name:" + patient.ToLowerInvariant();
+
+        var userId = await NewUserAsync(db);
         var session = new SessionContext { UserId = userId, BranchId = branchId };
         var gateway = new PatientsGateway(new DemoApiClient(), NewContext, session);
 
-        var read = await gateway.SearchAsync(null, 100, CancellationToken.None);
+        var refusedList = await gateway.SearchAsync(patient, 100, CancellationToken.None);
+        Assert.False(refusedList.IsSuccess);
+        Assert.Equal(403, refusedList.StatusCode);
+        Assert.Equal("NOT_ALLOWED", refusedList.Error?.Code);
+        Assert.Contains("prescriptions.view", refusedList.Error!.Message);
+
+        var refusedCard = await gateway.GetCardAsync(cardKey, CancellationToken.None);
+        Assert.False(refusedCard.IsSuccess);
+        Assert.Equal(403, refusedCard.StatusCode);
+        Assert.Equal("NOT_ALLOWED", refusedCard.Error?.Code);
+
+        await PermissionGrants.GrantAsync(db, userId, "prescriptions.view");
+
+        var read = await gateway.SearchAsync(patient, 100, CancellationToken.None);
         Assert.True(read.IsSuccess, read.Error?.Message);
 
-        // The card's own people: every live customer, which is what the terminal's customers table holds.
-        var customers = await db.Database.SqlQuery<int>(
-            $"SELECT count(*)::int AS \"Value\" FROM customers WHERE deleted_at IS NULL").SingleAsync();
-        Assert.True(read.Value!.Count(row => row.CustomerId is not null) <= customers);
-        Assert.Contains(read.Value!, row => row.CustomerId is not null);
+        // The person whose prescription was written is on the list - the card's other kind of person, one who
+        // never became a customer - and their card opens.
+        Assert.Contains(read.Value!, row => row.Name == patient);
+        var card = await gateway.GetCardAsync(cardKey, CancellationToken.None);
+        Assert.True(card.IsSuccess, card.Error?.Message);
+    }
 
-        var refusedId = await NewUserAsync(db);
-        var refused = new PatientsGateway(new DemoApiClient(), NewContext,
-            new SessionContext { UserId = refusedId, BranchId = branchId });
-        var denied = await refused.SearchAsync(null, 100, CancellationToken.None);
-
-        Assert.False(denied.IsSuccess);
-        Assert.Equal(403, denied.StatusCode);
+    /// <summary>A prescription for someone who is not a customer: the card's other kind of person.</summary>
+    private static async Task<string> NewPrescriptionPatientAsync(PmsDbContext db, Guid branchId)
+    {
+        var patient = "Card Patient " + Guid.NewGuid().ToString("N")[..6];
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO prescriptions (id, prescription_number, branch_id, patient_name, prescriber_name,
+                                       issue_date, valid_until, refills_allowed, refills_used, status)
+            VALUES ({Guid.NewGuid()}, {"RX-" + Guid.NewGuid().ToString("N")[..10]}, {branchId}, {patient},
+                    'Dr Card', CURRENT_DATE, CURRENT_DATE + 30, 1, 0, 'PENDING')
+            """);
+        return patient;
     }
 
     [Fact]
