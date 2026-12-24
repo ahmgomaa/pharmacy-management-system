@@ -2206,16 +2206,16 @@ public static class ScreenshotHarness
                         "20b-delivery-dispatched: the seeded order is not on the board. The board shows " +
                         board.Orders.Count + " order(s).");
 
-                // The screen's own dispatch editor: F9 raises it, and the dialog's own SaveAsync is what writes.
-                DeliveryDispatchViewModel? editor = null;
-                board.DispatchRequested += raised => editor = raised;
-                board.OpenDispatch();
-                if (editor is null)
-                {
-                    throw new InvalidOperationException(
-                        "20b-delivery-dispatched: the board did not raise a dispatch editor for the selected order.");
-                }
-
+                // The dispatch editor the screen opens with F9, built here because its dialog is modal and a
+                // capture has nobody to close it: same view model, same gateway, same repository the screen uses,
+                // so the write is the screen's own path with only the window left out.
+                var dispatchGateway = new Pharmacy.Desktop.Core.Data.DeliveryOrdersGateway(
+                    () => new Pharmacy.Infrastructure.Persistence.EfDeliveryOrdersRepository(
+                        AppHost.Database.CreateContext()),
+                    AppHost.Session,
+                    () => new Pharmacy.Infrastructure.Persistence.EfDeliveryOrdersWriteRepository(
+                        AppHost.Database.CreateContext()));
+                var editor = new DeliveryDispatchViewModel(apiClient, loc, board.Selected, dispatchGateway);
                 await editor.LoadCouriersAsync();
                 editor.SelectedCourier = editor.Couriers.FirstOrDefault(courier => courier.Id == seededCourierId)
                     ?? editor.Couriers.FirstOrDefault()
