@@ -74,17 +74,27 @@ public static class ModuleRegistry
             AppHost.Session,
             () => AppHost.Database.CreateContext());
 
+        // The products screen, with the catalogue, the product save and the expiry gateway that blocks a batch.
+        Pharmacy.Desktop.Core.Modules.Products.ProductsViewModel ProductsScreen()
+        {
+            var screen = new Pharmacy.Desktop.Core.Modules.Products.ProductsViewModel(apiClient, loc,
+                new Pharmacy.Desktop.Core.Data.CatalogueGateway(
+                    () => new Pharmacy.Infrastructure.Persistence.EfCatalogueRepository(AppHost.Database.CreateContext()),
+                    AppHost.Session),
+                // The product save goes into the database in process: on an installed machine there is no
+                // server, and a dialog that only writes through one saves nothing and says nothing.
+                new Pharmacy.Desktop.Core.Data.ProductGateway(apiClient,
+                    () => AppHost.Database.CreateContext(), AppHost.Session));
+            screen.AttachExpiry(new Pharmacy.Desktop.Core.Data.ExpiryGateway(apiClient,
+                () => new Pharmacy.Infrastructure.Persistence.EfExpiryRepository(AppHost.Database.CreateContext()),
+                AppHost.Session));
+            return screen;
+        }
+
         navigation.Register(new ScreenDefinition("catalog.medicines", "screen.medicines",
             () => new ProductsView
             {
-                DataContext = new ProductsViewModel(apiClient, loc,
-                    new Pharmacy.Desktop.Core.Data.CatalogueGateway(
-                        () => new Pharmacy.Infrastructure.Persistence.EfCatalogueRepository(AppHost.Database.CreateContext()),
-                        AppHost.Session),
-                    // The product save goes into the database in process: on an installed machine there is no
-                    // server, and a dialog that only writes through one saves nothing and says nothing.
-                    new Pharmacy.Desktop.Core.Data.ProductGateway(apiClient,
-                        () => AppHost.Database.CreateContext(), AppHost.Session))
+                DataContext = ProductsScreen()
             }));
 
         // Inventory -> Import items from a file. The same screen a pharmacy reaches from the menu and the same
