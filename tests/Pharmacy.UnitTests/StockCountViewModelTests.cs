@@ -1,3 +1,4 @@
+using Pharmacy.Desktop.Core.Data;
 using Pharmacy.Desktop.Core.Infrastructure;
 using Pharmacy.Desktop.Core.Localization;
 using Pharmacy.Desktop.Core.Modules.StockCount;
@@ -6,11 +7,16 @@ namespace Pharmacy.UnitTests;
 
 public sealed class StockCountViewModelTests
 {
+    private static StockCountGateway NewGateway(DemoApiClient client) => new(
+        () => new DemoStockCountRepository(client), () => new DemoStockBatchRepository(client),
+        new SessionContext { BranchId = Guid.NewGuid(), UserId = Guid.NewGuid() });
+
     private static StockCountViewModel Create()
     {
         var loc = new Loc();
         loc.SetLanguage(false);
-        return new StockCountViewModel(new DemoApiClient(), loc);
+        var demo = new DemoApiClient();
+        return new StockCountViewModel(loc, null, NewGateway(demo));
     }
 
     private static async Task<StockCountViewModel> WithPanadolAsync()
@@ -200,7 +206,7 @@ public sealed class StockCountViewModelTests
         var loc = new Loc();
         loc.SetLanguage(false);
         var client = new DemoApiClient();
-        var viewModel = new StockCountViewModel(client, loc);
+        var viewModel = new StockCountViewModel(loc, null, NewGateway(client));
         viewModel.SearchText = "Panadol";
         await viewModel.SearchAsync();
         await viewModel.StartAsync();
@@ -254,7 +260,7 @@ public sealed class StockCountViewModelTests
         loc.SetLanguage(false);
         var client = new DemoApiClient();
         var counter = Guid.Parse("77777777-7777-7777-7777-777777777701");
-        var viewModel = new StockCountViewModel(client, loc, counter);
+        var viewModel = new StockCountViewModel(loc, counter, NewGateway(client));
         viewModel.SearchText = "Panadol";
         await viewModel.SearchAsync();
         viewModel.Lines[0].CountedQuantity = viewModel.Lines[0].SystemQuantity - 3;
@@ -365,10 +371,10 @@ public sealed class StockCountViewModelTests
         var loc = new Loc();
         loc.SetLanguage(false);
 
-        var pending = new StockCountViewModel(client, loc);
+        var pending = new StockCountViewModel(loc, null, NewGateway(client));
         await WithPostedCountAsync(pending);
 
-        var clean = new StockCountViewModel(client, loc);
+        var clean = new StockCountViewModel(loc, null, NewGateway(client));
         clean.SearchText = "Panadol";
         await clean.SearchAsync();
         await clean.StartAsync();
@@ -479,7 +485,8 @@ public sealed class StockCountViewModelTests
         var client = new DemoApiClient();
         var loc = new Loc();
         loc.SetLanguage(false);
-        var counter = new StockCountViewModel(client, loc, Guid.Parse("77777777-7777-7777-7777-777777777701"));
+        var counter = new StockCountViewModel(loc, Guid.Parse("77777777-7777-7777-7777-777777777701"),
+            NewGateway(client));
 
         await WithPostedCountAsync(counter);
         await counter.SearchHistoryAsync();

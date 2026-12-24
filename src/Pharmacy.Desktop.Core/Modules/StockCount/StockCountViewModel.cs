@@ -41,10 +41,9 @@ public sealed class StockCountViewModel : ObservableObject
 
     private readonly HashSet<string> _permissions;
 
-    public StockCountViewModel(IApiClient apiClient, Loc loc, Guid? currentUserId = null,
+    public StockCountViewModel(Loc loc, Guid? currentUserId = null,
         Pharmacy.Desktop.Core.Data.StockCountGateway? gateway = null, IReadOnlyList<string>? permissions = null)
     {
-        _apiClient = apiClient;
         _loc = loc;
         _currentUserId = currentUserId;
         _gateway = gateway ?? new Pharmacy.Desktop.Core.Data.StockCountGateway(null, null,
