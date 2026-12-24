@@ -294,9 +294,19 @@ public sealed class CustomerEditViewModel : ObservableObject
         {
             // The terminal's own ledger first: a statement is rows this machine already holds. The server is
             // the fallback for a copy with no database of its own.
-            var local = _catalogue is { } catalogue && catalogue.BranchId is { } branchId
+            var catalogue = _catalogue;
+            var local = catalogue is { BranchId: { } branchId }
                 ? await catalogue.GetStatementAsync(id, from, to, branchId, CancellationToken.None)
                 : null;
+            if (local is null && catalogue?.Refusal is { } refused)
+            {
+                _statement = null;
+                _statementLines.Clear();
+                StatementError = refused;
+                NotifyStatement();
+                return;
+            }
+
             var result = local is not null
                 ? ApiResult<CustomerStatementDto>.Ok(local, 200)
                 : await _apiClient.GetCustomerStatementAsync(id, from, to, CancellationToken.None);

@@ -18,6 +18,37 @@ public sealed class CatalogueGateway(Func<ICatalogueRepository>? repositoryFacto
     public string? Refusal { get; private set; }
 
     /// <summary>
+    /// The refusal a user without customers.view gets on the credit side of the customer card - the receivables
+    /// list and a customer's statement. The till's customer lookup is deliberately not behind it: a cashier has
+    /// to find the person in front of them to take their money.
+    /// </summary>
+    private async Task<bool> RefuseCustomersAsync(CancellationToken cancellationToken)
+    {
+        if (contextFactory is null || session?.UserId is not { } userId)
+        {
+            return false;
+        }
+
+        try
+        {
+            await using var database = contextFactory();
+            if (await Pharmacy.Infrastructure.Persistence.InProcessPermissions.HasAsync(database, userId,
+                    "customers.view", cancellationToken))
+            {
+                Refusal = null;
+                return false;
+            }
+
+            Refusal = "The customers' credit needs the customers.view permission.";
+            return true;
+        }
+        catch (Exception)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
     /// Whether this user may see the catalogue at all. Null when the question cannot be asked in process, which
     /// leaves the caller on the path it was on.
     /// </summary>
@@ -171,6 +202,11 @@ public sealed class CatalogueGateway(Func<ICatalogueRepository>? repositoryFacto
             return null;
         }
 
+        if (await RefuseCustomersAsync(cancellationToken))
+        {
+            return null;
+        }
+
         try
         {
             var opening = await repositoryFactory().GetStatementOpeningAsync(customerId, branchId, from,
@@ -200,6 +236,11 @@ public sealed class CatalogueGateway(Func<ICatalogueRepository>? repositoryFacto
         CancellationToken cancellationToken)
     {
         if (repositoryFactory is null)
+        {
+            return null;
+        }
+
+        if (await RefuseCustomersAsync(cancellationToken))
         {
             return null;
         }

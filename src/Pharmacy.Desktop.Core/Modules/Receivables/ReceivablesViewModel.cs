@@ -165,7 +165,8 @@ public sealed class ReceivablesViewModel : ObservableObject
             // The terminal's own ledger first: a pharmacy chases what its own counter sold, and this screen has
             // to answer on an install with no server.
             ReceivablesPageDto? local = null;
-            if (_catalogue is { } catalogue && catalogue.BranchId is { } branchId
+            var catalogue = _catalogue;
+            if (catalogue is { BranchId: { } branchId }
                 && await catalogue.GetReceivablesAsync(branchId, CancellationToken.None) is { } owed)
             {
                 var rows = owed.Select(row => new ReceivableRowDto(row.CustomerId, row.CustomerCode, row.FullName,
@@ -175,6 +176,16 @@ public sealed class ReceivablesViewModel : ObservableObject
                     row.OldestOpenDate, row.DaysOutstanding, row.Current, row.Days31To60, row.Days61To90,
                     row.Over90)).ToList();
                 local = new ReceivablesPageDto(rows.Sum(row => row.Balance), rows.Count, rows);
+            }
+
+            // A refusal is the screen's answer: the list stays empty with the reason on it, and the server is
+            // not asked for the same rows.
+            if (local is null && catalogue is not null && catalogue.Refusal is { } refused)
+            {
+                AllRows.Clear();
+                StatusMessage = refused;
+                ApplyFilter();
+                return;
             }
 
             var result = local is not null
