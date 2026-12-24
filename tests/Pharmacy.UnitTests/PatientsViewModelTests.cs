@@ -12,7 +12,9 @@ public sealed class PatientsViewModelTests
     {
         var loc = new Loc();
         loc.SetLanguage(arabic);
-        return new PatientCardViewModel(client ?? new DemoApiClient(), loc);
+        var api = client ?? new DemoApiClient();
+        return new PatientCardViewModel(api, loc, null,
+            new Pharmacy.Desktop.Core.Data.PatientsGateway(() => new DemoPatientsStore((DemoApiClient)api)));
     }
 
     private static ControlledReportViewModel CreateReport(IApiClient? client = null, bool arabic = false)
