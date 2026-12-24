@@ -13,6 +13,10 @@ namespace Pharmacy.UnitTests;
 /// </summary>
 public sealed class MoneyScreensViewModelTests
 {
+    private static Pharmacy.Desktop.Core.Data.ShiftGateway NewGateway(DemoApiClient api) =>
+        new(() => new DemoShiftRepository(api),
+            new Pharmacy.Desktop.Core.Data.SessionContext { BranchId = Guid.NewGuid(), UserId = Guid.NewGuid() });
+
     private static Loc Loc(bool arabic = false)
     {
         var loc = new Loc();
@@ -175,7 +179,7 @@ public sealed class MoneyScreensViewModelTests
     [Fact]
     public async Task Cash_movements_show_who_moved_the_cash_and_its_reason()
     {
-        var viewModel = new CashMovementsViewModel(new DemoApiClient(), Loc());
+        var viewModel = new CashMovementsViewModel(new DemoApiClient(), Loc(), NewGateway(new DemoApiClient()));
 
         await viewModel.LoadAsync();
 
@@ -190,7 +194,7 @@ public sealed class MoneyScreensViewModelTests
     [Fact]
     public async Task A_cash_movement_needs_a_reason()
     {
-        var viewModel = new CashMovementsViewModel(new DemoApiClient(), Loc());
+        var viewModel = new CashMovementsViewModel(new DemoApiClient(), Loc(), NewGateway(new DemoApiClient()));
         await viewModel.LoadAsync();
         viewModel.Amount = 50m;
         viewModel.Reason = " ";
@@ -202,7 +206,7 @@ public sealed class MoneyScreensViewModelTests
     [Fact]
     public async Task A_pay_in_is_recorded_against_the_open_shift()
     {
-        var viewModel = new CashMovementsViewModel(new DemoApiClient(), Loc());
+        var viewModel = new CashMovementsViewModel(new DemoApiClient(), Loc(), NewGateway(new DemoApiClient()));
         await viewModel.LoadAsync();
 
         viewModel.Kind = "in";
@@ -218,7 +222,7 @@ public sealed class MoneyScreensViewModelTests
     [Fact]
     public async Task The_shift_summary_breaks_the_takings_down_by_tender()
     {
-        var viewModel = new ShiftViewModel(new DemoApiClient(), Loc());
+        var viewModel = new ShiftViewModel(new DemoApiClient(), Loc(), NewGateway(new DemoApiClient()));
 
         await viewModel.LoadAsync();
 
@@ -235,7 +239,7 @@ public sealed class MoneyScreensViewModelTests
     [Fact]
     public async Task The_shift_screen_names_who_opened_it()
     {
-        var viewModel = new ShiftViewModel(new DemoApiClient(), Loc());
+        var viewModel = new ShiftViewModel(new DemoApiClient(), Loc(), NewGateway(new DemoApiClient()));
 
         await viewModel.LoadAsync();
 
@@ -246,7 +250,7 @@ public sealed class MoneyScreensViewModelTests
     [Fact]
     public async Task A_pay_out_on_the_shift_screen_needs_a_reason()
     {
-        var viewModel = new ShiftViewModel(new DemoApiClient(), Loc());
+        var viewModel = new ShiftViewModel(new DemoApiClient(), Loc(), NewGateway(new DemoApiClient()));
         await viewModel.LoadAsync();
         viewModel.MovementKind = "out";
         viewModel.MovementAmount = 25m;

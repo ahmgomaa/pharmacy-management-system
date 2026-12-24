@@ -52,7 +52,7 @@ public sealed class CashMovementsViewPermissionTests(ApiFactory factory) : IClas
         Assert.True(shift.IsSuccess, shift.Error?.Message);
     }
 
-    private static ShiftGateway Gateway(SaleSeed.Seed seed, Guid userId) => new(new DemoApiClient(),
+    private static ShiftGateway Gateway(SaleSeed.Seed seed, Guid userId) => new(
         () => new EfShiftRepository(NewContext()),
         new SessionContext { UserId = userId, BranchId = seed.BranchId },
         NewContext);

@@ -69,7 +69,7 @@ public static class ModuleRegistry
                 Timeout = TimeSpan.FromMinutes(5)
             }, AppHost.Sessions);
 
-        Pharmacy.Desktop.Core.Data.ShiftGateway ShiftGateway() => new(apiClient,
+        Pharmacy.Desktop.Core.Data.ShiftGateway ShiftGateway() => new(
             () => new Pharmacy.Infrastructure.Persistence.EfShiftRepository(AppHost.Database.CreateContext()),
             AppHost.Session,
             () => AppHost.Database.CreateContext());

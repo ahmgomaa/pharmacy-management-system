@@ -121,7 +121,7 @@ public sealed class ShiftRepositoryTests(ApiFactory factory) : IClassFixture<Api
             BranchId = branchId,
             RegisterId = registerId
         };
-        var gateway = new Pharmacy.Desktop.Core.Data.ShiftGateway(new Pharmacy.Desktop.Core.Infrastructure.DemoApiClient(),
+        var gateway = new Pharmacy.Desktop.Core.Data.ShiftGateway(
             () => new EfShiftRepository(NewContext()), session);
         var loc = new Pharmacy.Desktop.Core.Localization.Loc();
         loc.SetLanguage(false);
