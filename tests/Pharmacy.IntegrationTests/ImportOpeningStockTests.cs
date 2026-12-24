@@ -41,6 +41,9 @@ public sealed class ImportOpeningStockTests
                 INSERT INTO branches (id, code, name_en, name_ar) VALUES ({branchId}, {"BR-" + tag}, {"Branch " + tag}, {"فرع " + tag})
                 """);
 
+            // The import asks medicines.create before it writes, so the account it writes as has to hold it.
+            await PermissionGrants.GrantAsync(db, userId, InProcessPermissions.MedicinesCreate);
+
             var header = ItemImportPreview.ReadHeader(["trade_name_en", "product_id", "price", "quantity", "expiry"]);
             var name = "Import stock item " + tag;
             var rows = new List<ImportRow>
@@ -83,6 +86,16 @@ public sealed class ImportOpeningStockTests
             await db.Database.ExecuteSqlRawAsync("DELETE FROM medicine_units WHERE medicine_id IN (SELECT id FROM medicines WHERE sku = {0})", sku);
             await db.Database.ExecuteSqlRawAsync("DELETE FROM medicines WHERE sku = {0}", sku);
             await db.Database.ExecuteSqlRawAsync("DELETE FROM branches WHERE id = {0}", branchId);
+            await db.Database.ExecuteSqlRawAsync("DELETE FROM user_roles WHERE user_id = {0}", userId);
+            await db.Database.ExecuteSqlRawAsync("""
+                DELETE FROM role_permissions WHERE role_id IN (
+                    SELECT id FROM roles WHERE name LIKE 'test-role-%'
+                    AND NOT EXISTS (SELECT 1 FROM user_roles ur WHERE ur.role_id = roles.id))
+                """);
+            await db.Database.ExecuteSqlRawAsync("""
+                DELETE FROM roles WHERE name LIKE 'test-role-%'
+                AND NOT EXISTS (SELECT 1 FROM user_roles ur WHERE ur.role_id = roles.id)
+                """);
             await db.Database.ExecuteSqlRawAsync("DELETE FROM users WHERE id = {0}", userId);
         }
     }
