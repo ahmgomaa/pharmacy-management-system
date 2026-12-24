@@ -11,7 +11,7 @@ public sealed class ProductImportViewModelTests
         var loc = new Loc();
         loc.SetLanguage(false);
         client = new DemoApiClient();
-        return new ProductImportViewModel(client, loc);
+        return new ProductImportViewModel(loc, new DemoItemImportGateway(client));
     }
 
     [Fact]

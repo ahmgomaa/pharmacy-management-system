@@ -14,7 +14,6 @@ public sealed class ProductImportViewModel : ObservableObject
 {
     private const int BatchSize = 500;
 
-    private readonly IApiClient _apiClient;
     private readonly IItemImportGateway _import;
     private readonly Loc _loc;
     private string? _filePath;
@@ -28,10 +27,9 @@ public sealed class ProductImportViewModel : ObservableObject
     private string _progress = string.Empty;
     private bool _hasReport;
 
-    public ProductImportViewModel(IApiClient apiClient, Loc loc, IItemImportGateway? importGateway = null)
+    public ProductImportViewModel(Loc loc, IItemImportGateway importGateway)
     {
-        _apiClient = apiClient;
-        _import = importGateway ?? new HttpItemImportGateway(apiClient);
+        _import = importGateway;
         _loc = loc;
 
         Rows = new ObservableCollection<ImportPreviewRowDto>();
