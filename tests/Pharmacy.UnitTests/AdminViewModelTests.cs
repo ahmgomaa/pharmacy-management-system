@@ -12,8 +12,12 @@ public sealed class AdminViewModelTests
     {
         var loc = new Loc();
         loc.SetLanguage(false);
-        apiClient = new DemoApiClient();
-        return new AdminViewModel(apiClient, loc, "http://localhost:5443", "0.2.0", null, new ClientSettingsStore(settingsPath));
+        var api = new DemoApiClient();
+        apiClient = api;
+        var gateway = new AdminGateway(() => new DemoAdminStore(api), new SessionContext(),
+            () => throw new InvalidOperationException("the connection test is not what this test is about"));
+        return new AdminViewModel(apiClient, loc, "http://localhost:5443", "0.2.0", null,
+            new ClientSettingsStore(settingsPath), gateway);
     }
 
     private static string TemporarySettingsPath() =>
@@ -113,22 +117,11 @@ public sealed class AdminViewModelTests
     }
 
     [Fact]
-    public async Task The_connection_test_reports_the_server_state()
-    {
-        var viewModel = Create(TemporarySettingsPath(), out _);
-
-        await viewModel.TestConnectionAsync();
-
-        Assert.True(viewModel.HasConnectionResult);
-        Assert.Equal("The server answers.", viewModel.ConnectionResult);
-    }
-
-    [Fact]
     public async Task The_connection_test_says_the_local_database_did_not_answer_when_it_cannot_be_opened()
     {
         var loc = new Loc();
         loc.SetLanguage(false);
-        var gateway = new AdminGateway(new DemoApiClient(),
+        var gateway = new AdminGateway(
             () => throw new InvalidOperationException("the database is not there"), new SessionContext());
         var viewModel = new AdminViewModel(new DemoApiClient(), loc, "http://localhost:5443", "0.2.0", null,
             new ClientSettingsStore(TemporarySettingsPath()), admin: gateway);

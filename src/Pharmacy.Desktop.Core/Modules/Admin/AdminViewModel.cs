@@ -113,14 +113,14 @@ public sealed class AdminViewModel : ObservableObject
     private string? _noticeMessage;
     private bool _isBusy;
 
-    private readonly Pharmacy.Desktop.Core.Data.AdminGateway? _admin;
+    private readonly Pharmacy.Desktop.Core.Data.AdminGateway _admin;
 
     public AdminViewModel(IApiClient apiClient, Loc loc, string apiBaseUrl, string version = "0.0.0",
         IUpdateChecker? updateChecker = null, ClientSettingsStore? clientSettingsStore = null,
         Pharmacy.Desktop.Core.Data.AdminGateway? admin = null)
     {
         _apiClient = apiClient;
-        _admin = admin;
+        _admin = admin ?? new Pharmacy.Desktop.Core.Data.AdminGateway(null, new Pharmacy.Desktop.Core.Data.SessionContext());
         _loc = loc;
         _clientSettingsStore = clientSettingsStore ?? new ClientSettingsStore();
         _clientSettings = _clientSettingsStore.Load();
@@ -470,9 +470,7 @@ public sealed class AdminViewModel : ObservableObject
         try
         {
             // The accounts this terminal holds: the screen that changes them was asking a server for them.
-            var result = _admin is { } admin
-                ? await admin.GetUsersAsync(UserQuery, Math.Max(1, page), _pageSize, CancellationToken.None)
-                : await _apiClient.GetUsersAsync(UserQuery, Math.Max(1, page), _pageSize, CancellationToken.None);
+            var result = await _admin.GetUsersAsync(UserQuery, Math.Max(1, page), _pageSize, CancellationToken.None);
             if (!result.IsSuccess || result.Value is null)
             {
                 ErrorMessage = DescribeError(result.Error, "admin.loadFailed");
@@ -500,9 +498,7 @@ public sealed class AdminViewModel : ObservableObject
 
     public async Task LoadRolesAsync()
     {
-        var result = _admin is { } admin
-            ? await admin.GetRolesAsync(CancellationToken.None)
-            : await _apiClient.GetRolesAsync(CancellationToken.None);
+        var result = await _admin.GetRolesAsync(CancellationToken.None);
         if (!result.IsSuccess || result.Value is null)
         {
             ErrorMessage = DescribeError(result.Error, "admin.loadFailed");
@@ -526,9 +522,7 @@ public sealed class AdminViewModel : ObservableObject
 
     public async Task LoadSettingsAsync()
     {
-        var result = _admin is { } admin
-            ? await admin.GetSettingsAsync(CancellationToken.None)
-            : await _apiClient.GetSettingsAsync(CancellationToken.None);
+        var result = await _admin.GetSettingsAsync(CancellationToken.None);
         if (!result.IsSuccess || result.Value is null)
         {
             ErrorMessage = DescribeError(result.Error, "admin.loadFailed");
@@ -674,18 +668,11 @@ public sealed class AdminViewModel : ObservableObject
         try
         {
             // The question a terminal can answer is about the database beside the program, so that is what is
-            // asked, and the answer names it. A terminal with no database keeps the server test it always had.
-            if (_admin is not null)
-            {
-                var local = await _admin.ProbeDatabaseAsync(CancellationToken.None);
-                ConnectionResult = local.Answered
-                    ? string.Format(_loc["admin.connection.local"], local.Database, local.Where)
-                    : _loc["admin.connection.localDown"];
-                return;
-            }
-
-            var healthy = await _apiClient.IsHealthyAsync(CancellationToken.None);
-            ConnectionResult = healthy ? _loc["admin.connection.ok"] : _loc["admin.connection.down"];
+            // asked, and the answer names it. There is no server left to test instead.
+            var local = await _admin.ProbeDatabaseAsync(CancellationToken.None);
+            ConnectionResult = local.Answered
+                ? string.Format(_loc["admin.connection.local"], local.Database, local.Where)
+                : _loc["admin.connection.localDown"];
         }
         finally
         {
