@@ -35,6 +35,36 @@ SELECT m.id, 'Box', 'علبة', 20, FALSE, FALSE
 FROM medicines m WHERE m.sku LIKE 'SEED-%'
 ON CONFLICT DO NOTHING;
 
+-- A substitute pair and a different medicine, so the alternatives panel has something true to show.
+-- SEED-1 and SEED-ALT are the same medicine in the same strength and form - paracetamol 500 mg tablets - which
+-- is the only thing the till may offer as a substitute. SEED-2 is a different medicine with the same shape, and
+-- the frame fails if it is offered. Attributes, not just names: the rule compares the four columns.
+UPDATE medicines SET generic_name = 'Paracetamol', pharmaceutical_form = 'TABLET', route = 'ORAL', dosage = '500 MG'
+WHERE sku = 'SEED-1';
+
+UPDATE medicines SET generic_name = 'Ibuprofen', pharmaceutical_form = 'TABLET', route = 'ORAL', dosage = '400 MG'
+WHERE sku = 'SEED-2';
+
+INSERT INTO medicines (sku, name_en, name_ar, units_per_pack, selling_price, tax_rate_id, generic_name,
+                       pharmaceutical_form, route, dosage)
+SELECT 'SEED-ALT', 'Paracetamol Alternative 500', 'باراسيتامول بديل ٥٠٠', 20, 48, t.id,
+       'Paracetamol', 'TABLET', 'ORAL', '500 MG'
+FROM (SELECT id FROM tax_rates WHERE tax_code = 'STD14' ORDER BY effective_from DESC LIMIT 1) t
+ON CONFLICT (sku) DO NOTHING;
+
+INSERT INTO medicine_units (medicine_id, unit_name_en, unit_name_ar, conversion_to_base, is_base_unit, is_default_sale_unit)
+SELECT m.id, 'Piece', 'قطعة', 1, TRUE, TRUE FROM medicines m WHERE m.sku = 'SEED-ALT'
+ON CONFLICT DO NOTHING;
+
+INSERT INTO batches (medicine_id, batch_number, expiration_date, expiry_precision, effective_unit_cost, status)
+SELECT m.id, 'SEED-ALT-1', DATE '2028-06-01', 'DAY', 9, 'ACTIVE' FROM medicines m WHERE m.sku = 'SEED-ALT'
+ON CONFLICT DO NOTHING;
+
+INSERT INTO stock_balances (branch_id, batch_id, on_hand, reserved)
+SELECT (SELECT id FROM branches WHERE is_active ORDER BY name_en LIMIT 1), b.id, 60, 0
+FROM batches b WHERE b.batch_number = 'SEED-ALT-1'
+ON CONFLICT (branch_id, batch_id) DO NOTHING;
+
 -- One distributor code printed on two different items: the till has to list both and add neither.
 INSERT INTO medicine_barcodes (id, medicine_id, barcode, barcode_type, source, is_primary)
 SELECT gen_random_uuid(), m.id, '2000000000017', 'EAN13', 'TEST', FALSE
