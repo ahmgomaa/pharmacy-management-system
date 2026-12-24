@@ -414,25 +414,8 @@ public sealed class PrescriptionsController(PmsDbContext db, ICurrentRequestCont
         return refusal is null ? null : (refusal.Code, refusal.Detail);
     }
 
-    private async Task<string> NextNumberAsync(Guid branchId, CancellationToken cancellationToken)
-    {
-        var periodKey = CairoTime.Today.Year.ToString();
-
-        await db.Database.ExecuteSqlInterpolatedAsync($"""
-            INSERT INTO number_sequences (document_type, branch_id, period_key, prefix, last_value)
-            VALUES ('PRESCRIPTION', {branchId}, {periodKey}, 'RX-', 1)
-            ON CONFLICT (document_type, branch_id, period_key)
-            DO UPDATE SET last_value = number_sequences.last_value + 1
-            """, cancellationToken);
-
-        var sequence = await db.Database.SqlQuery<long>($"""
-            SELECT last_value AS "Value"
-            FROM number_sequences
-            WHERE document_type = 'PRESCRIPTION' AND branch_id = {branchId} AND period_key = {periodKey}
-            """).SingleAsync(cancellationToken);
-
-        return $"RX-{CairoTime.Today.Year}-{sequence:D6}";
-    }
+    private Task<string> NextNumberAsync(Guid branchId, CancellationToken cancellationToken) =>
+        PrescriptionNumbers.NextAsync(db, branchId, cancellationToken);
 
     private async Task<PrescriptionDetail?> LoadAsync(Guid id, CancellationToken cancellationToken)
     {

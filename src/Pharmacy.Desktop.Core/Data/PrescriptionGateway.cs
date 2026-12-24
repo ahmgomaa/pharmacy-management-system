@@ -430,35 +430,10 @@ public sealed class PrescriptionGateway(IApiClient apiClient, Func<PmsDbContext>
             var prescriptionId = Guid.NewGuid();
             await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
 
-            var periodKey = Pharmacy.Domain.Rules.CairoTime.Today.Year.ToString();
-            await database.Database.ExecuteSqlInterpolatedAsync($"""
-                INSERT INTO number_sequences (document_type, branch_id, period_key, prefix, last_value)
-                VALUES ('PRESCRIPTION', {branchId}, {periodKey}, 'RX-', 1)
-                ON CONFLICT (document_type, branch_id, period_key)
-                DO UPDATE SET last_value = number_sequences.last_value + 1
-                """, cancellationToken);
+            var number = await Pharmacy.Infrastructure.Persistence.PrescriptionNumbers.NextAsync(database, branchId,
+                cancellationToken);
 
-            var sequence = await database.Database.SqlQuery<long>($"""
-                SELECT last_value AS "Value" FROM number_sequences
-                WHERE document_type = 'PRESCRIPTION' AND branch_id = {branchId} AND period_key = {periodKey}
-                """).SingleAsync(cancellationToken);
-            var number = $"RX-{periodKey}-{sequence:D6}";
 
-            // The sequence can lag behind the table - a restored backup or a seeded database carries prescriptions
-            // whose numbers were never counted - and then the first prescription of the year collides with one
-            // already there. Taking the next free number, and moving the sequence past it, is the whole fix; a
-            // duplicate key here used to reach the pharmacist as "it may already be saved".
-            while (await database.Database.SqlQuery<int>($"""
-                       SELECT count(*)::int AS "Value" FROM prescriptions WHERE prescription_number = {number}
-                       """).SingleAsync(cancellationToken) > 0)
-            {
-                sequence++;
-                number = $"RX-{periodKey}-{sequence:D6}";
-                await database.Database.ExecuteSqlInterpolatedAsync($"""
-                    UPDATE number_sequences SET last_value = {sequence}
-                    WHERE document_type = 'PRESCRIPTION' AND branch_id = {branchId} AND period_key = {periodKey}
-                    """, cancellationToken);
-            }
 
             await database.Database.ExecuteSqlInterpolatedAsync($"""
                 INSERT INTO prescriptions (id, prescription_number, branch_id, customer_id, patient_name,
