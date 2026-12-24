@@ -30,7 +30,7 @@ public sealed class AdminConnectionProbeTests(ApiFactory factory) : IClassFixtur
         var gateway = new AdminGateway(new DemoApiClient(), NewContext, new SessionContext());
         var probe = await gateway.ProbeDatabaseAsync(CancellationToken.None);
 
-        Assert.True(probe.Answered);
+        Assert.True(probe.Answered, probe.Error);
         Assert.Equal(database, probe.Database);
         Assert.False(string.IsNullOrWhiteSpace(probe.Host));
     }

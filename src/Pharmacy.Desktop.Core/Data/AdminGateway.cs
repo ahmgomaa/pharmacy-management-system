@@ -176,23 +176,39 @@ public sealed class AdminGateway(IApiClient apiClient, Func<PmsDbContext>? conte
     {
         if (contextFactory is null)
         {
-            return new LocalDatabaseProbe { Answered = false };
+            return new LocalDatabaseProbe
+            {
+                Answered = false,
+                Error = "No database connection on this terminal."
+            };
         }
 
         try
         {
             await using var database = contextFactory();
-            var probe = await database.Database.SqlQuery<LocalDatabaseProbe>($"""
-                SELECT current_database() AS "Database",
-                       coalesce(inet_server_addr()::text, 'local socket') AS "Host",
-                       coalesce(inet_server_port(), 0) AS "Port"
+            // One string rather than three columns: the answer is read the same way every other one-value
+            // query in the program is, and a probe that cannot be read fails here instead of at the screen.
+            var line = await database.Database.SqlQuery<string>($"""
+                SELECT current_database() || '|' || coalesce(inet_server_addr()::text, 'local socket')
+                       || '|' || coalesce(inet_server_port(), 0)::text AS "Value"
                 """).SingleAsync(cancellationToken);
-            probe.Answered = true;
-            return probe;
+
+            var parts = (line ?? string.Empty).Split('|');
+            return new LocalDatabaseProbe
+            {
+                Answered = parts.Length == 3,
+                Database = parts.Length > 0 ? parts[0] : string.Empty,
+                Host = parts.Length > 1 ? parts[1] : string.Empty,
+                Port = parts.Length > 2 && int.TryParse(parts[2], out var port) ? port : 0
+            };
         }
-        catch
+        catch (Exception exception)
         {
-            return new LocalDatabaseProbe { Answered = false };
+            return new LocalDatabaseProbe
+            {
+                Answered = false,
+                Error = exception.GetBaseException().Message
+            };
         }
     }
 
@@ -211,6 +227,10 @@ public sealed class AdminGateway(IApiClient apiClient, Func<PmsDbContext>? conte
     public sealed class LocalDatabaseProbe
     {
         public bool Answered { get; set; }
+
+        /// <summary>Why the database could not be asked, when it could not. Empty when it answered.</summary>
+        public string? Error { get; set; }
+
         public string Database { get; set; } = string.Empty;
         public string Host { get; set; } = string.Empty;
         public int Port { get; set; }
