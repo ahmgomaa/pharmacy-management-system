@@ -82,6 +82,14 @@ public sealed class SaleTenderTests
     /// <summary>A catalogue whose customer ledger answers late, with 380 outstanding on a 500 limit.</summary>
     private sealed class SlowLedgerCatalogue(TimeSpan delay) : ICatalogueRepository
     {
+
+    /// <summary>
+    /// This fake serves no substitutes. It throws rather than answering an empty list, so a test that starts
+    /// asking for them fails here instead of quietly reading a shelf that does not exist.
+    /// </summary>
+    public Task<IReadOnlyList<Pharmacy.Application.Abstractions.CatalogueAlternative>> GetAlternativesAsync(
+        Guid productId, Guid branchId, CancellationToken cancellationToken) =>
+        throw new NotSupportedException("This fake does not serve substitutes.");
         public async Task<IReadOnlyList<ReceivableLedgerLine>> GetCustomerLedgerAsync(Guid customerId,
             CancellationToken cancellationToken = default)
         {

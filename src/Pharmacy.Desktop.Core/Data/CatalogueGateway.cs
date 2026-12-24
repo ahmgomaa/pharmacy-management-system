@@ -318,6 +318,32 @@ public sealed class CatalogueGateway(Func<ICatalogueRepository>? repositoryFacto
         }
     }
 
+    /// <summary>
+    /// The substitutes for one item from the terminal's own tables. Null means the database did not answer, and
+    /// the caller may ask the server; an empty list is an answer - this branch has nothing to substitute.
+    /// </summary>
+    public async Task<IReadOnlyList<Pharmacy.Application.Abstractions.CatalogueAlternative>?> GetAlternativesAsync(
+        Guid productId, Guid branchId, CancellationToken cancellationToken)
+    {
+        if (repositoryFactory is null)
+        {
+            UnavailableReason = NoDatabase;
+            return null;
+        }
+
+        try
+        {
+            var rows = await repositoryFactory().GetAlternativesAsync(productId, branchId, cancellationToken);
+            UnavailableReason = null;
+            return rows;
+        }
+        catch (Exception exception)
+        {
+            UnavailableReason = exception.GetBaseException().Message;
+            return null;
+        }
+    }
+
     public async Task<IReadOnlyList<CatalogueBatch>?> GetBatchesAsync(Guid productId, Guid branchId,
         CancellationToken cancellationToken)
     {

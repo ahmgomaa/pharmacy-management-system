@@ -192,6 +192,46 @@ public sealed class EfCatalogueRepository(PmsDbContext db) : ICatalogueRepositor
             """).ToListAsync(cancellationToken);
     }
 
+    public async Task<IReadOnlyList<CatalogueAlternative>> GetAlternativesAsync(Guid productId, Guid branchId,
+        CancellationToken cancellationToken = default)
+    {
+        // The server's own rule, copied: a substitute has to be the same medicine in the same strength and form.
+        // A syrup for a tablet, or a 5 mg for a 50 mg, is not one. Expired and reserved units are not stock a
+        // pharmacist can hand over, so they are not counted.
+        var today = CairoTime.Today;
+        return await db.Database.SqlQuery<CatalogueAlternative>($"""
+            WITH source AS (
+                SELECT id, generic_name, dosage, pharmaceutical_form, route FROM medicines WHERE id = {productId}
+            )
+            SELECT DISTINCT m.id AS "Id", m.sku AS "Sku", m.name_en AS "NameEn", m.name_ar AS "NameAr",
+                   m.selling_price AS "SellingPrice",
+                   coalesce(m.units_per_pack, 1)::int AS "UnitsPerPack",
+                   coalesce((SELECT sum(sb.on_hand - sb.reserved)
+                             FROM batches b
+                             JOIN stock_balances sb ON sb.batch_id = b.id AND sb.branch_id = {branchId}
+                             WHERE b.medicine_id = m.id AND b.status = 'ACTIVE'
+                               AND pms_effective_expiry_date(b.expiration_date, b.expiry_precision) >= {today}), 0)::numeric AS "OnHand",
+                   CASE WHEN me.medicine_id IS NOT NULL OR me2.medicine_id IS NOT NULL THEN 'linked' ELSE 'same generic' END AS "Source",
+                   m.prescription_required AS "RequiresRx",
+                   m.controlled_class AS "ControlSchedule",
+                   m.pharmaceutical_form AS "PharmaceuticalForm"
+            FROM medicines m
+            LEFT JOIN medicine_equivalents me ON me.medicine_id = {productId} AND me.equivalent_id = m.id
+            LEFT JOIN medicine_equivalents me2 ON me2.equivalent_id = {productId} AND me2.medicine_id = m.id
+            WHERE m.id <> {productId}
+              AND m.is_active
+              AND (me.medicine_id IS NOT NULL OR me2.medicine_id IS NOT NULL
+                   OR (m.generic_name IS NOT NULL
+                       AND m.generic_name = (SELECT generic_name FROM source)
+                       AND m.pharmaceutical_form IS NOT DISTINCT FROM (SELECT pharmaceutical_form FROM source)
+                       AND m.route IS NOT DISTINCT FROM (SELECT route FROM source)
+                       AND (m.dosage IS NULL OR (SELECT dosage FROM source) IS NULL
+                            OR m.dosage = (SELECT dosage FROM source))))
+            ORDER BY "OnHand" DESC, m.name_ar
+            LIMIT 50
+            """).ToListAsync(cancellationToken);
+    }
+
     public async Task<decimal> GetStatementOpeningAsync(Guid customerId, Guid branchId, DateOnly from,
         CancellationToken cancellationToken)
     {

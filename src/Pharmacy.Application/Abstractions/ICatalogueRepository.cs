@@ -27,6 +27,13 @@ public interface ICatalogueRepository
     Task<IReadOnlyList<CatalogueBatch>> GetBatchesAsync(Guid productId, Guid branchId, CancellationToken cancellationToken);
 
     /// <summary>
+    /// The substitutes for one item, in the branch, as the till offers them when the shelf is short: the same
+    /// generic, form, route and strength, or an explicit equivalent link. Ordered by what is on the shelf.
+    /// </summary>
+    Task<IReadOnlyList<CatalogueAlternative>> GetAlternativesAsync(Guid productId, Guid branchId,
+        CancellationToken cancellationToken);
+
+    /// <summary>
     /// The stock movements behind one item on this branch, newest first: what took the stock or brought it,
     /// how much, and which batch it moved on. The ledger is written by every write in the program and had no
     /// screen that showed it, so a pharmacist could see a shelf change and never why.
@@ -89,6 +96,14 @@ public sealed record MinimumStockResult(bool Success, decimal MinimumStock, int 
     public static MinimumStockResult Fail(string code, string message, int statusCode) =>
         new(false, 0m, 0, code, message, statusCode);
 }
+
+/// <summary>
+/// A substitute the pharmacist may hand over instead: the same medicine in the same strength and form, or one
+/// linked to it as an equivalent, with what the branch actually has on the shelf.
+/// </summary>
+public sealed record CatalogueAlternative(Guid Id, string Sku, string NameEn, string NameAr, decimal SellingPrice,
+    int UnitsPerPack, decimal OnHand, string Source, bool RequiresRx, string? ControlSchedule,
+    string? PharmaceuticalForm);
 
 public sealed record CatalogueProduct(Guid Id, string Sku, string NameEn, string NameAr, string? GenericName,
     string? DosageForm, int? UnitsPerPack, decimal SellingPrice, bool RequiresRx, string? ControlSchedule,
