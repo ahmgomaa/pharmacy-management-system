@@ -129,14 +129,22 @@ public sealed class PatientsGateway(IApiClient apiClient, Func<PmsDbContext>? co
                     new ApiErrorBody("NOT_ALLOWED", "This needs the prescriptions.manage permission.", null), 403);
             }
 
-            var card = await GetCardAsync(key, cancellationToken);
-            if (!card.IsSuccess || card.Value is null)
+            // The name is read here rather than through the card: the card is prescriptions.view's, and a
+            // pharmacist allowed to write the note need not hold the card's read. The server resolved the name
+            // the same way, from the key alone.
+            var name = await database.Database.SqlQuery<string?>($"""
+                SELECT coalesce(
+                    (SELECT c.full_name FROM customers c WHERE 'customer:' || c.id::text = {key}),
+                    (SELECT min(p.patient_name) FROM prescriptions p
+                     WHERE p.branch_id = {branchId}
+                       AND 'name:' || lower(trim(p.patient_name)) = {key})) AS "Value"
+                """).FirstOrDefaultAsync(cancellationToken);
+
+            if (string.IsNullOrWhiteSpace(name))
             {
                 return ApiResult<string>.Fail(
                     new ApiErrorBody("NOT_FOUND", "No patient matches this card.", null), 404);
             }
-
-            var name = card.Value.Patient.Name;
             await database.Database.ExecuteSqlInterpolatedAsync($"""
                 INSERT INTO patient_notes (patient_key, patient_name, note, updated_by)
                 VALUES ({key}, {name}, {note}, {userId})
