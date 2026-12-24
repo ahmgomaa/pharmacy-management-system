@@ -7,13 +7,7 @@
         <Style x:Key="Caption" TargetType="TextBlock" BasedOn="{StaticResource HeaderLabel}" />
         <Style x:Key="InlineMessage" TargetType="TextBlock">
             <Setter Property="VerticalAlignment" Value="Center" />
-            <Setter Property="Foreground" Value="{StaticResource MutedTextBrush}" />
             <Setter Property="TextTrimming" Value="CharacterEllipsis" />
-            <Style.Triggers>
-                <DataTrigger Binding="{Binding StatusIsError}" Value="True">
-                    <Setter Property="Foreground" Value="{StaticResource ErrorBrush}" />
-                </DataTrigger>
-            </Style.Triggers>
         </Style>
     </UserControl.Resources>
 
@@ -94,6 +88,7 @@
                 <TextBlock Grid.Column="0" Style="{StaticResource Caption}" VerticalAlignment="Center" Margin="0,0,8,0"
                            Text="{Binding CountLabel}" />
                 <TextBlock Grid.Column="1" Style="{StaticResource InlineMessage}" Margin="10,0,10,0"
+                           Foreground="{Binding StatusTone, Converter={StaticResource StatusToneToBrush}}"
                            Text="{Binding StatusMessage}"
                            Visibility="{Binding HasStatus, Converter={StaticResource BoolToVisibility}}" />
                 <TextBlock Grid.Column="2" VerticalAlignment="Center" Margin="0,0,8,0"

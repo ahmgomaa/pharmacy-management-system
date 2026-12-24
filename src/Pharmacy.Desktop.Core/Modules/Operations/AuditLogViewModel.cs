@@ -27,6 +27,7 @@ public sealed class AuditLogViewModel : ObservableObject
     private AuditLogRowDto? _selected;
     private string? _statusMessage;
     private bool _statusIsError;
+    private StatusTone _statusTone = StatusTone.Refusal;
     private bool _isBusy;
 
     public AuditLogViewModel(Loc loc, AuditLogGateway? gateway = null)
@@ -123,6 +124,16 @@ public sealed class AuditLogViewModel : ObservableObject
         private set => SetProperty(ref _statusIsError, value);
     }
 
+    /// <summary>
+    /// What the line is telling the pharmacist. A refusal and a failed read are refusals; an empty trail for the
+    /// period is a note, not a failure, and must not be painted in the colour of one.
+    /// </summary>
+    public StatusTone StatusTone
+    {
+        get => _statusTone;
+        private set => SetProperty(ref _statusTone, value);
+    }
+
     public bool HasStatus => !string.IsNullOrWhiteSpace(StatusMessage);
 
     public bool IsBusy
@@ -185,9 +196,12 @@ public sealed class AuditLogViewModel : ObservableObject
                 Rows.Add(row);
             }
 
-            StatusMessage = Unavailable.Sentence(_gateway.UnavailableReason, _loc.IsRightToLeft)
-                ?? (Rows.Count == 0 ? _loc["audit.empty"] : null);
-            StatusIsError = _gateway.UnavailableReason is not null;
+            var unavailable = Unavailable.Sentence(_gateway.UnavailableReason, _loc.IsRightToLeft);
+            StatusMessage = unavailable ?? (Rows.Count == 0 ? _loc["audit.empty"] : null);
+            StatusIsError = unavailable is not null;
+            StatusTone = unavailable is not null
+                ? StatusToneOf.Refused
+                : StatusToneOf.Info;
             Selected = Rows.FirstOrDefault();
             RaiseLabels();
         }
@@ -201,6 +215,7 @@ public sealed class AuditLogViewModel : ObservableObject
     {
         StatusMessage = message;
         StatusIsError = true;
+        StatusTone = StatusToneOf.Refused;
         RaiseLabels();
     }
 
