@@ -444,6 +444,22 @@ public sealed class PrescriptionGateway(IApiClient apiClient, Func<PmsDbContext>
                 """).SingleAsync(cancellationToken);
             var number = $"RX-{periodKey}-{sequence:D6}";
 
+            // The sequence can lag behind the table - a restored backup or a seeded database carries prescriptions
+            // whose numbers were never counted - and then the first prescription of the year collides with one
+            // already there. Taking the next free number, and moving the sequence past it, is the whole fix; a
+            // duplicate key here used to reach the pharmacist as "it may already be saved".
+            while (await database.Database.SqlQuery<int>($"""
+                       SELECT count(*)::int AS "Value" FROM prescriptions WHERE prescription_number = {number}
+                       """).SingleAsync(cancellationToken) > 0)
+            {
+                sequence++;
+                number = $"RX-{periodKey}-{sequence:D6}";
+                await database.Database.ExecuteSqlInterpolatedAsync($"""
+                    UPDATE number_sequences SET last_value = {sequence}
+                    WHERE document_type = 'PRESCRIPTION' AND branch_id = {branchId} AND period_key = {periodKey}
+                    """, cancellationToken);
+            }
+
             await database.Database.ExecuteSqlInterpolatedAsync($"""
                 INSERT INTO prescriptions (id, prescription_number, branch_id, customer_id, patient_name,
                                            prescriber_name, prescriber_license, issue_date, valid_until,
