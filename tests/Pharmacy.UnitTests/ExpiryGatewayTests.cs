@@ -34,15 +34,21 @@ public sealed class ExpiryGatewayTests
     }
 
     [Fact]
-    public async Task A_branch_that_matches_nothing_falls_back_to_the_server()
+    public async Task A_branch_this_database_does_not_know_says_so_rather_than_showing_an_empty_shelf()
     {
+        // The session's branch matches nothing here: the terminal is pointed at the wrong database, or the
+        // session was built by hand. There is no server left to ask, and an empty expiry list would read as
+        // "nothing is expiring" in a pharmacy that may be full of stock.
         var session = new SessionContext { UserId = Guid.NewGuid(), BranchId = Guid.NewGuid() };
-        var gateway = new ExpiryGateway(new DemoApiClient(), () => new EmptyRepository(), session);
+        var gateway = new ExpiryGateway(() => new EmptyRepository(), session);
 
         var result = await gateway.GetAlertsAsync(90, CancellationToken.None);
 
-        Assert.True(result.IsSuccess);
-        Assert.NotEmpty(result.Value!);
+        Assert.False(result.IsSuccess);
+        Assert.Equal("WRONG_DATABASE", result.Error?.Code);
+        Assert.Contains("has no branch with the session's id", result.Error?.Message);
+        Assert.Contains("Check that the terminal is pointed at this pharmacy's database", result.Error?.Message);
+        Assert.Contains("Nothing was sent to a server", result.Error?.Message);
     }
 
     [Fact]
@@ -51,7 +57,7 @@ public sealed class ExpiryGatewayTests
         // The screen's branch is in this database, so an empty list is the answer. Asking a server that an
         // installed machine does not have turned an empty shelf into a failed request on every open.
         var session = new SessionContext { UserId = Guid.NewGuid(), BranchId = Guid.NewGuid() };
-        var gateway = new ExpiryGateway(new DemoApiClient(), () => new EmptyRepository(branchKnown: true), session);
+        var gateway = new ExpiryGateway(() => new EmptyRepository(branchKnown: true), session);
 
         var result = await gateway.GetAlertsAsync(90, CancellationToken.None);
 

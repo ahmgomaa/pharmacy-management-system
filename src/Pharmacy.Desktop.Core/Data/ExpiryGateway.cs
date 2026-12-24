@@ -4,147 +4,152 @@ using Pharmacy.Desktop.Core.Infrastructure;
 namespace Pharmacy.Desktop.Core.Data;
 
 /// <summary>
-/// The expiry screen's adapter: the database answers in process when it can, the server answers while it
-/// still exists, and the fallback is never silent - the reason reaches the status line. The probe is asked
-/// once for the life of the gateway, so a terminal whose database is down says so once rather than throwing
-/// on every keystroke.
+/// The expiry screen's one path: this terminal's own database. The list, the quarantine, the release and the
+/// draft supplier return are all answered in process. The server fallback the screen used to carry is gone - an
+/// installed machine has no server to ask - so a database that cannot answer says so on the status line instead.
 /// </summary>
-public sealed class ExpiryGateway(IApiClient apiClient, Func<IExpiryRepository>? repositoryFactory,
+public sealed class ExpiryGateway(Func<IExpiryRepository>? repositoryFactory,
     SessionContext session,
     Func<ISupplierReturnWriteRepository>? returnRepositoryFactory = null)
 {
     public string? UnavailableReason { get; private set; }
 
-    private bool? _databaseAnswered;
+    /// <summary>
+    /// What the screen says when this terminal cannot reach its own database: what was tried, and what to do.
+    /// </summary>
+    public string UnreachableSentence =>
+        "This terminal cannot reach its own database"
+        + (string.IsNullOrWhiteSpace(UnavailableReason) ? "." : " (" + UnavailableReason + ").")
+        + " Check that the database is running on this machine, then try again. Nothing was sent to a server.";
 
-    private async Task<IExpiryRepository?> OpenAsync(CancellationToken cancellationToken)
-    {
-        if (repositoryFactory is null)
-        {
-            return null;
-        }
-
-        if (_databaseAnswered == false)
-        {
-            return null;
-        }
-
-        if (_databaseAnswered == true)
-        {
-            return repositoryFactory();
-        }
-
-        var repository = repositoryFactory();
-        _databaseAnswered = await repository.CanReadAsync(cancellationToken);
-        if (_databaseAnswered == false)
-        {
-            UnavailableReason = "the database did not answer";
-            return null;
-        }
-
-        return repository;
-    }
+    private ApiResult<T> Unreachable<T>() =>
+        ApiResult<T>.Fail(new ApiErrorBody("NO_DATABASE", UnreachableSentence, null), 503);
 
     public async Task<ApiResult<IReadOnlyList<ExpiryAlertDto>>> GetAlertsAsync(int days, CancellationToken cancellationToken)
     {
-        if (await OpenAsync(cancellationToken) is not { } repository || session.BranchId is not { } branchId)
+        if (repositoryFactory is null || session.BranchId is not { } branchId)
         {
-            return await apiClient.GetExpiryAlertsAsync(days, cancellationToken);
+            UnavailableReason ??= repositoryFactory is null
+                ? "no database connection is configured on this terminal"
+                : "no branch is signed in on this terminal";
+            return Unreachable<IReadOnlyList<ExpiryAlertDto>>();
         }
 
-        var rows = await repository.GetAlertsAsync(branchId, days, cancellationToken);
-        if (rows.Count == 0 && !await repository.BranchExistsAsync(branchId, cancellationToken))
+        try
         {
-            // The session's branch may match nothing in this database - a terminal pointed at the wrong
-            // one, or a session built by hand. Reporting an empty pharmacy from that is worse than asking
-            // the server, so it is asked; only when it also finds nothing is the answer an empty one, and
-            // then the reason is on the status line rather than implied by three empty tables. A branch this
-            // database does know gets no server call: an empty shelf is an answer.
-            var server = await apiClient.GetExpiryAlertsAsync(days, cancellationToken);
-            if (server.IsSuccess && server.Value is { Count: > 0 })
+            var repository = repositoryFactory();
+            var rows = await repository.GetAlertsAsync(branchId, days, cancellationToken);
+
+            if (rows.Count == 0 && !await repository.BranchExistsAsync(branchId, cancellationToken))
             {
-                return server;
+                // The session's branch matches nothing in this database: the terminal is pointed at the wrong
+                // one, or the session was built by hand. An empty pharmacy reported from that is a lie, and
+                // there is no server left to ask, so the screen says which of the two is wrong.
+                UnavailableReason = null;
+                return ApiResult<IReadOnlyList<ExpiryAlertDto>>.Fail(
+                    new ApiErrorBody("WRONG_DATABASE",
+                        "This terminal's database has no branch with the session's id. Check that the terminal is "
+                        + "pointed at this pharmacy's database, then open the screen again. Nothing was sent to a server.",
+                        null), 503);
             }
 
-            if (!server.IsSuccess)
-            {
-                UnavailableReason = server.Error?.Message ?? "the server did not answer";
-            }
-
-            return ApiResult<IReadOnlyList<ExpiryAlertDto>>.Ok([], 200);
+            UnavailableReason = null;
+            IReadOnlyList<ExpiryAlertDto> alerts = rows
+                .Select(row => new ExpiryAlertDto(row.Sku, row.NameAr, row.NameEn, row.BatchNumber, row.ExpiryDate,
+                    row.OnHand, row.BatchId, row.UnitCost, row.Status, row.DaysLeft, row.ProductId, row.ExpiryStated))
+                .ToList();
+            return ApiResult<IReadOnlyList<ExpiryAlertDto>>.Ok(alerts, 200);
         }
-
-        IReadOnlyList<ExpiryAlertDto> alerts = rows
-            .Select(row => new ExpiryAlertDto(row.Sku, row.NameAr, row.NameEn, row.BatchNumber, row.ExpiryDate,
-                row.OnHand, row.BatchId, row.UnitCost, row.Status, row.DaysLeft, row.ProductId, row.ExpiryStated))
-            .ToList();
-        return ApiResult<IReadOnlyList<ExpiryAlertDto>>.Ok(alerts, 200);
+        catch (Exception exception)
+        {
+            UnavailableReason = "the database did not answer: " + exception.GetBaseException().Message;
+            return Unreachable<IReadOnlyList<ExpiryAlertDto>>();
+        }
     }
 
     public async Task<ApiResult<string>> QuarantineAsync(Guid batchId, string reason, CancellationToken cancellationToken)
     {
-        if (await OpenAsync(cancellationToken) is not { } repository
-            || session.BranchId is not { } branchId
-            || session.UserId is not { } userId)
+        if (repositoryFactory is null || session.BranchId is not { } branchId || session.UserId is not { } userId)
         {
-            return await apiClient.QuarantineBatchAsync(batchId, reason, cancellationToken);
+            UnavailableReason ??= repositoryFactory is null
+                ? "no database connection is configured on this terminal"
+                : "no branch or user is signed in on this terminal";
+            return Unreachable<string>();
         }
 
-        var result = await repository.QuarantineAsync(batchId, userId, branchId, reason, cancellationToken);
-        return result.Success
-            ? ApiResult<string>.Ok(result.BatchNumber, 200)
-            : ApiResult<string>.Fail(new ApiErrorBody(result.ErrorCode ?? "INVALID_REQUEST", result.ErrorMessage ?? "The batch could not be quarantined.", null), result.StatusCode);
+        try
+        {
+            var result = await repositoryFactory().QuarantineAsync(batchId, userId, branchId, reason, cancellationToken);
+            UnavailableReason = null;
+            return result.Success
+                ? ApiResult<string>.Ok(result.BatchNumber, 200)
+                : ApiResult<string>.Fail(new ApiErrorBody(result.ErrorCode ?? "INVALID_REQUEST",
+                    result.ErrorMessage ?? "The batch could not be quarantined.", null), result.StatusCode);
+        }
+        catch (Exception exception)
+        {
+            UnavailableReason = "the database did not answer: " + exception.GetBaseException().Message;
+            return Unreachable<string>();
+        }
     }
 
     public async Task<ApiResult<string>> ReleaseAsync(Guid batchId, string reason, CancellationToken cancellationToken)
     {
-        if (await OpenAsync(cancellationToken) is not { } repository
-            || session.BranchId is not { } branchId
-            || session.UserId is not { } userId)
+        if (repositoryFactory is null || session.BranchId is not { } branchId || session.UserId is not { } userId)
         {
-            return await apiClient.ReleaseBatchAsync(batchId, reason, cancellationToken);
+            UnavailableReason ??= repositoryFactory is null
+                ? "no database connection is configured on this terminal"
+                : "no branch or user is signed in on this terminal";
+            return Unreachable<string>();
         }
 
-        var result = await repository.ReleaseAsync(batchId, userId, branchId, reason, cancellationToken);
-        return result.Success
-            ? ApiResult<string>.Ok(result.BatchNumber, 200)
-            : ApiResult<string>.Fail(new ApiErrorBody(result.ErrorCode ?? "INVALID_REQUEST", result.ErrorMessage ?? "The batch could not be released.", null), result.StatusCode);
+        try
+        {
+            var result = await repositoryFactory().ReleaseAsync(batchId, userId, branchId, reason, cancellationToken);
+            UnavailableReason = null;
+            return result.Success
+                ? ApiResult<string>.Ok(result.BatchNumber, 200)
+                : ApiResult<string>.Fail(new ApiErrorBody(result.ErrorCode ?? "INVALID_REQUEST",
+                    result.ErrorMessage ?? "The batch could not be released.", null), result.StatusCode);
+        }
+        catch (Exception exception)
+        {
+            UnavailableReason = "the database did not answer: " + exception.GetBaseException().Message;
+            return Unreachable<string>();
+        }
     }
 
     /// <summary>
     /// A draft supplier return for a whole batch: the claim a pharmacy makes on its supplier for stock that is
-    /// about to expire. A draft moves nothing - the stock leaves only when it is posted - and the write is the
-    /// same repository the API used, so a terminal with no server can still make the claim. The server answers
-    /// only when this terminal has no return repository or the write could not be attempted at all.
+    /// about to expire. A draft moves nothing - the stock leaves only when it is posted - and it is written in
+    /// this terminal's own tables, the same repository the API used.
     /// </summary>
     public async Task<ApiResult<string>> CreateDraftReturnAsync(Guid batchId, decimal quantity, string reason,
         CancellationToken cancellationToken)
     {
-        if (returnRepositoryFactory is not null && session.UserId is { } userId && session.BranchId is { } branchId)
+        if (returnRepositoryFactory is null || session.UserId is not { } userId || session.BranchId is not { } branchId)
         {
-            try
-            {
-                var result = await returnRepositoryFactory().CreateAsync(new SupplierReturnWriteRequest(null,
-                    reason, "EXPIRY", true, [new SupplierReturnWriteLine(batchId, quantity)], branchId, userId),
-                    cancellationToken);
-
-                if (result.Success && result.Return is { } created)
-                {
-                    return ApiResult<string>.Ok(created.Number, 200);
-                }
-
-                return ApiResult<string>.Fail(new ApiErrorBody(result.ErrorCode, result.ErrorMessage, null),
-                    result.StatusCode);
-            }
-            catch (Exception exception)
-            {
-                UnavailableReason = exception.GetBaseException().Message;
-            }
+            UnavailableReason ??= returnRepositoryFactory is null
+                ? "no database connection is configured on this terminal"
+                : "no branch or user is signed in on this terminal";
+            return Unreachable<string>();
         }
 
-        var server = await apiClient.CreateDraftSupplierReturnAsync(batchId, quantity, reason, cancellationToken);
-        return server.IsSuccess && server.Value is { } draft
-            ? ApiResult<string>.Ok(draft.ReturnNumber, 200)
-            : ApiResult<string>.Fail(server.Error, (int)server.StatusCode);
+        try
+        {
+            var result = await returnRepositoryFactory().CreateAsync(new SupplierReturnWriteRequest(null,
+                reason, "EXPIRY", true, [new SupplierReturnWriteLine(batchId, quantity)], branchId, userId),
+                cancellationToken);
+            UnavailableReason = null;
+            return result.Success && result.Return is { } created
+                ? ApiResult<string>.Ok(created.Number, 200)
+                : ApiResult<string>.Fail(new ApiErrorBody(result.ErrorCode, result.ErrorMessage, null),
+                    result.StatusCode);
+        }
+        catch (Exception exception)
+        {
+            UnavailableReason = "the database did not answer: " + exception.GetBaseException().Message;
+            return Unreachable<string>();
+        }
     }
 }
