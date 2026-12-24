@@ -89,7 +89,7 @@ public static class ModuleRegistry
                 // server, and a dialog that only writes through one saves nothing and says nothing.
                 new Pharmacy.Desktop.Core.Data.ProductGateway(apiClient,
                     () => AppHost.Database.CreateContext(), AppHost.Session));
-            screen.AttachExpiry(new Pharmacy.Desktop.Core.Data.ExpiryGateway(apiClient,
+            screen.AttachExpiry(new Pharmacy.Desktop.Core.Data.ExpiryGateway(
                 () => new Pharmacy.Infrastructure.Persistence.EfExpiryRepository(AppHost.Database.CreateContext()),
                 AppHost.Session,
                 // The supplier return a batch is claimed back on: the same repository the API wrote it with.
@@ -321,7 +321,7 @@ public static class ModuleRegistry
             {
                 DataContext = new ExpiryViewModel(apiClient, loc, screenId => navigation.Select(screenId),
                     AppHost.Sessions.Current?.Permissions,
-                    new Pharmacy.Desktop.Core.Data.ExpiryGateway(apiClient,
+                    new Pharmacy.Desktop.Core.Data.ExpiryGateway(
                         () => new Pharmacy.Infrastructure.Persistence.EfExpiryRepository(AppHost.Database.CreateContext()),
                         AppHost.Session,
                         () => new Pharmacy.Infrastructure.Persistence.EfSupplierReturnWriteRepository(

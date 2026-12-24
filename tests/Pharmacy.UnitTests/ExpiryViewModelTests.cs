@@ -7,11 +7,23 @@ namespace Pharmacy.UnitTests;
 
 public sealed class ExpiryViewModelTests
 {
+    private static ExpiryViewModel With(DemoApiClient api, Loc loc, IReadOnlyList<string> permissions)
+    {
+        var gateway = new Pharmacy.Desktop.Core.Data.ExpiryGateway(() => new DemoExpiryRepository(api),
+            new Pharmacy.Desktop.Core.Data.SessionContext { BranchId = Guid.NewGuid(), UserId = Guid.NewGuid() },
+            () => new DemoSupplierReturnRepository(api));
+        return new ExpiryViewModel(api, loc, null, permissions, gateway);
+    }
+
     private static ExpiryViewModel Create(Action<string>? navigate = null)
     {
         var loc = new Loc();
         loc.SetLanguage(false);
-        return new ExpiryViewModel(new DemoApiClient(), loc, navigate, ["inventory.adjust", "purchases.create"]);
+        var api = new DemoApiClient();
+        var gateway = new Pharmacy.Desktop.Core.Data.ExpiryGateway(() => new DemoExpiryRepository(api),
+            new Pharmacy.Desktop.Core.Data.SessionContext { BranchId = Guid.NewGuid(), UserId = Guid.NewGuid() },
+            () => new DemoSupplierReturnRepository(api));
+        return new ExpiryViewModel(api, loc, navigate, ["inventory.adjust", "purchases.create"], gateway);
     }
 
     private static async Task<ExpiryViewModel> LoadedAsync(Action<string>? navigate = null)
@@ -149,7 +161,7 @@ public sealed class ExpiryViewModelTests
     {
         var loc = new Loc();
         loc.SetLanguage(false);
-        var viewModel = new ExpiryViewModel(new DemoApiClient(), loc, null, ["inventory.adjust"]);
+        var viewModel = With(new DemoApiClient(), loc, ["inventory.adjust"]);
         await viewModel.LoadAsync();
         var horizon = viewModel.Horizons[0];
         horizon.SelectedRow = horizon.Rows[0];
@@ -165,7 +177,7 @@ public sealed class ExpiryViewModelTests
     {
         var loc = new Loc();
         loc.SetLanguage(false);
-        var viewModel = new ExpiryViewModel(new DemoApiClient(), loc, null, ["purchases.create"]);
+        var viewModel = With(new DemoApiClient(), loc, ["purchases.create"]);
         await viewModel.LoadAsync();
         var horizon = viewModel.Horizons[0];
         horizon.SelectedRow = horizon.Rows[0];
@@ -183,8 +195,8 @@ public sealed class ExpiryViewModelTests
     {
         var loc = new Loc();
         loc.SetLanguage(false);
-        var allowed = new ExpiryViewModel(new DemoApiClient(), loc, null, ["inventory.adjust", "purchases.create"]);
-        var refused = new ExpiryViewModel(new DemoApiClient(), loc, null, []);
+        var allowed = With(new DemoApiClient(), loc, ["inventory.adjust", "purchases.create"]);
+        var refused = With(new DemoApiClient(), loc, []);
         await allowed.LoadAsync();
         await refused.LoadAsync();
 

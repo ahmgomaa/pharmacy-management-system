@@ -68,7 +68,7 @@ public sealed class ExpiryDraftReturnTests(ApiFactory factory) : IClassFixture<A
         await GrantAsync(db, seed.UserId, "purchases.create");
         try
         {
-            var gateway = new ExpiryGateway(new DemoApiClient(), null,
+            var gateway = new ExpiryGateway(null,
                 new SessionContext { UserId = seed.UserId, BranchId = seed.BranchId },
                 () => new EfSupplierReturnWriteRepository(NewContext()));
 
@@ -113,7 +113,7 @@ public sealed class ExpiryDraftReturnTests(ApiFactory factory) : IClassFixture<A
             ORDER BY u.id LIMIT 1
             """).SingleAsync();
         {
-            var gateway = new ExpiryGateway(new DemoApiClient(), null,
+            var gateway = new ExpiryGateway(null,
                 new SessionContext { UserId = userId, BranchId = seed.BranchId },
                 () => new EfSupplierReturnWriteRepository(NewContext()));
 

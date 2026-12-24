@@ -29,7 +29,7 @@ public sealed class ExpiryViewModel : ObservableObject
         IReadOnlyList<string>? permissions = null, Pharmacy.Desktop.Core.Data.ExpiryGateway? expiry = null)
     {
         _apiClient = apiClient;
-        _expiry = expiry ?? new Pharmacy.Desktop.Core.Data.ExpiryGateway(apiClient, null,
+        _expiry = expiry ?? new Pharmacy.Desktop.Core.Data.ExpiryGateway(null,
             new Pharmacy.Desktop.Core.Data.SessionContext());
         _loc = loc;
         _navigate = navigate;
