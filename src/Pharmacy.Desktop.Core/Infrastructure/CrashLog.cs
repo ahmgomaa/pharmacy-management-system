@@ -20,7 +20,9 @@ public static class CrashLog
     /// </summary>
     public static string Write(Exception exception, string area, DateTimeOffset? at = null)
     {
-        var stamp = (at ?? DateTimeOffset.Now).ToString("yyyyMMdd-HHmmss");
+        // Down to the millisecond and with a suffix of its own: two crashes in the same second used to write the
+        // same file, so the second report overwrote the first and a reader could get somebody else's crash.
+        var stamp = (at ?? DateTimeOffset.Now).ToString("yyyyMMdd-HHmmss-fff");
         var text = Describe(exception, area, at ?? DateTimeOffset.Now);
 
         foreach (var folder in Candidates())
@@ -28,7 +30,7 @@ public static class CrashLog
             try
             {
                 Directory.CreateDirectory(folder);
-                var path = Path.Combine(folder, $"crash-{stamp}.log");
+                var path = Path.Combine(folder, $"crash-{stamp}-{Guid.NewGuid().ToString("N")[..6]}.log");
                 File.WriteAllText(path, text, Encoding.UTF8);
                 return path;
             }

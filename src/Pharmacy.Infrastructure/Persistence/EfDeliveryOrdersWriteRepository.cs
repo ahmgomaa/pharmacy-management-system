@@ -45,8 +45,7 @@ public sealed class EfDeliveryOrdersWriteRepository(PmsDbContext db) : IDelivery
         var dispatchedAt = CairoTime.Now.UtcDateTime;
         var moved = await db.Database.ExecuteSqlInterpolatedAsync($"""
             UPDATE delivery_orders
-            SET status = 'OUT_FOR_DELIVERY', courier_id = {courierId}, dispatched_at = {dispatchedAt},
-                row_version = row_version + 1
+            SET status = 'OUT_FOR_DELIVERY', courier_id = {courierId}, dispatched_at = {dispatchedAt}
             WHERE id = {orderId} AND branch_id = {branchId} AND status IN ('PENDING', 'ASSIGNED')
             """, cancellationToken);
 
@@ -87,7 +86,7 @@ public sealed class EfDeliveryOrdersWriteRepository(PmsDbContext db) : IDelivery
         var deliveredAt = CairoTime.Now.UtcDateTime;
         var moved = await db.Database.ExecuteSqlInterpolatedAsync($"""
             UPDATE delivery_orders
-            SET status = 'DELIVERED', delivered_at = {deliveredAt}, row_version = row_version + 1
+            SET status = 'DELIVERED', delivered_at = {deliveredAt}
             WHERE id = {orderId} AND branch_id = {branchId} AND status = 'OUT_FOR_DELIVERY'
             """, cancellationToken);
 
