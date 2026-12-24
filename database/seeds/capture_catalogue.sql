@@ -83,11 +83,16 @@ ON CONFLICT (branch_id, batch_id) DO NOTHING;
 
 -- Two purchase orders, one approved and one part received: without them the orders screen is
 -- photographed with no order at all, and nothing on it - the batch box included - is proved.
--- One batch that expires inside the ninety days the expiry screen reports on, so that screen
--- shows a row and its window, instead of three empty tables and a zero at the top.
+-- One batch that expires inside the thirty days the expiry screen's first window reports on, so that
+-- screen shows a row, and its quarantine button has a batch to take off the shelf, instead of three
+-- empty tables and a zero at the top.
+-- It hangs on SEED-3, which no frame sells, on purpose: the till draws stock oldest-expiry-first, so a
+-- near-expiry batch on SEED-1 was emptied by the frames that sell and count SEED-1 before the expiry
+-- screen was ever photographed, and the screen then read as genuinely empty. Do not move it back to a
+-- medicine the capture sells; a batch that exists but has no stock left proves nothing about the screen.
 INSERT INTO batches (medicine_id, batch_number, expiration_date, expiry_precision, effective_unit_cost, status)
 SELECT m.id, 'SEED-NEAR', CURRENT_DATE + 21, 'DAY', 9, 'ACTIVE'
-FROM medicines m WHERE m.sku = 'SEED-1'
+FROM medicines m WHERE m.sku = 'SEED-3'
 ON CONFLICT DO NOTHING;
 
 INSERT INTO stock_balances (branch_id, batch_id, on_hand, reserved)
