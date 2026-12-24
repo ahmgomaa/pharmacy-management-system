@@ -2076,10 +2076,19 @@ public static class ScreenshotHarness
                         "12f-delivery-booked: the order carries no lines to receive.");
                 }
 
-                var line = receiptVm.ReceiveLines[0];
-                line.BatchNumber = "B-DLV-01";
-                line.ExpiryDate = new DateTime(2030, 1, 1);
-                line.Quantity = Math.Min(5m, line.Remaining);
+                // Every line is set, not just the first. A receive line starts at its own remaining quantity, so
+                // leaving the rest alone asks the write to receive the whole order as well as the five set here -
+                // and a write that groups by product rightly refuses the total. The frame receives five of the
+                // first line and nothing of the others, which is what its picture and its assertion claim.
+                for (var index = 0; index < receiptVm.ReceiveLines.Count; index++)
+                {
+                    var each = receiptVm.ReceiveLines[index];
+                    each.BatchNumber = "B-DLV-01";
+                    each.ExpiryDate = new DateTime(2030, 1, 1);
+                    each.Quantity = index == 0 ? Math.Min(5m, each.Remaining) : 0m;
+                    each.BonusQuantity = 0m;
+                }
+
                 receiptVm.SupplierInvoiceNumber = "INV-DLV-01";
                 receiptVm.SupplierInvoiceDateText = "2026-12-24";
 
