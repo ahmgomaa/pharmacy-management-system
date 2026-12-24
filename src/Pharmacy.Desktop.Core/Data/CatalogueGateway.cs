@@ -18,6 +18,12 @@ public sealed class CatalogueGateway(Func<ICatalogueRepository>? repositoryFacto
     public string? Refusal { get; private set; }
 
     /// <summary>
+    /// Why the terminal could not answer a read it was asked for, when it could not. A refusal is a decision
+    /// and this is a failure, and the screen has to be able to tell a pharmacist which one it met.
+    /// </summary>
+    public string? Failure { get; private set; }
+
+    /// <summary>
     /// The refusal a user without customers.view gets on the credit side of the customer card - the receivables
     /// list and a customer's statement. The till's customer lookup is deliberately not behind it: a cashier has
     /// to find the person in front of them to take their money.
@@ -359,6 +365,55 @@ public sealed class CatalogueGateway(Func<ICatalogueRepository>? repositoryFacto
         catch (Exception exception)
         {
             UnavailableReason = exception.GetBaseException().Message;
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// The labels for these items, read from the terminal's own catalogue. Preparing a label gives an item with
+    /// no code one, which is a write, so it asks for medicines.edit - the permission the server's endpoint
+    /// carried. Null with no refusal means this gateway cannot ask, and the caller keeps its own path.
+    /// </summary>
+    public async Task<IReadOnlyList<Pharmacy.Desktop.Core.Infrastructure.LabelProductDto>?> GetLabelProductsAsync(
+        IReadOnlyList<Guid> productIds, CancellationToken cancellationToken)
+    {
+        if (repositoryFactory is null)
+        {
+            return null;
+        }
+
+        if (contextFactory is not null && session?.UserId is { } userId)
+        {
+            try
+            {
+                await using var database = contextFactory();
+                if (!await Pharmacy.Infrastructure.Persistence.InProcessPermissions.HasAsync(database, userId,
+                        "medicines.edit", cancellationToken))
+                {
+                    Refusal = "Preparing labels needs the medicines.edit permission.";
+                    return null;
+                }
+            }
+            catch (Exception)
+            {
+                return null;
+            }
+        }
+
+        try
+        {
+            var labels = await repositoryFactory().GetLabelsAsync(productIds, cancellationToken);
+            Refusal = null;
+            Failure = null;
+            return labels
+                .Select(label => new Pharmacy.Desktop.Core.Infrastructure.LabelProductDto(label.ProductId,
+                    label.Sku, label.NameEn, label.NameAr, label.SellingPrice, label.Barcode, label.BarcodeType,
+                    label.IsNew, label.InternalCode))
+                .ToList();
+        }
+        catch (Exception exception)
+        {
+            Failure = exception.GetBaseException().Message;
             return null;
         }
     }
