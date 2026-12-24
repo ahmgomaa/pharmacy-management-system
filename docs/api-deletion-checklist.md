@@ -8,9 +8,11 @@ So deletion is gated on this list. Every permission attribute in `src/Pharmacy.A
 is complete when the in-process path that now enforces it is named and a test proves a user without
 the permission is refused. A row with no home blocks the deletion until it has one.
 
-112 attributes across 25 permissions, read from the code. The rows below were last read at main 40881ca; the
-two facts to re-read before trusting them are the attribute counts and the in-process checks named in the
-"How to keep it current" section, because a row that says none may have been converted since.
+113 attributes across 26 permissions, read from the code at main b079175. The two facts to re-read before
+trusting these rows are the attribute counts and the in-process checks named in the "How to keep it current"
+section, because a row that says none may have been converted since. A row is only as good as the test beside
+it: where a permission is enforced and no refusal test exists yet, the row says so rather than leaving the
+column blank.
 
 | Permission | Attributes | Controllers | Enforced in process today | Test |
 | --- | --- | --- | --- | --- |
@@ -18,28 +20,39 @@ two facts to re-read before trusting them are the attribute counts and the in-pr
 | `basicdata.view` | 14 | CategoriesController (2), CompaniesController (3), CouriersController (2), DoctorsController (3), PaymentAccountsController (2), StorageLocationsController (2) | **none** | **none** |
 | `basicdata.manage` | 12 | CategoriesController (2), CompaniesController (2), CouriersController (2), DoctorsController (2), PaymentAccountsController (2), StorageLocationsController (2) | **none** | **none** |
 | `medicines.view` | 8 | ActiveIngredientsController, BarcodesController, ConsumptionController, ProductCardController, ProductsController (3), RecallAndAlternativesController | CatalogueGateway asks the roles table before it reads the catalogue and answers with a refusal the screen shows | CatalogueViewPermissionTests: refused without it, reading normally with it |
-| `sales.view` | 7 | DeliveryOrdersController, ReportsController, SalesController (2), SalesReturnsController (2), ShiftsController | ReportsGateway (the sales summary asks the roles table) | **none** |
+| `sales.view` | 7 | DeliveryOrdersController, ReportsController, SalesController (2), SalesReturnsController (2), ShiftsController | ReportsGateway.GetSalesSummaryAsync asks the roles table and answers NOT_ALLOWED, which the dashboard shows as the refusal rather than an empty day | ReportsGatewayTests.An_account_without_sales_view_is_refused_the_takings_and_let_in_once_it_has_the_grant: refused with the permission's code, the shelf reads it is entitled to still answer, and allowed once the grant is written |
 | `inventory.adjust` | 6 | RecallAndAlternativesController, StockAdjustmentsController, StockCountsController (2), TraceabilityController (2) | EfStockCountWriteRepository.PostAsync asks the roles table (InProcessPermissions); ExpiryViewModel.CanAdjust (expiry only); the count's start still has no check | StockCountWriteRepositoryTests: a cashier cannot post a count |
-| `inventory.view` | 6 | BatchesController, PurchasingController, StockCountsController (2), SupplierCatalogueController (2) | ReportsGateway (stock on hand and the expiry alerts ask the roles table) | **none** |
+| `inventory.view` | 6 | BatchesController, PurchasingController, StockCountsController (2), SupplierCatalogueController (2) | ReportsGateway.GetStockOnHandAsync and GetExpiryAlertsAsync ask the roles table; ReceivingWriteRepositoryTests also grant it for the delivery write | ReportsGatewayTests.An_account_without_the_inventory_permission_is_refused_the_stock_and_the_expiry_read: both reads refused |
 | `sales.create` | 6 | DeliveryOrdersController (3), SalesController, ShiftsController (2) | EfDeliveryOrdersWriteRepository (dispatch and deliver ask the roles table), EfSaleWriteRepository | DeliveryOrdersWriteRepositoryTests: a user without it cannot move an order |
 | `customers.view` | 4 | CustomerCreditController (2), CustomersController (2) | CatalogueGateway asks the roles table for the receivables list and the customer statement; the till's customer lookup is deliberately not behind it | CustomersViewPermissionTests: refused without it, and the till still finds a customer |
 | `finance.view` | 4 | CashMovementsController (2), ExpensesController (2) | ShiftGateway asks the roles table for the drawer's history; the shift a cashier stands in is deliberately not behind it | CashMovementsViewPermissionTests: refused without it, and the till still reads its own shift |
-| `prescriptions.view` | 4 | PatientsController (2), PrescriptionsController (2) | **none** | **none** |
+| `prescriptions.view` | 4 | PatientsController (2), PrescriptionsController (2) | PatientsGateway asks the roles table for the patient list and for one patient's record | **none yet**: the enforcement is there and no test refuses an account without it |
 | `finance.manage_payments` | 3 | CashMovementsController, CustomerCreditController, SupplierPaymentsController | EfShiftRepository.AddMovementAsync (drawer in/out/expense), EfSupplierPaymentsRepository (paying a supplier) and EfCustomerWriteRepository (a customer's receipt) all ask the roles table (InProcessPermissions); nothing under this permission is API-only any more | ShiftRepositoryTests: a cashier cannot take cash out of the drawer; SupplierPaymentWithoutServerTests and CustomerWithoutServerTests: the same for a payment and a receipt |
-| `medicines.create` | 3 | ProductImportController (2), ProductsController | **none** | **none** |
-| `medicines.edit` | 3 | ActiveIngredientsController, LabelsController, ProductsController | **none** | **none** |
+| `medicines.create` | 3 | ProductImportController (2), ProductsController | ProductGateway.SaveAsync asks the roles table for medicines.create when the write has no id (a new item) | ProductSavePermissionTests.A_new_item_needs_medicines_create_and_an_edit_needs_medicines_edit: a user holding only medicines.edit is refused the new item and nothing is written |
+| `medicines.edit` | 3 | ActiveIngredientsController, LabelsController, ProductsController | ProductGateway.SaveAsync asks the roles table for medicines.edit when the write carries an id (an edit); EfCatalogueRepository.SetMinimumStockAsync asks it too | ProductSavePermissionTests: a user holding only medicines.create is refused the edit; MinimumStockTests: an account without it cannot set an item's minimum stock |
 | `customers.manage` | 2 | CustomersController (2) | **none** | **none** |
 | `finance.manage_expenses` | 2 | ExpensesController (2) | **none** | **none** |
-| `prescriptions.manage` | 2 | PatientsController, PrescriptionsController | **none** | **none** |
-| `prescriptions.validate` | 2 | PrescriptionsController (2) | **none** | **none** |
+| `prescriptions.manage` | 2 | PatientsController, PrescriptionsController | PrescriptionGateway asks the roles table before it writes a prescription | PrescriptionPermissionTests.Entering_a_prescription_needs_prescriptions_manage: refused with the permission's code, written once granted |
+| `prescriptions.validate` | 2 | PrescriptionsController (2) | PrescriptionGateway asks the roles table before it dispenses | PrescriptionPermissionTests.Dispensing_a_prescription_needs_prescriptions_validate: refused with the permission's code, dispensed once granted |
 | `settings.manage` | 2 | BackupController, SettingsController | **none** | **none** |
 | `users.manage` | 2 | RolesController, UsersController | **none** | **none** |
 | `owner.view_summary` | 1 | OwnerController | **none, and no screen asks for it**: the desktop has no owner-summary read, so the permission gates an endpoint the program never calls | **none** |
-| `audit.view` | 1 | AuditLogsController | **none** | **none** |
-| `clinical.view_controlled` | 1 | PrescriptionsController | **none** | **none** |
+| `audit.view` | 1 | AuditLogsController | **none, and no screen asks for it**: nothing in the desktop reads the audit log, so the permission gates an endpoint the program never calls | **none** |
+| `clinical.view_controlled` | 1 | PrescriptionsController | PrescriptionGateway asks the roles table before it reads the controlled register | **none yet**: the enforcement is there and no test refuses an account without it |
 | `inventory.approve_adjustment` | 1 | StockCountsController | EfStockCountWriteRepository.ApproveAsync asks the roles table (InProcessPermissions), on top of StockCountRules.MayApprove's four-eyes rule in the screen | StockCountApprovalPermissionTests, StockCountWriteRepositoryTests: a cashier cannot approve |
 | `purchases.receive` | 1 | GoodsReceiptsController | EfReceivingWriteRepository.PostAsync asks the roles table (InProcessPermissions) | ReceivingWriteRepositoryTests: a pharmacist cannot book a delivery |
 | `sales.refund` | 1 | SalesReturnsController | EfSalesReturnWriteRepository.CreateAsync asks the roles table (InProcessPermissions) | SalesReturnWriteRepositoryTests: a cashier cannot take a return |
+
+## Two permissions the API never carried
+
+`purchases.edit` and `sales.discount` are enforced in process with no attribute in the API. That asymmetry is
+deliberate, not an omission: the server never guarded either one, so there is no row above to inherit and no
+attribute whose deletion could lose the rule.
+
+| Permission | Enforced in process today | Test |
+| --- | --- | --- |
+| `purchases.edit` | EfPurchaseInvoiceRepository.UpdateAsync asks the roles table before an edit to a posted invoice | PurchaseInvoiceRepositoryTests: a cashier with purchases.view is refused the edit and the row is untouched; a manager holding it lands the same edit and stamps who made it |
+| `sales.discount` | EfSaleWriteRepository asks the roles table for a discount above the configured cashier cap | SaleWriteRepositoryTests.A_cashier_without_sales_discount_cannot_give_one |
 
 ## How to keep it current
 
