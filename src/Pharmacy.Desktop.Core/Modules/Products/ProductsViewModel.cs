@@ -408,6 +408,16 @@ public sealed class ProductsViewModel : ObservableObject
                 return;
             }
 
+            // A refusal is not a reason to ask the server for the same numbers: the person in front of the screen
+            // is being told no, and the list stays empty with that sentence on it.
+            if (_catalogue?.Refusal is { } refusal)
+            {
+                Products.Clear();
+                StatusMessage = refusal;
+                NotifyTotals();
+                return;
+            }
+
             var result = await _apiClient.GetConsumptionAsync(SearchText, SortByConsumption, CancellationToken.None);
             Products.Clear();
 

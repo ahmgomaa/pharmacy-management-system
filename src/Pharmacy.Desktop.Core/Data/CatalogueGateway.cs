@@ -7,8 +7,41 @@ namespace Pharmacy.Desktop.Core.Data;
 /// catalogue and batches this way, so the new-item code does too.
 /// </summary>
 public sealed class CatalogueGateway(Func<ICatalogueRepository>? repositoryFactory,
-    SessionContext? session = null)
+    SessionContext? session = null,
+    Func<Pharmacy.Infrastructure.Persistence.PmsDbContext>? contextFactory = null)
 {
+    /// <summary>
+    /// Why the read was refused rather than answered. A refusal is not an empty list and it is not a failure to
+    /// ask: the screen has to say no to the person in front of it and must not go looking for the same numbers on
+    /// the server, which is what a null with no reason would send it to do.
+    /// </summary>
+    public string? Refusal { get; private set; }
+
+    /// <summary>
+    /// Whether this user may see the catalogue at all. Null when the question cannot be asked in process, which
+    /// leaves the caller on the path it was on.
+    /// </summary>
+    private async Task<bool?> MayViewCatalogueAsync(CancellationToken cancellationToken)
+    {
+        if (contextFactory is null || session?.UserId is not { } userId)
+        {
+            return null;
+        }
+
+        try
+        {
+            await using var database = contextFactory();
+            return await Pharmacy.Infrastructure.Persistence.InProcessPermissions.HasAsync(database, userId,
+                "medicines.view", cancellationToken);
+        }
+        catch (Exception)
+        {
+            // The database did not answer the question; that is not a refusal, and the read below says what
+            // happened when it is tried.
+            return null;
+        }
+    }
+
     /// <summary>
     /// Why a read answered null rather than a list. A null means the question could not be asked - there is no
     /// database, or the query failed - and an empty list means it was asked and nothing matched. A screen that
@@ -37,6 +70,14 @@ public sealed class CatalogueGateway(Func<ICatalogueRepository>? repositoryFacto
             UnavailableReason = "no database is configured";
             return null;
         }
+
+        if (await MayViewCatalogueAsync(cancellationToken) is false)
+        {
+            Refusal = "Seeing the catalogue needs the medicines.view permission.";
+            return null;
+        }
+
+        Refusal = null;
 
         try
         {
