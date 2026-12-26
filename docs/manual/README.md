@@ -9,12 +9,17 @@ so another agent can pick the repository up without asking a question first.
 
 ## Which version this describes
 
-Everything here was read from the code at commit **`486a7a817befdd33a91817bdf2128bea8d04bf26`**
-(branch `main`, merged 22 December 2026 at 21:20 local Cairo time, commit message
-`Merge work (3f3ef48) into main`).
+Everything here was read from the code at commit **`2272844`** (branch `main`, merged 24 December 2026 at
+23:28 Cairo time, commit message `Merge work: the administration lists name their refusal test`), except
+where a chapter says otherwise.
 
-The repository is under active change: commits landed within minutes of that one. If you are reading
-this later, check the commit before trusting a line:
+Chapters 1, 4, 5, 7, 8 and this page were re-read at that commit. Chapter 6 carries a note saying it is
+held until the API's fate is decided, and chapters 2 and 3 still carry the commit they were written at
+(`486a7a8`): the layers and tables they describe are the ones that commit had, and neither has been
+re-read line by line since.
+
+The repository is under active change. If you are reading this later, check the commit before trusting a
+line:
 
 ```bash
 git log -1 --format='%H %ad %s'
@@ -31,12 +36,13 @@ Where the code and the older pages in `docs/` disagree, this manual follows the 
   pharmacy's own PC.
 - It is **.NET 10**: a WPF desktop program, an ASP.NET Core HTTP API, EF Core over PostgreSQL 16,
   and one 93-table database.
-- The desktop is **halfway through a move off the API**: some screens write to PostgreSQL directly,
-  the rest still call the API over HTTP. That single fact explains most of what works and what does
-  not, and it is the first thing to understand before changing anything.
-- The **till, returns, receiving, shifts, cash, stock counts, expiry and item import work without a
-  server**. Customers, prescriptions, reports, dashboard, supplier payments, delivery, basic data,
-  settings and backup **still need the API running**, and the Windows installer does not install it.
+- The desktop **reads and writes its own database**: every screen goes through a repository class to the
+  PostgreSQL on the same machine, so the copy the installer leaves behind is a whole program, not half of
+  one. The API remains as a fallback and for two writes, and whether it stays is undecided.
+- **Every screen works on an installed machine**: the till, returns, receiving, shifts, cash, counts,
+  expiry and import, and the management side too — customers, prescriptions, reports, supplier payments,
+  delivery, basic data, backup, the audit log and the day close. The exceptions are two writes: the
+  setting value on Settings, and **Dispense refill** on the patient card.
 
 ## Read in this order
 
@@ -47,7 +53,7 @@ Where the code and the older pages in `docs/` disagree, this manual follows the 
 | [03-database.md](03-database.md) | Every table, its purpose, its keys and its relationships; migrations, grants, the reconciliation query, the seeds. |
 | [04-screens.md](04-screens.md) | Every screen: what it does, what the pharmacist clicks, what it writes, and whether it is finished. |
 | [05-money.md](05-money.md) | Sale, return, delivery, supplier payment, expense, customer receipt, goods receipt — and the journal entry each one posts, or does not. |
-| [06-api.md](06-api.md) | Every endpoint, its permission, its errors, and how the desktop reaches it. |
+| [06-api.md](06-api.md) | Every endpoint, its permission and its errors — held as written until the API's fate is decided. |
 | [07-running-it.md](07-running-it.md) | The installer, the portable folder, the single-exe experiment — what each needs and which works today. |
 | [08-status-and-gaps.md](08-status-and-gaps.md) | What is done, what is not, the known defects, and how to check any claim in this manual yourself. |
 
