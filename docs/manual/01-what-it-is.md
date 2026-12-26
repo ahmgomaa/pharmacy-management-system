@@ -1,6 +1,6 @@
 # 1. What the program is
 
-*Describes commit `486a7a8`.*
+*Describes commit `2272844`.*
 
 ## The one paragraph
 
@@ -46,7 +46,7 @@ stock count with a difference needs a second person to approve it (the schema's
 | Catalogue | items, units and pack conversions, barcodes (including GS1 DataMatrix parsing), price history with a mandatory reason, suppliers' own item codes |
 | Money | expenses by category, customer credit and receipts, the general ledger (journal entries) for the flows that post one |
 | Reports | sales summary by day, stock on hand, profit, expiry, the controlled register |
-| Admin | language, database connection shown to the user, barcode label printing, backup over the API |
+| Admin | language, database connection shown to the user, barcode label printing, backup through the engine beside the program (or over the API when there is no engine), the audit log, the day-close sheet |
 
 ## The layers, and why each exists
 
@@ -59,8 +59,8 @@ inner layers, never the reverse.
 | `src/Pharmacy.Contracts` | `net10.0` | Request and response DTOs for the API, plus the error envelope | The shape of the wire. Shared so the desktop and the API cannot drift apart. |
 | `src/Pharmacy.Application` | `net10.0` | Use cases and the interfaces they need (`ISaleRepository`, `ISaleWriteRepository`, `IShiftRepository`, `IPasswordHasher`, `ITokenIssuer`, …), the item-import classifier, `LoginHandler` | The "what happens when" layer. It states what a use case needs from storage as an interface, so the same use case runs against the API's context or the desktop's. |
 | `src/Pharmacy.Infrastructure` | `net10.0` | `PmsDbContext`, every `Ef*Repository`, `JournalWriter`, `Argon2idPasswordHasher`, JWT issuing, `InProcessPermissions`, `AuditWriter` | The only place that knows SQL. Everything above it asks for data; this is where the query is written. |
-| `src/Pharmacy.Api` | `net10.0` | ASP.NET Core host, controllers, middleware, `RequirePermissionAttribute`, backup service | The HTTP surface. It exists for two reasons: it is how most screens still work, and it is where the permission rules were originally written. |
-| `src/Pharmacy.Desktop.Core` | `net10.0` | Every view model, the API client (`ApiClient`, `IApiClient`), the in-process gateways (`SaleGateway`, `ShiftGateway`, …), the local sign-in, the POS key map, printing helpers | All the screen logic, deliberately in a non-Windows assembly so 445 unit tests can run on Linux CI without a screen. |
+| `src/Pharmacy.Api` | `net10.0` | ASP.NET Core host, controllers, middleware, `RequirePermissionAttribute`, backup service | The HTTP surface. Nothing in the desktop needs it to work: every screen reads and writes the terminal's own database, and the API is left as a fallback for a handful of paths and as the place the permission rules were first written. Whether it stays is undecided. |
+| `src/Pharmacy.Desktop.Core` | `net10.0` | Every view model, the API client (`ApiClient`, `IApiClient`), the in-process gateways (`SaleGateway`, `ShiftGateway`, …), the local sign-in, the POS key map, printing helpers | All the screen logic, deliberately in a non-Windows assembly so 653 unit tests can run on Linux CI without a screen. |
 | `src/Pharmacy.Desktop` | `net10.0-windows` | `App.xaml`, windows, XAML views, the theme, converters, `AppHost`, `ModuleRegistry`, the screenshot harness | Only what needs Windows: the visuals, the composition root, and the printing. |
 | `src/Pharmacy.Seeding` | `net10.0` | `Seeder` — permissions, roles, branch, register, drawers, routes, categories, settings, users | A library, not a program, so the portable build (one exe) can seed itself on first run. |
 | `tools/Pharmacy.Seeder` | `net10.0` | A console wrapper around `Seeder` | The installer and CI call it. |
@@ -79,21 +79,25 @@ ShellWindow (menu)  ->  NavigationService.Select("sales.pos")
                     ->  the View (SaleView.xaml) with its DataContext = SaleViewModel
                     ->  a command on the view model (PayCommand)
                     ->  SaleGateway.CreateSaleAsync(...)
-                          |-- database reachable?  ->  EfSaleWriteRepository (SQL, one transaction)
-                          `-- no database          ->  ApiClient -> POST /sales
+                    ->  EfSaleWriteRepository (SQL, one transaction)
                     ->  PostgreSQL
 ```
 
-`SaleGateway` is the clearest example of the transition. It holds an optional repository factory and
-an HTTP client. The first time it needs data it asks the database whether it can read
-(`CanReadAsync`). If yes, every call goes in-process and the HTTP client is never touched. If no, it
-falls back to HTTP **and records why** in `UnavailableReason`, which the till shows on its status
-line, because a silent fallback would hide a misconfigured connection string behind a screen that
-half works.
+`SaleGateway` is the clearest example. It holds a repository factory and no HTTP client at all. The
+first time it needs data it asks the database whether it can read (`CanReadAsync`). If yes, every
+call goes in-process. If no, it **records why** in `UnavailableReason`, which the till shows on its
+status line, and the screen refuses with that sentence instead of pretending: a silent fallback would
+hide a misconfigured connection string behind a till that half works. The HTTP fallback this gateway
+used to carry was removed.
 
 Other gateways are simpler: `ShiftGateway`, `ReceivingGateway`, `ExpiryGateway`, `CatalogueGateway`
-and `StockCountGateway` all take the same "repository factory + session" shape. A few screens have
-no in-process path at all and call `ApiClient` directly.
+and `StockCountGateway` all take the same "repository factory + session" shape, and
+`PrescriptionGateway` refuses in the same words when the terminal has no database. A handful of
+writes keep an API call as a fallback for a copy that still points at a server (the product save,
+batch quarantine, label data, delivery dispatch and delivery, supplier payment, the till's
+prescription dispense); they are only reached when the in-process gateway is not configured. Two
+writes still go to the API unconditionally: the setting value on the Settings screen, and
+**Dispense refill** on the patient card.
 
 ### Which screens are which
 
@@ -101,14 +105,16 @@ This is the most important table in the manual, because it decides what a pharma
 
 | Path | Screens | Works with no API running? |
 | --- | --- | --- |
-| In-process | Point of sale, Return, Shift, Cash movements, Goods receiving, Orders and suppliers, Products and batches (read), Import items from a file, Stock count, Expiry management, Patient card (its sale lookup) | Yes |
-| Server only | Returns list, Supplier payments, Customers, Receivables, Delivery, Prescriptions, Controlled register report, Expenses, Dashboard, Reports, Settings, Backup, the six Basic data screens | **No** |
-| Placeholder | Shortages, Suppliers (master), About | Opens an empty screen |
+| In-process, whole screen | 33 of the 36 screens: everything except Settings, the patient card and About | Yes |
+| In-process except one write | Settings (the setting value is saved through the API), Patient card (**Dispense refill** posts through the API) | Everything but that write |
+| Placeholder | About (`help.about`) | Opens an empty screen |
 
 The Windows installer publishes only the desktop program. It sets up PostgreSQL and the program, not
-the API. So on a machine installed from `docs/windows-install.md`, the second row of that table
-renders empty or shows a failure panel. That is the biggest open item in the project, and
-[08-status-and-gaps.md](08-status-and-gaps.md) states it plainly.
+the API, and that is now enough: on a machine installed from `docs/windows-install.md` every screen
+opens and works, and the two writes named above are the only things that fail. The
+`desktop-serverless-screenshots.yml` workflow captures every screen with `PMS_API_URL` pointed at a
+closed port and records how many server calls the capture made, so a screen that still needed the
+server would show it.
 
 ## The shape of a deployment
 
