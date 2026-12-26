@@ -24,7 +24,7 @@ Each project declares a **target framework** (TFM) in its `.csproj`:
 | `net10.0-windows` | `src/Pharmacy.Desktop` | .NET 10 plus the Windows-only APIs. `UseWPF` is what adds them. |
 
 That split is deliberate and it is the single most useful design decision in the solution: **all the
-logic lives in `net10.0` assemblies**, so the 445 unit tests run on a Linux CI machine with no display.
+logic lives in `net10.0` assemblies**, so the 653 unit tests run on a Linux CI machine with no display.
 Only `Pharmacy.Desktop` needs Windows, and it holds almost no logic.
 
 `Directory.Build.props` sets `Nullable enable`, `ImplicitUsings enable`, `LangVersion latest` for every
