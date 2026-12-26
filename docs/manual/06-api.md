@@ -2,6 +2,12 @@
 
 *Describes commit `486a7a8`.*
 
+> **Held until the API's fate is decided.** This chapter describes the HTTP API as it was at `486a7a8`.
+> Every screen now reads and writes the terminal's own database (chapter 4), so the API is no longer how
+> the desktop gets its data, and whether it stays is undecided. Rather than rewrite it twice, it is left
+> as written: its "17 of the 30 screens", its route counts and its shapes describe the API, not the
+> program's path.
+
 An ASP.NET Core service over the same PostgreSQL database. It is how 17 of the 30 screens work, it is
 where the permission rules were first written, and it is the piece the Windows installer does not
 install.
