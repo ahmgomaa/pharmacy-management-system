@@ -1,16 +1,16 @@
 # 7. The three ways to run it
 
-*Describes commit `486a7a8`.*
+*Describes commit `2272844`.*
 
 There are three shapes of the program in this repository, at very different levels of maturity. This
 chapter says what each one is, what it needs, and whether it works today.
 
 | Way | What you get | Needs | State at this commit |
 | --- | --- | --- | --- |
-| **Installer** (`scripts/windows/install-pharmacy.cmd`) | a Windows service running PostgreSQL, the program in `C:\PharmacyManagementSystem\app`, a desktop shortcut | Windows 10/11 x64, administrator rights, ~600 MB of downloads, ~3 GB of disk | the proven path; its last green run on `main` was commit `606f62e0` |
-| **Portable folder** (`scripts/windows/build-portable.ps1`) | one folder: `Pharmacy.Desktop.exe` plus `pgsql\` beside it; nothing installed, no administrator rights | Windows x64, a PostgreSQL distribution to copy (or internet to fetch one), the .NET SDK to build | the proof run failed at this commit; it passed earlier the same day |
+| **Installer** (`scripts/windows/install-pharmacy.cmd`) | a Windows service running PostgreSQL, the program in `C:\PharmacyManagementSystem\app`, a desktop shortcut | Windows 10/11 x64, administrator rights, ~600 MB of downloads, ~3 GB of disk | the proven path; green on `main` at `9989c51` (26 Dec) |
+| **Portable folder** (`scripts/windows/build-portable.ps1`) | one folder: `Pharmacy.Desktop.exe` plus `pgsql\` beside it; nothing installed, no administrator rights | Windows x64, a PostgreSQL distribution to copy (or internet to fetch one), the .NET SDK to build | green on `main` at `4e9fddc3` (24 Dec) |
 | **Single exe** (`.github/workflows/one-exe-spike.yml`) | an experiment that publishes the desktop as one self-contained file | Windows x64, .NET SDK | **not a shipped path.** The spike proves the program publishes as one file; the database engine is still a folder beside it |
-| **Developer run** (`dotnet run`) | the API and the desktop from source, against any PostgreSQL | .NET 10 SDK, PostgreSQL 16 | works, and it is the only way to use every screen |
+| **Developer run** (`dotnet run`) | the API and the desktop from source, against any PostgreSQL | .NET 10 SDK, PostgreSQL 16 | works; the only way to run the API, and no screen needs it now |
 
 ## 7.1 The installer
 
@@ -57,10 +57,12 @@ Parameters worth knowing: `-InstallRoot` (default `C:\PharmacyManagementSystem`)
 (default 5432), `-AdminUser` (default `admin`), `-AdminPassword`, `-PostgresSource auto|download`,
 `-DemoItems`, `-NoShortcuts`.
 
-**What the installer does not install: the API.** It publishes `src/Pharmacy.Desktop` only, so the 17
-server-only screens (4.28) cannot work on a machine installed this way. The clean-install workflow makes
-that visible on purpose: it points `PMS_API_URL` at a closed port, and only sign-in, import and the till
-are asserted.
+**What the installer does not install: the API** — and it no longer needs to. It publishes
+`src/Pharmacy.Desktop` only, and every screen reads and writes the PostgreSQL cluster the installer sets
+up beside it. Two workflows make that visible on purpose: `desktop-serverless-screenshots.yml` captures
+every screen with `PMS_API_URL` pointed at a closed port and fails the run unless the capture recorded
+its server-call count, and `windows-clean-install.yml` imports a file, opens the till and reads the row
+counts back with `psql`.
 
 Staff accounts: the seeder creates `pharmacist` and `cashier` as well as `admin`, because a stock count
 with a difference needs a second person to approve it. Their passwords come from
@@ -138,35 +140,38 @@ dotnet run --project src/Pharmacy.Desktop
 ```
 
 `ConnectionStrings__Pms` on the desktop's side points it at a database; `PMS_API_URL` points it at the
-API. With both set, the in-process screens use the database and the rest use the API. With only the
-database set, ten screens work. With only the API set, seventeen do.
+API. With the database set, all 33 menu entries work. With only the API set, none would: no screen reads
+its data over HTTP any more. Two writes still need the API even with the database set: the setting value
+on Settings, and **Dispense refill** on the patient card.
 
 `docs/local-test-harness.md` explains how to run both test suites on a Linux box with a bundled
 PostgreSQL, which is how the tests can be run without a Windows runner.
 
 ## 7.5 Which one actually works today
 
-CI evidence for the commit this manual describes, read from the GitHub Actions API:
+CI evidence for the commit this manual describes, read from the GitHub Actions API on 26 December:
 
 | Workflow | Run on `main` | Commit | Result |
 | --- | --- | --- | --- |
-| CI (build, 648 tests, reconciliation) | 22 Dec 19:20 UTC | `486a7a8` | **failure** — the `Test` step |
-| Desktop screenshots | 22 Dec 19:20 UTC | `486a7a8` | **failure** — the `Capture screenshots` step |
-| Windows clean install | 22 Dec 18:46 UTC | `b3b50529` | failure (last success 18:27 UTC, `606f62e0`) |
-| Portable program | 22 Dec 19:20 UTC | `486a7a8` | **failure** — the first-run step |
-| One exe spike | 22 Dec 14:54 UTC | `a3d5c56c` | success |
+| CI (build, 654 tests, reconciliation) | 24 Dec 21:28 UTC | `2272844` | **success** (#1030) |
+| Desktop screenshots | 24 Dec 21:28 UTC | `2272844` | success (#928) |
+| Desktop screenshots without a server | 24 Dec 21:28 UTC | `2272844` | success (#549) |
+| Windows clean install | 26 Dec 08:01 UTC | `9989c51` | success (#253) |
+| Portable program | 24 Dec 21:09 UTC | `4e9fddc3` | success (#381) |
+| One exe spike | 22 Dec 14:54 UTC | `a3d5c56c` | success (#2) |
 
-The commit before it (`ea9eccb0`, 19:11 UTC) had a green CI run. So the honest statement is: the
-repository was green minutes earlier and `486a7a8` is red. It is a moving target; a reader who needs a
-known-good state should check the workflows for their own commit rather than trust this table.
+Every workflow above is green at the commit this manual describes or at the proof commit right after it
+(the clean install runs on `main`'s newest commit, whose only change is two screenshots). It is still a
+moving target: a reader who needs a known-good state should check the workflows for their own commit
+rather than trust this table.
 
 What that means for a person:
 
-- **The installer** is the only path a pharmacy has actually used, and its proof last passed on
-  `606f62e0`. It gives a working till, receiving, shifts, counts, expiry and import — and a management
-  side that needs an API nobody installed.
-- **The portable folder** is the most promising shape for "no administrator rights, nothing installed",
-  and its proof is red at the first run.
+- **The installer** is the only path a pharmacy has actually used, and it is green. It gives the whole
+  program: the till, receiving, shifts, counts, expiry, import, and the management screens, all against
+  the PostgreSQL cluster it installs on the same machine.
+- **The portable folder** is the shape for "no administrator rights, nothing installed", and its proof
+  is green.
 - **The single exe** does not exist as a usable product.
 
 ## 7.6 Backup and restore, in each shape
@@ -174,8 +179,8 @@ What that means for a person:
 | Shape | How a backup is taken | How it is restored |
 | --- | --- | --- |
 | Installer | `backup-pharmacy.cmd` or `install-pharmacy.ps1 -Backup`: a `pg_dump` custom-format file in `backups\`, keeping the last 30 | `restore-pharmacy.cmd`: one transaction, `--clean --if-exists --single-transaction`, then the `pms_app` grants re-applied |
-| Installer, with the API running | the Backup screen: the same dump, plus a manifest with the SHA-256, and a refusal of any file it did not write | the Backup screen's restore, which previews the row counts it will replace |
-| Portable | close the program, copy `%LOCALAPPDATA%\PharmacyManagementSystem\data` | close the program, put the folder back |
+| Installer, without an engine beside it | the Backup screen over the API: the same dump, plus a manifest with the SHA-256, and a refusal of any file it did not write | the Backup screen's restore, which previews the row counts it will replace |
+| Portable | the Backup screen's **Back up now**: `pg_dump` through the engine beside the program, a manifest with the SHA-256, the last N copies kept | the Backup screen's restore (**F8**) |
 | Developer | `pg_dump` by hand | `pg_restore` by hand |
 
 The guide's advice is the important part: the copy on the same disk as the database is not a backup.
