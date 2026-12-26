@@ -1,6 +1,10 @@
 # 5. The money flows
 
-*Describes commit `486a7a8`.*
+*Describes commit `2272844`.*
+
+> The API's fate, and whether stock-count adjustments and delivery should post a journal entry, are
+> still undecided. This chapter states what the code does at this commit and names the API route only
+> where one still exists; the ledger itself is written in-process.
 
 Every money event in a pharmacy writes two kinds of record: the operational one (the invoice, the
 return, the payment) and the accounting one (the journal entry). This chapter names both, for every
@@ -35,9 +39,12 @@ Seeded by the schema (`database/02_Database_Schema_PostgreSQL.sql`, section 16).
 | 5090 | Rounding Variance Expense | expense |
 | 5095 | Cash Over / Short | expense |
 
-Only **nine** of these twenty-one are ever posted to: 1010, 1100, 1200, 2000, 2100, 4010, 4020, 5010,
-and nothing else. 1020, 1030, 1050, 1150, 1300, 2010, 3100, 4030, 4090, 5020, 5030, 5090, 5095 exist on
-paper only.
+**Thirteen** of these twenty-one are posted to at this commit: 1010, 1020, 1030, 1100, 1200, 2000, 2100,
+4010, 4020, 4090, 5010, 5090 and 5095. 1020 Bank and 1030 Mobile Wallet Clearing take card/InstaPay and
+wallet money; 4090 Rounding Variance Income and 5090 Rounding Variance Expense take the sale's rounding
+(`EfSaleWriteRepository.cs:542,546`); 5095 Cash Over / Short takes the shift-close variance
+(`EfShiftRepository.cs:167,173`). Eight exist on paper only: 1050, 1150, 1300, 2010, 3100, 4030, 5020,
+5030.
 
 ## 5.2 How a journal entry is written
 
@@ -58,20 +65,27 @@ Then it inserts one `journal_entries` row (`entry_number` = `JE-yyyyMMddHHmmss-X
 `POSTED`) and one `journal_lines` row per line. Because it runs inside the caller's transaction, a
 sale that commits cannot leave the ledger behind, and a rollback takes both back together.
 
-There are exactly **three** call sites at this commit:
+The ledger is written **in-process**: the call sites are the repositories the desktop screens call, and
+the API controllers call the same writers on the routes they still serve. Nothing about the books
+depends on the API being installed.
 
 | Source type | Where | Flow |
 | --- | --- | --- |
 | `SALE` | `EfSaleWriteRepository.CreateAsync` | a posted sale |
 | `SALES_RETURN` | `EfSalesReturnWriteRepository.CreateAsync` | a posted return |
 | `GOODS_RECEIPT` | `EfReceivingWriteRepository.PostAsync` | a posted delivery |
+| `SUPPLIER_PAYMENT` | `EfSupplierPaymentsRepository` | a payment to a supplier |
+| `SUPPLIER_RETURN` | `EfSupplierReturnWriteRepository` | a posted supplier return |
+| `EXPENSE` | `EfExpenseWriteRepository` (create and correct) | an expense |
+| `SHIFT_CLOSE` | `EfShiftRepository.CloseAsync` | a shift closed with a variance |
 
-Everything else in 5.3–5.8 posts nothing.
+Grep `JournalWriter` in `src/Pharmacy.Infrastructure/Persistence` for the current list. What still posts
+nothing: customer receipts (5.8), delivery (5.5) and stock-count adjustments (5.10).
 
 ## 5.3 Sale
 
 Code: `src/Pharmacy.Infrastructure/Persistence/EfSaleWriteRepository.cs` (392 lines), reached from the
-till through `SaleGateway`, or through `POST /sales` when there is no database.
+till through `SaleGateway`; `POST /sales` calls the same repository.
 
 **The arithmetic**, in order:
 
@@ -137,9 +151,9 @@ with the tax and discount reversed proportionally, so a return of the last unit 
 residue (`PricingRules` in `Pharmacy.Domain/Rules`).
 
 Rules: the quantity may not exceed what is left on the line (`RETURN_EXCEEDS_SOLD`); a refund needs an
-open shift (`NO_OPEN_SHIFT`); the refund method is cash or the customer's account in-process (the API
-also accepts InstaPay and wallet); a line marked restockable goes back on the shelf, one not marked
-restockable does not (`sales_return_items.restockable` defaults to false).
+open shift (`NO_OPEN_SHIFT`); the refund method is cash, InstaPay, wallet or the customer's account (a
+card refund is refused, because neither has a ledger); a line marked restockable goes back on the shelf,
+one not marked restockable does not (`sales_return_items.restockable` defaults to false).
 
 What it writes: `sales_returns`, `sales_return_items`, `sales_return_payments`,
 `sale_items.returned_quantity`, `stock_balances` and `stock_movements` (`SALES_RETURN_RESTOCK`),
@@ -175,33 +189,35 @@ using deliveries would have to book the cash by hand as a pay-in.
 
 ## 5.6 Supplier payment
 
-Code: `SupplierPaymentsController.Create` (`POST /supplier-payments`), used by the Supplier payments
-screen.
+Code: `EfSupplierPaymentsRepository` (`src/Pharmacy.Infrastructure/Persistence`), reached from the
+Supplier payments screen through `SupplierPaymentsGateway`. `POST /supplier-payments` calls the same
+repository.
 
 Cash needs an open shift; InstaPay and wallet need no container. The payment is recorded for the
-supplier, never allocated to a specific invoice (`payment_allocations` stays empty).
+supplier, never allocated to a specific invoice (`payment_allocations` is only read, by the purchase
+invoice screen).
 
 What it writes: `payments` (`SUPPLIER_OUT`), `cash_movements` (`SUPPLIER_PAYMENT`, negative, only for
 cash, with the reference), `supplier_ledger` (credit, with the balance after).
 
-**No journal entry.** The consequence: paying a supplier reduces the drawer and the payable in the
-operational ledgers, but the general ledger still shows 2000 Accounts Payable at its old balance and
-1010 Cash Drawer untouched. A trial balance built from `journal_lines` alone would not reconcile with
-the cash the pharmacy actually has.
+**The journal entry:** **DR 2000 Accounts Payable / CR 1010 Cash Drawer** for a cash payment, and CR
+1020 Bank for anything else (`EfSupplierPaymentsRepository.cs:177-181`).
 
 ## 5.7 Expense
 
-Code: `ExpensesController.Create` (`POST /expenses`), used by the Expenses screen.
+Code: `EfExpenseWriteRepository` (create and correct), reached from the Expenses screen through
+`ExpenseGateway`; `POST /expenses` and `PUT /expenses/{id}` call the same repository.
 
 Cash, InstaPay or wallet; a cash expense needs an open shift and posts a movement against the drawer.
-A correction (`PUT /expenses/{id}`) never edits the ledger: it writes a second `EXPENSE` movement for
-the difference.
+A correction never edits the ledger: it writes a second `EXPENSE` movement for the difference.
 
 What it writes: `expenses`, `cash_movements` (`EXPENSE`, negative, cash only).
 
-**No journal entry**, and there is no expense account in the chart beyond 5010/5030 — the seeded
-accounts have no "rent" or "utilities" account, so an expense cannot be posted to the right account
-even by hand. This is the largest bookkeeping gap in the program.
+**The journal entry:** **DR** the account the expense category points at, or 5095 Cash Over / Short
+when the category names none, **/ CR 1010 Cash Drawer** for a cash expense and **CR 1020 Bank**
+otherwise (`EfExpenseWriteRepository.cs:119-127`, `ExpenseAccountAsync`). The chart still has no rent,
+utilities or wages account, so those expenses land on 5095 until an accountant adds the account and
+points the category at it.
 
 ## 5.8 Customer receipt (credit collection)
 
@@ -249,7 +265,7 @@ discount, not a tax rate.
 | --- | --- | --- |
 | Open a shift | `cash_sessions` (`opening_amount`, `status OPEN`) | none |
 | Pay in / pay out | `cash_movements` (`ADJUSTMENT`-family type, signed) | none |
-| Close a shift | `cash_sessions.expected_closing_amount`, `actual_closing_amount`, `variance` | none — the variance is stored, never posted to 5095 Cash Over / Short |
+| Close a shift | `cash_sessions.expected_closing_amount`, `actual_closing_amount`, `variance` | a `SHIFT_CLOSE` entry when the drawer is over or short: DR 5095 Cash Over / Short and CR 1010 for a short drawer, DR 1010 and CR 5095 for an over drawer (`EfShiftRepository.cs:162-175`) |
 | Stock count approved | `stock_movements` (`ADJUSTMENT_GAIN`/`_LOSS`), `stock_balances` | none — the inventory value change never reaches 5030 Inventory Shrinkage & Expiry |
 | Quarantine / release a batch | `batches.status`, `stock_movements` (`QUARANTINE_IN`/`_OUT`), `stock_balances` | none |
 
@@ -263,19 +279,19 @@ discount, not a tax rate.
 | Sales return, cash | `sales_returns`, `sales_return_items`, `sales_return_payments`, `stock_*`, `cash_movements` | **Yes** | 4020 net; 2100 tax; 1200 restocked | 1010 refund; 5010 restocked |
 | Sales return, credit | the same plus `customer_ledger` | **Yes** | as above | 1100 refund |
 | Goods receipt | `goods_receipts`, `goods_receipt_items`, `batches`, `stock_*`, `supplier_ledger` | **Yes** | 1200 delivered | 2000 delivered |
-| Supplier payment | `payments`, `supplier_ledger`, `cash_movements` | **No** | — | — |
-| Expense | `expenses`, `cash_movements` | **No** | — | — |
+| Supplier payment | `payments`, `supplier_ledger`, `cash_movements` | **Yes** | 2000 amount | 1010 cash, 1020 otherwise |
+| Expense | `expenses`, `cash_movements` | **Yes** | the category's account, else 5095 | 1010 cash, 1020 otherwise |
 | Customer receipt | `payments`, `customer_ledger`, `cash_movements` | **No** | — | — |
 | Delivery | `delivery_orders` | **No** | — | — |
-| Shift open/close, variance | `cash_sessions` | **No** | — | — |
+| Shift open/close, variance | `cash_sessions` | **On close, when there is a variance** | 5095 short, 1010 over | 1010 short, 5095 over |
 | Stock count / adjustment | `stock_movements`, `stock_balances` | **No** | — | — |
 
-**Three of eight money flows post to the books.** The trial balance is therefore not a statement of
-the pharmacy's position; it is the position of the till's sales, returns and deliveries, and nothing
-else. Anyone building a report on `journal_lines` must know that before trusting a number.
+**Six of the eight money flows post to the books**: sales, returns, goods receipts, supplier payments,
+expenses, and a shift closed with a variance. Two do not: customer receipts and delivery. A stock-count
+adjustment still posts nothing, so the ledger's inventory value drifts from the shelf (5.10). The trial
+balance is therefore not yet a statement of the pharmacy's position.
 
-What it would take to close the gap, in the order that matters: an expense account per category and an
-`EXPENSE` posting (5.7); a `SUPPLIER_PAYMENT` posting of `DR 2000 / CR 1010` (5.6); a
-`CUSTOMER_RECEIPT` posting of `DR 1010 / CR 1100` (5.8); a shift-variance posting to 5095 (5.10); a
-stock-count posting of `DR 5030 / CR 1200` (5.10); and a delivery settlement that takes the COD into
-the drawer and the fee into revenue (5.5).
+What it would still take, in the order that matters: a `CUSTOMER_RECEIPT` posting of `DR 1010 / CR 1100`
+(5.8); a stock-count posting of `DR 5030 / CR 1200` (5.10); and a delivery settlement that takes the COD
+into the drawer and the fee into revenue (5.5). The last two are decisions nobody has taken yet, which
+is why this chapter states what the code does and not what it should do.
