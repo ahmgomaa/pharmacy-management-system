@@ -1,6 +1,6 @@
 # 8. What is done, what is not, and the known gaps
 
-*Describes commit `486a7a8`.*
+*Describes commit `2272844`.*
 
 No marketing. This is the state of the code, with the evidence for each claim.
 
@@ -17,27 +17,31 @@ No marketing. This is the state of the code, with the evidence for each claim.
 | Item import | one classifier shared by the screen, the API and the command-line tool; `ItemImportWriterTests`, `OwnerFileImportTests`, `ImportOpeningStockTests` |
 | Sign-in and permissions | Argon2id, lockout, session revocation, branch scoping; `LoginHandlerTests`, `IdentitySecurityTests`, `AuthEndpointTests`, `PermissionGrants` |
 | Prescriptions and the controlled register | recording, validating, dispensing, register rows; `PrescriptionsTests`, `PatientsTests`, `ProductCardTests` |
-| Tests | **648 test methods**: 445 unit (`tests/Pharmacy.UnitTests`) and 203 integration (`tests/Pharmacy.IntegrationTests`, real PostgreSQL) |
-| API | 130 routes across 42 controllers, 112 `RequirePermission` attributes over 25 permissions, RFC 9457 errors on the newer controllers |
+| Tests | **654 unit test cases**: 568 `[Fact]` methods, 85 `[Theory]` cases and one owner-file test — 653 pass, 1 skips when his item file is not on the machine. **303 integration tests**: 302 pass against a real PostgreSQL, the owner's-file test skips without his file. |
+| API | 131 routes across 36 controller files, 113 `RequirePermission` attributes over 26 permissions, RFC 9457 errors on the newer controllers |
 | Installer | `windows-clean-install.yml` runs the guide's steps on a clean Windows runner twice (idempotency), imports a file, opens the till, reads the row counts with `psql`, then backs up, breaks a barcode, restores and proves `pms_app` still cannot delete from `audit_logs` |
 
 ## 8.2 What is half done
 
-**The move off the API.** Nine screens are fully in-process, one is mixed, seventeen still need the
-server. `docs/conversion-notes.md` calls the fallback in `SaleGateway` temporary and says it cannot
-ship: a pharmacy with a wrong connection string gets a program that half works against a server that
-does not exist. That fallback is still there.
+**The move off the API.** It is finished in the screens: all 36 read and write the terminal's own
+database, and the HTTP fallback `SaleGateway` and `PrescriptionGateway` used to carry is gone — a terminal
+that cannot reach its database says so on the screen instead of half working against a server that is
+not there. What is left: the setting value on Settings and **Dispense refill** on the patient card still
+post through `ApiClient`, and a handful of writes (the product save, quarantine, label data, delivery
+dispatch, supplier payment, the till's prescription dispense) keep an API call as a fallback for a copy
+whose gateway is not configured. Whether the API stays at all is undecided.
 
-**Permissions.** The API enforces 25 permissions; the in-process paths enforce six
-(`inventory.adjust`, `inventory.approve_adjustment`, `purchases.receive`, `sales.refund`,
-`finance.manage_payments`, `medicines.edit`). `docs/api-deletion-checklist.md` is a table of every
-permission with the in-process home it lacks, and it is why the API cannot be deleted yet. A user
-without `customers.manage` cannot be stopped from editing a customer by any in-process rule, because
-that screen is server-only.
+**Permissions.** The API enforces 26 permissions; the in-process paths check 15 of them through
+`InProcessPermissions` (`inventory.adjust`, `inventory.approve_adjustment`, `purchases.create`,
+`purchases.receive`, `purchases.edit`, `sales.create`, `sales.refund`, `sales.discount`,
+`finance.manage_payments`, `finance.manage_expenses`, `medicines.create`, `medicines.edit`,
+`prescriptions.validate`, `basicdata.view`, `basicdata.manage`). `docs/api-deletion-checklist.md` is a
+table of every permission with the in-process home it lacks, and it is why the API cannot be deleted yet.
 
-**The books.** Three of eight money flows post a journal entry (5.11). Expenses, supplier payments,
-customer receipts, delivery, shift variance and stock-count adjustments move money and stock and never
-reach the general ledger.
+**The books.** Six of the eight money flows post a journal entry (5.11): sales, returns, goods receipts,
+supplier payments, expenses, and a shift closed with a variance. Customer receipts and delivery move
+money and never reach the general ledger, and a stock-count adjustment moves stock value without posting
+it. Whether stock counts and delivery should post is still an open decision.
 
 **The screens that read well but write nowhere.** Delivery stores a fee and a COD amount and settles
 neither. `payment_allocations` is never written, so a payment is never tied to an invoice. `attachments`
@@ -65,17 +69,15 @@ is never written, so no prescription or supplier invoice has a scanned copy.
   movement, and `EfPrescriptionDispenseRepository` is where it belongs.
 - **A quick-PIN lock screen** (the login screen's lock is not built).
 - **The single-exe build** (7.3).
-- **A working management side on an installed machine** — the largest item, and the one a pharmacist
-  would notice first.
+- **The last two server writes** — saving a setting value, and the patient card's dispense refill, which
+  still calls `POST /prescriptions/{id}/dispense` on a machine that has no API.
 
 ## 8.4 Known defects, as the repository lists them
 
-`docs/defects.md` holds 27 numbered defects plus three unverified ones. Open at this commit:
+`docs/defects.md` holds 24 numbered defects plus three unverified ones. Open at this commit:
 
 | # | Defect |
 | --- | --- |
-| 11 | The credit tender has no customer picker on the till |
-| 12 | Placeholder menu entries (shortages, suppliers, finance) open empty screens |
 | 13 | Duplicate buttons on the sale action row |
 | 14 | Raw enum codes shown in status and method columns |
 | 15 | Label field rules on the barcode label |
@@ -83,6 +85,9 @@ is never written, so no prescription or supplier invoice has a scanned copy.
 | 18 | Seed data does not reconcile across screens |
 | 19 | The receipt print still lists the old tenders |
 | 23 | Conflict markers reached committed files on three branches; a CI guard is in place but stays open until a marker-carrying branch fails it |
+
+Closed in the code but still listed open in `docs/defects.md`: **11** (the till now has a customer picker
+and a search dialog, `ModuleRegistry.cs:151-152`) and **12** (About is the only placeholder left, 4.26).
 
 Fixed but **not verified by a capture** (`fixed, unverified`): 1, 2, 3, 4, 5, 6, 8, 10, 20, 21, 24.
 Partly done: 7 (Material 3 applied as a system). Unverified and open: D25 (an Arabic text field in a
@@ -93,17 +98,17 @@ direction in the prescription dialog's dose columns).
 
 | Claim in the repository | What the code says |
 | --- | --- |
-| `README.md`: "a .NET 10 C#/WPF desktop client with an ASP.NET Core API over PostgreSQL" | True, but incomplete in a way that matters: the desktop is moving off the API, and most screens that still use it cannot work on an installed machine. `docs/conversion-notes.md` describes the move; the README does not mention it. |
+| `README.md`: "a .NET 10 C#/WPF desktop client with an ASP.NET Core API over PostgreSQL" | True, but it still describes the program as a client of the API: every screen now reads and writes the terminal's own database, and the README does not say so. |
 | `docs/phase-1.md`: the table count "must print 90" | 93 tables. The schema file is the authority and CI counts it. |
 | `docs/backup-restore.md`: "89 for the current schema" | 93. |
 | `docs/phase-2-3.md`: "37 RBAC permissions" | 39 in the seeder's catalogue. |
-| `docs/screens.md`: "the fifteen screens of section 11, plus the expiry screen" | Thirty menu entries, two extra screens without a menu entry, three placeholders. `docs/screens.md` itself lists 18 numbered screens and then six basic-data screens, which is already more than fifteen. |
+| `docs/screens.md`: "the fifteen screens of section 11, plus the expiry screen" | Thirty-six registrations, thirty-three menu entries, three more screens without a menu entry, one placeholder. `docs/screens.md` itself lists 18 numbered screens and then six basic-data screens, which is already more than fifteen. |
 | `docs/api-reference.md` | The supplier-returns row and the batch-recall row are joined into one table row, so the recall route looks malformed. Two rows also describe `POST /supplier-returns` twice. |
 | `docs/api-reference.md` and the middleware: owner tokens are limited to `GET /api/v1/overview/summary` | That route does not exist. |
-| `docs/screens.md`: "creating and editing products is still API-only" | Half right: the Products screen has New and Edit commands; they call the API. |
+| `docs/screens.md`: "creating and editing products is still API-only" | Not any more: the product dialog saves into the terminal's database (4.9). |
 | `src/Pharmacy.Desktop.Core/Data/EmbeddedEngine.cs` comment: the binaries sit "inside the single file, in the packaged build" | Only the SQL scripts are embedded. The PostgreSQL binaries are copied into `pgsql\` beside the exe by `build-portable.ps1`. |
 | `Pharmacy.sln` | `tools/Pharmacy.Admin` and `tools/Pharmacy.Importer` are not in it, so a solution build does not build them. |
-| `docs/defects.md` and `docs/screens.md`: the return accepts "cash, InstaPay, wallet or credit" | In-process: cash or credit only. API: all four. |
+| `docs/defects.md` and `docs/screens.md`: the return accepts "cash, InstaPay, wallet or credit" | Both paths accept all four now; a card refund is the one both refuse. |
 
 ## 8.6 How to check anything in this manual
 
@@ -129,9 +134,9 @@ grep -n 'navigation.Register' src/Pharmacy.Desktop/ModuleRegistry.cs
 # the menu itself
 sed -n '/MenuDefinition =/,/];/p' src/Pharmacy.Desktop.Core/Modules/Shell/ShellViewModel.cs
 
-# tests
-grep -rc '\[Fact\]\|\[Theory\]' tests/Pharmacy.UnitTests/*.cs | awk -F: '{s+=$2} END {print s}'
-grep -rc '\[Fact\]\|\[Theory\]' tests/Pharmacy.IntegrationTests/*.cs | awk -F: '{s+=$2} END {print s}'
+# tests: unit cases (a [Theory] counts once per [InlineData]) and integration methods
+grep -rho '\[Fact\]\|\[OwnerFileFact\|\[InlineData' tests/Pharmacy.UnitTests/*.cs | wc -l
+grep -rho '\[Fact\]\|\[OwnerFileFact' tests/Pharmacy.IntegrationTests/*.cs | wc -l
 
 # the books, on a live database
 psql -h localhost -U postgres -d pms -tAf database/verify/reconciliation.sql
@@ -142,14 +147,16 @@ If a claim here and a claim in `docs/*.md` disagree, run the command above and t
 
 ## 8.7 If someone is picking this up
 
-1. **Read `src/Pharmacy.Desktop/ModuleRegistry.cs` first.** It is the whole program's wiring in 176
-   lines, and it tells you at a glance which screens are local and which are not.
-2. **Finish the conversion, or install the API.** Either path fixes the biggest gap. Installing the API
-   as a Windows service is a day's work and makes 17 screens usable; converting the remaining screens
-   in-process removes the API and needs the permission work in `docs/api-deletion-checklist.md` first.
+1. **Read `src/Pharmacy.Desktop/ModuleRegistry.cs` first.** It is the whole program's wiring in 380
+   lines, and it tells you at a glance which gateway stands behind each screen.
+2. **Decide the API's fate.** Every screen works without it; what is left is the permission work in
+   `docs/api-deletion-checklist.md` (the in-process paths check 15 of the 26 permissions) and the two
+   writes that still post through it (8.2).
 3. **Do not add a money flow without deciding its journal entry.** 5.11 is the checklist.
 4. **Keep the reconciliation query honest.** If a new write touches `stock_balances`, it must write a
    `stock_movements` row in the same transaction, or `STOCK_DRIFT` will fire in CI.
-5. **Do not trust a screen's screenshot as proof of a write.** Most screenshots come from
-   `DemoApiClient` (in-memory data), not from the database. The frames that prove a real write are the
-   ones the clean-install and portable workflows assert: sign-in, import, and the till.
+5. **Do not trust a screen's screenshot as proof of a write.** The harness photographs the screens with a
+   `DemoApiClient` but a real database, so a frame shows real rows and the capture states how many server
+   calls it made. The frames that prove a write are the ones the workflows assert: import, the till,
+   backup and restore in the portable run, and the row counts `windows-clean-install.yml` reads back
+   with `psql`.
