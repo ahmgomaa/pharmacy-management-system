@@ -1,6 +1,6 @@
 # 4. Every screen
 
-*Describes commit `486a7a8`.*
+*Describes commit `2272844`.*
 
 ## 4.1 The shell
 
@@ -23,54 +23,59 @@ refresh, **F6** deactivate/alternatives, **F7** prescription, **F8** hold, **F9*
 | State | Meaning |
 | --- | --- |
 | **In-process** | Reads and writes PostgreSQL from inside the program. Works on an installed machine with no server. |
-| **Server only** | Calls the ASP.NET Core API. On an installed machine (no API) it shows an empty grid or a failure panel. |
-| **Mixed** | Reads in-process, writes through the API, or the reverse. |
+| **In-process, one API write** | The screen reads and writes the terminal's database, but one action still posts to the API. |
 | **Placeholder** | Opens an empty screen. |
 
 ### The menu, exactly as it is
 
-Twelve drop-downs and **thirty entries**. Every screen is registered in
-`src/Pharmacy.Desktop/ModuleRegistry.cs`; a screen registered but not in the menu cannot be opened.
+Twelve menu groups and **thirty-three entries**. Every screen is registered in
+`src/Pharmacy.Desktop/ModuleRegistry.cs` (36 registrations); a screen registered but not in the menu
+cannot be opened from it. The menu itself is `ShellViewModel.MenuDefinition`,
+`src/Pharmacy.Desktop.Core/Modules/Shell/ShellViewModel.cs:13-25`.
 
 | # | Menu | Entry | Screen id | State |
 | --- | --- | --- | --- | --- |
 | 1 | Sales | Point of sale | `sales.pos` | In-process |
 | 2 | Sales | Returns | `sales.returns` | In-process |
-| 3 | Sales | Returns list | `sales.returnsList` | Server only |
+| 3 | Sales | Sales returns | `sales.returnsList` | In-process |
 | 4 | Sales | Shift | `sales.shift` | In-process |
 | 5 | Purchases | Goods receiving | `purchases.receiving` | In-process |
-| 6 | Purchases | Orders and suppliers | `purchases.orders` | In-process |
-| 7 | Purchases | Supplier payments | `purchases.supplierPayments` | Server only |
-| 8 | Inventory | Products and batches | `catalog.medicines` | Mixed |
-| 9 | Inventory | Import items from a file | `catalog.import` | In-process |
-| 10 | Inventory | Stock count | `inventory.count` | In-process |
-| 11 | Inventory | Expiry management | `inventory.expiry` | In-process |
-| 12 | Prescriptions | Prescriptions and register | `clinical.prescriptions` | Server only |
-| 13 | Shortages | Shortages | `inventory.shortages` | Placeholder |
-| 14 | Customers | Customers | `customers.master` | Server only |
-| 15 | Customers | Receivables | `customers.receivables` | Server only |
-| 16 | Customers | Delivery | `delivery.orders` | Server only |
-| 17 | Suppliers | Suppliers | `suppliers.master` | Placeholder |
-| 18 | Finance | Cash movements | `finance.cash` | In-process |
-| 19 | Finance | Expenses | `finance.expenses` | Server only |
-| 20 | Reports | Dashboard | `dashboard.home` | Server only |
-| 21 | Reports | Reports | `reports.center` | Server only |
-| 22 | Basic data | Companies | `basicdata.companies` | Server only |
-| 23 | Basic data | Categories | `basicdata.categories` | Server only |
-| 24 | Basic data | Shelves and locations | `basicdata.locations` | Server only |
-| 25 | Basic data | Doctors | `basicdata.doctors` | Server only |
-| 26 | Basic data | Couriers | `basicdata.couriers` | Server only |
-| 27 | Basic data | Banks and wallets | `basicdata.accounts` | Server only |
-| 28 | System | Settings | `settings.general` | Server only (also edits this terminal's own settings file) |
-| 29 | System | Backup | `system.backup` | Server only |
-| 30 | Help | About | `help.about` | Placeholder |
+| 6 | Purchases | Purchase invoices | `purchases.invoices` | In-process |
+| 7 | Purchases | Orders and suppliers | `purchases.orders` | In-process |
+| 8 | Purchases | Supplier payments | `purchases.supplierPayments` | In-process |
+| 9 | Inventory | Products and batches | `catalog.medicines` | In-process |
+| 10 | Inventory | Import items from a file | `catalog.import` | In-process |
+| 11 | Inventory | Stock count | `inventory.count` | In-process |
+| 12 | Inventory | Expiry | `inventory.expiry` | In-process |
+| 13 | Prescriptions | Prescriptions and controlled register | `clinical.prescriptions` | In-process |
+| 14 | Shortages | Shortage list | `inventory.shortages` | In-process (the orders screen, opened on its reorder tab) |
+| 15 | Shortages | Consumption rates | `inventory.consumption` | In-process |
+| 16 | Customers | Customers | `customers.master` | In-process |
+| 17 | Customers | Receivables | `customers.receivables` | In-process |
+| 18 | Customers | Delivery orders | `delivery.orders` | In-process |
+| 19 | Suppliers | Suppliers | `suppliers.master` | In-process |
+| 20 | Finance | Cash and drawer | `finance.cash` | In-process |
+| 21 | Finance | Expenses | `finance.expenses` | In-process |
+| 22 | Reports | Dashboard | `dashboard.home` | In-process |
+| 23 | Reports | Reports | `reports.center` | In-process |
+| 24 | Basic data | Companies | `basicdata.companies` | In-process |
+| 25 | Basic data | Categories | `basicdata.categories` | In-process |
+| 26 | Basic data | Shelves and locations | `basicdata.locations` | In-process |
+| 27 | Basic data | Doctors | `basicdata.doctors` | In-process |
+| 28 | Basic data | Couriers | `basicdata.couriers` | In-process |
+| 29 | Basic data | Banks and wallets | `basicdata.accounts` | In-process |
+| 30 | System | Settings | `settings.general` | In-process; the setting value is saved through the API |
+| 31 | System | Backup | `system.backup` | In-process with the engine beside the program; the API without one |
+| 32 | System | Audit log | `system.audit` | In-process |
+| 33 | Help | About | `help.about` | Placeholder |
 
-Two more screens have no menu entry of their own: the **controlled register report**
-(`reports.controlled`, opened from Reports) and the **patient card** (`patients.card`, opened from a
-prescription or by search).
+Three more screens have no menu entry of their own: the **patient card** (`patients.card`, opened
+from a prescription or by search), the **controlled register report** (`reports.controlled`, opened
+from Reports) and the **day close** (`reports.dayclose`, opened from the Reports menu).
 
-**Tally: 10 menu entries work without a server** (nine purely in-process, plus Products for its list
-and batches), **17 need the API**, **3 are placeholders**.
+**Tally: every menu entry works without a server.** 31 of the 33 read and write only the terminal's
+database; Settings saves its setting value through the API; Backup asks the API only when the program
+carries no database engine beside it. **One placeholder is left: About.**
 
 ---
 
@@ -117,15 +122,17 @@ What it writes: `sales_returns`, `sales_return_payments`, `sales_return_items`,
 restockable lines), `cash_movements` (`CASH_REFUND`, negative) against the **currently open** shift,
 `customer_ledger` for a credit refund, and the journal entry.
 
-Refusals: `RETURN_EXCEEDS_SOLD`, `NO_OPEN_SHIFT`, `INVALID_TENDER` for anything that is not cash or
-credit, `FORBIDDEN` without `sales.refund`.
+Refusals: `RETURN_EXCEEDS_SOLD`, `NO_OPEN_SHIFT`, `INVALID_TENDER` for a card or Visa refund (neither has a
+ledger, so that money has to come back outside the program), `FORBIDDEN` without `sales.refund`.
 
-Caveat: the API's version of this route accepts InstaPay and wallet refunds; the in-process path does
-not, because neither has a ledger yet. That is a real difference between the two paths.
+The refund goes back as cash, InstaPay, wallet or onto the customer's account, and the till's picker
+offers all four. An InstaPay refund posts to 1020 Bank and a wallet refund to 1030 Mobile Wallet
+Clearing (`EfSalesReturnWriteRepository.cs:453-456`).
 
 ## 4.4 Returns list (`sales.returnsList`)
 
-**Server only, built.** `ReturnsListView` + `ReturnsListViewModel` over `GET /sales-returns`.
+**In-process, built.** `ReturnsListView` + `ReturnsListViewModel` over `SalesReturnGateway` →
+`EfSalesReturnWriteRepository`, reading the terminal's own `sales_returns`.
 
 Returns in a date range with the original invoice, item count, reason, refund method, who posted it and
 the total. Opening one shows its lines, quantities, refunds and the restock flag.
@@ -178,25 +185,29 @@ What it writes: `purchase_orders`, `purchase_order_items`, `purchase_returns`,
 
 ## 4.8 Supplier payments (`purchases.supplierPayments`)
 
-**Server only, built.** Over `GET /supplier-balances`, `GET /supplier-payments`, `POST /supplier-payments`.
+**In-process, built.** `SupplierPaymentsView` + `SupplierPaymentsViewModel` →
+`SupplierPaymentsGateway` → `EfSupplierPaymentsRepository`.
 
 Every supplier with what was bought on posted receipts, what has been paid and what is still owed;
 record a payment from the drawer, a safe, InstaPay or the wallet, with a reference.
 
 What it writes: `payments` (`SUPPLIER_OUT`), `cash_movements` (`SUPPLIER_PAYMENT`, negative, cash only),
-`supplier_ledger` (credit). **No journal entry.**
+`supplier_ledger` (credit), and a journal entry: **DR 2000 Accounts Payable / CR 1010 Cash Drawer**, or
+CR 1020 Bank for a card or InstaPay payment (`EfSupplierPaymentsRepository.cs:177-181`).
 
 ## 4.9 Products and batches (`catalog.medicines`)
 
-**Mixed.** `ProductsView` + `ProductsViewModel` → `CatalogueGateway` → `EfCatalogueRepository` for the
-grid; `ApiClient` for the detail, the label data and the quarantine call.
+**In-process.** `ProductsView` + `ProductsViewModel` → `CatalogueGateway` → `EfCatalogueRepository`
+for the grid, batches and the label data; `ProductGateway` → `EfCatalogueRepository` for the save;
+`ExpiryGateway` → `EfExpiryRepository` for quarantine and release.
 
 The grid lists every item with on-hand, units sold in 30 and 90 days, consumption per day and the last
 sale date, sortable by consumption (**F3**). Selecting an item shows its batches with expiry, on-hand
-and cost. **New (F3)** and **Edit (F4)** open a product dialog that saves through `POST/PUT /products`,
-so creating and editing an item needs a server even though the list does not. **Quarantine** calls
-`POST /traceability/batches/{id}/quarantine`, also server only. Label printing asks
-`POST /labels/products` for the label data and prints locally.
+and cost. **New (F3)** and **Edit (F4)** open a product dialog that saves into the terminal's database,
+so creating and editing an item needs no server. **Quarantine** blocks the batch through the same
+repository, and a batch that had no barcode gets an internal one made and stored here. Label printing
+reads the label data from the catalogue and prints locally. The API calls these paths keep (the product
+save, the quarantine, the label data) are only reached by a copy whose gateway is not configured.
 
 What the edit writes: `medicines`, `medicine_units`, `medicine_barcodes`, `medicine_ingredients`,
 `medicine_price_history` (a price change requires a reason and `medicines.change_price`).
@@ -261,8 +272,8 @@ What it writes: `batches.status` (`QUARANTINED`/`ACTIVE`), `stock_movements` (`Q
 
 ## 4.13 Prescriptions and the controlled register (`clinical.prescriptions`)
 
-**Server only, built.** Over `GET/POST /prescriptions`, `POST /prescriptions/{id}/validate`,
-`POST /prescriptions/{id}/dispense`, `GET /controlled-register`.
+**In-process, built.** `PrescriptionGateway` → `SqlPrescriptionStore` over the terminal's own tables
+(`prescriptions`, `prescription_items`, `controlled_register_entries`).
 
 Two tabs. The prescriptions tab records a prescription against a customer and its items in a dialog,
 lists prescriptions with validity and status, shows the selected one's items with prescribed, dispensed
@@ -276,18 +287,20 @@ What it writes: `prescriptions`, `prescription_items`, `sale_prescriptions`,
 
 ## 4.14 Patient card (`patients.card`)
 
-**Mixed, built.** Over `GET /patients/{key}` and `PUT /patients/{key}/note`, with the sale lookup
-in-process.
+**In-process, built, with one write still on the API.** Reads through `PatientsGateway` →
+`SqlPatientsStore`; the sale a refill is dispensed against comes from `SaleGateway`, in-process.
 
 Open it from a prescription or by name, mobile or code (**F2**): the patient's details, prescriptions
 with dates and doctors, medicines dispensed with quantities, controlled register entries, and the note
-the pharmacy keeps — the only field the card writes. **New prescription** opens the entry dialog with
-the patient fixed; **Dispense refill** takes the receipt that sold the refill and lets the dispense path
-count it and write the register row. **F5** refreshes.
+the pharmacy keeps — the only field the card writes, saved in-process. **New prescription** opens the
+entry dialog with the patient fixed and saves through the prescription store; **Dispense refill** takes
+the receipt that sold the refill and lets the dispense path count it and write the register row, but
+that one call still goes to `POST /prescriptions/{id}/dispense` through `ApiClient`
+(`PatientCardViewModel.cs:347`), so it fails on a machine with no API. **F5** refreshes.
 
 ## 4.15 Customers (`customers.master`)
 
-**Server only, built (list and edit dialog).** Over `GET/POST/PUT /customers`.
+**In-process, built (list and edit dialog).** `CustomerGateway` → `EfCustomerWriteRepository`.
 
 Search by name, code or mobile. The edit dialog is a tabbed card — general, discounts, contracts, extra
 data — saving with a row-version guard. Delivery status and the remaining tabs are **not built**.
@@ -296,8 +309,8 @@ What it writes: `customers` (`full_name`, `phone`, `credit_limit`, `is_blacklist
 
 ## 4.16 Receivables (`customers.receivables`)
 
-**Server only, built.** Over `GET /customers/receivables`, `GET /customers/{id}/statement`,
-`POST /customers/{id}/payments`.
+**In-process, built.** `CustomerGateway` over `EfCustomerWriteRepository`: the receivables list, the
+statement per customer, and `TakePaymentAsync` for a payment in cash, InstaPay or wallet.
 
 Every customer who owes money with the balance; a statement per customer; take a payment in cash,
 InstaPay or wallet. What it writes: `payments` (`CUSTOMER_IN`), `customer_ledger` (credit),
@@ -305,8 +318,8 @@ InstaPay or wallet. What it writes: `payments` (`CUSTOMER_IN`), `customer_ledger
 
 ## 4.17 Delivery (`delivery.orders`)
 
-**Server only, built (status only).** Over `GET/POST /delivery-orders` plus the dispatch and deliver
-actions.
+**In-process, built (status only).** `DeliveryOrdersGateway` → `EfDeliveryOrdersRepository` for the
+list and `EfDeliveryOrdersWriteRepository` for dispatch and delivery.
 
 A delivery order per sale with address, courier, delivery fee and cash-on-delivery amount; assign a
 courier, dispatch, mark delivered. What it writes: `delivery_orders.status`, `courier_id`,
@@ -326,29 +339,31 @@ database whether the user holds `finance.manage_payments`.
 
 ## 4.19 Expenses (`finance.expenses`)
 
-**Server only, built.** Over `GET /expenses`, `POST /expenses`, `PUT /expenses/{id}`,
-`GET /expense-categories`, `GET /cash-containers`.
+**In-process, built.** `ExpensesView` + `ExpensesViewModel` → `ExpensesGateway` →
+`EfExpenseReadRepository` for the list, `ExpenseGateway` → `EfExpenseWriteRepository` for the write.
 
 List expenses by category and date range; add one; correct one. What it writes: `expenses`,
 `cash_movements` (`EXPENSE`, negative, cash only). A correction writes a second movement for the
-difference rather than editing the ledger. **No journal entry.**
+difference rather than editing the ledger. It also posts a journal entry: **DR** the account the
+expense category points at (5095 Cash Over / Short when the category names none) **/ CR 1010 Cash
+Drawer** or 1020 Bank (`EfExpenseWriteRepository.cs:119-127`).
 
 ## 4.20 Dashboard (`dashboard.home`)
 
-**Server only, built.** Three panels on one screen: batches that run out inside 90 days with days left,
+**In-process, built.** `ReportsGateway` → `SqlReportsStore` over the terminal's tables. Three panels on one screen: batches that run out inside 90 days with days left,
 items at or under their minimum stock with the shortfall, and the last seven days of sales. The totals
 strip carries counts and today's receipts and money; **F5** refreshes. Read-only.
 
 ## 4.21 Reports (`reports.center`)
 
-**Server only, built.** Over `GET /reports/{name}`: three tabs over one date range — sales summary by
+**In-process, built.** `ReportsGateway` → `SqlReportsStore`: three tabs over one date range — sales summary by
 day, stock on hand with the minimum stock, and profit (revenue, cost of the batches sold, refunds,
 profit). Each tab has its own totals strip; **F5** runs them again. A fourth report, `expiry`, is served
 by the API and used by the expiry screen.
 
 ## 4.22 Controlled register report (`reports.controlled`)
 
-**Server only, built.** Over `GET /controlled-register`: every register entry in a date range with
+**In-process, built.** `PrescriptionGateway` → `SqlPrescriptionStore.GetRegisterAsync`: every register entry in a date range with
 sequence, date and time, medicine, class, quantity, batch, patient, prescriber, pharmacist,
 prescription and invoice, plus the entry count and total quantity. **F5** reruns it.
 
@@ -367,22 +382,27 @@ screen calls them), counters, printers other than the label printer, and an edit
 
 ## 4.24 Backup (`system.backup`)
 
-**Server only, built.** Over `/api/v1/system/backup`.
+**In-process with the engine, over the API without one.** `LocalBackupGateway` when the program travels
+with its own PostgreSQL (`AppHost.Engine`), `BackupApiClient` over `/api/v1/system/backup` when it does
+not — an installed copy has no engine beside it, and a pharmacy's backup cannot depend on a server
+being installed either way (`ModuleRegistry.cs:61-70`).
 
 Choose a folder, set how many copies to keep, **Back up now (F9)**, **F8** to restore the selected dump.
 It needs `pg_dump`/`pg_restore` on the machine; when they are missing it says so and disables the
 buttons. The API refuses a dump it did not write (name, manifest, SHA-256, and its own schema inside the
 dump), then restores in a single transaction.
 
-The portable build does not use this screen: its backup is "copy
-`%LOCALAPPDATA%\PharmacyManagementSystem\data` while the program is closed", which
-`windows-portable.yml` proves by making a sale, copying, restoring and checking the sale is gone.
+The portable build uses this screen too. `LocalBackupGateway` dumps through the `pg_dump` beside the
+engine, writes the manifest with the SHA-256 and keeps the last N copies; `windows-portable.yml` proves
+it by making a sale, taking the dump, making one more sale, restoring, and checking that the second sale
+is gone and the program still opens.
 
 ## 4.25 The six basic-data screens
 
-**Server only, all built.** Companies, Categories, Shelves and locations, Doctors, Couriers, Banks and
-wallets — one shared core (`BasicDataCore.cs`) plus a thin view model each, over `/companies`,
-`/categories`, `/storage-locations`, `/doctors`, `/couriers`, `/payment-accounts`.
+**In-process, all built.** Companies, Categories, Shelves and locations, Doctors, Couriers, Banks and
+wallets — one shared core (`BasicDataCore.cs`) plus a thin view model each, over
+`InProcessBasicDataGateway`, which reads and writes the terminal's own tables and asks them for the
+permission at the moment of the write.
 
 All six share one shape: a search field, a grid, a totals strip (count, active count, the figure that
 screen cares about) and an action row — New (F3), Edit (F4), Deactivate (F6), Refresh (F5). A record is
@@ -396,9 +416,11 @@ line.
 
 ## 4.26 Placeholders
 
-Shortages (`inventory.shortages`), Suppliers master (`suppliers.master`) and About (`help.about`) open
-`PlaceholderView`, an empty screen. `docs/defects.md` lists this as defect 12: "either real screens or
-greyed out with a 'not built yet' hint".
+Only one screen is a placeholder: About (`help.about`), which opens `PlaceholderView`, an empty screen.
+The other two entries that used to be placeholders are real: **Shortages** opens the orders screen on
+its reorder tab (`OrdersViewModel { OpenOnReorder = true }`), and **Suppliers** is a real screen over
+the terminal's tables (`SuppliersView` + `SuppliersViewModel` → `SupplierPaymentsGateway`).
+`docs/defects.md` still lists this as defect 12; in the code it is closed except for About.
 
 ## 4.27 The dialogs
 
@@ -417,17 +439,55 @@ greyed out with a 'not built yet' hint".
 | `LoginWindow`, `ChangePasswordWindow` | start-up | sign in, change the first password |
 | `FirstRunWindow` | the portable build's first start | provisioning progress |
 
-## 4.28 So how many of the screens are done?
+## 4.28 Purchase invoices (`purchases.invoices`)
+
+**In-process, built.** `PurchaseInvoicesView` + `PurchaseInvoicesViewModel` → `PurchaseInvoiceGateway` →
+`EfPurchaseInvoiceRepository`.
+
+The invoices the pharmacy has been given, as a list searchable by number or supplier. Opening one shows
+its lines and totals and lets the accountant correct the cash paid, the company's discount and the real
+purchase price; the sheet names who entered it and who last edited it. Saving needs `purchases.edit`.
+
+What it writes: `supplier_invoices` and its line rows; it reads `payment_allocations` to show what a
+supplier has already been paid against the invoice.
+
+## 4.29 Consumption rates (`inventory.consumption`)
+
+**In-process, built.** `ConsumptionRatesView` + `ConsumptionRatesViewModel` → `CatalogueGateway` →
+`EfCatalogueRepository`.
+
+Every item with units sold in 30 and 90 days, consumption per day and the last sale date, sorted by
+consumption. It is the same read the shortage list's suggestions use, on a screen of its own.
+
+## 4.30 Audit log (`system.audit`)
+
+**In-process, built.** `AuditLogView` + `AuditLogViewModel` → `AuditLogGateway` → the terminal's
+`audit_logs` table, which the application role may insert into and read but never update or delete.
+
+Search the trail by action, table and date range: who did what, to which row, with the old and new
+values, and whether it succeeded or was refused. Read-only, and it needs `audit.view`.
+
+## 4.31 Day close (`reports.dayclose`)
+
+**In-process, built.** `DayCloseView` + `DayCloseViewModel` → `EfDayCloseRepository.GetAsync`.
+
+One business day on one sheet: receipts and sales total, the takings split by tender (cash, InstaPay,
+wallet, credit), refunds, expenses, cash in and cash out, the opening float, the drawer the shift
+expected, the drawer that was counted, and how many shifts opened and closed. The drawer's movements
+are listed one by one underneath, because a pharmacist checks them that way. **Print** opens the
+printer dialog; the screenshot harness writes the same sheet to a file instead.
+
+## 4.32 So how many of the screens are done?
 
 The design document numbers fifteen screens; `docs/screens.md` counts eighteen plus six basic-data
-screens; the code has thirty menu entries. The honest tally:
+screens; the code has thirty-six registrations, thirty-three of them in the menu. The honest tally:
 
 | Status | Count | Which |
 | --- | --- | --- |
-| Built and works with no server | 9 | Point of sale, Return, Shift, Goods receiving, Orders and suppliers, Import items, Stock count, Expiry, Cash movements |
-| Built, but its writes need the API | 1 | Products and batches (the grid and batches are local; create/edit/quarantine are not) |
-| Built, needs the API | 17 | Returns list, Supplier payments, Customers, Receivables, Delivery, Prescriptions, Expenses, Dashboard, Reports, Settings, Backup, the six basic-data screens |
-| Placeholder | 3 | Shortages, Suppliers master, About |
+| Built and works with no server | 33 | every screen except Settings, the patient card's dispense refill and About |
+| Built, with one write that still goes to the API | 2 | Settings (the setting value), Patient card (**Dispense refill**) |
+| Placeholder | 1 | About |
 | Not built at all | — | user management, a separate product-search window (search is F2 inside the till), a quick-PIN lock screen, delivery status inside the customer card |
 
-Read that as: **the counter side of the pharmacy works offline; the management side does not.**
+The till, the stock room, the buying desk and the office all work on an installed machine now. The
+things that do not: saving a setting value, and dispensing a refill from the patient card.
