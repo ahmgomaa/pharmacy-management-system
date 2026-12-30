@@ -731,6 +731,11 @@ public static class ScreenshotHarness
 
         // Pay for the sale that is on screen, and keep the frame that comes back: with no server the
         // receipt number and the new balance are the proof that the till wrote to the database itself.
+        // The receipt this sale would print, written where the proof can read it: a capture has nobody to
+        // answer a print dialog, so the same sheet the till sends to the printer goes into a file instead.
+        Pharmacy.Desktop.Printing.ReceiptScreenOutput.Interactive = false;
+        Pharmacy.Desktop.Printing.ReceiptScreenOutput.CaptureDirectory = directory;
+
         await RenderAsync(saleWindow, 1280, 760, Path.Combine(directory, "04b-sale-posted-en.png"), async () =>
         {
             if (CaptureTrades &&
@@ -738,6 +743,15 @@ public static class ScreenshotHarness
             {
                 sale.Tendered = 2000m;
                 await ConfirmAndPayAsync(sale);
+
+                // Printing is the claim, so the frame makes it and fails by name when it cannot: a receipt
+                // button that does nothing photographs exactly like one that works.
+                if (!await sale.PrintLastReceiptAsync())
+                {
+                    throw new InvalidOperationException(
+                        "The till would not print the receipt it had just written: "
+                        + (sale.StatusMessage ?? "no reason given"));
+                }
             }
         });
 

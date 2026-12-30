@@ -459,4 +459,65 @@ public sealed class SaleTenderTests
         viewModel.IsSplitTender = true;
         Assert.Throws<ArgumentException>(() => viewModel.SplitTenders[0].Method = "CREDIT");
     }
+
+    /// <summary>
+    /// The receipt of a split sale names both tenders. It used to be built from the tender box, so a sale paid
+    /// half cash and half wallet printed one payment of the whole amount - a receipt that disagreed with the
+    /// invoice it was attached to.
+    /// </summary>
+    [Fact]
+    public async Task A_split_sale_receipt_names_both_tenders()
+    {
+        var loc = new Loc();
+        loc.SetLanguage(false);
+        var session = new SessionContext { UserId = Guid.NewGuid(), BranchId = Guid.NewGuid() };
+        var writer = new RecordingWriteRepository();
+        var gateway = new SaleGateway(() => new StubSaleRepository(), session, () => writer);
+        var viewModel = new SaleViewModel(new DemoApiClient(), loc, "tester", gateway);
+
+        await viewModel.EnsureShiftAsync();
+        viewModel.SearchText = "Cataflam";
+        await viewModel.SearchAsync();
+        Assert.True(await viewModel.AddProductAsync(viewModel.Results[0]));
+
+        var total = viewModel.Total;
+        viewModel.IsSplitTender = true;
+        viewModel.SplitTenders[0].Method = "CASH";
+        viewModel.SplitTenders[0].AmountText = "10";
+        viewModel.AddSplitTender("WALLET");
+        viewModel.Confirm();
+        Assert.True(await viewModel.PayAsync());
+
+        Assert.False(string.IsNullOrWhiteSpace(viewModel.LastReceipt));
+        var receipt = viewModel.LastReceipt!;
+        Assert.Contains("Cash", receipt);
+        Assert.Contains("Wallet", receipt);
+        Assert.Contains("10.00", receipt);
+        Assert.Contains((total - 10m).ToString("0.00"), receipt);
+    }
+
+    /// <summary>
+    /// A till with nowhere to print says so. Returning "printed" with no printer behind it is the kind of
+    /// green that hides a broken receipt printer for a week.
+    /// </summary>
+    [Fact]
+    public async Task Printing_with_no_output_attached_is_refused_and_says_so()
+    {
+        var loc = new Loc();
+        loc.SetLanguage(false);
+        var session = new SessionContext { UserId = Guid.NewGuid(), BranchId = Guid.NewGuid() };
+        var writer = new RecordingWriteRepository();
+        var gateway = new SaleGateway(() => new StubSaleRepository(), session, () => writer);
+        var viewModel = new SaleViewModel(new DemoApiClient(), loc, "tester", gateway);
+
+        await viewModel.EnsureShiftAsync();
+        viewModel.SearchText = "Cataflam";
+        await viewModel.SearchAsync();
+        Assert.True(await viewModel.AddProductAsync(viewModel.Results[0]));
+        viewModel.Confirm();
+        Assert.True(await viewModel.PayAsync());
+
+        Assert.False(await viewModel.PrintLastReceiptAsync());
+        Assert.Equal(loc["sale.printNoPrinter"], viewModel.StatusMessage);
+    }
 }

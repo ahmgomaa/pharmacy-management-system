@@ -8,7 +8,7 @@ namespace Pharmacy.Infrastructure.Persistence;
 /// The till's reads, straight from the tables. Stock is the sum of the branch's stock balances, so the
 /// figure on the screen is the figure the sale will take, with no cached counter in between.
 /// </summary>
-public sealed class EfSaleRepository(PmsDbContext db) : ISaleRepository
+public sealed class EfSaleRepository(PmsDbContext db) : ISaleRepository, ISaleReceiptReader
 {
     public string Target
     {
@@ -114,6 +114,61 @@ public sealed class EfSaleRepository(PmsDbContext db) : ISaleRepository
             LIMIT {Math.Clamp(limit, 1, 200)}
             """).ToListAsync(cancellationToken);
     }
+
+    public async Task<SaleReceipt?> GetReceiptAsync(Guid branchId, string invoiceNumber,
+        CancellationToken cancellationToken = default)
+    {
+        var invoice = (invoiceNumber ?? string.Empty).Trim();
+        if (invoice.Length == 0)
+        {
+            return null;
+        }
+
+        var header = await db.Database.SqlQuery<ReceiptHeader>($"""
+            SELECT s.invoice_number AS "InvoiceNumber", s.sale_date AS "SaleDate",
+                   c.full_name AS "CustomerName", s.subtotal AS "Subtotal",
+                   s.discount_amount AS "DiscountAmount", s.tax_amount AS "TaxAmount",
+                   s.rounding_amount AS "RoundingAmount", s.total_amount AS "TotalAmount"
+            FROM sales s
+            LEFT JOIN customers c ON c.id = s.customer_id
+            WHERE s.branch_id = {branchId} AND s.invoice_number = {invoice}
+            ORDER BY s.sale_date DESC
+            LIMIT 1
+            """).FirstOrDefaultAsync(cancellationToken);
+
+        if (header is null)
+        {
+            return null;
+        }
+
+        // The line carries the unit it was sold in when that was not the base unit, so a reprint reads the
+        // same quantities the customer saw rather than the base units behind them.
+        var lines = await db.Database.SqlQuery<SaleReceiptLine>($"""
+            SELECT m.name_ar AS "NameAr", m.name_en AS "NameEn",
+                   coalesce(si.display_quantity, si.quantity)::numeric AS "Quantity",
+                   si.unit_price AS "UnitPrice", si.line_total AS "LineTotal"
+            FROM sale_items si
+            JOIN medicines m ON m.id = si.medicine_id
+            JOIN sales s ON s.id = si.sale_id
+            WHERE s.branch_id = {branchId} AND s.invoice_number = {invoice}
+            ORDER BY si.id
+            """).ToListAsync(cancellationToken);
+
+        var payments = await db.Database.SqlQuery<SaleReceiptPayment>($"""
+            SELECT sp.payment_method AS "Method", sp.amount AS "Amount",
+                   sp.tendered_amount AS "TenderedAmount", sp.change_amount AS "ChangeAmount"
+            FROM sale_payments sp
+            JOIN sales s ON s.id = sp.sale_id
+            WHERE s.branch_id = {branchId} AND s.invoice_number = {invoice}
+            ORDER BY sp.id
+            """).ToListAsync(cancellationToken);
+
+        return new SaleReceipt(header.InvoiceNumber, header.SaleDate, header.CustomerName, header.Subtotal,
+            header.DiscountAmount, header.TaxAmount, header.RoundingAmount, header.TotalAmount, lines, payments);
+    }
+
+    private sealed record ReceiptHeader(string InvoiceNumber, DateTimeOffset SaleDate, string? CustomerName,
+        decimal Subtotal, decimal DiscountAmount, decimal TaxAmount, decimal RoundingAmount, decimal TotalAmount);
 
     public async Task<IReadOnlyList<SaleCatalogueItem>> SearchAsync(string? term, Guid branchId, int limit = 20,
         CancellationToken cancellationToken = default)

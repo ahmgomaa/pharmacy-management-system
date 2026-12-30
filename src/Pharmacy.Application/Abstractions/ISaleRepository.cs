@@ -61,3 +61,30 @@ public sealed record SaleBatch(Guid Id, Guid ProductId, string BatchNumber, Date
 
 public sealed record SaleSummary(Guid Id, string InvoiceNumber, DateTimeOffset SaleDate, decimal TotalAmount,
     string Status);
+
+/// <summary>
+/// A terminal that can hand back a written sale as its receipt. It is separate from <see cref="ISaleRepository"/>
+/// because it is what a reprint needs and a till's ordinary reads do not: a repository that cannot answer it is
+/// a terminal that cannot reprint, and it says so rather than returning an empty receipt.
+/// </summary>
+public interface ISaleReceiptReader
+{
+    /// <summary>
+    /// One sale as its receipt: the header, its lines and the tenders it was paid with. A reprint has to come
+    /// from what was written, not from text kept on a screen, because the screen is long gone by then and a
+    /// receipt that no longer matches the sale is worse than no receipt.
+    /// </summary>
+    Task<SaleReceipt?> GetReceiptAsync(Guid branchId, string invoiceNumber,
+        CancellationToken cancellationToken = default);
+}
+
+/// <summary>A sale as it is printed: the header, the lines and the tenders that paid for it.</summary>
+public sealed record SaleReceipt(string InvoiceNumber, DateTimeOffset SaleDate, string? CustomerName,
+    decimal Subtotal, decimal DiscountAmount, decimal TaxAmount, decimal RoundingAmount, decimal TotalAmount,
+    IReadOnlyList<SaleReceiptLine> Lines, IReadOnlyList<SaleReceiptPayment> Payments);
+
+public sealed record SaleReceiptLine(string NameAr, string NameEn, decimal Quantity, decimal UnitPrice,
+    decimal LineTotal);
+
+public sealed record SaleReceiptPayment(string Method, decimal Amount, decimal? TenderedAmount,
+    decimal? ChangeAmount);

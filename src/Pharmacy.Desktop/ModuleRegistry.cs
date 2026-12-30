@@ -145,7 +145,8 @@ public static class ModuleRegistry
                 AppHost.Sessions.Current?.FullName ?? string.Empty,
                 new Pharmacy.Desktop.Core.Data.SaleGateway(() => new Pharmacy.Infrastructure.Persistence.EfSaleRepository(AppHost.Database.CreateContext()),
                     AppHost.Session,
-                    () => new Pharmacy.Infrastructure.Persistence.EfSaleWriteRepository(AppHost.Database.CreateContext())));
+                    () => new Pharmacy.Infrastructure.Persistence.EfSaleWriteRepository(AppHost.Database.CreateContext())),
+                new Pharmacy.Desktop.Printing.ReceiptScreenOutput());
             var catalogue = CatalogueGateway();
             till.AttachCatalogue(catalogue);
             till.AttachCustomerPicker(new Pharmacy.Desktop.Core.Modules.Sales.CustomerPickerViewModel(apiClient, loc,

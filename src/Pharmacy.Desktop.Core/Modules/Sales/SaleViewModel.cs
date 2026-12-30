@@ -16,6 +16,9 @@ public sealed class SaleViewModel : ObservableObject
     private string? _pickedCustomerName;
     private readonly SaleGateway _gateway;
     private readonly Loc _loc;
+    // Where a receipt goes: the printer, or a file in a capture. Null on a till built without one, and then
+    // printing says so instead of pretending it printed.
+    private readonly IReceiptOutput? _receiptOutput;
     private string _searchText = string.Empty;
     private string _customerName = string.Empty;
     private decimal? _creditAvailable;
@@ -43,9 +46,11 @@ public sealed class SaleViewModel : ObservableObject
     private string _prescriptionQuery = string.Empty;
     private PrescriptionDto? _prescription;
 
-    public SaleViewModel(IApiClient apiClient, Loc loc, string userName = "", SaleGateway? gateway = null)
+    public SaleViewModel(IApiClient apiClient, Loc loc, string userName = "", SaleGateway? gateway = null,
+        IReceiptOutput? receiptOutput = null)
     {
         _apiClient = apiClient;
+        _receiptOutput = receiptOutput;
         _gateway = gateway ?? new SaleGateway(null, new SessionContext());
         _loc = loc;
         ReceiverLabel = string.IsNullOrWhiteSpace(userName) ? "-" : userName;
@@ -66,6 +71,7 @@ public sealed class SaleViewModel : ObservableObject
         ResumeCommand = new RelayCommand(Resume, () => _held is not null);
         ClearCommand = new RelayCommand(ClearCart, () => Cart.Count > 0);
         FindPrescriptionCommand = new AsyncRelayCommand(FindPrescriptionAsync);
+        PrintReceiptCommand = new AsyncRelayCommand(PrintLastReceiptAsync, () => HasReceipt);
         AddSplitTenderCommand = new RelayCommand(() => AddSplitTender());
         RemoveSplitTenderCommand = new RelayCommand<SplitTenderRow>(RemoveSplitTender);
 
@@ -103,6 +109,9 @@ public sealed class SaleViewModel : ObservableObject
     public AsyncRelayCommand FindPrescriptionCommand { get; }
 
     /// <summary>Adds a tender row to a sale paid in more than one form, and drops one.</summary>
+    /// <summary>Prints the receipt of the sale just written, and of any sale by its invoice number.</summary>
+    public AsyncRelayCommand PrintReceiptCommand { get; }
+
     public RelayCommand AddSplitTenderCommand { get; }
     public RelayCommand<SplitTenderRow> RemoveSplitTenderCommand { get; }
 
@@ -517,6 +526,7 @@ public sealed class SaleViewModel : ObservableObject
             if (SetProperty(ref _lastReceipt, value))
             {
                 OnPropertyChanged(nameof(HasReceipt));
+                PrintReceiptCommand?.RaiseCanExecuteChanged();
             }
         }
     }
@@ -1213,7 +1223,7 @@ public sealed class SaleViewModel : ObservableObject
             _attemptId = null;
             _lastInvoiceNumber = result.Value.InvoiceNumber;
             OnPropertyChanged(nameof(InvoiceNo));
-            LastReceipt = BuildReceipt(result.Value, snapshot);
+            LastReceipt = BuildReceipt(result.Value, snapshot, payments);
             StatusMessage = _loc["sale.saved"] + " " + result.Value.InvoiceNumber;
             StatusTone = StatusToneOf.Saved;
             ClearCart();
@@ -1261,35 +1271,91 @@ public sealed class SaleViewModel : ObservableObject
         SyncRows();
     }
 
-    public string BuildReceipt(SaleResultDto sale, IReadOnlyList<SaleLineItem> lines)
+    /// <summary>
+    /// Sends the receipt of the sale just written to the printer. The text was built from the sale and its
+    /// tenders when it was written, so what prints is what was posted, not what the screen holds now.
+    /// </summary>
+    public async Task<bool> PrintLastReceiptAsync()
     {
-        var builder = new StringBuilder();
-        var header = _loc["receipt.header"];
-        var invoice = _loc["receipt.invoice"];
-        var date = _loc["receipt.date"];
-        var customer = _loc["receipt.customer"];
-        var total = _loc["receipt.total"];
-        var paid = _loc["receipt.paid"];
-        var change = _loc["receipt.change"];
-        var rule = new string('-', 34);
-
-        builder.AppendLine(header);
-        builder.AppendLine(invoice + ": " + sale.InvoiceNumber);
-        builder.AppendLine(date + ": " + sale.SaleDate.ToLocalTime().ToString("yyyy-MM-dd HH:mm"));
-        builder.AppendLine(customer + ": " + CustomerLabel);
-        builder.AppendLine(rule);
-
-        foreach (var line in lines)
+        if (string.IsNullOrWhiteSpace(LastReceipt))
         {
-            builder.AppendLine(line.NameAr);
-            builder.AppendLine("  " + line.Units.ToString("0.###") + " x " + line.UnitPrice.ToString("0.00") + " = " + line.LineTotal.ToString("0.00"));
+            StatusMessage = _loc["sale.printNothing"];
+            return false;
         }
 
-        builder.AppendLine(rule);
-        builder.AppendLine(total + ": " + sale.TotalAmount.ToString("0.00") + " EGP");
-        builder.AppendLine(paid + ": " + Tendered.ToString("0.00") + " EGP");
-        builder.AppendLine(change + ": " + Change.ToString("0.00") + " EGP");
-        return builder.ToString();
+        return await PrintAsync(_lastInvoiceNumber ?? _loc["sale.printJob"], LastReceipt!);
+    }
+
+    /// <summary>
+    /// Reprints a written sale by its invoice number. The sheet comes back from the terminal's own tables, so
+    /// an old invoice prints its own lines and its own tenders - including the two tenders of a split sale -
+    /// rather than whatever is on the till now.
+    /// </summary>
+    public async Task<bool> ReprintAsync(string invoiceNumber)
+    {
+        if (string.IsNullOrWhiteSpace(invoiceNumber))
+        {
+            StatusMessage = _loc["sale.reprintNeedsNumber"];
+            return false;
+        }
+
+        var result = await _gateway.GetReceiptAsync(invoiceNumber.Trim(), CancellationToken.None);
+        if (!result.IsSuccess || result.Value is null)
+        {
+            StatusMessage = DescribeError(result.Error);
+            StatusTone = StatusToneOf.Refused;
+            return false;
+        }
+
+        var printed = await PrintAsync(result.Value.InvoiceNumber, ReceiptText.Build(result.Value, _loc));
+        if (printed)
+        {
+            StatusMessage = _loc["sale.reprinted"] + " " + result.Value.InvoiceNumber;
+            StatusTone = StatusToneOf.Saved;
+        }
+
+        return printed;
+    }
+
+    private async Task<bool> PrintAsync(string jobName, string text)
+    {
+        if (_receiptOutput is null)
+        {
+            StatusMessage = _loc["sale.printNoPrinter"];
+            StatusTone = StatusToneOf.Refused;
+            return false;
+        }
+
+        var printed = await _receiptOutput.PrintAsync(jobName, text, CancellationToken.None);
+        StatusMessage = printed ? _loc["sale.printed"] : _loc["sale.printCancelled"];
+        StatusTone = printed ? StatusToneOf.Saved : StatusToneOf.Info;
+        return printed;
+    }
+
+    public string BuildReceipt(SaleResultDto sale, IReadOnlyList<SaleLineItem> lines,
+        IReadOnlyList<SalePaymentInput> payments)
+    {
+        // The tenders come from the list that was sent to the write, so a split sale prints both of them and a
+        // cash sale prints the notes handed over and the change. The old builder printed the tender box's
+        // numbers, which after a split sale described money nobody had taken.
+        var receipt = new SaleReceipt(
+            sale.InvoiceNumber,
+            sale.SaleDate,
+            string.IsNullOrWhiteSpace(CustomerName) ? null : CustomerName,
+            Math.Round(lines.Sum(line => line.LineTotal), 2, MidpointRounding.AwayFromZero),
+            Discount,
+            0m,
+            0m,
+            sale.TotalAmount,
+            lines.Select(line => new SaleReceiptLine(line.NameAr, line.NameEn, line.Units, line.UnitPrice,
+                line.LineTotal)).ToList(),
+            payments.Select(payment => new SaleReceiptPayment(payment.Method, payment.Amount,
+                string.Equals(payment.Method, "CASH", StringComparison.OrdinalIgnoreCase) && payments.Count == 1
+                    ? Tendered
+                    : payment.Amount,
+                null)).ToList());
+
+        return ReceiptText.Build(receipt, _loc);
     }
 
     /// <summary>Keeps a fixed block of rows on screen so the next line can be typed straight in.</summary>
