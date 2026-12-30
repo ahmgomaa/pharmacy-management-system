@@ -716,6 +716,11 @@ public static class ScreenshotHarness
                         "The save was refused but the screen said '" + sale.StatusMessage + "' instead of naming the change.");
                 }
 
+                // The extra unit was the point of this frame and it has been refused; the till goes back to the
+                // cart the pharmacist confirmed, so the frame that pays posts the sale the prescription was
+                // written for rather than one unit more than it covers.
+                sale.Cart[0].Units -= 1;
+
                 // The band asks for the OK on a number, so the number in the band has to be the cart's. It read
                 // EGP 0.00 in the first version of this frame, because the labels were never raised again.
                 if (sale.ConfirmTotalLabel != sale.TotalLabel || sale.ConfirmChangeLabel != sale.ChangeLabel)
@@ -4343,7 +4348,12 @@ public static class ScreenshotHarness
                     + (editor.StatusMessage ?? "no reason given"));
 
             // Five more than the sale takes, so the prescription covers the cart rather than being short of it.
-            line.Quantity = units + 5;
+            // The cart is counted in the unit the line is sold in - a box of twenty is twenty units against the
+            // prescription - so the quantity is the base-unit count, not the number of boxes on the screen. A
+            // prescription short of the cart used to be a failed dispense after the sale had posted; now the
+            // dispense is inside the sale, and a prescription short of the cart refuses the sale.
+            var baseUnits = units * (line.SelectedUnit?.Conversion ?? 1m);
+            line.Quantity = baseUnits + 5;
         }
 
         if (!await editor.SaveAsync())

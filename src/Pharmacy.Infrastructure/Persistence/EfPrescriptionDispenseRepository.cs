@@ -14,6 +14,28 @@ public sealed class EfPrescriptionDispenseRepository(PmsDbContext db)
     public async Task<PrescriptionDispenseResult> DispenseAsync(Guid id, Guid saleId, Guid branchId, Guid userId,
         CancellationToken cancellationToken = default)
     {
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        var result = await DispenseWithinAsync(id, saleId, branchId, userId, cancellationToken);
+        if (result.Success)
+        {
+            await transaction.CommitAsync(cancellationToken);
+        }
+        else
+        {
+            await transaction.RollbackAsync(cancellationToken);
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    /// The same dispense with no transaction of its own. Posting a sale already holds one, and there the link,
+    /// the quantities, the register entry and the sale have to commit or vanish together: a controlled medicine
+    /// that left the shelf with no MED-014 entry is a sale the pharmacy cannot account for.
+    /// </summary>
+    public async Task<PrescriptionDispenseResult> DispenseWithinAsync(Guid id, Guid saleId, Guid branchId,
+        Guid userId, CancellationToken cancellationToken = default)
+    {
         if (saleId == Guid.Empty)
         {
             return PrescriptionDispenseResult.Fail("INVALID_REQUEST", "A dispense needs the receipt it was sold on.", 400);
@@ -22,8 +44,6 @@ public sealed class EfPrescriptionDispenseRepository(PmsDbContext db)
         // Everything the dispense decides on is read under a row lock, in the same transaction that writes the
         // link, the quantities, the register and the status. Reading outside the transaction let two tills
         // dispense the same prescription (or the same receipt twice) and over-count both the stock and the register.
-        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
-
         var prescription = await db.Database.SqlQuery<PrescriptionState>($"""
             SELECT p.id AS "Id", p.status AS "Status", p.valid_until AS "ValidUntil",
                    p.patient_name AS "PatientName", p.prescriber_name AS "PrescriberName",
@@ -36,7 +56,6 @@ public sealed class EfPrescriptionDispenseRepository(PmsDbContext db)
 
         if (prescription is null)
         {
-            await transaction.RollbackAsync(cancellationToken);
             return PrescriptionDispenseResult.Fail("NOT_FOUND", "No prescription exists with this identifier for this branch.", 404);
         }
 
@@ -49,7 +68,6 @@ public sealed class EfPrescriptionDispenseRepository(PmsDbContext db)
 
         if (sale is null)
         {
-            await transaction.RollbackAsync(cancellationToken);
             return PrescriptionDispenseResult.Fail("NOT_FOUND", "No sale exists with this identifier for this branch.", 404);
         }
 
@@ -60,14 +78,12 @@ public sealed class EfPrescriptionDispenseRepository(PmsDbContext db)
 
         if (already > 0)
         {
-            await transaction.RollbackAsync(cancellationToken);
             return PrescriptionDispenseResult.Ok(id);
         }
 
         var refusal = CheckState(prescription);
         if (refusal is not null)
         {
-            await transaction.RollbackAsync(cancellationToken);
             return PrescriptionDispenseResult.Fail(refusal.Value.Code, refusal.Value.Detail, 409);
         }
 
@@ -91,7 +107,6 @@ public sealed class EfPrescriptionDispenseRepository(PmsDbContext db)
 
         if (saleLines.Count == 0)
         {
-            await transaction.RollbackAsync(cancellationToken);
             return PrescriptionDispenseResult.Fail("INVALID_REQUEST", "That receipt has no lines to dispense.", 400);
         }
 
@@ -102,14 +117,12 @@ public sealed class EfPrescriptionDispenseRepository(PmsDbContext db)
         var cartRefusal = CheckCart(items, saleLines.Select(line => new CartLine(line.MedicineId, line.Quantity, line.NameEn)).ToList());
         if (cartRefusal is not null)
         {
-            await transaction.RollbackAsync(cancellationToken);
             return PrescriptionDispenseResult.Fail(cartRefusal.Value.Code, cartRefusal.Value.Detail, 409);
         }
 
         var controlledLines = saleLines.Where(line => line.ControlledClass != "NONE").ToList();
         if (controlledLines.Any(line => line.BatchId is null))
         {
-            await transaction.RollbackAsync(cancellationToken);
             return PrescriptionDispenseResult.Fail("INVALID_REQUEST",
                 "A controlled line has no batch recorded against it, so it cannot go in the register.", 409);
         }
@@ -207,8 +220,6 @@ public sealed class EfPrescriptionDispenseRepository(PmsDbContext db)
 
         await AuditSql.WriteAsync(db, branchId, userId, "PRESCRIPTION_DISPENSED", "prescriptions", id,
             new { saleId = sale.Id, controlledEntries = controlledLines.Count, status }, cancellationToken);
-
-        await transaction.CommitAsync(cancellationToken);
 
         return PrescriptionDispenseResult.Ok(id);
     }

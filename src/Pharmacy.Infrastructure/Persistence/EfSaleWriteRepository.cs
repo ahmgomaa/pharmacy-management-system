@@ -482,6 +482,21 @@ public sealed class EfSaleWriteRepository(PmsDbContext db) : ISaleWriteRepositor
                 line.DisplayQuantity, line.UnitPrice, line.LineTotal));
         }
 
+        // The prescription goes with the sale, not after it. The dispense is what writes the MED-014 register
+        // entry for a controlled medicine, so it runs inside this transaction: a dispense that is refused now
+        // takes the sale with it, and a posted invoice cannot exist without the register line for what it sold.
+        if (request.PrescriptionId is { } dispensePrescription)
+        {
+            var dispense = await new EfPrescriptionDispenseRepository(db)
+                .DispenseWithinAsync(dispensePrescription, saleId, request.BranchId, request.UserId, cancellationToken);
+            if (!dispense.Success)
+            {
+                await transaction.RollbackAsync(cancellationToken);
+                return SaleWriteResult.Fail(dispense.ErrorCode ?? "PRESCRIPTION_REFUSED",
+                    dispense.ErrorMessage ?? "The prescription was refused, so the sale was not posted.");
+            }
+        }
+
         foreach (var payment in appliedPayments)
         {
             await db.Database.ExecuteSqlInterpolatedAsync($"""

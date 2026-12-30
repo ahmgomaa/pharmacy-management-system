@@ -192,7 +192,7 @@ public sealed class SaleViewModelTests
     }
 
     [Fact]
-    public async Task An_attached_prescription_is_sent_with_the_sale_and_dispensed_after_it()
+    public async Task An_attached_prescription_goes_with_the_sale_and_is_never_dispensed_after_it()
     {
         var (viewModel, store, client) = Wired();
         viewModel.SearchText = "Augmentin";
@@ -212,7 +212,9 @@ public sealed class SaleViewModelTests
         var paid = await viewModel.PayAsync();
         Assert.True(paid, viewModel.StatusMessage);
         Assert.Equal(attached, Assert.Single(store.Sales).PrescriptionId);
-        Assert.Equal(1, client.DispenseCallCount);
+        // The dispense is written inside the sale now, so a second call after it would be a second answer to
+        // whether the medicine left the shelf. The till makes none.
+        Assert.Equal(0, client.DispenseCallCount);
         Assert.False(viewModel.HasPrescription);
     }
 

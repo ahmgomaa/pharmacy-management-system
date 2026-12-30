@@ -1228,14 +1228,13 @@ public sealed class SaleViewModel : ObservableObject
             StatusTone = StatusToneOf.Saved;
             ClearCart();
 
+            // The dispense was written inside the sale's own transaction, so there is nothing left to dispense
+            // here: an invoice that committed already carries the prescription link and its register entry, and
+            // one whose dispense was refused never posted at all. Dispensing again here would be a second answer
+            // to whether the medicine went out.
             if (_prescription is { } dispensed)
             {
-                var dispense = _prescriptions is null
-                    ? await _apiClient.DispensePrescriptionAsync(dispensed.Id, result.Value.Id, CancellationToken.None)
-                    : await _prescriptions.DispenseAsync(dispensed.Id, result.Value.Id, CancellationToken.None);
-                StatusMessage = dispense.IsSuccess
-                    ? StatusMessage + " · " + _loc["sale.prescriptionAttached"] + " " + dispensed.PrescriptionNumber
-                    : StatusMessage + " · " + _loc["sale.dispenseFailed"] + " " + DescribeError(dispense.Error);
+                StatusMessage = StatusMessage + " · " + _loc["sale.prescriptionAttached"] + " " + dispensed.PrescriptionNumber;
                 StatusTone = StatusToneOf.Info;
                 ClearPrescription();
             }

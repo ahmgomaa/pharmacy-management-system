@@ -105,10 +105,10 @@ were already fixed on main; they are not re-listed as work here.
 
 ## Still open (not claimed as fixed)
 
-- **The sale and the dispense are still two calls.** `POST /sales` checks that the prescription exists,
-  but the MED-014 register entry is written by `/dispense`. Making them one transaction changes the
-  contract the current prescription tests assert (sale 201, then dispense 409 for expired/mismatched),
-  so it was left as a design decision, not silently half-done.
+- ~~**The sale and the dispense are still two calls.**~~ Closed 30 Dec: a sale that carries a
+  prescription dispenses inside its own transaction (`DispenseWithinAsync`), so the link, the dispensed
+  quantities and the MED-014 register entry commit with the invoice or not at all. `/dispense` remains for
+  a receipt that was posted without one, which is what the prescription screen's own flow uses.
 - **The till still sells one batch per line.** A request that needs two batches is not split
   automatically (FEFO across batches).
 - **No printing**: no receipt, reprint or Z report, and no cash-drawer pulse.
