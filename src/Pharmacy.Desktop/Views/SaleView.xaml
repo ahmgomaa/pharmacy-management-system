@@ -167,12 +167,13 @@
                 </StackPanel>
             </Border>
 
-            <!-- Totals strip: one row that lays out to the width it has. Cells give way before a figure does. -->
+            <!-- Totals strip: one row that lays out to the width it has. Cells give way before a figure does.
+                 There is no Round cell: the till applies no cash rounding, so a cell that always read
+                 0.00 promised arithmetic that never happened. Real rounding changes the money a sale posts
+                 and the receipt prints, and that is a decision for the owner, not a label. -->
             <Border Grid.Row="2" Margin="0,0,0,3">
                 <Grid>
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" MinWidth="42" />
-                        <ColumnDefinition Width="Auto" MinWidth="46" />
                         <ColumnDefinition Width="*" MinWidth="42" />
                         <ColumnDefinition Width="Auto" MinWidth="46" />
                         <ColumnDefinition Width="*" MinWidth="42" />
@@ -213,12 +214,10 @@
                             <TextBlock Style="{StaticResource Caption}" Margin="2,0,0,0" VerticalAlignment="Center" Text="EGP" />
                         </StackPanel>
                     </Border>
-                    <Border Grid.Column="10" Style="{StaticResource StripCell}"><TextBlock Style="{StaticResource Caption}" TextTrimming="CharacterEllipsis" Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[sale.rounding]}" /></Border>
-                    <Border Grid.Column="11" Style="{StaticResource StripCell}"><TextBlock Style="{StaticResource StripValue}" Text="{Binding RoundingLabel}" /></Border>
-                    <Border Grid.Column="12" Style="{StaticResource StripCell}"><TextBlock Style="{StaticResource Caption}" TextTrimming="CharacterEllipsis" Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[sale.net]}" /></Border>
-                    <Border Grid.Column="13" Style="{StaticResource StripCell}"><TextBlock Style="{StaticResource NetValue}" Text="{Binding TotalLabel}" /></Border>
-                    <Border Grid.Column="14" Style="{StaticResource StripCell}"><TextBlock Style="{StaticResource Caption}" TextTrimming="CharacterEllipsis" Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[sale.available]}" /></Border>
-                    <Border Grid.Column="15" Style="{StaticResource StripCell}"><TextBlock Style="{StaticResource Caption}" TextTrimming="CharacterEllipsis" Text="{Binding AvailableQuantityLabel}" /></Border>
+                    <Border Grid.Column="10" Style="{StaticResource StripCell}"><TextBlock Style="{StaticResource Caption}" TextTrimming="CharacterEllipsis" Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[sale.net]}" /></Border>
+                    <Border Grid.Column="11" Style="{StaticResource StripCell}"><TextBlock Style="{StaticResource NetValue}" Text="{Binding TotalLabel}" /></Border>
+                    <Border Grid.Column="12" Style="{StaticResource StripCell}"><TextBlock Style="{StaticResource Caption}" TextTrimming="CharacterEllipsis" Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[sale.available]}" /></Border>
+                    <Border Grid.Column="13" Style="{StaticResource StripCell}"><TextBlock Style="{StaticResource Caption}" TextTrimming="CharacterEllipsis" Text="{Binding AvailableQuantityLabel}" /></Border>
                 </Grid>
             </Border>
 

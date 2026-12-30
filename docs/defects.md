@@ -30,6 +30,7 @@ from the harness shows it fixed; until then it is `fixed, unverified` even if th
 | 23 | Conflict markers reached committed files on three branches | build doctor | guard added to CI as its first job; stays open until a marker-carrying branch fails it | `.github/workflows/ci.yml` |
 | 24 | Arabic content rendered as if it were English (left-aligned grid cells and fields) | user, via main | fixed, unverified: flow direction is decided by the content in the theme's TextBlock and TextBox styles, so any Arabic cell or field reads right to left | `Classic.xaml`, `TextFlowDirectionConverter` |
 | 26 | The day close's expected drawer left out expenses and cash refunds, so a drawer counted exactly right read as short by both, against a shift screen that counted them | guide review | fixed, unverified: the figure is the shift's arithmetic, movement for movement, and the capture checks the sheet against its own rows | `EfDayCloseRepository` |
+| 27 | The sale strip's Round cell was a hardcoded 0.00, promising cash rounding the till does not do | guide review | fixed, unverified: the cell is gone; real rounding is a money decision, not a label | `SaleView.xaml` |
 
 ### D25 - Arabic text field in a dialog sits hard against the left edge (unverified)
 

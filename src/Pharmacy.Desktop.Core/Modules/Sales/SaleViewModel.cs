@@ -625,8 +625,6 @@ public sealed class SaleViewModel : ObservableObject
 
     public string TotalUnitsLabel => TotalUnits.ToString();
 
-    public string RoundingLabel => _loc.FormatMoney(0m);
-
     public string ShiftDateLabel => CairoTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
 
     public string ReceiverLabel { get; }
