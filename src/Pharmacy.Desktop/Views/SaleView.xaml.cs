@@ -172,6 +172,26 @@ public partial class SaleView : UserControl
         }
     }
 
+    /// <summary>
+    /// Reprints a written invoice. The number is asked for and the sheet is rebuilt from the terminal's own
+    /// tables, so yesterday's invoice prints yesterday's lines and tenders rather than today's till.
+    /// </summary>
+    private async void OnReprintClick(object sender, RoutedEventArgs e)
+    {
+        if (ViewModel is not { } viewModel)
+        {
+            return;
+        }
+
+        var dialog = new ReprintDialog { Owner = Window.GetWindow(this) };
+        if (dialog.ShowDialog() != true)
+        {
+            return;
+        }
+
+        await viewModel.ReprintAsync(dialog.InvoiceNumber);
+    }
+
     private void OnRailNew(object sender, RoutedEventArgs e)
     {
         ViewModel?.ClearCart();

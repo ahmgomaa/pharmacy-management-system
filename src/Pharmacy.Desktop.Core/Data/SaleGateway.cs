@@ -260,6 +260,33 @@ public sealed class SaleGateway(Func<ISaleRepository>? repositoryFactory, Sessio
         return ApiResult<IReadOnlyList<BatchDto>>.Ok(mapped, 200);
     }
 
+    /// <summary>
+    /// One sale as its receipt, read back from the terminal's own tables. A reprint prints what was written,
+    /// including the tenders a split sale was paid with, rather than whatever is on a screen now.
+    /// </summary>
+    public async Task<ApiResult<SaleReceipt>> GetReceiptAsync(string invoiceNumber,
+        CancellationToken cancellationToken)
+    {
+        if (await OpenAsync(cancellationToken) is not { } repository || session.BranchId is not { } branchId)
+        {
+            return Unreachable<SaleReceipt>();
+        }
+
+        if (repository is not ISaleReceiptReader reader)
+        {
+            // A terminal whose repository cannot hand back a written sale cannot reprint, and saying that is
+            // better than printing an empty sheet.
+            return ApiResult<SaleReceipt>.Fail(new ApiErrorBody("NO_RECEIPT_READ",
+                "This terminal cannot read a written sale back for a reprint.", null), 501);
+        }
+
+        var receipt = await reader.GetReceiptAsync(branchId, invoiceNumber, cancellationToken);
+        return receipt is null
+            ? ApiResult<SaleReceipt>.Fail(new ApiErrorBody("NOT_FOUND",
+                "No sale on this branch carries the invoice number " + invoiceNumber + ".", null), 404)
+            : ApiResult<SaleReceipt>.Ok(receipt, 200);
+    }
+
     private static ShiftDto Map(SaleShift shift) =>
         new(shift.Id, shift.RegisterId, shift.OpeningAmount, shift.Status, shift.OpenedAt);
 
