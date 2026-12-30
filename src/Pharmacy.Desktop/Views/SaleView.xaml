@@ -160,7 +160,11 @@
                                           Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[sale.type.instapay]}" />
                             <ToggleButton Style="{StaticResource SegmentedMiddle}" IsChecked="{Binding IsWallet, Mode=TwoWay}"
                                           Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[sale.type.wallet]}" />
+                            <!-- Credit is somebody's account: with no customer on the sale there is nobody to
+                                 owe it, so the toggle is greyed out until one is picked rather than refusing
+                                 the sale at Pay. -->
                             <ToggleButton Style="{StaticResource SegmentedLast}" IsChecked="{Binding IsCredit, Mode=TwoWay}"
+                                          IsEnabled="{Binding CanPayOnCredit}"
                                           Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[sale.type.credit]}" />
                         </StackPanel>
                     </Grid>

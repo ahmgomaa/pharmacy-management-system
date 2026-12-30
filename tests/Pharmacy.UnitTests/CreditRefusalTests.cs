@@ -78,6 +78,35 @@ public sealed class CreditRefusalTests
         Assert.DoesNotContain("-", viewModel.CreditLabel);
     }
 
+    /// <summary>
+    /// The tender is refused where it is chosen, not at Pay: with no customer picked there is nobody to owe a
+    /// credit sale, so the till will not take the choice at all. Before this, the credit toggle stayed live on a
+    /// walk-in sale and the refusal only arrived when the cashier pressed Pay, with the goods already rung up.
+    /// </summary>
+    [Fact]
+    public async Task Credit_cannot_be_chosen_until_a_customer_is_on_the_sale()
+    {
+        var (viewModel, _, _) = await BuildSaleAsync();
+
+        Assert.False(viewModel.CanPayOnCredit);
+        viewModel.IsCredit = true;
+        Assert.False(viewModel.IsCredit);
+        Assert.True(viewModel.IsCash);
+
+        await viewModel.ApplyCustomerAsync(
+            new CustomerDto(Guid.NewGuid(), "CUS-00011", "Credit Customer", null, null, 500m, true, 1));
+
+        Assert.True(viewModel.CanPayOnCredit);
+        viewModel.IsCredit = true;
+        Assert.True(viewModel.IsCredit);
+
+        // Typing over the picked name takes the customer off the sale, and the credit tender with it.
+        viewModel.CustomerName = "Somebody Else";
+        Assert.False(viewModel.CanPayOnCredit);
+        Assert.False(viewModel.IsCredit);
+        Assert.True(viewModel.IsCash);
+    }
+
     private static async Task<(SaleViewModel ViewModel, RecordingWriteRepository Writer, LedgerCatalogue Catalogue)>
         BuildSaleAsync()
     {

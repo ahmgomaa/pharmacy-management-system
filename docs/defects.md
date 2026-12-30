@@ -15,7 +15,7 @@ from the harness shows it fixed; until then it is `fixed, unverified` even if th
 | 8 | Goods receipts never linked the purchase order, so status never moved | orders agent | fixed, unverified: `purchase_order_id` and the order line are written, status recomputed, over-receipt refused | `GoodsReceiptsController.cs` |
 | 9 | Two receive routes with different fields | main | fixed: `POST /purchase-orders/{id}/receive` retired, goods receipts is the only path | `PurchasingController.cs` |
 | 10 | Quarantined batch could never be released | main | fixed, unverified: `POST /traceability/batches/{id}/release` | `TraceabilityController.cs` |
-| 11 | Credit tender had no customer picker on the till | main | open: needs a customer field and search dialog on the sale screen | `SaleView` |
+| 11 | Credit tender had no customer picker on the till | main | fixed, unverified: the customer box searches the terminal's customers, and the credit toggle is greyed out until one is picked | `SaleView`, `SaleViewModel` |
 | 12 | Placeholder menu entries (shortages, suppliers, finance) open empty screens | counter review | open: either real screens or greyed out with a "not built yet" hint | `ShellViewModel.cs` |
 | 13 | Duplicate buttons on the sale action row | counter review | open: needs the capture to name which pair | `SaleView.xaml` |
 | 14 | Raw enum codes shown on screen (status and method columns) | counter review | open | grids |

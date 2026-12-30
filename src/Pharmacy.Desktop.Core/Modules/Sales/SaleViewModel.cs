@@ -155,6 +155,14 @@ public sealed class SaleViewModel : ObservableObject
                 CreditAvailable = null;
                 IsBlacklisted = false;
                 _pickedCustomerName = null;
+                OnPropertyChanged(nameof(CanPayOnCredit));
+
+                // The credit left the sale with the customer, so the tender goes back to cash rather than
+                // staying on an account nobody is on.
+                if (IsCredit)
+                {
+                    InvoiceType = "cash";
+                }
             }
 
             OnPropertyChanged(nameof(CustomerLabel));
@@ -265,6 +273,7 @@ public sealed class SaleViewModel : ObservableObject
         _pickedCustomerName = customer.FullName;
         CustomerName = customer.FullName;
         CustomerId = customer.Id;
+        OnPropertyChanged(nameof(CanPayOnCredit));
         CreditAvailable = null;
         IsBlacklisted = customer.IsBlacklisted;
 
@@ -609,11 +618,27 @@ public sealed class SaleViewModel : ObservableObject
         }
     }
 
+    /// <summary>
+    /// Whether the till may take this sale on credit. A credit sale is somebody's account, and with no customer
+    /// picked there is nobody to owe it: the tender is refused where it is chosen, so the counter sees the
+    /// refusal at the toggle rather than after the money is due.
+    /// </summary>
+    public bool CanPayOnCredit => CustomerId is not null;
+
     public bool IsCredit
     {
         get => _invoiceType == "credit";
         set
         {
+            if (value && !CanPayOnCredit)
+            {
+                // The toggle asked to turn on and cannot: say so, so the segmented control redraws on cash
+                // instead of holding a tender the till will not take.
+                OnPropertyChanged(nameof(IsCredit));
+                OnPropertyChanged(nameof(IsCash));
+                return;
+            }
+
             if (value)
             {
                 InvoiceType = "credit";
