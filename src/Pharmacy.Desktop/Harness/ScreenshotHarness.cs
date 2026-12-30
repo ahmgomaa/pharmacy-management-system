@@ -612,9 +612,14 @@ public static class ScreenshotHarness
         // The till's two lookups, photographed: the customer search and the prescription search, both read from
         // the terminal's own database. The frame fails by name if either finds nothing, because a conversion no
         // frame exercises is a conversion the next person can undo without noticing.
+        // The cart's count in base units: the line is sold by the box, and a prescription written for one box
+        // would be one unit against the twenty the sale takes off the shelf. A prescription short of the cart
+        // used to be a dispense that failed after the sale had posted; the dispense is inside the sale now, so
+        // a prescription short of the cart refuses the sale, and the frame that pays would fail by name.
         var prescriptionNumber = await EnterPrescriptionThroughTheDialogAsync(
             saleNavigation.CurrentContent is SaleView { DataContext: SaleViewModel till }
-                ? till.Cart.Select(line => (line.ProductId, line.Sku, line.Units)).ToList()
+                ? till.Cart.Select(line => (line.ProductId, line.Sku, line.Units * line.SelectedUnit.Conversion))
+                    .ToList()
                 : [], loc);
 
         await RenderAsync(saleWindow, 1280, 760, Path.Combine(directory, "04f-sale-customer-and-prescription-en.png"), async () =>
@@ -4348,12 +4353,9 @@ public static class ScreenshotHarness
                     + (editor.StatusMessage ?? "no reason given"));
 
             // Five more than the sale takes, so the prescription covers the cart rather than being short of it.
-            // The cart is counted in the unit the line is sold in - a box of twenty is twenty units against the
-            // prescription - so the quantity is the base-unit count, not the number of boxes on the screen. A
-            // prescription short of the cart used to be a failed dispense after the sale had posted; now the
-            // dispense is inside the sale, and a prescription short of the cart refuses the sale.
-            var baseUnits = units * (line.SelectedUnit?.Conversion ?? 1m);
-            line.Quantity = baseUnits + 5;
+            // The count is in base units, which is what the till writes on the sale line and what the dispense
+            // compares: a box of twenty is twenty units against the prescription, not one.
+            line.Quantity = units + 5;
         }
 
         if (!await editor.SaveAsync())
