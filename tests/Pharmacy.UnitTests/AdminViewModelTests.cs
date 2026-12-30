@@ -14,7 +14,10 @@ public sealed class AdminViewModelTests
         loc.SetLanguage(false);
         var api = new DemoApiClient();
         apiClient = api;
-        var gateway = new AdminGateway(() => new DemoAdminStore(api), new SessionContext(),
+        // One store for the screen, the way the real gateway is handed one: a store per call would forget a
+        // register the moment the screen saved it and read the list back.
+        var store = new DemoAdminStore(api);
+        var gateway = new AdminGateway(() => store, new SessionContext(),
             () => throw new InvalidOperationException("the connection test is not what this test is about"));
         return new AdminViewModel(apiClient, loc, "http://localhost:5443", "0.2.0", null,
             new ClientSettingsStore(settingsPath), gateway);
@@ -53,7 +56,7 @@ public sealed class AdminViewModelTests
         viewModel.RegisterName = "Counter 2";
         await viewModel.SaveRegisterAsync();
 
-        var added = Assert.Single(viewModel.Registers.Where(row => row.RegisterCode == "POS-2"));
+        var added = Assert.Single(viewModel.Registers, row => row.RegisterCode == "POS-2");
         Assert.Equal("Counter 2", added.RegisterName);
         Assert.False(string.IsNullOrWhiteSpace(added.Register.DrawerName));
         Assert.Equal(2, viewModel.Registers.Count);
