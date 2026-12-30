@@ -733,11 +733,10 @@ public static class ScreenshotHarness
         // receipt number and the new balance are the proof that the till wrote to the database itself.
         // The receipt this sale would print, written where the proof can read it: a capture has nobody to
         // answer a print dialog, so the same sheet the till sends to the printer goes into a file instead.
-        // Its own folder: the capture's check reads every .txt beside the screens as a failed screen's sidecar,
-        // and the receipt landed there, so a printed receipt was reported as a screen that did not render.
-        var receiptSheets = Path.Combine(directory, "receipts");
+        // The receipt is written beside the screens as a .log: the check reads every .txt there as a failed
+        // screen's sidecar, and the upload already carries *.log, so the sheet travels with the proof.
         Pharmacy.Desktop.Printing.ReceiptScreenOutput.Interactive = false;
-        Pharmacy.Desktop.Printing.ReceiptScreenOutput.CaptureDirectory = receiptSheets;
+        Pharmacy.Desktop.Printing.ReceiptScreenOutput.CaptureDirectory = directory;
 
         await RenderAsync(saleWindow, 1280, 760, Path.Combine(directory, "04b-sale-posted-en.png"), async () =>
         {
