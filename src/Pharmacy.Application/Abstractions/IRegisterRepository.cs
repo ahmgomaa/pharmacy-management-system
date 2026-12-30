@@ -32,10 +32,7 @@ public interface IRegisterRepository
 
 /// <summary>One register as the screen and the API read it: what it is called, its drawer, and whether a shift is open on it.</summary>
 public sealed record RegisterRow(Guid Id, string RegisterCode, string RegisterName, bool IsActive, int RowVersion,
-    string? DrawerName, string? OpenShiftStatus, string? OpenedByName)
-{
-    public bool HasOpenShift => OpenShiftStatus is not null;
-}
+    string? DrawerName, string? OpenShiftStatus, string? OpenedByName);
 
 public sealed record RegisterWriteResult(bool Success, RegisterRow? Register, string? ErrorCode = null,
     string? ErrorMessage = null, int StatusCode = 200)

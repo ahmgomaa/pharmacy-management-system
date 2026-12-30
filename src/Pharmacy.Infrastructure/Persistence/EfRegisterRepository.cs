@@ -118,7 +118,7 @@ public sealed class EfRegisterRepository(PmsDbContext db) : IRegisterRepository
 
         // Turning a register off while a shift is open on it would leave a drawer with money in it and
         // nobody able to close it from the register list. The shift is closed first, then the register.
-        if (!isActive && existing.HasOpenShift)
+        if (!isActive && existing.OpenShiftStatus is not null)
         {
             return RegisterWriteResult.Fail("REGISTER_IN_SHIFT",
                 "This register has an open shift. Close the shift before turning the register off.", 409);
