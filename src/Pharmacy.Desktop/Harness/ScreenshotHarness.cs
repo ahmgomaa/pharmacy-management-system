@@ -647,6 +647,38 @@ public static class ScreenshotHarness
             }
         }, keepOpen: true);
 
+        // A sale paid in two forms, photographed: the split sheet with a row per tender and the line that says
+        // what is still uncovered. It fails by name if the sheet comes up empty or does not cover the total,
+        // because a panel that only ever appears empty is the same as one that is not there.
+        await RenderAsync(saleWindow, 1280, 760, Path.Combine(directory, "04g-sale-split-tender-en.png"), async () =>
+        {
+            if (saleNavigation.CurrentContent is SaleView { DataContext: SaleViewModel sale })
+            {
+                sale.IsSplitTender = true;
+                if (sale.SplitTenders.Count == 0)
+                {
+                    throw new InvalidOperationException(
+                        "The split panel came up with no tender rows, so the frame proves nothing.");
+                }
+
+                // Part cash, the rest on wallet. The row the toggle added carries the whole total, so half of
+                // it moves to cash and the wallet row takes the remainder.
+                var total = sale.Total;
+                var cash = Math.Round(total / 2m, 2, MidpointRounding.AwayFromZero);
+                sale.SplitTenders[0].Method = "CASH";
+                sale.SplitTenders[0].AmountText = cash.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+                sale.AddSplitTender("WALLET");
+                if (sale.SplitDifference != 0m)
+                {
+                    throw new InvalidOperationException(
+                        "The split sheet leaves " + sale.SplitDifference.ToString("0.00")
+                        + " uncovered on the sale frame, so it is not a sale anyone could pay.");
+                }
+
+                AssertRowFloor("04g-sale-split-tender-en.png", "sales.pos", sale.Cart.Count);
+            }
+        }, keepOpen: true);
+
         // The OK covers the cart that was on the screen when it was pressed. This frame presses OK, scans one
         // more of the same item so the total moves, and presses save: nothing is written, and the band comes
         // back with the new total instead of the till posting a number nobody agreed to.
@@ -654,6 +686,10 @@ public static class ScreenshotHarness
         {
             if (saleNavigation.CurrentContent is SaleView { DataContext: SaleViewModel sale } && sale.Cart.Count > 0)
             {
+                // The split sheet was the previous frame's picture; the till goes back to one tender here so the
+                // frames after it photograph the ordinary cash sale.
+                sale.IsSplitTender = false;
+                sale.SplitTenders.Clear();
                 sale.Tendered = 2000m;
                 if (!sale.Confirm())
                 {

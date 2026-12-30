@@ -354,4 +354,109 @@ public sealed class SaleTenderTests
             new(Guid.NewGuid(), Guid.Empty, "B1", new DateOnly(2030, 1, 1), 10m, 50m, "ACTIVE")
         ];
     }
+
+    /// <summary>
+    /// A customer paying part cash and part wallet is one sale with two tenders, not two sales behind the
+    /// counter. Both rows reach the write, in the order they were entered, and they add up to the total. The
+    /// till used to send one payment built from the tender box, whatever the customer actually handed over.
+    /// </summary>
+    [Fact]
+    public async Task A_split_sale_posts_each_tender_it_was_paid_in()
+    {
+        var loc = new Loc();
+        loc.SetLanguage(false);
+        var session = new SessionContext { UserId = Guid.NewGuid(), BranchId = Guid.NewGuid() };
+        var writer = new RecordingWriteRepository();
+        var gateway = new SaleGateway(() => new StubSaleRepository(), session, () => writer);
+        var viewModel = new SaleViewModel(new DemoApiClient(), loc, "tester", gateway);
+
+        await viewModel.EnsureShiftAsync();
+        viewModel.SearchText = "Cataflam";
+        await viewModel.SearchAsync();
+        Assert.True(await viewModel.AddProductAsync(viewModel.Results[0]));
+
+        var total = viewModel.Total;
+        Assert.True(total > 10m, $"the fixture needs a total above the first tender, it is {total}");
+
+        viewModel.IsSplitTender = true;
+
+        // Turning it on gives one row already carrying what is due, so the sheet starts complete.
+        Assert.Single(viewModel.SplitTenders);
+        Assert.Equal(total, viewModel.SplitTenders[0].Amount);
+
+        viewModel.SplitTenders[0].Method = "CASH";
+        viewModel.SplitTenders[0].AmountText = "10";
+        viewModel.AddSplitTender("WALLET");
+        Assert.Equal(0m, viewModel.SplitDifference);
+
+        viewModel.Confirm();
+        Assert.True(await viewModel.PayAsync());
+
+        Assert.NotNull(writer.Request);
+        Assert.Equal(2, writer.Request!.Payments.Count);
+        Assert.Equal("CASH", writer.Request.Payments[0].Method);
+        Assert.Equal(10m, writer.Request.Payments[0].Amount);
+        Assert.Equal("WALLET", writer.Request.Payments[1].Method);
+        Assert.Equal(total - 10m, writer.Request.Payments[1].Amount);
+    }
+
+    /// <summary>
+    /// A split sheet that does not cover the total is refused before anything is written, and the line says
+    /// how much the tenders come to against the total. A till that posts a sale the drawer did not pay for is
+    /// the same defect as a short single tender, in a harder place to see.
+    /// </summary>
+    [Fact]
+    public async Task A_split_sale_short_of_the_total_writes_nothing()
+    {
+        var loc = new Loc();
+        loc.SetLanguage(false);
+        var session = new SessionContext { UserId = Guid.NewGuid(), BranchId = Guid.NewGuid() };
+        var writer = new RecordingWriteRepository();
+        var gateway = new SaleGateway(() => new StubSaleRepository(), session, () => writer);
+        var viewModel = new SaleViewModel(new DemoApiClient(), loc, "tester", gateway);
+
+        await viewModel.EnsureShiftAsync();
+        viewModel.SearchText = "Cataflam";
+        await viewModel.SearchAsync();
+        Assert.True(await viewModel.AddProductAsync(viewModel.Results[0]));
+
+        var total = viewModel.Total;
+        Assert.True(total > 10m, $"the fixture needs a total above the tender, it is {total}");
+
+        viewModel.IsSplitTender = true;
+        viewModel.SplitTenders[0].AmountText = "5";
+        Assert.Equal(total - 5m, viewModel.SplitDifference);
+
+        viewModel.Confirm();
+        var paid = await viewModel.PayAsync();
+
+        Assert.False(paid);
+        Assert.Null(writer.Request);
+        Assert.Contains("do not cover", viewModel.StatusMessage);
+        Assert.Contains("5.00", viewModel.StatusMessage);
+    }
+
+    /// <summary>
+    /// Credit is the whole remainder of a sale, so it is not a tender a split sheet can carry: a row of credit
+    /// beside a row of cash would say the customer owes part of an invoice and has paid the rest, which the
+    /// ledger has no way to record. It is refused with its own sentence, before the write.
+    /// </summary>
+    [Fact]
+    public async Task A_split_sheet_carrying_credit_is_refused()
+    {
+        var loc = new Loc();
+        loc.SetLanguage(false);
+        var session = new SessionContext { UserId = Guid.NewGuid(), BranchId = Guid.NewGuid() };
+        var writer = new RecordingWriteRepository();
+        var gateway = new SaleGateway(() => new StubSaleRepository(), session, () => writer);
+        var viewModel = new SaleViewModel(new DemoApiClient(), loc, "tester", gateway);
+
+        await viewModel.EnsureShiftAsync();
+        viewModel.SearchText = "Cataflam";
+        await viewModel.SearchAsync();
+        Assert.True(await viewModel.AddProductAsync(viewModel.Results[0]));
+
+        viewModel.IsSplitTender = true;
+        Assert.Throws<ArgumentException>(() => viewModel.SplitTenders[0].Method = "CREDIT");
+    }
 }
