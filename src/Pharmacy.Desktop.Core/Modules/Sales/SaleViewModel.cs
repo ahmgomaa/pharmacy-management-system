@@ -35,6 +35,7 @@ public sealed class SaleViewModel : ObservableObject
     /// <summary>True while a payment is being posted: the code-behind calls PayAsync directly, past the command's guard.</summary>
     private bool _paying;
     private decimal _tendered;
+    private bool _isSplitTender;
     private string _paymentMethod = "CASH";
     private ShiftDto? _shift;
     private string? _lastReceipt;
@@ -65,6 +66,8 @@ public sealed class SaleViewModel : ObservableObject
         ResumeCommand = new RelayCommand(Resume, () => _held is not null);
         ClearCommand = new RelayCommand(ClearCart, () => Cart.Count > 0);
         FindPrescriptionCommand = new AsyncRelayCommand(FindPrescriptionAsync);
+        AddSplitTenderCommand = new RelayCommand(() => AddSplitTender());
+        RemoveSplitTenderCommand = new RelayCommand<SplitTenderRow>(RemoveSplitTender);
 
         Cart.CollectionChanged += (_, _) =>
         {
@@ -98,6 +101,10 @@ public sealed class SaleViewModel : ObservableObject
     public RelayCommand ClearCommand { get; }
 
     public AsyncRelayCommand FindPrescriptionCommand { get; }
+
+    /// <summary>Adds a tender row to a sale paid in more than one form, and drops one.</summary>
+    public RelayCommand AddSplitTenderCommand { get; }
+    public RelayCommand<SplitTenderRow> RemoveSplitTenderCommand { get; }
 
     /// <summary>The prescription attached to this invoice, if any. Sent with the sale and dispensed after it.</summary>
     public Guid? PrescriptionId => _prescription?.Id;
@@ -389,6 +396,69 @@ public sealed class SaleViewModel : ObservableObject
                 OnPropertyChanged(nameof(ConfirmChangeLabel));
             }
         }
+    }
+
+    /// <summary>
+    /// The tenders of a sale the customer pays in more than one form. Empty, and unused, unless the cashier
+    /// turns split payment on; the single tender path is unchanged for the ordinary cash sale.
+    /// </summary>
+    public ObservableCollection<SplitTenderRow> SplitTenders { get; } = new();
+
+    /// <summary>True when this sale is being taken in more than one tender.</summary>
+    public bool IsSplitTender
+    {
+        get => _isSplitTender;
+        set
+        {
+            if (!SetProperty(ref _isSplitTender, value))
+            {
+                return;
+            }
+
+            // Turning it on with nothing on the sheet gives the cashier a row already carrying what is due,
+            // so the split path is usable without typing the whole total again.
+            if (value && SplitTenders.Count == 0)
+            {
+                AddSplitTender();
+            }
+
+            RaiseSplitTotals();
+        }
+    }
+
+    /// <summary>The money on the split rows.</summary>
+    public decimal SplitTendered => Math.Round(SplitTenders.Sum(row => row.Amount), 2, MidpointRounding.AwayFromZero);
+
+    /// <summary>What the rows still leave uncovered, or how far past the total they go. Zero means covered.</summary>
+    public decimal SplitDifference => Math.Round(Total - SplitTendered, 2, MidpointRounding.AwayFromZero);
+
+    /// <summary>The line beside the split rows: what is still due, or what is over.</summary>
+    public string SplitRemainingLabel => SplitDifference >= 0m
+        ? _loc["sale.splitRemaining"] + " " + _loc.FormatMoney(SplitDifference)
+        : _loc["sale.splitOver"] + " " + _loc.FormatMoney(-SplitDifference);
+
+    /// <summary>Adds a row, defaulting to whatever is still uncovered so the sheet stays easy to complete.</summary>
+    public void AddSplitTender(string method = "CASH")
+    {
+        var row = new SplitTenderRow(method, Math.Max(0m, SplitDifference));
+        row.PropertyChanged += (_, _) => RaiseSplitTotals();
+        SplitTenders.Add(row);
+        RaiseSplitTotals();
+    }
+
+    public void RemoveSplitTender(SplitTenderRow row)
+    {
+        if (SplitTenders.Remove(row))
+        {
+            RaiseSplitTotals();
+        }
+    }
+
+    private void RaiseSplitTotals()
+    {
+        OnPropertyChanged(nameof(SplitTendered));
+        OnPropertyChanged(nameof(SplitDifference));
+        OnPropertyChanged(nameof(SplitRemainingLabel));
     }
 
     public decimal Subtotal => Math.Round(Cart.Sum(line => line.LineTotal), 2, MidpointRounding.AwayFromZero);
@@ -840,6 +910,11 @@ public sealed class SaleViewModel : ObservableObject
         Cart.Clear();
         Discount = 0;
         Tendered = 0;
+        // The next sale starts on one tender again: a split sheet left behind would put the next customer's
+        // money on rows nobody set.
+        SplitTenders.Clear();
+        IsSplitTender = false;
+        RaiseSplitTotals();
         RaiseTotals();
     }
 
@@ -961,9 +1036,14 @@ public sealed class SaleViewModel : ObservableObject
         var lines = string.Join(";", Cart.Select(line =>
             string.Join(":", line.ProductId, line.BatchId, line.Units.ToString("0.###"),
                 line.UnitPrice.ToString("0.00"))));
+        // A split sheet is part of what was confirmed: a row typed or removed after the OK changes the money
+        // being posted, so it has to take the confirmation back up with it, like a changed line or tender.
+        var split = IsSplitTender
+            ? string.Join(";", SplitTenders.Select(row => string.Join(":", row.Method, row.Amount.ToString("0.00"))))
+            : string.Empty;
         return string.Join("|", lines, Discount.ToString("0.00"), (DiscountPercent ?? 0m).ToString("0.####"),
             Total.ToString("0.00"), PaymentMethod,
-            Tendered.ToString("0.00"));
+            Tendered.ToString("0.00"), IsSplitTender ? "SPLIT" : "SINGLE", split);
     }
 
     public async Task<bool> PayAsync()
@@ -1018,19 +1098,25 @@ public sealed class SaleViewModel : ObservableObject
         var tender = PaymentMethod;
         var tendered = Tendered;
         var total = Total;
+        // A split sale is covered by its rows, and the rows are read here with the tender for the same
+        // reason: a repaint must not change what this press of Pay posts.
+        var splitRows = IsSplitTender
+            ? SplitTenders.Where(row => row.Amount > 0m).Select(row => (row.Method, row.Amount)).ToList()
+            : [];
+        var split = splitRows.Count > 0;
 
         // Cash is paid with the notes in hand. A tender below the net is a short sale: refused here, before
         // anything is written, rather than posted with the payment raised to the total behind the cashier's
         // back - which is what Math.Max(tendered, total) did, so the drawer was credited money nobody took.
         // Credit is the one tender where the customer owes the rest, and it is checked below.
-        if (!string.Equals(tender, "CREDIT", StringComparison.OrdinalIgnoreCase) && tendered < total)
+        if (!split && !string.Equals(tender, "CREDIT", StringComparison.OrdinalIgnoreCase) && tendered < total)
         {
             StatusMessage = _loc["sale.shortTender"] + " " + _loc.FormatMoney(total - tendered);
             return false;
         }
 
         // A credit sale needs a customer to owe it, and it cannot pass the credit they have left.
-        if (tender == "CREDIT")
+        if (!split && tender == "CREDIT")
         {
             // The same decision the write makes, in the same order, from one place: no customer, then a
             // blacklist, then an unread balance, then the limit. Unknown is not "the whole limit": until the
@@ -1059,9 +1145,33 @@ public sealed class SaleViewModel : ObservableObject
             var lines = snapshot.Select(line => new SaleLineInput(line.BatchId, line.Units,
                 line.SelectedUnit.Id == Guid.Empty ? null : line.SelectedUnit.Id)).ToList();
             // What was actually handed over. Credit is the exception: the customer owes the total, and the
-            // tender box is not part of that sale.
-            var paid = string.Equals(tender, "CREDIT", StringComparison.OrdinalIgnoreCase) ? total : tendered;
-            var payments = new List<SalePaymentInput> { new(tender, paid) };
+            // tender box is not part of that sale. A split sale hands over its rows instead, and they have to
+            // cover the total exactly: the write allocates each tender against what is still owed, so a short
+            // sheet would be refused there, and this says which way it is short before the write is attempted.
+            List<SalePaymentInput> payments;
+            if (split)
+            {
+                if (splitRows.Any(row => string.Equals(row.Method, "CREDIT", StringComparison.OrdinalIgnoreCase)))
+                {
+                    StatusMessage = _loc["sale.splitCredit"];
+                    return false;
+                }
+
+                var covered = Math.Round(splitRows.Sum(row => row.Amount), 2, MidpointRounding.AwayFromZero);
+                if (Math.Abs(covered - total) > 0.005m)
+                {
+                    StatusMessage = _loc["sale.splitMismatch"] + " "
+                        + _loc.FormatMoney(covered) + " / " + _loc.FormatMoney(total);
+                    return false;
+                }
+
+                payments = splitRows.Select(row => new SalePaymentInput(row.Method, row.Amount)).ToList();
+            }
+            else
+            {
+                var paid = string.Equals(tender, "CREDIT", StringComparison.OrdinalIgnoreCase) ? total : tendered;
+                payments = new List<SalePaymentInput> { new(tender, paid) };
+            }
 
             // The pre-check runs before the money is taken, so a cart that does not fit the prescription is
             // refused here instead of after the receipt exists.
@@ -1341,6 +1451,7 @@ public sealed class SaleViewModel : ObservableObject
         OnPropertyChanged(nameof(TotalUnitsLabel));
         OnPropertyChanged(nameof(DiscLabel));
         OnPropertyChanged(nameof(NetLabel));
+        RaiseSplitTotals();
         PayCommand.RaiseCanExecuteChanged();
         HoldCommand.RaiseCanExecuteChanged();
         ClearCommand.RaiseCanExecuteChanged();
