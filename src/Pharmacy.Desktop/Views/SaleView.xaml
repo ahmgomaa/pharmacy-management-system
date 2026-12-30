@@ -455,12 +455,12 @@
                 <StackPanel Margin="2">
                     <Button Style="{StaticResource RailButton}" Command="{Binding PrintReceiptCommand}"
                             ToolTip="{Binding Source={x:Static loc:Loc.Instance}, Path=[sale.print]}">
-                        <StackPanel><TextBlock Text="🖨" HorizontalAlignment="Center" /><TextBlock HorizontalAlignment="Center"
+                        <StackPanel><TextBlock Text="🧾" HorizontalAlignment="Center" /><TextBlock HorizontalAlignment="Center"
                             Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[sale.print]}" /></StackPanel>
                     </Button>
                     <Button Style="{StaticResource RailButton}" Click="OnReprintClick"
                             ToolTip="{Binding Source={x:Static loc:Loc.Instance}, Path=[sale.reprint]}">
-                        <StackPanel><TextBlock Text="↺" HorizontalAlignment="Center" /><TextBlock HorizontalAlignment="Center"
+                        <StackPanel><TextBlock Text="🔁" HorizontalAlignment="Center" /><TextBlock HorizontalAlignment="Center"
                             Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[sale.reprint]}" /></StackPanel>
                     </Button>
                     <Button Style="{StaticResource RailButton}" Click="OnRailNew">

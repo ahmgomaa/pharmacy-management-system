@@ -520,4 +520,36 @@ public sealed class SaleTenderTests
         Assert.False(await viewModel.PrintLastReceiptAsync());
         Assert.Equal(loc["sale.printNoPrinter"], viewModel.StatusMessage);
     }
+
+    /// <summary>
+    /// A cash sale prints what was applied, not what was handed over. The till sends the notes as the payment
+    /// and the write applies only what the invoice needs, so the receipt read "paid 2000.00" on a 93.01 sale -
+    /// and the customer's sheet disagreed with the invoice behind it.
+    /// </summary>
+    [Fact]
+    public async Task A_cash_sale_receipt_prints_the_amount_applied_and_the_change()
+    {
+        var loc = new Loc();
+        loc.SetLanguage(false);
+        var session = new SessionContext { UserId = Guid.NewGuid(), BranchId = Guid.NewGuid() };
+        var writer = new RecordingWriteRepository();
+        var gateway = new SaleGateway(() => new StubSaleRepository(), session, () => writer);
+        var viewModel = new SaleViewModel(new DemoApiClient(), loc, "tester", gateway);
+
+        await viewModel.EnsureShiftAsync();
+        viewModel.SearchText = "Cataflam";
+        await viewModel.SearchAsync();
+        Assert.True(await viewModel.AddProductAsync(viewModel.Results[0]));
+
+        var total = viewModel.Total;
+        viewModel.PaymentMethod = "CASH";
+        viewModel.Tendered = total + 100m;
+        viewModel.Confirm();
+        Assert.True(await viewModel.PayAsync());
+
+        var receipt = viewModel.LastReceipt!;
+        Assert.Contains("Paid (Cash): " + total.ToString("0.00"), receipt);
+        Assert.Contains("Tendered: " + (total + 100m).ToString("0.00"), receipt);
+        Assert.Contains("Change: 100.00", receipt);
+    }
 }
