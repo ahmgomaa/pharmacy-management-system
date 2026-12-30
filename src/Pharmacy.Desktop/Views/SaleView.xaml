@@ -322,15 +322,13 @@
 
                         <Border Grid.Row="2" Margin="0,2,0,0" Padding="4,2" Background="{StaticResource PanelBrush}"
                                 BorderBrush="{StaticResource BevelLightBrush}" BorderThickness="0,1,0,0">
-                            <Grid>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
+                            <StackPanel>
                                 <!-- A sale paid in more than one form: a row per tender, the money typed on each,
-                                     and one line saying what is still uncovered. Hidden entirely until the
-                                     cashier turns split payment on, so the ordinary cash sale is unchanged. -->
-                                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center"
+                                     and one line saying what is still uncovered. On its own line above the strip,
+                                     because the strip's buttons take the whole width and a sheet sharing the row
+                                     with them collapsed to nothing. Hidden entirely until the cashier turns split
+                                     payment on, so the ordinary cash sale is unchanged. -->
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,3"
                                             Visibility="{Binding IsSplitTender, Converter={StaticResource BoolToVisibility}, FallbackValue=Collapsed}">
                                     <ItemsControl ItemsSource="{Binding SplitTenders}">
                                         <ItemsControl.ItemsPanel>
@@ -360,6 +358,11 @@
                                     <TextBlock Style="{StaticResource StripValue}" VerticalAlignment="Center"
                                                Text="{Binding SplitRemainingLabel}" />
                                 </StackPanel>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
                                 <StackPanel Grid.Column="1" Orientation="Horizontal">
                                     <Button Style="{StaticResource RailButton}" MinWidth="80" Margin="0,0,4,0"
                                             Command="{Binding PayCommand}"
@@ -384,6 +387,7 @@
                                     <TextBlock Style="{StaticResource StripValue}" Margin="0,0,12,0" Text="{Binding ChangeLabel}" />
                                 </StackPanel>
                             </Grid>
+                            </StackPanel>
                         </Border>
                     </Grid>
                 </TabItem>
