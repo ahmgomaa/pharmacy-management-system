@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using Pharmacy.Desktop.Core.Data;
 
 namespace Pharmacy.Desktop.Core.Modules.Shell;
