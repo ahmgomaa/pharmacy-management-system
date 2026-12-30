@@ -3266,6 +3266,32 @@ public static class ScreenshotHarness
             }
         }, keepOpen: true);
 
+        // The drawer pays something out before it is counted: bags and labels for the counter, 40.00 in cash.
+        // The administrator records it, because the pharmacist's role holds no expense permission yet; it is the
+        // day's money either way, and the day close has to take it out of the drawer's expectation.
+        if (await AppHost.Database.CanConnectAsync())
+        {
+            AppHost.Sessions.Set(session);
+            var dayExpenseWriter = new Pharmacy.Desktop.Core.Data.ExpenseGateway(apiClient,
+                () => new Pharmacy.Infrastructure.Persistence.EfExpenseWriteRepository(AppHost.Database.CreateContext()),
+                AppHost.Session);
+            var dayCategories = await new Pharmacy.Infrastructure.Persistence.EfExpenseReadRepository(
+                    AppHost.Database.CreateContext())
+                .GetCategoriesAsync(CancellationToken.None);
+            var dayExpense = new ExpenseEditViewModel(demoReturns, loc,
+                dayCategories.Select(category => new ExpenseCategoryDto(category.Id, category.NameEn, category.NameAr))
+                    .ToList(),
+                Array.Empty<CashContainerDto>(), null, dayExpenseWriter)
+            {
+                Description = "Bags and labels for the counter",
+                Amount = 40m
+            };
+            var dayExpensePosted = await dayExpense.SaveAsync();
+            dayWalk.Add("expense\t40.00 in cash out of the drawer, recorded by the administrator: " +
+                dayExpensePosted + (dayExpensePosted ? string.Empty : " - " + dayExpense.StatusMessage));
+            AppHost.Sessions.Set(dayPharmacist ?? session);
+        }
+
         await RenderAsync(dayWindow, 1280, 760, Path.Combine(directory, "53-day-4-shift-close-en.png"), async () =>
         {
             dayNavigation.Select("sales.shift");
@@ -3324,6 +3350,25 @@ public static class ScreenshotHarness
 
             await dayClose.LoadAsync();
             dayWalk.Add("day close\tread: " + (dayClose.HasReport ? "figures" : "nothing - " + dayClose.StatusMessage));
+
+            // The sheet has to agree with itself: the day's floats, the cash the till took and every movement the
+            // sheet lists add up to the figure it says the drawer should hold. While an expense and a cash refund
+            // were left out of that figure, a drawer counted exactly right read as short by both.
+            if (dayClose.Report is { } day)
+            {
+                var movements = day.Movements.Sum(movement => movement.Amount);
+                dayWalk.Add($"day close\texpected {day.ExpectedDrawer:0.00} = float {day.OpeningFloat:0.00} + " +
+                    $"cash {day.CashSales:0.00} + movements {movements:0.00}; counted {day.CountedDrawer:0.00}, " +
+                    $"variance {day.Variance:0.00}; the sheet's own expenses {day.Expenses:0.00} and refunds " +
+                    $"{day.Refunds:0.00}");
+                if (day.ExpectedDrawer != day.OpeningFloat + day.CashSales + movements)
+                {
+                    throw new InvalidOperationException(
+                        "54-day-5-day-close: the expected drawer " + day.ExpectedDrawer +
+                        " is not the sheet's own figures - float " + day.OpeningFloat + ", cash " + day.CashSales +
+                        ", movements " + movements + ".");
+                }
+            }
         }, keepOpen: true);
 
         dayShell.Dispose();

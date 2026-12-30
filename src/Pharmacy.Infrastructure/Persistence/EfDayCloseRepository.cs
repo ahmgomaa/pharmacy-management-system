@@ -55,7 +55,10 @@ public sealed class EfDayCloseRepository(PmsDbContext db) : IDayCloseRepository
             ),
             movements AS (
                 SELECT coalesce(sum(m.amount) FILTER (WHERE m.movement_type = 'ADJUSTMENT' AND m.amount > 0), 0) AS cash_in,
-                       coalesce(-sum(m.amount) FILTER (WHERE m.movement_type = 'ADJUSTMENT' AND m.amount < 0), 0) AS cash_out
+                       coalesce(-sum(m.amount) FILTER (WHERE m.movement_type = 'ADJUSTMENT' AND m.amount < 0), 0) AS cash_out,
+                       -- Every movement, whatever its kind, the way the shift close adds them up: a pay-in is
+                       -- added, a pay-out, an expense and a cash refund are already negative.
+                       coalesce(sum(m.amount), 0) AS movements_total
                 FROM cash_movements m
                 WHERE m.cash_session_id IN (SELECT id FROM day_sessions)
             )
@@ -69,6 +72,7 @@ public sealed class EfDayCloseRepository(PmsDbContext db) : IDayCloseRepository
                    (SELECT expenses FROM expenses_day) AS "Expenses",
                    (SELECT cash_in FROM movements) AS "CashIn",
                    (SELECT cash_out FROM movements) AS "CashOut",
+                   (SELECT movements_total FROM movements) AS "MovementsTotal",
                    (SELECT coalesce(sum(opening_amount), 0) FROM day_sessions) AS "OpeningFloat",
                    (SELECT coalesce(sum(actual_closing_amount), 0) FROM day_sessions WHERE status = 'CLOSED')
                        AS "CountedDrawer",
@@ -76,9 +80,12 @@ public sealed class EfDayCloseRepository(PmsDbContext db) : IDayCloseRepository
                    (SELECT count(*)::int FROM day_sessions WHERE status = 'CLOSED') AS "ShiftsClosed"
             """).SingleAsync(cancellationToken);
 
-        // The drawer's expectation is the shift's own: float, plus the cash the till took, plus the movements.
-        // A refund out of the drawer and an expense are already negative movements, so they are inside that sum.
-        var expected = row.OpeningFloat + row.CashSales + row.CashIn - row.CashOut;
+        // The drawer's expectation is the shift's own arithmetic, movement for movement: the day's floats, plus
+        // the cash the till took, plus every movement on the day's shifts. An expense and a cash refund left the
+        // same drawer and are already negative movements, so they are inside that sum - leaving them out made a
+        // drawer counted exactly right read as short by the expense plus the refund, against a shift screen that
+        // counted them.
+        var expected = row.OpeningFloat + row.CashSales + row.MovementsTotal;
 
         var branchName = await db.Database.SqlQuery<string>($"""
             SELECT b.name_en AS "Value" FROM branches b WHERE b.id = {branchId}
@@ -107,5 +114,5 @@ public sealed class EfDayCloseRepository(PmsDbContext db) : IDayCloseRepository
 
     private sealed record DayCloseRow(int Receipts, decimal SalesTotal, decimal CashSales, decimal InstapaySales,
         decimal WalletSales, decimal CreditSales, decimal Refunds, decimal Expenses, decimal CashIn, decimal CashOut,
-        decimal OpeningFloat, decimal CountedDrawer, int ShiftsOpened, int ShiftsClosed);
+        decimal MovementsTotal, decimal OpeningFloat, decimal CountedDrawer, int ShiftsOpened, int ShiftsClosed);
 }

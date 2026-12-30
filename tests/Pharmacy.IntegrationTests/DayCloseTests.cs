@@ -38,9 +38,12 @@ public sealed class DayCloseTests(ApiFactory factory) : IClassFixture<ApiFactory
         Assert.True(report.Receipts >= 0);
         Assert.True(report.ShiftsOpened >= report.ShiftsClosed);
 
-        // The drawer's expectation is the shift's own arithmetic: the float, plus the cash the till took, plus
-        // what was put in, less what was taken out.
-        Assert.Equal(report.OpeningFloat + report.CashSales + report.CashIn - report.CashOut, report.ExpectedDrawer);
+        // The drawer's expectation is the shift's own arithmetic, movement for movement: the day's floats, plus
+        // the cash the till took, plus every movement the sheet lists under it - a pay-in, a pay-out, an expense
+        // and a cash refund. The figure and the rows that explain it have to be the same money: while the figure
+        // left expenses and cash refunds out, a drawer counted exactly right read as short by both.
+        Assert.Equal(report.OpeningFloat + report.CashSales + report.Movements.Sum(movement => movement.Amount),
+            report.ExpectedDrawer);
         Assert.Equal(report.CountedDrawer - report.ExpectedDrawer, report.Variance);
 
         var loc = new Loc();

@@ -29,6 +29,7 @@ from the harness shows it fixed; until then it is `fixed, unverified` even if th
 | 22 | The sale screen still printed a receipt | user, via main | fixed: the print path and its rail button are gone; only barcode labels print | `SaleView` |
 | 23 | Conflict markers reached committed files on three branches | build doctor | guard added to CI as its first job; stays open until a marker-carrying branch fails it | `.github/workflows/ci.yml` |
 | 24 | Arabic content rendered as if it were English (left-aligned grid cells and fields) | user, via main | fixed, unverified: flow direction is decided by the content in the theme's TextBlock and TextBox styles, so any Arabic cell or field reads right to left | `Classic.xaml`, `TextFlowDirectionConverter` |
+| 26 | The day close's expected drawer left out expenses and cash refunds, so a drawer counted exactly right read as short by both, against a shift screen that counted them | guide review | fixed, unverified: the figure is the shift's arithmetic, movement for movement, and the capture checks the sheet against its own rows | `EfDayCloseRepository` |
 
 ### D25 - Arabic text field in a dialog sits hard against the left edge (unverified)
 
