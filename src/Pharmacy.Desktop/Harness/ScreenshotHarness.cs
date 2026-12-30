@@ -2987,7 +2987,12 @@ public static class ScreenshotHarness
             if (inherited.Shift is not null)
             {
                 var inheritedFloat = inherited.Shift.OpeningAmount;
-                inherited.ClosingAmount = inherited.Shift.ExpectedClosingAmount ?? inherited.Shift.ExpectedCash;
+
+                // A drawer cannot hold a negative amount, and the frames before this walk paid more out of the
+                // administrator's empty drawer than they took in. Counting zero closes it and keeps the walk
+                // going, and the variance that leaves behind is stated on the frame rather than hidden.
+                inherited.ClosingAmount = Math.Max(0m,
+                    inherited.Shift.ExpectedClosingAmount ?? inherited.Shift.ExpectedCash);
                 var closedInherited = await inherited.CloseAsync();
                 dayWalk.Add("shift\tclosed the administrator's open shift before the day began (float " +
                     $"{inheritedFloat:0.00}, counted {inherited.ClosingAmount:0.00}): {closedInherited}" +
@@ -3269,12 +3274,12 @@ public static class ScreenshotHarness
             }
         }, keepOpen: true);
 
-        // The drawer pays something out before it is counted: bags and labels for the counter, 40.00 in cash.
-        // The administrator records it, because the pharmacist's role holds no expense permission yet; it is the
-        // day's money either way, and the day close has to take it out of the drawer's expectation.
+        // The drawer pays something out before it is counted: bags and labels for the counter, 40.00 in cash,
+        // recorded by the pharmacist at the till. This is the step the guide review was refused at - the role
+        // held no finance.manage_expenses - so the capture now proves the grant end to end as well as the
+        // arithmetic: a refusal here fails the run.
         if (await AppHost.Database.CanConnectAsync())
         {
-            AppHost.Sessions.Set(session);
             var dayExpenseWriter = new Pharmacy.Desktop.Core.Data.ExpenseGateway(apiClient,
                 () => new Pharmacy.Infrastructure.Persistence.EfExpenseWriteRepository(AppHost.Database.CreateContext()),
                 AppHost.Session);
@@ -3290,9 +3295,13 @@ public static class ScreenshotHarness
                 Amount = 40m
             };
             var dayExpensePosted = await dayExpense.SaveAsync();
-            dayWalk.Add("expense\t40.00 in cash out of the drawer, recorded by the administrator: " +
+            dayWalk.Add("expense\t40.00 in cash out of the drawer, recorded by the pharmacist: " +
                 dayExpensePosted + (dayExpensePosted ? string.Empty : " - " + dayExpense.StatusMessage));
-            AppHost.Sessions.Set(dayPharmacist ?? session);
+            if (!dayExpensePosted)
+            {
+                throw new InvalidOperationException(
+                    "The pharmacist could not record the expense: " + (dayExpense.StatusMessage ?? "(nothing)"));
+            }
         }
 
         await RenderAsync(dayWindow, 1280, 760, Path.Combine(directory, "53-day-4-shift-close-en.png"), async () =>
@@ -3323,15 +3332,16 @@ public static class ScreenshotHarness
                     SELECT coalesce(sum(amount), 0)::numeric AS "Value" FROM sale_payments
                     WHERE cash_session_id = {shiftId} AND payment_method = 'CASH'
                     """).SingleAsync();
-                var paidOut = await drawerDb.Database.SqlQuery<decimal>($"""
-                    SELECT coalesce(sum(CASE WHEN movement_type IN ('CUSTOMER_RECEIPT', 'ADJUSTMENT') THEN amount
-                                             WHEN movement_type IN ('CASH_REFUND', 'EXPENSE', 'SUPPLIER_PAYMENT') THEN -amount
-                                             ELSE 0 END), 0)::numeric AS "Value"
+                // Every movement as the drawer has it: a pay-in is a positive row, and an expense or a cash
+                // refund is a negative one. The CASE this replaced negated the negative rows, so the count paid
+                // the drawer money it never held and the frame showed a drawer over by that much.
+                var movements = await drawerDb.Database.SqlQuery<decimal>($"""
+                    SELECT coalesce(sum(amount), 0)::numeric AS "Value"
                     FROM cash_movements WHERE cash_session_id = {shiftId}
                     """).SingleAsync();
-                counted = shift.Shift.OpeningAmount + cashTaken + paidOut;
+                counted = shift.Shift.OpeningAmount + cashTaken + movements;
                 dayWalk.Add($"shift close\tcounted by the harness: float {shift.Shift.OpeningAmount:0.00} + " +
-                    $"cash taken {cashTaken:0.00} + movements {paidOut:0.00} = {counted:0.00}; " +
+                    $"cash taken {cashTaken:0.00} + movements {movements:0.00} = {counted:0.00}; " +
                     $"the shift expected {shift.Shift.ExpectedClosingAmount ?? shift.Shift.ExpectedCash:0.00}");
             }
 
