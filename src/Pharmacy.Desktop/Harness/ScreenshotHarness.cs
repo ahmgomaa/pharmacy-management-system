@@ -349,6 +349,7 @@ public static class ScreenshotHarness
             : "admin";
         var loginWindow = new LoginWindow { DataContext = loginViewModel };
         await loginViewModel.LoadRegistersAsync();
+        var chosenTill = loginViewModel.SelectedRegister;
         Render(loginWindow, 520, 640, Path.Combine(directory, "01-login-en.png"));
 
         await CaptureFirstSignInAsync(loc, directory);
@@ -378,6 +379,9 @@ public static class ScreenshotHarness
             // The window is detached first: it shows the shell itself when a person signs in, and a capture
             // does not want a second window opening underneath it.
             loginWindow.DataContext = null;
+            // Detaching the window clears the picker's two-way binding, so the till it was showing is put
+            // back before the sign-in reads it: the door this capture walks through chose a register.
+            loginViewModel.SelectedRegister = chosenTill;
             loginViewModel.Password = adminPassword;
             if (!await loginViewModel.SignInAsync())
             {
@@ -388,6 +392,14 @@ public static class ScreenshotHarness
 
             session = AppHost.Sessions.Current
                 ?? throw new InvalidOperationException("Sign-in succeeded but left no session behind.");
+            if (chosenTill is not null && session.RegisterCode != chosenTill.Code)
+            {
+                throw new InvalidOperationException(
+                    "The sign-in left the session on " + (session.RegisterCode ?? "no register")
+                    + " when the picker offered " + chosenTill.Code
+                    + ": the till chosen at the door is the one the shift opens on.");
+            }
+
             loginWindow.Close();
         }
 
