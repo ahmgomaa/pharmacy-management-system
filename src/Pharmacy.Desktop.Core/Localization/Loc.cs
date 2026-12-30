@@ -23,6 +23,7 @@ public sealed class Loc : ObservableObject
         ["login.subtitle"] = ("أدخل بيانات حسابك للدخول إلى الصيدلية", "Enter your account details to open the pharmacy"),
         ["login.username"] = ("اسم المستخدم", "Username"),
         ["login.password"] = ("كلمة المرور", "Password"),
+        ["login.register"] = ("الكاشير", "Register"),
         ["login.signin"] = ("دخول", "Sign in"),
         ["login.signingin"] = ("جارٍ الدخول…", "Signing in…"),
         ["login.failed"] = ("تعذر تسجيل الدخول.", "Sign-in failed."),

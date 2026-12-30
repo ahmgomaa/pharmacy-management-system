@@ -34,6 +34,17 @@
                 <PasswordBox x:Name="PasswordInput" Padding="10,8" FontSize="14" BorderBrush="#CBD5E1" BorderThickness="1"
                              PasswordChanged="OnPasswordChanged" />
 
+                <!-- Which counter this person is standing at. A pharmacy with one till never touches it; one
+                     with two needs it before the shift opens, or both pharmacists sell from the first drawer. -->
+                <StackPanel x:Name="RegisterPanel" Margin="0,16,0,0"
+                            Visibility="{Binding HasRegisterChoice, Converter={StaticResource BoolToVisibility}}">
+                    <TextBlock Margin="0,0,0,6" FontSize="13" Foreground="#33415C"
+                               Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[login.register]}" />
+                    <ComboBox x:Name="RegisterInput" FontSize="14" VerticalContentAlignment="Center"
+                              ItemsSource="{Binding Registers}" SelectedItem="{Binding SelectedRegister}"
+                              DisplayMemberPath="Label" />
+                </StackPanel>
+
                 <Border Margin="0,16,0,0" Padding="12,10" CornerRadius="6" Background="#FDECEA"
                         Visibility="{Binding HasError, Converter={StaticResource BoolToVisibility}}">
                     <TextBlock x:Name="ErrorText" Text="{Binding ErrorMessage}" Foreground="#C0392B" FontSize="13" TextWrapping="Wrap" />

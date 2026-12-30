@@ -1,4 +1,6 @@
+using System.Collections.ObjectModel;
 using Pharmacy.Application.Modules.Identity;
+using Pharmacy.Desktop.Core.Data;
 using Pharmacy.Desktop.Core.Infrastructure;
 using Pharmacy.Desktop.Core.Localization;
 
@@ -10,7 +12,9 @@ public sealed class LoginViewModel : ObservableObject
     private readonly SessionStore _sessionStore;
     private readonly Loc _loc;
     private readonly Func<string, string, CancellationToken, Task<LoginResult>>? _localSignIn;
+    private readonly Func<CancellationToken, Task<IReadOnlyList<RegisterChoice>>>? _registers;
     private readonly bool _serverConfigured;
+    private RegisterChoice? _selectedRegister;
     private string _username = string.Empty;
     private string _password = string.Empty;
     private string? _errorMessage;
@@ -24,13 +28,19 @@ public sealed class LoginViewModel : ObservableObject
     /// Whether an API address was actually set up. When it was not, the server is never asked: a terminal that
     /// has no server must not spend its sign-in on a connection that cannot answer.
     /// </param>
+    /// <param name="registers">
+    /// The tills this terminal offers, read before anybody has signed in. A copy with no database behind it
+    /// passes nothing, and the till signs in exactly as it did before there was a picker.
+    /// </param>
     public LoginViewModel(IApiClient apiClient, SessionStore sessionStore, Loc loc,
-        Func<string, string, CancellationToken, Task<LoginResult>>? localSignIn = null, bool serverConfigured = true)
+        Func<string, string, CancellationToken, Task<LoginResult>>? localSignIn = null, bool serverConfigured = true,
+        Func<CancellationToken, Task<IReadOnlyList<RegisterChoice>>>? registers = null)
     {
         _apiClient = apiClient;
         _sessionStore = sessionStore;
         _loc = loc;
         _localSignIn = localSignIn;
+        _registers = registers;
         _serverConfigured = serverConfigured;
         SignInCommand = new AsyncRelayCommand(SignInAsync, () => !IsBusy);
     }
@@ -38,6 +48,52 @@ public sealed class LoginViewModel : ObservableObject
     public event EventHandler<UserSession>? SignedIn;
 
     public AsyncRelayCommand SignInCommand { get; }
+
+    /// <summary>The tills the sign-in screen offers, the first of them chosen by default.</summary>
+    public ObservableCollection<RegisterChoice> Registers { get; } = [];
+
+    public RegisterChoice? SelectedRegister
+    {
+        get => _selectedRegister;
+        set => SetProperty(ref _selectedRegister, value);
+    }
+
+    /// <summary>Whether there is a till to choose from: a copy with one register, or no database, shows no picker.</summary>
+    public bool HasRegisterChoice => Registers.Count > 0;
+
+    /// <summary>
+    /// Reads the tills the terminal offers. A copy with no database behind it - the demo captures, a machine
+    /// whose PostgreSQL is down - has no list and no picker, and signs in as it always did rather than
+    /// refusing the door over a question it cannot answer.
+    /// </summary>
+    public async Task LoadRegistersAsync(CancellationToken cancellationToken = default)
+    {
+        if (_registers is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var registers = await _registers(cancellationToken);
+            Registers.Clear();
+            foreach (var register in registers)
+            {
+                Registers.Add(register);
+            }
+
+            // The first till is where a pharmacist who does not care about the picker stands: a pharmacy with
+            // one register never touches it, and nobody has to answer a question to sell.
+            SelectedRegister = Registers.FirstOrDefault();
+        }
+        catch (Exception)
+        {
+            Registers.Clear();
+            SelectedRegister = null;
+        }
+
+        OnPropertyChanged(nameof(HasRegisterChoice));
+    }
 
     public string Username
     {
@@ -103,6 +159,11 @@ public sealed class LoginViewModel : ObservableObject
             {
                 return false;
             }
+
+            // The till chosen on this screen is the one the shift opens on and the one the status band
+            // names, so it travels with the session instead of being guessed at the first sale.
+            session.RegisterId = SelectedRegister?.Id;
+            session.RegisterCode = SelectedRegister?.Code;
 
             _sessionStore.Set(session);
             Password = string.Empty;

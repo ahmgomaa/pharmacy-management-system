@@ -16,9 +16,9 @@ public sealed class SessionContext
 }
 
 /// <summary>
-/// Copies who signed in into the database session: the user, their branch and their name. The shift and
-/// the register are filled when the till opens a shift, because those belong to the shift and not to the
-/// person who signed in.
+/// Copies who signed in into the database session: the user, their branch, their name and the till they
+/// chose on the sign-in screen. The shift is filled when the till opens one, because the shift belongs to
+/// the counter and not to the person who signed in.
 /// </summary>
 public static class SessionBinder
 {
@@ -36,6 +36,9 @@ public static class SessionBinder
 
         session.UserId = signedIn.UserId;
         session.BranchId = signedIn.DefaultBranchId;
+        // The till chosen at sign-in, so a shift opened from the Sale screen lands on the counter the
+        // pharmacist is standing at rather than on whichever register sorts first.
+        session.RegisterId = signedIn.RegisterId;
         session.UserName = signedIn.FullName;
     }
 

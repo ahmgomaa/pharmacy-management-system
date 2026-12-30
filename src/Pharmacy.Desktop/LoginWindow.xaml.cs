@@ -26,7 +26,17 @@ public partial class LoginWindow : Window
         }
 
         DataContextChanged += OnDataContextChanged;
-        Loaded += (_, _) => UsernameFocus();
+        Loaded += async (_, _) =>
+        {
+            // The tills this terminal offers, read once as the door opens: a picker that fills in after the
+            // pharmacist has typed their password is a question asked too late to answer.
+            if (ViewModel is { } viewModel)
+            {
+                await viewModel.LoadRegistersAsync();
+            }
+
+            UsernameFocus();
+        };
     }
 
     private LoginViewModel? ViewModel => DataContext as LoginViewModel;

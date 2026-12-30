@@ -15,7 +15,7 @@ Every screen is built from one shell, one screen template and one theme file. Th
 
 The top line is a classic drop-down menu bar: Sales, Purchases, Inventory, Shortages, Customers, Suppliers, Finance, Reports, Basic data, System, Help. Each drop-down holds the screens that belong to it and each item opens its screen.
 
-Under the menu bar the status band carries the pharmacy name, branch, register, version, working date, clock, signed-in user, shift, connection state and the language toggle. The bottom status bar repeats the working date, the clock and the current language.
+Under the menu bar the status band carries the pharmacy name, branch, register, version, working date, clock, signed-in user, shift, connection state and the language toggle. The register is the till chosen on the sign-in screen, and the shift opens against that register's drawer. The bottom status bar repeats the working date, the clock and the current language.
 
 The menu definition is the `MenuDefinition` table in `ShellViewModel`. Adding a screen means registering it in `ModuleRegistry` and adding one entry to a menu group; nothing else in the shell changes.
 

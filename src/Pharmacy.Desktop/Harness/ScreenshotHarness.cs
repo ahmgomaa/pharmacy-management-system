@@ -348,6 +348,7 @@ public static class ScreenshotHarness
             ? adminUser
             : "admin";
         var loginWindow = new LoginWindow { DataContext = loginViewModel };
+        await loginViewModel.LoadRegistersAsync();
         Render(loginWindow, 520, 640, Path.Combine(directory, "01-login-en.png"));
 
         await CaptureFirstSignInAsync(loc, directory);
@@ -4024,6 +4025,31 @@ public static class ScreenshotHarness
             await Task.Delay(60);
         });
         registersShell.Dispose();
+
+        // Which counter you are on, asked at the door. Photographed after the registers frame above, so the
+        // picker carries the second till the pharmacy just added through the screen: a frame of the choice a
+        // two-till pharmacy makes, and the assertion that the pick is the one the session will carry.
+        var chooserLogin = AppHost.CreateLoginViewModel();
+        await chooserLogin.LoadRegistersAsync();
+        if (chooserLogin.Registers.Count == 0)
+        {
+            // A mode with no database behind it has no tills to offer, and says so where the run can read it
+            // rather than photographing an empty picker.
+            File.AppendAllText(Path.Combine(directory, "timings.log"),
+                "01c-register-choice-en.png\tnot captured: this mode reads no registers" + Environment.NewLine);
+        }
+        else
+        {
+            var secondTill = chooserLogin.Registers.FirstOrDefault(row => row.Code == "POS-2")
+                ?? throw new InvalidOperationException(
+                    "The sign-in screen offers no POS-2 after the registers tab added it, so the picker cannot "
+                    + "be shown doing its job.");
+            chooserLogin.SelectedRegister = secondTill;
+            var chooserWindow = new LoginWindow { DataContext = chooserLogin };
+            Render(chooserWindow, 520, 640, Path.Combine(directory, "01c-register-choice-en.png"));
+            chooserWindow.DataContext = null;
+            chooserWindow.Close();
+        }
 
         // The backup screen lists dumps in a folder the pharmacy chose; no server answers on this runner,
         // so its registration is replaced with the demo gateway, the way the other demo screens are fed.

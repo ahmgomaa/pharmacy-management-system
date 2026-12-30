@@ -126,7 +126,9 @@ public static class AppHost
         new(ApiClient, Sessions, Loc,
             localSignIn: (username, password, cancellationToken) =>
                 new LocalSignIn(() => Database.CreateContext()).SignInAsync(username, password, cancellationToken),
-            serverConfigured: ServerConfigured);
+            serverConfigured: ServerConfigured,
+            registers: cancellationToken =>
+                new LocalRegisters(() => Database.CreateContext()).ListAsync(cancellationToken));
 
     /// <summary>
     /// The first sign-in's password change: the same database the sign-in just read, so it works on the

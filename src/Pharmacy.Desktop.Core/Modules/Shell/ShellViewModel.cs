@@ -86,7 +86,7 @@ public sealed class ShellViewModel : ObservableObject, IDisposable
 
     public string BranchLine => $"{_loc["header.branch"]}: {_session.DefaultBranchId?.ToString()[..8] ?? "-"}";
 
-    public string RegisterLine => $"{_loc["header.register"]}: POS-1";
+    public string RegisterLine => $"{_loc["header.register"]}: {_session.RegisterCode ?? "-"}";
 
     public string UserLine => $"{_loc["header.user"]}: {_session.FullName}";
 
