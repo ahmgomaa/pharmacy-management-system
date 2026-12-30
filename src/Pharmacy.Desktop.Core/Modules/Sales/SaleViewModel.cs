@@ -1332,6 +1332,28 @@ public sealed class SaleViewModel : ObservableObject
         return printed;
     }
 
+    /// <summary>
+    /// The tenders as the receipt shows them: what each one put on the invoice, and - for cash - the notes
+    /// handed over and the change. A cash sale's payment is sent as the notes, and the write applies only what
+    /// the invoice needs, so printing the sent amount said "paid 2000.00" on a 93.01 sale.
+    /// </summary>
+    private IReadOnlyList<SaleReceiptPayment> Tenders(IReadOnlyList<SalePaymentInput> payments, decimal total)
+    {
+        var tenders = new List<SaleReceiptPayment>();
+        var remaining = total;
+        foreach (var payment in payments)
+        {
+            var applied = Math.Round(Math.Min(payment.Amount, remaining), 2, MidpointRounding.AwayFromZero);
+            var cash = string.Equals(payment.Method, "CASH", StringComparison.OrdinalIgnoreCase);
+            var handed = cash && payments.Count == 1 ? Math.Round(Tendered, 2, MidpointRounding.AwayFromZero) : (decimal?)null;
+            tenders.Add(new SaleReceiptPayment(payment.Method, applied, handed,
+                handed is { } tendered ? Math.Round(tendered - applied, 2, MidpointRounding.AwayFromZero) : null));
+            remaining = Math.Max(0m, remaining - applied);
+        }
+
+        return tenders;
+    }
+
     public string BuildReceipt(SaleResultDto sale, IReadOnlyList<SaleLineItem> lines,
         IReadOnlyList<SalePaymentInput> payments)
     {
@@ -1349,11 +1371,7 @@ public sealed class SaleViewModel : ObservableObject
             sale.TotalAmount,
             lines.Select(line => new SaleReceiptLine(line.NameAr, line.NameEn, line.Units, line.UnitPrice,
                 line.LineTotal)).ToList(),
-            payments.Select(payment => new SaleReceiptPayment(payment.Method, payment.Amount,
-                string.Equals(payment.Method, "CASH", StringComparison.OrdinalIgnoreCase) && payments.Count == 1
-                    ? Tendered
-                    : payment.Amount,
-                null)).ToList());
+            Tenders(payments, sale.TotalAmount));
 
         return ReceiptText.Build(receipt, _loc);
     }
