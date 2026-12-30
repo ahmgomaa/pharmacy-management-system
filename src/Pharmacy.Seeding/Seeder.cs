@@ -136,6 +136,10 @@ public static class Seeder
             "medicines.view", "medicines.create", "medicines.edit", "medicines.change_price",
             "basicdata.view",
             "inventory.view", "inventory.approve_adjustment",
+            // The pharmacist is the one who runs the day the guide describes: they take in what the supplier
+            // delivers and record what leaves the drawer. Without these two the role could open both screens
+            // and have the save refused, which is a role that cannot do the job the program gives it.
+            "purchases.receive", "finance.manage_expenses",
             "customers.view", "customers.manage",
             "prescriptions.view", "prescriptions.manage", "prescriptions.validate",
             "clinical.override_interaction", "clinical.view_controlled", "approvals.view"

@@ -3006,7 +3006,10 @@ public static class ScreenshotHarness
         {
             AppHost.Sessions.Set(dayPharmacist);
             dayWalk.Add($"pharmacist\tsigned in as {dayPharmacist.Username} ({dayPharmacist.UserId}), " +
-                $"{dayPharmacist.Permissions.Count} permissions");
+                $"{dayPharmacist.Permissions.Count} permissions; purchases.receive " +
+                (dayPharmacist.Permissions.Contains("purchases.receive") ? "held" : "MISSING") +
+                ", finance.manage_expenses " +
+                (dayPharmacist.Permissions.Contains("finance.manage_expenses") ? "held" : "MISSING"));
         }
 
         var dayNavigation = new NavigationService();
