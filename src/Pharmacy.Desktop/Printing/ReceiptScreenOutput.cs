@@ -23,7 +23,10 @@ public sealed class ReceiptScreenOutput : IReceiptOutput
     {
         if (!Interactive)
         {
-            var name = string.Join("-", jobName.Split(Path.GetInvalidFileNameChars())).Replace(' ', '-') + ".txt";
+            // A .log, not a .txt: the capture's check reads every .txt beside the screens as a failed screen's
+            // sidecar, and the artifact upload already carries screenshots/*.log, so the printed sheet travels
+            // with the proof without a workflow change.
+            var name = string.Join("-", jobName.Split(Path.GetInvalidFileNameChars())).Replace(' ', '-') + ".log";
             return Task.FromResult(WriteToCapture(name, text));
         }
 
