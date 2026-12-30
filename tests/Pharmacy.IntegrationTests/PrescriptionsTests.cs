@@ -120,6 +120,26 @@ public sealed class PrescriptionsTests(ApiFactory factory) : IClassFixture<ApiFa
         return (header.GetProperty("id").GetGuid(), header.GetProperty("prescriptionNumber").GetString()!);
     }
 
+    /// <summary>
+    /// A sale the API refuses, and the code that names why. A sale that carries a prescription dispenses inside
+    /// its own transaction, so a dispense that would be refused refuses the sale instead of leaving an invoice
+    /// with no register entry behind it.
+    /// </summary>
+    private static async Task<(HttpStatusCode Status, string Code)> RefusedSaleAsync(HttpClient client,
+        Guid shiftId, Guid batchId, decimal units, Guid prescriptionId)
+    {
+        var sale = await client.PostAsJsonAsync("/sales", new
+        {
+            shiftId,
+            prescriptionId,
+            lines = new[] { new { batchId, units } },
+            payments = new[] { new { method = "cash", amount = 500m } }
+        });
+
+        using var payload = JsonDocument.Parse(await sale.Content.ReadAsStringAsync());
+        return (sale.StatusCode, payload.RootElement.GetProperty("code").GetString() ?? string.Empty);
+    }
+
     private static async Task<(Guid SaleId, string Invoice)> SellAsync(HttpClient client, Guid shiftId, Guid batchId,
         decimal units, Guid? prescriptionId = null)
     {
@@ -346,13 +366,17 @@ public sealed class PrescriptionsTests(ApiFactory factory) : IClassFixture<ApiFa
         var batchId = await ReceiveStockAsync(client, medicineId, 20m);
         var shiftId = await OpenShiftAsync(client);
         var (prescriptionId, _) = await CreatePrescriptionAsync(client, null, medicineId, 1m);
-        var (saleId, _) = await SellAsync(client, shiftId, batchId, 3m, prescriptionId);
 
-        var dispensed = await client.PostAsJsonAsync($"/prescriptions/{prescriptionId}/dispense", new { saleId });
+        // Three on the cart against one prescribed. The dispense is written inside the sale now, so the
+        // refusal lands on the sale: no invoice, and nothing to dispense afterwards.
+        var (status, code) = await RefusedSaleAsync(client, shiftId, batchId, 3m, prescriptionId);
 
-        Assert.Equal(HttpStatusCode.Conflict, dispensed.StatusCode);
-        using var payload = JsonDocument.Parse(await dispensed.Content.ReadAsStringAsync());
-        Assert.Equal("OVER_DISPENSED", payload.RootElement.GetProperty("code").GetString());
+        Assert.Equal(HttpStatusCode.Conflict, status);
+        Assert.Equal("OVER_DISPENSED", code);
+
+        var detail = await client.GetAsync($"/prescriptions/{prescriptionId}");
+        using var payload = JsonDocument.Parse(await detail.Content.ReadAsStringAsync());
+        Assert.Equal("PENDING", payload.RootElement.GetProperty("header").GetProperty("status").GetString());
     }
 
     [Fact]
@@ -365,13 +389,13 @@ public sealed class PrescriptionsTests(ApiFactory factory) : IClassFixture<ApiFa
         var (prescriptionId, _) = await CreatePrescriptionAsync(client, null, medicineId, 2m,
             issueDate: DateTime.UtcNow.AddDays(-30).ToString("yyyy-MM-dd"),
             validUntil: DateTime.UtcNow.AddDays(-5).ToString("yyyy-MM-dd"));
-        var (saleId, _) = await SellAsync(client, shiftId, batchId, 1m, prescriptionId);
 
-        var dispensed = await client.PostAsJsonAsync($"/prescriptions/{prescriptionId}/dispense", new { saleId });
+        // The sale carries the prescription and dispenses it in its own transaction, so an expired one refuses
+        // the sale rather than posting an invoice and refusing the dispense afterwards.
+        var (status, code) = await RefusedSaleAsync(client, shiftId, batchId, 1m, prescriptionId);
 
-        Assert.Equal(HttpStatusCode.Conflict, dispensed.StatusCode);
-        using var payload = JsonDocument.Parse(await dispensed.Content.ReadAsStringAsync());
-        Assert.Equal("PRESCRIPTION_EXPIRED", payload.RootElement.GetProperty("code").GetString());
+        Assert.Equal(HttpStatusCode.Conflict, status);
+        Assert.Equal("PRESCRIPTION_EXPIRED", code);
     }
 
     [Fact]
