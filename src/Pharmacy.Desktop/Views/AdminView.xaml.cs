@@ -85,6 +85,9 @@ public partial class AdminView : UserControl
             case 4:
                 viewModel.SaveClientSettings();
                 break;
+            case 6:
+                await viewModel.SaveRegisterAsync();
+                break;
         }
     }
 

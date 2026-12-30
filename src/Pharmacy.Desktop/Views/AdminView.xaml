@@ -508,6 +508,82 @@
                         </StackPanel>
                     </ScrollViewer>
                 </TabItem>
+                <!-- Registers: the tills of this branch, each with the drawer its shift opens against -->
+                <TabItem Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[admin.tab.registers]}">
+                    <Grid Margin="8">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="*" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+
+                        <DataGrid x:Name="RegistersGrid" Grid.Row="0" AutoGenerateColumns="False" IsReadOnly="True"
+                                  ItemsSource="{Binding Registers}" SelectedItem="{Binding SelectedRegister}">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[admin.registers.column.code]}"
+                                                    Binding="{Binding RegisterCode}" Width="110" MinWidth="110" />
+                                <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[admin.registers.column.name]}"
+                                                    Binding="{Binding RegisterName}" Width="*" MinWidth="180" />
+                                <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[admin.registers.column.drawer]}"
+                                                    Binding="{Binding DrawerLabel}" Width="240" MinWidth="200" />
+                                <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[admin.registers.column.shift]}"
+                                                    Binding="{Binding ShiftLabel}" Width="200" MinWidth="160" />
+                                <DataGridTemplateColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[admin.column.active]}"
+                                                        Width="80" MinWidth="80">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Style="{StaticResource ActiveText}" Text="{Binding ActiveLabel}" />
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                            </DataGrid.Columns>
+                        </DataGrid>
+
+                        <Border Grid.Row="1" Style="{StaticResource GroupFrame}" Margin="0,6,0,0">
+                            <StackPanel>
+                                <TextBlock FontWeight="SemiBold" Text="{Binding RegisterFormTitle}" />
+                                <Grid Margin="0,6,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="130" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto" />
+                                    </Grid.RowDefinitions>
+
+                                    <TextBlock Grid.Column="0" Style="{StaticResource Caption}" VerticalAlignment="Center"
+                                               Margin="0,0,8,0"
+                                               Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[admin.registers.column.code]}" />
+                                    <TextBox Grid.Column="1" VerticalContentAlignment="Center" Margin="0,0,12,0"
+                                             IsEnabled="{Binding CanEditRegisterCode}"
+                                             Text="{Binding RegisterCode, UpdateSourceTrigger=PropertyChanged}" />
+
+                                    <TextBlock Grid.Column="2" Style="{StaticResource Caption}" VerticalAlignment="Center"
+                                               Margin="0,0,8,0"
+                                               Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[admin.registers.column.name]}" />
+                                    <TextBox Grid.Column="3" VerticalContentAlignment="Center" Margin="0,0,12,0"
+                                             Text="{Binding RegisterName, UpdateSourceTrigger=PropertyChanged}" />
+
+                                    <CheckBox Grid.Column="4" VerticalAlignment="Center"
+                                              Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[admin.registers.active]}"
+                                              IsChecked="{Binding RegisterIsActive}" />
+                                </Grid>
+
+                                <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                    <Button MinWidth="120" Command="{Binding NewRegisterCommand}"
+                                            Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[admin.registers.newAction]}" />
+                                    <Button MinWidth="120" Margin="6,0,0,0" Command="{Binding SaveRegisterCommand}"
+                                            Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[admin.save]}" />
+                                    <TextBlock Margin="12,0,0,0" VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="620"
+                                               Foreground="{StaticResource OnSurfaceVariantBrush}"
+                                               Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[admin.registers.note]}" />
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+                </TabItem>
             </TabControl>
         </Border>
 

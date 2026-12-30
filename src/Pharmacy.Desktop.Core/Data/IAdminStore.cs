@@ -15,4 +15,15 @@ public interface IAdminStore
     Task<ApiResult<RoleCatalogDto>> GetRolesAsync(CancellationToken cancellationToken);
 
     Task<ApiResult<IReadOnlyList<SystemSettingDto>>> GetSettingsAsync(CancellationToken cancellationToken);
+
+    /// <summary>The branch's registers, each with the drawer its shift opens against.</summary>
+    Task<ApiResult<IReadOnlyList<RegisterDto>>> GetRegistersAsync(CancellationToken cancellationToken);
+
+    /// <summary>Adds a register and the drawer that belongs to it, in one write.</summary>
+    Task<ApiResult<RegisterDto>> CreateRegisterAsync(string registerCode, string registerName,
+        CancellationToken cancellationToken);
+
+    /// <summary>Renames a register or turns it on or off. A register with an open shift cannot be turned off.</summary>
+    Task<ApiResult<RegisterDto>> UpdateRegisterAsync(Guid id, string registerName, bool isActive, int rowVersion,
+        CancellationToken cancellationToken);
 }

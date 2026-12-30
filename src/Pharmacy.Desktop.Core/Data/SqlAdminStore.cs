@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Pharmacy.Desktop.Core.Infrastructure;
 using Pharmacy.Desktop.Core.Modules.Admin;
+using Pharmacy.Application.Abstractions;
 using Pharmacy.Infrastructure.Persistence;
 
 namespace Pharmacy.Desktop.Core.Data;
@@ -188,4 +189,109 @@ public sealed class SqlAdminStore(Func<PmsDbContext>? contextFactory, SessionCon
         }
     }
 
+    public async Task<ApiResult<IReadOnlyList<RegisterDto>>> GetRegistersAsync(CancellationToken cancellationToken)
+    {
+        if (contextFactory is null || session.UserId is not { } userId || session.BranchId is not { } branchId)
+        {
+            UnavailableReason = contextFactory is null
+                ? "no database connection is configured on this terminal"
+                : "no user or branch is signed in on this terminal";
+            return Unreachable<IReadOnlyList<RegisterDto>>();
+        }
+
+        try
+        {
+            await using var database = contextFactory();
+            if (!await InProcessPermissions.HasAsync(database, userId, "settings.manage", cancellationToken))
+            {
+                return ApiResult<IReadOnlyList<RegisterDto>>.Fail(
+                    new ApiErrorBody("NOT_ALLOWED", "This needs the settings.manage permission.", null), 403);
+            }
+
+            var rows = await new EfRegisterRepository(database).ListAsync(branchId, cancellationToken);
+            UnavailableReason = null;
+            return ApiResult<IReadOnlyList<RegisterDto>>.Ok(rows.Select(Map).ToList(), 200);
+        }
+        catch (Exception exception)
+        {
+            UnavailableReason = "the database did not answer: " + exception.GetBaseException().Message;
+            return Unreachable<IReadOnlyList<RegisterDto>>();
+        }
+    }
+
+    public async Task<ApiResult<RegisterDto>> CreateRegisterAsync(string registerCode, string registerName,
+        CancellationToken cancellationToken)
+    {
+        if (contextFactory is null || session.UserId is not { } userId || session.BranchId is not { } branchId)
+        {
+            UnavailableReason = contextFactory is null
+                ? "no database connection is configured on this terminal"
+                : "no user or branch is signed in on this terminal";
+            return Unreachable<RegisterDto>();
+        }
+
+        try
+        {
+            await using var database = contextFactory();
+            if (!await InProcessPermissions.HasAsync(database, userId, "settings.manage", cancellationToken))
+            {
+                return ApiResult<RegisterDto>.Fail(
+                    new ApiErrorBody("NOT_ALLOWED", "This needs the settings.manage permission.", null), 403);
+            }
+
+            var result = await new EfRegisterRepository(database).CreateAsync(branchId, registerCode, registerName,
+                cancellationToken);
+            UnavailableReason = result.Success ? null : result.ErrorMessage;
+            return result is { Success: true, Register: { } created }
+                ? ApiResult<RegisterDto>.Ok(Map(created), 201)
+                : ApiResult<RegisterDto>.Fail(
+                    new ApiErrorBody(result.ErrorCode ?? "INVALID_REQUEST",
+                        result.ErrorMessage ?? "The register could not be saved.", null), result.StatusCode);
+        }
+        catch (Exception exception)
+        {
+            UnavailableReason = "the database did not answer: " + exception.GetBaseException().Message;
+            return Unreachable<RegisterDto>();
+        }
+    }
+
+    public async Task<ApiResult<RegisterDto>> UpdateRegisterAsync(Guid id, string registerName, bool isActive,
+        int rowVersion, CancellationToken cancellationToken)
+    {
+        if (contextFactory is null || session.UserId is not { } userId || session.BranchId is not { } branchId)
+        {
+            UnavailableReason = contextFactory is null
+                ? "no database connection is configured on this terminal"
+                : "no user or branch is signed in on this terminal";
+            return Unreachable<RegisterDto>();
+        }
+
+        try
+        {
+            await using var database = contextFactory();
+            if (!await InProcessPermissions.HasAsync(database, userId, "settings.manage", cancellationToken))
+            {
+                return ApiResult<RegisterDto>.Fail(
+                    new ApiErrorBody("NOT_ALLOWED", "This needs the settings.manage permission.", null), 403);
+            }
+
+            var result = await new EfRegisterRepository(database).UpdateAsync(branchId, id, registerName, isActive,
+                rowVersion, cancellationToken);
+            UnavailableReason = result.Success ? null : result.ErrorMessage;
+            return result is { Success: true, Register: { } updated }
+                ? ApiResult<RegisterDto>.Ok(Map(updated), 200)
+                : ApiResult<RegisterDto>.Fail(
+                    new ApiErrorBody(result.ErrorCode ?? "INVALID_REQUEST",
+                        result.ErrorMessage ?? "The register could not be saved.", null), result.StatusCode);
+        }
+        catch (Exception exception)
+        {
+            UnavailableReason = "the database did not answer: " + exception.GetBaseException().Message;
+            return Unreachable<RegisterDto>();
+        }
+    }
+
+    private static RegisterDto Map(RegisterRow row) =>
+        new(row.Id, row.RegisterCode, row.RegisterName, row.IsActive, row.RowVersion, row.DrawerName,
+            row.OpenShiftStatus, row.OpenedByName);
 }

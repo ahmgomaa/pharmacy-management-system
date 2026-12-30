@@ -25,6 +25,7 @@ public static class DependencyInjection
         services.AddScoped<ISaleWriteRepository, EfSaleWriteRepository>();
         services.AddScoped<ISalesReturnWriteRepository, EfSalesReturnWriteRepository>();
         services.AddScoped<IShiftRepository, EfShiftRepository>();
+        services.AddScoped<IRegisterRepository, EfRegisterRepository>();
         return services;
     }
 }

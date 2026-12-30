@@ -23,6 +23,21 @@ public sealed class AdminUserRow(AdminUserDto user, Loc loc)
     public string LockedLabel => User.LockedUntil is { } until ? until.ToLocalTime().ToString("yyyy-MM-dd HH:mm") : "—";
 }
 
+/// <summary>One register row on the registers tab: its code, its name, its drawer and the shift open on it.</summary>
+public sealed class AdminRegisterRow(RegisterDto register, Loc loc)
+{
+    public RegisterDto Register { get; } = register;
+
+    public string RegisterCode => Register.RegisterCode;
+    public string RegisterName => Register.RegisterName;
+    public string DrawerLabel => Register.DrawerName ?? "—";
+    public string ActiveLabel => Register.IsActive ? loc["yes"] : loc["no"];
+    public bool IsActive => Register.IsActive;
+
+    /// <summary>Who has the till open on this register, or a dash when it is free.</summary>
+    public string ShiftLabel => Register.HasOpenShift ? Register.OpenedByName ?? loc["admin.registers.open"] : "—";
+}
+
 /// <summary>
 /// One label field as the Printers tab edits it: its name and the four numbers of its box on the
 /// 3800 x 1040 label grid. The numbers stay as text so a half-typed value is not lost, and the
@@ -112,6 +127,11 @@ public sealed class AdminViewModel : ObservableObject
     private string? _errorMessage;
     private string? _noticeMessage;
     private bool _isBusy;
+    private AdminRegisterRow? _selectedRegister;
+    private string _registerCode = string.Empty;
+    private string _registerName = string.Empty;
+    private bool _registerIsActive = true;
+    private bool _registerIsNew;
 
     private readonly Pharmacy.Desktop.Core.Data.AdminGateway _admin;
 
@@ -132,6 +152,7 @@ public sealed class AdminViewModel : ObservableObject
         Permissions = new ObservableCollection<AdminPermissionDto>();
         RolePermissions = new ObservableCollection<AdminPermissionDto>();
         Settings = new ObservableCollection<SystemSettingDto>();
+        Registers = new ObservableCollection<AdminRegisterRow>();
         Printers = new ObservableCollection<string>();
         LabelFields = new ObservableCollection<LabelFieldRow>();
         SetLabelFields(_clientSettings.LabelFields);
@@ -154,6 +175,8 @@ public sealed class AdminViewModel : ObservableObject
         TestConnectionCommand = new AsyncRelayCommand(TestConnectionAsync, () => !IsBusy);
         CheckUpdateCommand = new AsyncRelayCommand(CheckUpdateAsync, () => !IsBusy);
         TelemetryToggleCommand = new RelayCommand(() => TelemetryEnabled = !TelemetryEnabled);
+        NewRegisterCommand = new RelayCommand(StartNewRegister);
+        SaveRegisterCommand = new AsyncRelayCommand(SaveRegisterAsync, () => !IsBusy);
     }
 
     private static IUpdateChecker? CreateChecker(string feedUrl) =>
@@ -166,6 +189,9 @@ public sealed class AdminViewModel : ObservableObject
     public ObservableCollection<AdminPermissionDto> Permissions { get; }
     public ObservableCollection<AdminPermissionDto> RolePermissions { get; }
     public ObservableCollection<SystemSettingDto> Settings { get; }
+
+    /// <summary>The tills of this branch. A pharmacy with one counter has one; a second counter is added here.</summary>
+    public ObservableCollection<AdminRegisterRow> Registers { get; }
 
     /// <summary>The printers Windows reports, handed in by the view because only it can ask.</summary>
     public ObservableCollection<string> Printers { get; }
@@ -191,6 +217,8 @@ public sealed class AdminViewModel : ObservableObject
     public AsyncRelayCommand TestConnectionCommand { get; }
     public AsyncRelayCommand CheckUpdateCommand { get; }
     public RelayCommand TelemetryToggleCommand { get; }
+    public RelayCommand NewRegisterCommand { get; }
+    public AsyncRelayCommand SaveRegisterCommand { get; }
 
     public string ClientSettingsPath => _clientSettingsStore.Path;
 
@@ -447,6 +475,7 @@ public sealed class AdminViewModel : ObservableObject
         await LoadUsersAsync();
         await LoadRolesAsync();
         await LoadSettingsAsync();
+        await LoadRegistersAsync();
     }
 
     public async Task RefreshAsync()
@@ -782,6 +811,152 @@ public sealed class AdminViewModel : ObservableObject
         {
             NoticeMessage = null;
             ErrorMessage = _loc["admin.clientSettingsFailed"];
+        }
+    }
+
+    // ---- Registers -------------------------------------------------------------------------------
+
+    public AdminRegisterRow? SelectedRegister
+    {
+        get => _selectedRegister;
+        set
+        {
+            if (!SetProperty(ref _selectedRegister, value) || value is null)
+            {
+                return;
+            }
+
+            // A row picked from the grid fills the form with what the register is now; the code is the
+            // register's identity on every invoice behind it, so it is shown but not edited.
+            _registerIsNew = false;
+            RegisterCode = value.RegisterCode;
+            RegisterName = value.RegisterName;
+            RegisterIsActive = value.IsActive;
+            OnPropertyChanged(nameof(RegisterFormTitle));
+            OnPropertyChanged(nameof(CanEditRegisterCode));
+        }
+    }
+
+    /// <summary>The code the till prints on an invoice. Set when a register is added, and read-only after.</summary>
+    public string RegisterCode
+    {
+        get => _registerCode;
+        set => SetProperty(ref _registerCode, value);
+    }
+
+    public string RegisterName
+    {
+        get => _registerName;
+        set => SetProperty(ref _registerName, value);
+    }
+
+    public bool RegisterIsActive
+    {
+        get => _registerIsActive;
+        set => SetProperty(ref _registerIsActive, value);
+    }
+
+    public bool CanEditRegisterCode => _registerIsNew;
+
+    public string RegisterFormTitle => _registerIsNew || _selectedRegister is null
+        ? _loc["admin.registers.new"]
+        : _loc["admin.registers.edit"];
+
+    public async Task LoadRegistersAsync()
+    {
+        var result = await _admin.GetRegistersAsync(CancellationToken.None);
+        if (!result.IsSuccess || result.Value is null)
+        {
+            ErrorMessage = DescribeError(result.Error, "admin.loadFailed");
+            return;
+        }
+
+        var selected = _selectedRegister?.Register.RegisterCode;
+        Registers.Clear();
+        foreach (var register in result.Value)
+        {
+            Registers.Add(new AdminRegisterRow(register, _loc));
+        }
+
+        SelectedRegister = Registers.FirstOrDefault(row => row.RegisterCode == selected);
+        ErrorMessage = null;
+    }
+
+    /// <summary>Clears the form for a new register: the next counter, with its code free to type.</summary>
+    public void StartNewRegister()
+    {
+        _selectedRegister = null;
+        _registerIsNew = true;
+        RegisterCode = NextRegisterCode();
+        RegisterName = string.Empty;
+        RegisterIsActive = true;
+        OnPropertyChanged(nameof(SelectedRegister));
+        OnPropertyChanged(nameof(RegisterFormTitle));
+        OnPropertyChanged(nameof(CanEditRegisterCode));
+        ErrorMessage = null;
+        NoticeMessage = null;
+    }
+
+    /// <summary>
+    /// The next free POS-n, the naming the seed already uses. It is a suggestion the operator can overwrite,
+    /// not a rule: the unique index on the branch decides.
+    /// </summary>
+    private string NextRegisterCode()
+    {
+        var used = Registers
+            .Select(row => row.RegisterCode)
+            .Where(code => code.StartsWith("POS-", StringComparison.OrdinalIgnoreCase))
+            .Select(code => int.TryParse(code[4..], out var number) ? number : 0)
+            .DefaultIfEmpty(0)
+            .Max();
+
+        return "POS-" + (used + 1).ToString(System.Globalization.CultureInfo.InvariantCulture);
+    }
+
+    public async Task SaveRegisterAsync()
+    {
+        if (string.IsNullOrWhiteSpace(RegisterCode) || string.IsNullOrWhiteSpace(RegisterName))
+        {
+            ErrorMessage = _loc["admin.registers.needCodeAndName"];
+            return;
+        }
+
+        IsBusy = true;
+        try
+        {
+            var editing = !_registerIsNew ? _selectedRegister : null;
+            var result = editing is null
+                ? await _admin.CreateRegisterAsync(RegisterCode, RegisterName, CancellationToken.None)
+                : await _admin.UpdateRegisterAsync(editing.Register.Id, RegisterName, RegisterIsActive,
+                    editing.Register.RowVersion, CancellationToken.None);
+
+            if (!result.IsSuccess || result.Value is null)
+            {
+                ErrorMessage = result.Error?.Code switch
+                {
+                    "DUPLICATE_REGISTER" => _loc["admin.registers.duplicate"],
+                    "REGISTER_IN_SHIFT" => _loc["admin.registers.inShift"],
+                    "ROW_VERSION_CONFLICT" => _loc["admin.registers.conflict"],
+                    "NOT_ALLOWED" => _loc["admin.registers.notAllowed"],
+                    _ => DescribeError(result.Error, "admin.registers.failed")
+                };
+
+                if (result.Error?.Code is "ROW_VERSION_CONFLICT" or "REGISTER_IN_SHIFT")
+                {
+                    await LoadRegistersAsync();
+                }
+
+                return;
+            }
+
+            ErrorMessage = null;
+            NoticeMessage = _loc["admin.registers.saved"];
+            await LoadRegistersAsync();
+            SelectedRegister = Registers.FirstOrDefault(row => row.Register.Id == result.Value.Id);
+        }
+        finally
+        {
+            IsBusy = false;
         }
     }
 

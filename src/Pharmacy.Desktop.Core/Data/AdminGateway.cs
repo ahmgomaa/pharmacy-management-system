@@ -33,6 +33,18 @@ public sealed class AdminGateway(Func<IAdminStore>? storeFactory, SessionContext
     public Task<ApiResult<IReadOnlyList<SystemSettingDto>>> GetSettingsAsync(CancellationToken cancellationToken) =>
         Call(store => store.GetSettingsAsync(cancellationToken));
 
+    /// <summary>The registers of this branch, each with the drawer its shift opens against.</summary>
+    public Task<ApiResult<IReadOnlyList<RegisterDto>>> GetRegistersAsync(CancellationToken cancellationToken) =>
+        Call(store => store.GetRegistersAsync(cancellationToken));
+
+    public Task<ApiResult<RegisterDto>> CreateRegisterAsync(string registerCode, string registerName,
+        CancellationToken cancellationToken) =>
+        Call(store => store.CreateRegisterAsync(registerCode, registerName, cancellationToken));
+
+    public Task<ApiResult<RegisterDto>> UpdateRegisterAsync(Guid id, string registerName, bool isActive,
+        int rowVersion, CancellationToken cancellationToken) =>
+        Call(store => store.UpdateRegisterAsync(id, registerName, isActive, rowVersion, cancellationToken));
+
     /// <summary>
     /// One call through the store. A store that is not configured is a terminal with no database, and a throw is
     /// the database not answering: both end in the same sentence, never in a server.

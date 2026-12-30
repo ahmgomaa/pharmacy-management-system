@@ -376,9 +376,14 @@ label size and label field positions (saved to
 `C:\ProgramData\PharmacyManagementSystem\client-settings.json`), the version, and the language. It also
 shows the signed-in user's roles, active flag, lock state and last sign-in.
 
-**Not built:** user management (the API has `GET/POST/PUT /api/v1/users` and `GET /api/v1/roles`; no
-screen calls them), counters, printers other than the label printer, and an editor for `system_settings`
-(`GET /api/v1/settings`, `PUT /api/v1/settings/{key}`).
+**Not built:** printers other than the label printer.
+
+**Registers.** The sixth tab lists the tills of the branch — code, name, the drawer each one owns, and who
+has its shift open — and adds one. Adding a register writes its cash drawer in the same transaction, so a
+new till can open a shift straight away instead of being refused with `NO_CASH_CONTAINER`. The code is
+the register's identity on an invoice and does not change; a register is turned off rather than deleted,
+and one with an open shift is refused until the shift is closed. It needs `settings.manage`, and the API
+serves the same list and writes on `GET /registers`, `POST /registers` and `PUT /registers/{id}`.
 
 ## 4.24 Backup (`system.backup`)
 

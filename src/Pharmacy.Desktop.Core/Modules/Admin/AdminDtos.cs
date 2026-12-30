@@ -33,3 +33,20 @@ public sealed record SystemSettingDto(
     string? Description,
     int RowVersion,
     DateTimeOffset UpdatedAt);
+
+/// <summary>
+/// One register on the administration screen: the code the till prints on an invoice, the name the pharmacy
+/// calls the counter, the drawer its shift is opened against, and whether a shift is open on it right now.
+/// </summary>
+public sealed record RegisterDto(
+    Guid Id,
+    string RegisterCode,
+    string RegisterName,
+    bool IsActive,
+    int RowVersion,
+    string? DrawerName,
+    string? OpenShiftStatus,
+    string? OpenedByName)
+{
+    public bool HasOpenShift => OpenShiftStatus is not null;
+}

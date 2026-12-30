@@ -11,6 +11,9 @@ Conventions:
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `POST /auth/login` | POST | `/auth/login` | `-` | Sign in and receive the token | `LoginRequest` | 200 with token, user, permissions, default branch | `INVALID_REQUEST`, `NOT_ALLOWED` |
 | `GET /health` | GET | `/health` | `-` | Liveness for monitoring | - | 200 when the API and database answer | - |
+| `GET /registers` | GET | `/registers` | `settings.manage` | The registers of the branch, each with the drawer its shift opens against and who has it open | - | 200 `{ items, totalCount }` | `NOT_ALLOWED` |
+| `POST /registers` | POST | `/registers` | `settings.manage` | Add a register and the cash drawer that belongs to it, in one transaction | `RegisterWriteRequest` | 201 with the register | `DUPLICATE_REGISTER`, `INVALID_REQUEST`, `NOT_ALLOWED` |
+| `PUT /registers/{id:guid}` | PUT | `/registers/{id:guid}` | `settings.manage` | Rename a register or turn it on or off. The code does not change, and a register with an open shift cannot be turned off | `RegisterUpdateRequest` | 200 with the register | `DUPLICATE_REGISTER`, `INVALID_REQUEST`, `NOT_ALLOWED`, `NOT_FOUND`, `REGISTER_IN_SHIFT`, `ROW_VERSION_CONFLICT` |
 | `GET /batches` | GET | `/batches` | `inventory.view` | Batches with on-hand quantity and expiry for one product | - | 200 with the rows, or `{ items: [...] }` for lists | `INVALID_REQUEST` |
 | `POST /cash-movements` | POST | `/cash-movements` | `finance.manage_payments` | Pay-in, pay-out or expense against the open shift, with a reason and the person who moved it | `CashMovementRequest` | 200 with the created record | `INVALID_REQUEST`, `NOT_ALLOWED`, `NO_OPEN_SHIFT` |
 | `GET /cash-movements` | GET | `/cash-movements?shiftId=` | `finance.view` | Cash movements, newest first, each with its kind, the drawer it moved and the person who moved it | - | 200 with the rows, or `{ items: [...] }` for lists | `NOT_ALLOWED` |
@@ -121,6 +124,8 @@ edits them and the order is raised through the normal purchase-order route.
 Consumption is computed from the sale lines and the posted returns every time it is read. It is defined as units sold in the window, minus units returned against those sales in the same window, divided by the days in the window, so returns reduce consumption and no cached counter can drift.
 
 ## Coverage against section 12
+
+The register routes are the one addition beyond section 12: the document puts counters on the Admin screen (section 11) and models the till as `pos_terminal` (section 13), but lists no route for them, the way it lists none for users or settings.
 
 Every request listed in section 12 of the design document now has a route: login, product search, alternatives, product create and update, batch stock, goods receipts, sales create and lookup, sales returns, shift open and close, cash movements, stock adjustments, stock counts and posting, purchase orders, supplier returns, batch recall, reports, batch quarantine and health.
 

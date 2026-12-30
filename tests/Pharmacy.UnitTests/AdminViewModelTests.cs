@@ -39,6 +39,47 @@ public sealed class AdminViewModelTests
     }
 
     [Fact]
+    public async Task The_registers_tab_lists_the_branch_registers_and_adds_one_with_its_drawer()
+    {
+        var viewModel = Create(TemporarySettingsPath(), out _);
+        await viewModel.LoadAsync();
+
+        Assert.Contains(viewModel.Registers, row => row.RegisterCode == "POS-1");
+
+        viewModel.StartNewRegister();
+        Assert.True(viewModel.CanEditRegisterCode);
+        Assert.Equal("POS-2", viewModel.RegisterCode);
+
+        viewModel.RegisterName = "Counter 2";
+        await viewModel.SaveRegisterAsync();
+
+        var added = Assert.Single(viewModel.Registers.Where(row => row.RegisterCode == "POS-2"));
+        Assert.Equal("Counter 2", added.RegisterName);
+        Assert.False(string.IsNullOrWhiteSpace(added.Register.DrawerName));
+        Assert.Equal(2, viewModel.Registers.Count);
+
+        // Picked from the grid, the form shows the register and the code can no longer be typed over: it is
+        // the identity every invoice behind it carries.
+        viewModel.SelectedRegister = added;
+        Assert.False(viewModel.CanEditRegisterCode);
+        Assert.Equal("Counter 2", viewModel.RegisterName);
+    }
+
+    [Fact]
+    public async Task Adding_a_register_with_no_name_says_what_is_missing()
+    {
+        var viewModel = Create(TemporarySettingsPath(), out _);
+        await viewModel.LoadAsync();
+
+        viewModel.StartNewRegister();
+        viewModel.RegisterName = "   ";
+        await viewModel.SaveRegisterAsync();
+
+        Assert.Single(viewModel.Registers);
+        Assert.False(string.IsNullOrWhiteSpace(viewModel.ErrorMessage));
+    }
+
+    [Fact]
     public async Task Selecting_a_role_lists_only_the_permissions_it_grants()
     {
         var viewModel = Create(TemporarySettingsPath(), out _);

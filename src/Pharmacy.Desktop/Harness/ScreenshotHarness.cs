@@ -70,6 +70,8 @@ public static class ScreenshotHarness
         ["21-doctors-en.png"] = 2,
         ["22-couriers-en.png"] = 2,
         ["23-banks-en.png"] = 2,
+        // POS-1 from the seed and POS-2 added by the frame: a registers tab with one row is the defect.
+        ["26-registers-en.png"] = 2,
 
         // The till frames on the shared sale window. One line each: the line 04-sale puts on the till and every
         // frame after it carries. An invoice with no lines would photograph as a working sale, which is the
@@ -3954,6 +3956,74 @@ public static class ScreenshotHarness
             });
             tabShell.Dispose();
         }
+
+        // The registers tab, photographed after a second till has been added through the screen itself: the
+        // drawer and shift screens open against a register, and until this tab existed the only register a
+        // pharmacy could have was the one the seed wrote. The frame fails by name when the second register
+        // has no drawer, because a register that lists and then refuses a shift is the defect it was added for.
+        var registersNavigation = new NavigationService();
+        ModuleRegistry.Register(registersNavigation, apiClient, loc);
+        var registersShell = new ShellViewModel(AppConfig.FromEnvironment(), session, registersNavigation, loc, new DemoApiClient());
+        var registersWindow = new ShellWindow { DataContext = registersShell };
+
+        await RenderAsync(registersWindow, 1280, 760, Path.Combine(directory, "26-registers-en.png"), async () =>
+        {
+            registersNavigation.Select("settings.general");
+            if (registersNavigation.CurrentContent is not AdminView registersScreen
+                || registersScreen.DataContext is not AdminViewModel registersView)
+            {
+                throw new InvalidOperationException("The administration screen did not open from the menu.");
+            }
+
+            await registersView.LoadAsync();
+            if (registersView.Registers.Count == 0)
+            {
+                throw new InvalidOperationException(
+                    "The registers tab is empty, so the frame proves nothing: "
+                    + (registersView.ErrorMessage ?? "no reason given"));
+            }
+
+            // A capture database that already carries the second till (the portable proof opens the program
+            // on the same database more than once) is shown as it is rather than refused for existing.
+            if (!registersView.Registers.Any(row => row.RegisterCode == "POS-2"))
+            {
+                registersView.StartNewRegister();
+                registersView.RegisterCode = "POS-2";
+                registersView.RegisterName = "Counter 2";
+                await registersView.SaveRegisterAsync();
+            }
+
+            var second = registersView.Registers.FirstOrDefault(row => row.RegisterCode == "POS-2")
+                ?? throw new InvalidOperationException(
+                    "POS-2 is not in the register list after it was added: "
+                    + (registersView.ErrorMessage ?? "no reason given"));
+
+            if (string.IsNullOrWhiteSpace(second.Register.DrawerName))
+            {
+                throw new InvalidOperationException(
+                    "POS-2 has no drawer, so a shift on it would be refused with NO_CASH_CONTAINER.");
+            }
+
+            await using (var registerDb = AppHost.Database.CreateContext())
+            {
+                var drawers = await registerDb.Database.SqlQuery<int>($"""
+                    SELECT count(*)::int AS "Value" FROM cash_containers c
+                    JOIN registers r ON r.id = c.register_id
+                    WHERE r.register_code = 'POS-2' AND c.container_type = 'DRAWER' AND c.is_active
+                    """).SingleAsync();
+                if (drawers != 1)
+                {
+                    throw new InvalidOperationException(
+                        "POS-2 has " + drawers + " drawer(s) in the database; a till needs exactly one.");
+                }
+            }
+
+            await registersView.LoadAsync();
+            registersView.SelectedRegister = registersView.Registers.FirstOrDefault(row => row.RegisterCode == "POS-2");
+            registersScreen.ShowTab(6);
+            await Task.Delay(60);
+        });
+        registersShell.Dispose();
 
         // The backup screen lists dumps in a folder the pharmacy chose; no server answers on this runner,
         // so its registration is replaced with the demo gateway, the way the other demo screens are fed.
