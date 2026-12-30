@@ -11,6 +11,12 @@ public sealed record RegisterChoice(Guid Id, string Code, string Name, string? D
 {
     /// <summary>What the picker reads: the code a pharmacist knows the counter by, then its name.</summary>
     public string Label => string.IsNullOrWhiteSpace(Name) ? Code : $"{Code} — {Name}";
+
+    /// <summary>
+    /// What the closed picker shows before its list has ever been opened: a box with no generated item yet
+    /// reads the item's own text, and "RegisterChoice { Id = ... }" is not a counter a pharmacist can pick.
+    /// </summary>
+    public override string ToString() => Label;
 }
 
 /// <summary>

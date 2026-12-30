@@ -4036,7 +4036,7 @@ public static class ScreenshotHarness
             // A mode with no database behind it has no tills to offer, and says so where the run can read it
             // rather than photographing an empty picker.
             File.AppendAllText(Path.Combine(directory, "timings.log"),
-                "01c-register-choice-en.png\tnot captured: this mode reads no registers" + Environment.NewLine);
+                "01d-register-choice-en.png\tnot captured: this mode reads no registers" + Environment.NewLine);
         }
         else
         {
@@ -4046,7 +4046,7 @@ public static class ScreenshotHarness
                     + "be shown doing its job.");
             chooserLogin.SelectedRegister = secondTill;
             var chooserWindow = new LoginWindow { DataContext = chooserLogin };
-            Render(chooserWindow, 520, 640, Path.Combine(directory, "01c-register-choice-en.png"));
+            Render(chooserWindow, 520, 640, Path.Combine(directory, "01d-register-choice-en.png"));
             chooserWindow.DataContext = null;
             chooserWindow.Close();
         }
