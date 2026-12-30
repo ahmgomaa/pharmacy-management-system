@@ -143,5 +143,5 @@ public static class AppHost
         });
 
     public static ShellViewModel CreateShellViewModel(UserSession session) =>
-        new(Config, session, Navigation, Loc, ApiClient);
+        new(Config, session, Navigation, Loc, ApiClient, SessionIdleSettings.Read(Database));
 }

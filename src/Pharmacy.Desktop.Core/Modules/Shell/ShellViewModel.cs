@@ -36,13 +36,15 @@ public sealed class ShellViewModel : ObservableObject, IDisposable
     private MenuItemViewModel? _selectedMenuItem;
     private bool _isConnected;
 
-    public ShellViewModel(AppConfig config, UserSession session, NavigationService navigation, Loc loc, IApiClient apiClient)
+    public ShellViewModel(AppConfig config, UserSession session, NavigationService navigation, Loc loc,
+        IApiClient apiClient, TimeSpan? idleTimeout = null)
     {
         _config = config;
         _session = session;
         _loc = loc;
         Navigation = navigation;
         ApiClient = apiClient;
+        Idle = new IdleSignOut(idleTimeout ?? IdleSignOut.DefaultTimeout);
 
         MenuGroups = new ObservableCollection<MenuGroupViewModel>(
             MenuDefinition.Select(group => new MenuGroupViewModel(group.HeaderKey,
@@ -69,6 +71,15 @@ public sealed class ShellViewModel : ObservableObject, IDisposable
 
         _clockTimer = new Timer(_ => OnPropertyChanged(nameof(Clock)), null, TimeSpan.Zero, TimeSpan.FromSeconds(1));
     }
+
+    /// <summary>
+    /// The terminal's idle timeout for this session. The window feeds it every touch and asks it whether the
+    /// session has run out; nothing signs out on its own here, so the rule can be tested without a screen.
+    /// </summary>
+    public IdleSignOut Idle { get; }
+
+    /// <summary>The person touched the till: a key, a click, a wheel, or the scanner typing a code.</summary>
+    public void Touch() => Idle.Touch();
 
     public RelayCommand<object> OpenScreenCommand { get; }
 

@@ -13,6 +13,12 @@ public partial class App : System.Windows.Application
     /// </summary>
     private static string? HarnessDirectory { get; set; }
 
+    /// <summary>
+    /// Whether this process is a screenshot run. A capture has nobody at the keyboard, so the idle timeout does
+    /// not end its sessions: the frames are the proof, and a window that closed itself mid-run proves nothing.
+    /// </summary>
+    public static bool IsCapture { get; private set; }
+
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
@@ -197,6 +203,7 @@ public partial class App : System.Windows.Application
     private void RunScreenshotHarness(string directory)
     {
         HarnessDirectory = directory;
+        IsCapture = true;
         var harness = ScreenshotHarness.RunAsync(directory);
 
         var watchdog = new System.Windows.Threading.DispatcherTimer(
@@ -254,6 +261,23 @@ public partial class App : System.Windows.Application
         }
 
         base.OnExit(e);
+    }
+
+    /// <summary>
+    /// The idle timeout ended the session: the session goes, every shell closes, and the sign-in card comes back
+    /// so the next person at the till has to prove who they are. The database session follows through
+    /// SessionBinder, so nothing a screen does next can still be that person's.
+    /// </summary>
+    public static void SignOutForIdleness()
+    {
+        AppHost.Sessions.Clear();
+
+        foreach (var shell in Current.Windows.OfType<ShellWindow>().ToList())
+        {
+            shell.Close();
+        }
+
+        ShowLogin();
     }
 
     public static void ShowLogin()

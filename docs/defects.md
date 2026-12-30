@@ -31,6 +31,7 @@ from the harness shows it fixed; until then it is `fixed, unverified` even if th
 | 24 | Arabic content rendered as if it were English (left-aligned grid cells and fields) | user, via main | fixed, unverified: flow direction is decided by the content in the theme's TextBlock and TextBox styles, so any Arabic cell or field reads right to left | `Classic.xaml`, `TextFlowDirectionConverter` |
 | 26 | The day close's expected drawer left out expenses and cash refunds, so a drawer counted exactly right read as short by both, against a shift screen that counted them | guide review | fixed, unverified: the figure is the shift's arithmetic, movement for movement, and the capture checks the sheet against its own rows | `EfDayCloseRepository` |
 | 27 | The sale strip's Round cell was a hardcoded 0.00, promising cash rounding the till does not do | guide review | fixed, unverified: the cell is gone; real rounding is a money decision, not a label | `SaleView.xaml` |
+| 28 | No idle sign-out: security.session_idle_timeout_minutes was seeded and read by nothing, so a till left open stayed signed in | guide review | fixed, unverified: the shell reads the setting and ends the session at the timeout; the unit test holds the arithmetic | `ShellWindow`, `IdleSignOut` |
 
 ### D25 - Arabic text field in a dialog sits hard against the left edge (unverified)
 
