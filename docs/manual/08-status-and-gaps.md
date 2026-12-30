@@ -17,7 +17,7 @@ No marketing. This is the state of the code, with the evidence for each claim.
 | Item import | one classifier shared by the screen, the API and the command-line tool; `ItemImportWriterTests`, `OwnerFileImportTests`, `ImportOpeningStockTests` |
 | Sign-in and permissions | Argon2id, lockout, session revocation, branch scoping; `LoginHandlerTests`, `IdentitySecurityTests`, `AuthEndpointTests`, `PermissionGrants` |
 | Prescriptions and the controlled register | recording, validating, dispensing, register rows; `PrescriptionsTests`, `PatientsTests`, `ProductCardTests` |
-| Tests | **654 unit test cases**: 568 `[Fact]` methods, 85 `[Theory]` cases and one owner-file test — 653 pass, 1 skips when his item file is not on the machine. **303 integration tests**: 302 pass against a real PostgreSQL, the owner's-file test skips without his file. |
+| Tests | **666 unit test cases**: 580 `[Fact]` methods, 85 `[Theory]` cases and one owner-file test — 665 pass, 1 skips when his item file is not on the machine. **309 integration tests**: 308 pass against a real PostgreSQL, the owner's-file test skips without his file. |
 | API | 131 routes across 36 controller files, 113 `RequirePermission` attributes over 26 permissions, RFC 9457 errors on the newer controllers |
 | Installer | `windows-clean-install.yml` runs the guide's steps on a clean Windows runner twice (idempotency), imports a file, opens the till, reads the row counts with `psql`, then backs up, breaks a barcode, restores and proves `pms_app` still cannot delete from `audit_logs` |
 
@@ -51,8 +51,6 @@ is never written, so no prescription or supplier invoice has a scanned copy.
 
 - **User management.** The API has `GET/POST/PUT /api/v1/users` and `GET /api/v1/roles`; no screen calls
   them. A pharmacy adds a cashier with `psql` or not at all.
-- **The owner read-only summary.** The middleware names `GET /api/v1/overview/summary`; no controller
-  implements it.
 - **Receipt printing.** The sale screen prints nothing. Only barcode labels print.
 - **Drug-interaction checking.** `interaction_rules`, `dispensing_checks` and
   `interaction_dataset_versions` exist and nothing fills or reads them.
@@ -104,7 +102,7 @@ direction in the prescription dialog's dose columns).
 | `docs/phase-2-3.md`: "37 RBAC permissions" | 39 in the seeder's catalogue. |
 | `docs/screens.md`: "the fifteen screens of section 11, plus the expiry screen" | Thirty-six registrations, thirty-three menu entries, three more screens without a menu entry, one placeholder. `docs/screens.md` itself lists 18 numbered screens and then six basic-data screens, which is already more than fifteen. |
 | `docs/api-reference.md` | The supplier-returns row and the batch-recall row are joined into one table row, so the recall route looks malformed. Two rows also describe `POST /supplier-returns` twice. |
-| `docs/api-reference.md` and the middleware: owner tokens are limited to `GET /api/v1/overview/summary` | That route does not exist. |
+| `docs/api-reference.md` and the middleware: owner tokens are limited to `GET /api/v1/overview/summary` | True, and the route answers: `OverviewController` implements it and `OverviewPermissionTests` proves the permission. The manual said the route did not exist. |
 | `docs/screens.md`: "creating and editing products is still API-only" | Not any more: the product dialog saves into the terminal's database (4.9). |
 | `src/Pharmacy.Desktop.Core/Data/EmbeddedEngine.cs` comment: the binaries sit "inside the single file, in the packaged build" | Only the SQL scripts are embedded. The PostgreSQL binaries are copied into `pgsql\` beside the exe by `build-portable.ps1`. |
 | `Pharmacy.sln` | `tools/Pharmacy.Admin` and `tools/Pharmacy.Importer` are not in it, so a solution build does not build them. |

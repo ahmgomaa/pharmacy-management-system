@@ -96,8 +96,11 @@ are handled by `ApiResult<T>` on the desktop.
 | POST | `/api/v1/system/backup/restore` | `settings.manage` | restore (needs `acknowledgeOverwrite`) |
 | GET | `/api/v1/health`, `/health/ready`, `/health/live` | — | liveness and readiness |
 
-`GET /api/v1/overview/summary` is named by the middleware as the only route an `OWNER_READ_ONLY` token
-may call — **and no controller implements it**. An owner token can log in and then reach nothing.
+`GET /api/v1/overview/summary` is the one route an `OWNER_READ_ONLY` token may call, and `OverviewController`
+implements it: the branch's name, today's takings and refunds, what customers owe, the batches expiring inside
+thirty days and the items at or under their minimum stock. It needs `owner.view_summary`, which only the Owner
+(read-only) role holds, and it has no desktop screen on purpose: the owner reads it from elsewhere over HTTPS.
+`OverviewPermissionTests` proves a token without the permission is refused and answered once the grant is written.
 
 ### Catalogue
 
