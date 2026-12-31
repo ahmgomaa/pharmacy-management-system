@@ -143,6 +143,14 @@ public sealed class SqlReportsStore(Func<PmsDbContext>? contextFactory, SessionC
                 return ApiResult<IReadOnlyList<ExpiryAlertDto>>.Fail(denial, 403);
             }
 
+            // The purchase cost on each batch is inventory.view_cost's, not the shelf list's. The till holds
+            // inventory.view and opens this report for the expiry dates, and cost is the one figure on it that
+            // is not the till's: a selling price beside a purchase cost is the margin, and that is a manager's
+            // figure. The column is asked for here and the query returns null when it is not held, so the
+            // number never leaves the database for an account that may not see it.
+            var seesCost = session.UserId is { } costUserId
+                && await InProcessPermissions.HasAsync(database, costUserId, "inventory.view_cost", cancellationToken);
+
             var today = Pharmacy.Domain.Rules.CairoTime.Today;
             var window = Math.Clamp(days, 1, 365);
             var rows = await database.Database.SqlQuery<ExpiryRow>($"""
@@ -150,7 +158,8 @@ public sealed class SqlReportsStore(Func<PmsDbContext>? contextFactory, SessionC
                        m.id AS "ProductId", b.id AS "BatchId", b.batch_number AS "BatchNumber",
                        b.expiration_date AS "ExpiryDate",
                        pms_effective_expiry_date(b.expiration_date, b.expiry_precision) AS "EffectiveExpiryDate",
-                       b.effective_unit_cost AS "UnitCost", b.status AS "Status", b.source_document AS "SourceDocument",
+                       CASE WHEN {seesCost} THEN b.effective_unit_cost END AS "UnitCost",
+                       b.status AS "Status", b.source_document AS "SourceDocument",
                        (b.expiration_date - {today}) AS "DaysLeft",
                        sum(sb.on_hand)::numeric AS "OnHand"
                 FROM batches b
@@ -301,6 +310,6 @@ public sealed class SqlReportsStore(Func<PmsDbContext>? contextFactory, SessionC
         decimal Quarantined, decimal Expired, decimal MinimumStock);
 
     private sealed record ExpiryRow(string Sku, string NameAr, string NameEn, Guid ProductId, Guid BatchId,
-        string BatchNumber, DateOnly ExpiryDate, DateOnly EffectiveExpiryDate, decimal UnitCost, string Status,
+        string BatchNumber, DateOnly ExpiryDate, DateOnly EffectiveExpiryDate, decimal? UnitCost, string Status,
         string? SourceDocument, int DaysLeft, decimal OnHand);
 }

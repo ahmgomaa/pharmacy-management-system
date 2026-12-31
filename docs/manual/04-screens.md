@@ -379,6 +379,12 @@ day, stock on hand with the minimum stock, and profit (revenue, cost of the batc
 profit). Each tab has its own totals strip; **F5** runs them again. A fourth report, `expiry`, is served
 by the API and used by the expiry screen.
 
+Which permission each tab asks: the sales summary is `sales.view`, stock on hand and expiry are
+`inventory.view`, and profit is `finance.view_profit`, so the till can open the screen and read the takings
+and the shelf without seeing a margin. The expiry report also carries each batch's purchase cost, and that
+column is `inventory.view_cost` on its own: without it the cost comes back empty, on the terminal and in
+the API payload alike.
+
 ## 4.22 Controlled register report (`reports.controlled`)
 
 **In-process, built.** `PrescriptionGateway` → `SqlPrescriptionStore.GetRegisterAsync`: every register entry in a date range with

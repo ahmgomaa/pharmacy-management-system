@@ -289,6 +289,61 @@ public sealed class ReportsGatewayTests(ApiFactory factory) : IClassFixture<ApiF
     }
 
     /// <summary>
+    /// The purchase cost on the expiry report is inventory.view_cost's, not the shelf list's. The till holds
+    /// inventory.view and opens the report for the expiry dates, and the cost comes back empty for it; the
+    /// Inventory Manager holds inventory.view_cost and reads the same batch's cost. One batch, made here, so
+    /// the two answers are about the same row rather than about whatever the catalogue held.
+    /// </summary>
+    [Fact]
+    public async Task The_expiry_report_holds_the_purchase_cost_back_from_the_till_and_gives_it_to_the_inventory_manager()
+    {
+        await using var db = NewContext();
+        var branchId = await BranchIdAsync(db);
+        var sku = "COST-" + Guid.NewGuid().ToString("N")[..8].ToUpperInvariant();
+        var today = Pharmacy.Domain.Rules.CairoTime.Today;
+        var batchId = Guid.NewGuid();
+
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO medicines (sku, name_en, name_ar, is_active, tax_rate_id)
+            VALUES ({sku}, 'Cost probe', 'تكلفة', TRUE, (SELECT id FROM tax_rates ORDER BY tax_code LIMIT 1))
+            """);
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO batches (id, medicine_id, batch_number, expiration_date, expiry_precision,
+                                 effective_unit_cost, status)
+            SELECT {batchId}, id, 'COST-1', {today.AddDays(30)}, 'DAY', 12.34, 'ACTIVE'
+            FROM medicines WHERE sku = {sku}
+            """);
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO stock_balances (branch_id, batch_id, on_hand) VALUES ({branchId}, {batchId}, 5)
+            """);
+
+        try
+        {
+            var cashier = await NewUserInRoleAsync(db, "Cashier");
+            var till = await new ReportsGateway(() => new SqlReportsStore(NewContext,
+                    new SessionContext { UserId = cashier, BranchId = branchId }))
+                .GetExpiryAlertsAsync(90, CancellationToken.None);
+
+            Assert.True(till.IsSuccess, till.Error?.Message);
+            Assert.Null(till.Value!.Single(row => row.BatchId == batchId).UnitCost);
+
+            var manager = await NewUserInRoleAsync(db, "Inventory Manager");
+            var shelf = await new ReportsGateway(() => new SqlReportsStore(NewContext,
+                    new SessionContext { UserId = manager, BranchId = branchId }))
+                .GetExpiryAlertsAsync(90, CancellationToken.None);
+
+            Assert.True(shelf.IsSuccess, shelf.Error?.Message);
+            Assert.Equal(12.34m, shelf.Value!.Single(row => row.BatchId == batchId).UnitCost);
+        }
+        finally
+        {
+            await db.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM stock_balances WHERE batch_id = {batchId}");
+            await db.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM batches WHERE id = {batchId}");
+            await db.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM medicines WHERE sku = {sku}");
+        }
+    }
+
+    /// <summary>
     /// The takings report is the branch's money, so it is sales.view's and nobody else's. The account here holds
     /// inventory.view, which is what the shelf reads need: it is refused the takings with the permission's own
     /// refusal rather than an empty day, keeps the shelf reads it is entitled to, and is let in the moment the

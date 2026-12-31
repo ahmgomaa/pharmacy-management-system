@@ -1,4 +1,4 @@
-using Microsoft.AspNetCore.Authorization;
+﻿using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Pharmacy.Api.Authorization;
@@ -107,6 +107,11 @@ public sealed class ReportsController(PmsDbContext db, ICurrentRequestContext re
                     return Forbidden("inventory.view");
                 }
 
+                // The purchase cost on each batch is inventory.view_cost's, not the shelf list's: with a selling
+                // price beside it, it is the margin. Asked here, and the query answers null when it is not held,
+                // so the figure is never in a payload for an account that may not read it.
+                var seesCost = await AllowedAsync("inventory.view_cost", cancellationToken);
+
                 var window = Math.Clamp(days ?? 90, 1, 365);
                 page = Math.Max(page, 1);
                 pageSize = Math.Clamp(pageSize, 1, 500);
@@ -117,7 +122,8 @@ public sealed class ReportsController(PmsDbContext db, ICurrentRequestContext re
                            m.id AS "ProductId", b.id AS "BatchId", b.batch_number AS "BatchNumber",
                            b.expiration_date AS "ExpiryDate",
                            pms_effective_expiry_date(b.expiration_date, b.expiry_precision) AS "EffectiveExpiryDate",
-                           b.effective_unit_cost AS "UnitCost", b.status AS "Status", b.source_document AS "SourceDocument",
+                           CASE WHEN {seesCost} THEN b.effective_unit_cost END AS "UnitCost",
+                           b.status AS "Status", b.source_document AS "SourceDocument",
                            (b.expiration_date - {today}) AS "DaysLeft",
                            sum(sb.on_hand)::numeric AS "OnHand"
                     FROM batches b
@@ -258,7 +264,7 @@ public sealed record StockRow(string Sku, string NameAr, string NameEn, decimal 
     decimal Quarantined, decimal Expired, decimal MinimumStock);
 
 public sealed record ExpiryRow(string Sku, string NameAr, string NameEn, Guid ProductId, Guid BatchId, string BatchNumber,
-    DateOnly ExpiryDate, decimal UnitCost, string Status, int DaysLeft, decimal OnHand,
+    DateOnly ExpiryDate, decimal? UnitCost, string Status, int DaysLeft, decimal OnHand,
     string? SourceDocument = null, DateOnly? EffectiveExpiryDate = null);
 
 public sealed record ProfitRow(DateOnly Day, int Receipts, decimal Revenue, decimal Cost, decimal Refunds,
