@@ -5,6 +5,7 @@ using Pharmacy.Desktop.Core.Infrastructure;
 using Pharmacy.Desktop.Core.Localization;
 using Pharmacy.Desktop.Core.Modules.Cash;
 using Pharmacy.Desktop.Core.Modules.Returns;
+using Pharmacy.Application.Abstractions;
 
 namespace Pharmacy.Desktop.Core.Modules.Shifts;
 
@@ -24,26 +25,71 @@ public sealed class ShiftViewModel : ObservableObject
     private string _movementReason = string.Empty;
     private decimal _closingAmount;
 
+    // Handing the drawer to the next person: who is taking it, what the person giving it up counted, and why.
+    private readonly DrawerHandoverGateway? _handovers;
+    private HandoverUser? _handoverIncoming;
+    private decimal _handoverAmount;
+    private string _handoverNotes = string.Empty;
+
     /// <summary>True once a closing amount has been typed, so a zero is a real count, not a blank.</summary>
     private bool _hasClosingAmount;
     private string? _statusMessage;
     private bool _isBusy;
 
-    public ShiftViewModel(IApiClient apiClient, Loc loc, ShiftGateway? gateway = null)
+    public ShiftViewModel(IApiClient apiClient, Loc loc, ShiftGateway? gateway = null,
+        DrawerHandoverGateway? handovers = null)
     {
         _apiClient = apiClient;
         _gateway = gateway ?? new ShiftGateway(null, new SessionContext());
+        _handovers = handovers;
         _loc = loc;
 
         Movements = new ObservableCollection<MovementRow>();
         Tenders = new ObservableCollection<TenderTotalRow>();
+        HandoverUsers = new ObservableCollection<HandoverUser>();
         RefreshCommand = new AsyncRelayCommand(LoadAsync, () => !IsBusy);
         OpenCommand = new AsyncRelayCommand(OpenAsync, () => !IsBusy && !HasShift);
         DrawerCommand = new AsyncRelayCommand(OpenDrawerAsync, () => !IsBusy && IsOpen);
         MovementCommand = new AsyncRelayCommand(AddMovementAsync, () => !IsBusy && IsOpen);
         DrawerCommand = new AsyncRelayCommand(OpenDrawerAsync, () => !IsBusy && IsOpen);
         CloseCommand = new AsyncRelayCommand(CloseAsync, () => !IsBusy && IsOpen);
+        HandoverCommand = new AsyncRelayCommand(HandOverAsync, () => !IsBusy && IsOpen);
     }
+
+    /// <summary>The people this drawer can be handed to, and the handover being typed.</summary>
+    public ObservableCollection<HandoverUser> HandoverUsers { get; }
+
+    public AsyncRelayCommand HandoverCommand { get; }
+
+    public HandoverUser? HandoverIncoming
+    {
+        get => _handoverIncoming;
+        set => SetProperty(ref _handoverIncoming, value);
+    }
+
+    public decimal HandoverAmount
+    {
+        get => _handoverAmount;
+        set
+        {
+            if (SetProperty(ref _handoverAmount, value))
+            {
+                OnPropertyChanged(nameof(HandoverExpectedLabel));
+            }
+        }
+    }
+
+    public string HandoverNotes
+    {
+        get => _handoverNotes;
+        set => SetProperty(ref _handoverNotes, value);
+    }
+
+    /// <summary>
+    /// What the drawer should hold, beside the box the person handing it over counts into: a handover signed
+    /// without the expected figure next to it is a signature on nothing.
+    /// </summary>
+    public string HandoverExpectedLabel => _loc["shift.handoverExpected"] + " " + ExpectedLabel;
 
     public ObservableCollection<MovementRow> Movements { get; }
 
@@ -197,6 +243,7 @@ public sealed class ShiftViewModel : ObservableObject
                 OpenCommand.RaiseCanExecuteChanged();
                 MovementCommand.RaiseCanExecuteChanged();
                 CloseCommand.RaiseCanExecuteChanged();
+                HandoverCommand.RaiseCanExecuteChanged();
             }
         }
     }
@@ -236,6 +283,21 @@ public sealed class ShiftViewModel : ObservableObject
             if (!current.IsSuccess && current.Error?.Code is not "NO_OPEN_SHIFT")
             {
                 StatusMessage = DescribeError(current.Error, "shift.failed");
+            }
+
+            // Who the drawer can be handed to. A list that cannot be read leaves the panel with nobody in it
+            // rather than a free-text box that would accept any name typed into it.
+            if (_handovers is not null && IsOpen)
+            {
+                var people = await _handovers.GetUsersAsync(CancellationToken.None);
+                HandoverUsers.Clear();
+                if (people.IsSuccess && people.Value is not null)
+                {
+                    foreach (var person in people.Value)
+                    {
+                        HandoverUsers.Add(person);
+                    }
+                }
             }
 
             // Nothing open: the float this shift starts with is the drawer the last one left. A box that opens
@@ -376,6 +438,64 @@ public sealed class ShiftViewModel : ObservableObject
         }
     }
 
+    /// <summary>
+    /// Hands the drawer to the next person. The expected cash is the shift's own figure; the counted box is what
+    /// the person giving it up says is in the drawer, and the difference is what both of them are signing.
+    /// </summary>
+    public async Task<bool> HandOverAsync()
+    {
+        if (Shift is not { Status: "OPEN" or "REOPENED" } open)
+        {
+            StatusMessage = _loc["shift.openFirst"];
+            return false;
+        }
+
+        if (_handovers is null)
+        {
+            StatusMessage = _loc["shift.handoverNoDatabase"];
+            return false;
+        }
+
+        if (HandoverIncoming is not { } incoming)
+        {
+            StatusMessage = _loc["shift.handoverPick"];
+            return false;
+        }
+
+        if (HandoverAmount < 0)
+        {
+            StatusMessage = _loc["shift.negative"];
+            return false;
+        }
+
+        IsBusy = true;
+        try
+        {
+            var result = await _handovers.RecordAsync(open.Id, incoming.Id, HandoverAmount,
+                string.IsNullOrWhiteSpace(HandoverNotes) ? null : HandoverNotes.Trim(), CancellationToken.None);
+
+            if (!result.IsSuccess || result.Value is null)
+            {
+                StatusMessage = DescribeError(result.Error, "shift.failed");
+                StatusTone = StatusToneOf.Refused;
+                return false;
+            }
+
+            var handover = result.Value;
+            StatusTone = StatusToneOf.Saved;
+            StatusMessage = _loc["shift.handoverSaved"] + " " + handover.IncomingName
+                            + " — " + _loc["shift.handoverExpected"] + " " + _loc.FormatMoney(handover.ExpectedAmount)
+                            + " · " + _loc["shift.variance"] + " " + _loc.FormatMoney(handover.Variance);
+            HandoverAmount = 0;
+            HandoverNotes = string.Empty;
+            return true;
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
     public async Task<bool> CloseAsync()
     {
         if (_shift is null)
@@ -457,6 +577,8 @@ public sealed class ShiftViewModel : ObservableObject
         OpenCommand.RaiseCanExecuteChanged();
         MovementCommand.RaiseCanExecuteChanged();
         CloseCommand.RaiseCanExecuteChanged();
+        HandoverCommand.RaiseCanExecuteChanged();
+        OnPropertyChanged(nameof(HandoverExpectedLabel));
     }
 
     private void RaiseTenders()

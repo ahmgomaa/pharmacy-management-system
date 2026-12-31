@@ -145,11 +145,16 @@ the total. Opening one shows its lines, quantities, refunds and the restock flag
 
 Open a shift with the counted float; see what the till took by tender, the expenses booked against it,
 and every cash movement with its reason and who moved it; record a pay-in, a pay-out or an expense;
-close with the counted cash. After closing it shows the expected cash, the counted amount and the
-variance.
+hand the drawer to the next person while the shift is still open; close with the counted cash. After
+closing it shows the expected cash, the counted amount and the variance.
 
 What it writes: `cash_sessions` (open and close, with `expected_closing_amount`,
-`actual_closing_amount`, `variance`), `cash_movements` for pay-in/pay-out/expense.
+`actual_closing_amount`, `variance`), `cash_movements` for pay-in/pay-out/expense, and
+`drawer_handovers` from the handover panel: the person handing the drawer over (who is signed in), the
+person taking it, the expected cash read from the shift at the moment of the write, the counted amount,
+and the variance the two of them signed. A handover moves no money: the drawer stays where it is and the
+shift keeps running. It is refused for a closed shift, for the same person on both sides, and for an
+account that is not active.
 
 The expected cash formula (`EfShiftRepository.CloseAsync`):
 `opening_amount + sum(cash sale_payments for this shift) + sum(signed cash_movements for this shift)`.

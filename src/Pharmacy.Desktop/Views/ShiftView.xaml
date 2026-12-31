@@ -231,6 +231,31 @@
                     </Grid>
 
                     <StackPanel Grid.Column="1" Width="280">
+                        <!-- Handing the drawer to the next person while the shift is still open. The expected
+                             figure sits under the box, because the signature is on the difference between them. -->
+                        <Border Style="{StaticResource GroupFrame}" Margin="0,0,0,4"
+                                Visibility="{Binding IsOpen, Converter={StaticResource BoolToVisibility}}">
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource FieldLabel}"
+                                           Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[shift.handoverTitle]}" />
+                                <ComboBox x:Name="HandoverPersonBox" Height="28" Margin="0,2,0,4" VerticalContentAlignment="Center"
+                                          ItemsSource="{Binding HandoverUsers}" DisplayMemberPath="FullName"
+                                          SelectedItem="{Binding HandoverIncoming, Mode=TwoWay}" />
+                                <TextBlock Style="{StaticResource FieldLabel}"
+                                           Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[shift.handoverCounted]}" />
+                                <TextBox x:Name="HandoverAmountBox" Height="28" Margin="0,2,0,4" VerticalContentAlignment="Center"
+                                         FlowDirection="LeftToRight"
+                                         Text="{Binding HandoverAmount, UpdateSourceTrigger=PropertyChanged}" />
+                                <TextBox x:Name="HandoverNotesBox" Height="28" Margin="0,0,0,6" VerticalContentAlignment="Center"
+                                         Text="{Binding HandoverNotes, UpdateSourceTrigger=PropertyChanged}" />
+                                <Button Style="{StaticResource PrimaryButton}" Command="{Binding HandoverCommand}"
+                                        Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[shift.handoverSave]}" />
+                                <TextBlock Margin="0,4,0,0" FontSize="{StaticResource LabelSmall}"
+                                           Foreground="{StaticResource OnSurfaceVariantBrush}"
+                                           Text="{Binding HandoverExpectedLabel}" />
+                            </StackPanel>
+                        </Border>
+
                         <!-- Opening a drawer is only possible when none is open: the controls for it should not
                              exist on the screen while a shift is running, greyed or otherwise. -->
                         <Border Style="{StaticResource GroupFrame}" Margin="0,0,0,4"

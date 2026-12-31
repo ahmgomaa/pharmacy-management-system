@@ -141,7 +141,7 @@ the history, and they must agree.** `database/verify/reconciliation.sql` proves 
 | --- | --- | --- |
 | `cash_containers` | the three places cash sits | `container_type` (`DRAWER`, `PHARMACY_SAFE`, `OWNER_SAFE`), `register_id` set only for a drawer, `CHECK ((container_type = 'DRAWER') = (register_id IS NOT NULL))` |
 | `cash_sessions` | a shift | `register_id`, `cash_container_id`, `opened_by`, `opening_amount`, `expected_closing_amount`, `actual_closing_amount`, `variance`, `status` (`OPEN`/`CLOSED`) |
-| `drawer_handovers` | a signed shift handover | generated `variance`, `CHECK (outgoing_user_id <> incoming_user_id)`. **No code writes it.** |
+| `drawer_handovers` | a signed shift handover | generated `variance`, `CHECK (outgoing_user_id <> incoming_user_id)`. Written by the shift screen's handover panel. |
 | `sales` | the invoice header | `invoice_number` unique, `branch_id`, `register_id`, `cash_session_id`, `customer_id`, `cashier_id`, `subtotal` (tax-exclusive), `discount_amount`, `discount_percent`, `tax_amount`, `rounding_amount`, `total_amount`, `amount_due`, `payment_status`, `status`. `CHECK (total_amount = subtotal − discount + tax + rounding)`. |
 | `sale_items` | invoice lines | `medicine_id`, `unit_id` (**always base units**), `display_unit_id` and `display_quantity` (what the receipt prints: 2 boxes), `unit_price` (tax-inclusive per base unit at sale time), `tax_rate`, `tax_amount`, `line_total`, `returned_quantity` |
 | `sale_item_batches` | which batch paid for which line | `sale_item_id`, `batch_id`, `quantity`, `unit_cost` (a snapshot of the batch cost). **This is the only authoritative source of cost of goods sold.** |

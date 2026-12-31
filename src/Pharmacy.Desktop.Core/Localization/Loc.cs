@@ -653,6 +653,16 @@ public sealed class Loc : ObservableObject
         ["shift.movementSaved"] = ("تم تسجيل الحركة.", "Movement recorded."),
         ["shift.failed"] = ("تعذر تنفيذ العملية.", "The operation could not be completed."),
         ["shift.hint"] = ("F5 تحديث · F9 إغلاق الوردية", "F5 refresh · F9 close shift"),
+        ["shift.handoverTitle"] = ("تسليم الدرج", "Hand the drawer over"),
+        ["shift.handoverTo"] = ("إلى", "To"),
+        ["shift.handoverCounted"] = ("المعدود في الدرج", "Counted in the drawer"),
+        ["shift.handoverNote"] = ("ملاحظة", "Note"),
+        ["shift.handoverSave"] = ("تسليم الدرج", "Hand over"),
+        ["shift.handoverSaved"] = ("تم تسليم الدرج إلى", "Drawer handed over to"),
+        ["shift.handoverPick"] = ("اختر الموظف المستلم أولاً.", "Pick who is taking the drawer first."),
+        ["shift.handoverNoDatabase"] = ("لا توجد قاعدة بيانات على هذا الجهاز، فلم يُسجَّل التسليم.",
+                                        "This terminal has no database of its own, so the handover was not recorded."),
+        ["shift.handoverExpected"] = ("المتوقع في الدرج", "Expected in the drawer"),
 
         // Money screens: sales returns, expenses, cash movements and the shift summary.
         ["menu.returnsList"] = ("مرتجعات المبيعات", "Sales returns"),

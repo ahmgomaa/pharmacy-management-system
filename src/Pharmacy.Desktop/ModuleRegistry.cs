@@ -168,7 +168,14 @@ public static class ModuleRegistry
             }));
 
         navigation.Register(new ScreenDefinition("sales.shift", "menu.shift",
-            () => new ShiftView { DataContext = new ShiftViewModel(apiClient, loc, ShiftGateway()) }));
+            () => new ShiftView
+            {
+                DataContext = new ShiftViewModel(apiClient, loc, ShiftGateway(),
+                    new Pharmacy.Desktop.Core.Data.DrawerHandoverGateway(
+                        () => new Pharmacy.Infrastructure.Persistence.EfDrawerHandoverWriteRepository(
+                            AppHost.Database.CreateContext()),
+                        AppHost.Session))
+            }));
 
         navigation.Register(new ScreenDefinition("purchases.receiving", "menu.receiving",
             () => new ReceivingView

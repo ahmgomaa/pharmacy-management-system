@@ -1302,6 +1302,81 @@ public static class ScreenshotHarness
         var shiftShellViewModel = new ShellViewModel(AppConfig.FromEnvironment(), session, shiftNavigation, loc, new DemoApiClient());
         var shiftWindow = new ShellWindow { DataContext = shiftShellViewModel };
 
+        // Handing the drawer to the next person while the shift is still open: the expected figure the screen
+        // shows beside the counted box, and the row that carries both signatures. A panel that saves nothing
+        // photographs exactly like one that works, so the frame reads the handover back out of the capture's own
+        // database before it passes.
+        var handoverFrame = true;
+        try
+        {
+            await using var probe = AppHost.Database.CreateContext();
+            handoverFrame = await probe.Database.CanConnectAsync();
+        }
+        catch (Exception exception)
+        {
+            Console.Error.WriteLine("no database behind this run, so the handover frame is skipped: "
+                                    + exception.GetBaseException().Message);
+            handoverFrame = false;
+        }
+
+        if (handoverFrame)
+        {
+            await RenderAsync(shiftWindow, 1280, 760, Path.Combine(directory, "06b-shift-handover-en.png"), async () =>
+            {
+                shiftNavigation.Select("sales.shift");
+                if (shiftNavigation.CurrentContent is not ShiftView { DataContext: ShiftViewModel shift })
+                {
+                    throw new InvalidOperationException("The shift screen was not on screen for the handover frame.");
+                }
+
+                await shift.LoadAsync();
+                if (!shift.IsOpen || shift.Shift is not { } open)
+                {
+                    throw new InvalidOperationException(
+                        "No shift is open at this point in the capture, so there is no drawer to hand over. "
+                        + "The till opens one when it sells, and the handover frame comes after that sale.");
+                }
+
+                var incoming = shift.HandoverUsers.FirstOrDefault(person => person.Id != session.UserId);
+                if (incoming is null)
+                {
+                    throw new InvalidOperationException(
+                        "The handover panel lists nobody to hand the drawer to: the database has one active "
+                        + "account, and a handover needs two people.");
+                }
+
+                shift.HandoverIncoming = incoming;
+                // Counted exactly right, so the frame shows the figure both of them sign and a variance of zero.
+                shift.HandoverAmount = Math.Round(open.ExpectedClosingAmount ?? open.ExpectedCash, 2,
+                    MidpointRounding.AwayFromZero);
+                shift.HandoverNotes = "End of the morning shift";
+
+                if (!await shift.HandOverAsync())
+                {
+                    throw new InvalidOperationException(
+                        "The shift screen would not record the handover: " + (shift.StatusMessage ?? "no reason given"));
+                }
+
+                await using var db = AppHost.Database.CreateContext();
+                var recorded = await db.Database.SqlQuery<int>($"""
+                    SELECT count(*)::int AS "Value" FROM drawer_handovers
+                    WHERE cash_session_id = {open.Id} AND incoming_user_id = {incoming.Id}
+                    """).SingleAsync();
+                if (recorded == 0)
+                {
+                    throw new InvalidOperationException(
+                        "The shift screen said it handed the drawer to " + incoming.FullName
+                        + " but no drawer_handovers row names that shift and that person.");
+                }
+
+                if (shift.StatusMessage?.Contains(loc["shift.handoverSaved"], StringComparison.Ordinal) != true)
+                {
+                    throw new InvalidOperationException(
+                        "The handover was written but the band reads '" + shift.StatusMessage + "'.");
+                }
+            }, keepOpen: true);
+        }
+
         await RenderAsync(shiftWindow, 1280, 760, Path.Combine(directory, "06-shift-en.png"), async () =>
         {
             shiftNavigation.Select("sales.shift");

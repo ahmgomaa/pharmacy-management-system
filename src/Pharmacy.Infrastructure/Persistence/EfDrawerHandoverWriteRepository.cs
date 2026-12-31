@@ -1,0 +1,97 @@
+using Microsoft.EntityFrameworkCore;
+using Pharmacy.Application.Abstractions;
+
+namespace Pharmacy.Infrastructure.Persistence;
+
+/// <summary>
+/// The shift handover, written straight into drawer_handovers. The expected cash is the same figure the shift
+/// screen shows - opening float, cash takings and the signed drawer movements - read inside this write rather
+/// than handed in by the screen, so the row and the screen cannot disagree about what the drawer should hold.
+/// </summary>
+public sealed class EfDrawerHandoverWriteRepository(PmsDbContext db) : IDrawerHandoverWriter
+{
+    public async Task<IReadOnlyList<HandoverUser>> ListUsersAsync(CancellationToken cancellationToken = default) =>
+        await db.Database.SqlQuery<HandoverUser>($"""
+            SELECT u.id AS "Id", u.username AS "Username", coalesce(nullif(u.full_name, ''), u.username) AS "FullName"
+            FROM users u
+            WHERE u.is_active AND u.deleted_at IS NULL
+            ORDER BY coalesce(nullif(u.full_name, ''), u.username)
+            LIMIT 100
+            """).ToListAsync(cancellationToken);
+
+    public async Task<HandoverWriteResult> RecordAsync(HandoverWriteRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        if (request.CountedAmount < 0)
+        {
+            return HandoverWriteResult.Fail("INVALID_REQUEST", "A counted drawer cannot be negative.", 400);
+        }
+
+        if (request.IncomingUserId == request.OutgoingUserId)
+        {
+            return HandoverWriteResult.Fail("INVALID_REQUEST",
+                "A drawer is handed to somebody else; the person handing it over cannot also receive it.", 400);
+        }
+
+        // The shift has to be open, in this branch, and it has to be this terminal's own: a handover written
+        // against another branch's drawer would sign for money nobody here counted.
+        var shift = await db.Database.SqlQuery<HandoverShift>($"""
+            SELECT s.id AS "Id", s.status AS "Status"
+            FROM cash_sessions s
+            WHERE s.id = {request.ShiftId} AND s.branch_id = {request.BranchId}
+            """).FirstOrDefaultAsync(cancellationToken);
+
+        if (shift is null)
+        {
+            return HandoverWriteResult.Fail("NOT_FOUND", "No shift exists with this identifier for this branch.", 404);
+        }
+
+        if (shift.Status is not ("OPEN" or "REOPENED"))
+        {
+            return HandoverWriteResult.Fail("SHIFT_CLOSED", "The shift is closed, so its drawer cannot be handed over.", 409);
+        }
+
+        // Both people have to be active accounts, because a handover names two signatures and one of them being
+        // a disabled account makes the row worthless the moment anybody reads it.
+        var people = await db.Database.SqlQuery<HandoverUser>($"""
+            SELECT u.id AS "Id", u.username AS "Username", coalesce(nullif(u.full_name, ''), u.username) AS "FullName"
+            FROM users u
+            WHERE u.id IN ({request.OutgoingUserId}, {request.IncomingUserId})
+              AND u.is_active AND u.deleted_at IS NULL
+            """).ToListAsync(cancellationToken);
+
+        var incoming = people.FirstOrDefault(person => person.Id == request.IncomingUserId);
+        if (incoming is null)
+        {
+            return HandoverWriteResult.Fail("NOT_FOUND", "The person receiving the drawer is not an active account.", 404);
+        }
+
+        if (people.All(person => person.Id != request.OutgoingUserId))
+        {
+            return HandoverWriteResult.Fail("FORBIDDEN", "The person handing the drawer over is not an active account.", 403);
+        }
+
+        var expected = await db.Database.SqlQuery<decimal>($"""
+            SELECT (s.opening_amount
+                    + coalesce((SELECT sum(p.amount) FROM sale_payments p
+                                WHERE p.cash_session_id = s.id AND p.payment_method = 'CASH'), 0)
+                    + coalesce((SELECT sum(m.amount) FROM cash_movements m
+                                WHERE m.cash_session_id = s.id), 0))::numeric AS "Value"
+            FROM cash_sessions s
+            WHERE s.id = {request.ShiftId}
+            """).SingleAsync(cancellationToken);
+
+        var id = Guid.NewGuid();
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO drawer_handovers (id, cash_session_id, outgoing_user_id, incoming_user_id, expected_amount,
+                                          counted_amount, notes)
+            VALUES ({id}, {request.ShiftId}, {request.OutgoingUserId}, {request.IncomingUserId}, {expected},
+                    {request.CountedAmount}, {request.Notes})
+            """, cancellationToken);
+
+        var variance = Math.Round(request.CountedAmount - expected, 2, MidpointRounding.AwayFromZero);
+        return HandoverWriteResult.Ok(id, expected, request.CountedAmount, variance, incoming.FullName);
+    }
+
+    private sealed record HandoverShift(Guid Id, string Status);
+}
