@@ -349,10 +349,12 @@ public sealed class EfSaleWriteRepository(PmsDbContext db) : ISaleWriteRepositor
     /// this arithmetic is how one invoice ends up with two different totals.
     /// </summary>
     private async Task<(PricedSale? Priced, SaleWriteResult? Refusal)> PriceAsync(SaleWriteRequest request,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, IReadOnlyList<CarriedLineMoney>? invoiceLines = null)
     {
         var today = CairoTime.Today;
         var priced = new List<PricedLine>();
+        // One invoice line answers for one line of the corrected basket, and only once.
+        var carried = invoiceLines?.ToList();
         foreach (var line in request.Lines)
         {
             if (line.Units <= 0)
@@ -468,18 +470,53 @@ public sealed class EfSaleWriteRepository(PmsDbContext db) : ISaleWriteRepositor
             var baseUnitPrice = Math.Round(product.SellingPrice / packSize, 2, MidpointRounding.AwayFromZero);
             var unitPrice = Math.Round(baseUnitPrice * saleUnit.Conversion, 2, MidpointRounding.AwayFromZero);
             var lineTotal = Math.Round(unitPrice * line.Units, 2, MidpointRounding.AwayFromZero);
+            var taxRate = product.TaxRate;
+            var taxRateId = product.TaxRateId;
+            var displayUnitId = saleUnit.IsBase ? (Guid?)null : saleUnit.Id;
+            var displayQuantity = line.Units;
+
+            // A line the invoice already carried keeps the invoice's money. The invoice is a document: what it
+            // charged the customer is what the correction must still charge, and a shelf price that moved since
+            // - a repricing, a supplier increase, a catalogue fix - must not silently reprice yesterday's sale.
+            // The shelf still decides where the units come from; only the money comes from the invoice.
+            var kept = carried?.FirstOrDefault(invoice =>
+                invoice.MedicineId == product.Id);
+            if (kept is not null)
+            {
+                carried!.Remove(kept);
+                taxRate = kept.TaxRate;
+                taxRateId = kept.TaxRateId;
+                if (kept.BaseQuantity == baseQuantity)
+                {
+                    // The same quantity that was sold: the line is carried over untouched, so its own total and
+                    // its own tax come back with it rather than being re-derived a piaster at a time.
+                    unitPrice = kept.UnitPrice;
+                    lineTotal = kept.LineTotal;
+                    displayUnitId = kept.DisplayUnitId;
+                    displayQuantity = kept.DisplayQuantity ?? baseQuantity;
+                }
+                else
+                {
+                    // The quantity was changed on the till. The price per base unit is the one the invoice
+                    // charged, so the line keeps its price and the new quantity is what moves the total.
+                    var perBaseUnit = kept.BaseQuantity > 0m ? kept.LineTotal / kept.BaseQuantity : kept.UnitPrice;
+                    unitPrice = Math.Round(perBaseUnit * saleUnit.Conversion, 2, MidpointRounding.AwayFromZero);
+                    lineTotal = Math.Round(unitPrice * line.Units, 2, MidpointRounding.AwayFromZero);
+                }
+            }
 
             // Selling price is tax-inclusive. The line keeps its own tax share before the invoice-level
             // discount; the header tax is computed on the discounted net below. Returns use the line's tax
             // share and the header discount factor, so a discounted VAT sale refunds exactly what was paid.
-            var taxBeforeDiscount = product.TaxRate <= 0m
-                ? 0m
-                : Math.Round(lineTotal - (lineTotal / (1 + product.TaxRate)), 2, MidpointRounding.AwayFromZero);
+            var taxBeforeDiscount = kept is not null && kept.BaseQuantity == baseQuantity
+                ? kept.TaxAmount
+                : taxRate <= 0m
+                    ? 0m
+                    : Math.Round(lineTotal - (lineTotal / (1 + taxRate)), 2, MidpointRounding.AwayFromZero);
             var netAmount = lineTotal - taxBeforeDiscount;
 
             priced.Add(new PricedLine(allocations, product.Id, product.NameAr, product.NameEn, saleUnit.Id, baseQuantity,
-                unitPrice, product.TaxRateId, product.TaxRate, netAmount, taxBeforeDiscount, lineTotal,
-                saleUnit.IsBase ? null : saleUnit.Id, line.Units));
+                unitPrice, taxRateId, taxRate, netAmount, taxBeforeDiscount, lineTotal, displayUnitId, displayQuantity));
         }
 
         var subtotal = priced.Sum(line => line.NetAmount);
@@ -897,11 +934,20 @@ public sealed class EfSaleWriteRepository(PmsDbContext db) : ISaleWriteRepositor
                 """, cancellationToken);
         }
 
-        // 3. The corrected basket, priced by the same rules the till posts by.
+        // 3. The corrected basket, priced by the same rules the till posts by - except for the money, which
+        //    for a line the invoice already carried comes from the invoice itself.
+        var carriedLines = await db.Database.SqlQuery<CarriedLineMoney>($"""
+            SELECT i.medicine_id AS "MedicineId", i.quantity AS "BaseQuantity", i.unit_price AS "UnitPrice",
+                   i.tax_rate AS "TaxRate", i.tax_rate_id AS "TaxRateId", i.tax_amount AS "TaxAmount",
+                   i.line_total AS "LineTotal", i.display_unit_id AS "DisplayUnitId",
+                   coalesce(i.display_quantity, i.quantity) AS "DisplayQuantity"
+            FROM sale_items i WHERE i.sale_id = {request.SaleId} ORDER BY i.id
+            """).ToListAsync(cancellationToken);
+
         var pricingRequest = new SaleWriteRequest(sale.ShiftId, request.BranchId, request.UserId, request.Lines,
             request.Payments, PrescriptionId: null, DiscountPercent: request.DiscountPercent,
             CustomerId: request.CustomerId);
-        var (priced, refusal) = await PriceAsync(pricingRequest, cancellationToken);
+        var (priced, refusal) = await PriceAsync(pricingRequest, cancellationToken, carriedLines);
         if (priced is null)
         {
             await transaction.RollbackAsync(cancellationToken);
@@ -1099,6 +1145,10 @@ public sealed class EfSaleWriteRepository(PmsDbContext db) : ISaleWriteRepositor
 
         return lines;
     }
+
+    /// <summary>One line of the invoice being corrected, as it was posted: its quantity and the money it charged.</summary>
+    private sealed record CarriedLineMoney(Guid MedicineId, decimal BaseQuantity, decimal UnitPrice, decimal TaxRate,
+        Guid TaxRateId, decimal TaxAmount, decimal LineTotal, Guid? DisplayUnitId, decimal? DisplayQuantity);
 
     private sealed record SaleEditHeader(Guid SaleId, string InvoiceNumber, Guid ShiftId, string ShiftStatus,
         Guid? CustomerId, decimal DiscountPercent, int RowVersion, int ReturnedItems, int Prescriptions);
