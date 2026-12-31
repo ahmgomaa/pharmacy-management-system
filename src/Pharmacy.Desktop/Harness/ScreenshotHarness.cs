@@ -854,11 +854,29 @@ public static class ScreenshotHarness
                     throw new InvalidOperationException("The till was not on screen for the correction frame.");
                 }
 
+                // The invoice the frames above posted carries a prescription, and an invoice that dispensed one
+                // is deliberately uncorrectable - so this frame sells one clean item first and corrects that.
+                // The refusal the prescription sale would get is the till's own answer, not a frame.
+                sale.ClearCart();
+                sale.SearchText = "para";
+                await sale.SearchAsync();
+                var cleanItem = sale.Results.FirstOrDefault(row => row.Sku == "SEED-1")
+                                ?? sale.Results.FirstOrDefault();
+                if (cleanItem is null || !await sale.AddProductAsync(cleanItem))
+                {
+                    throw new InvalidOperationException(
+                        "The correction frame could not put an item on the till: "
+                        + (sale.StatusMessage ?? "no reason given"));
+                }
+
+                sale.Tendered = 2000m;
+                await ConfirmAndPayAsync(sale);
+
                 var invoiceNumber = sale.InvoiceNo;
                 if (string.IsNullOrWhiteSpace(invoiceNumber) || invoiceNumber == "—")
                 {
                     throw new InvalidOperationException(
-                        "The till has no invoice number to correct: the sale frame before this one did not post.");
+                        "The till has no invoice number to correct: the sale this frame made did not post.");
                 }
 
                 if (!await sale.LoadForEditAsync(invoiceNumber))
