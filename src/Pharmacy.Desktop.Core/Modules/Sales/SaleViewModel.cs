@@ -1435,8 +1435,14 @@ public sealed class SaleViewModel : ObservableObject
             Cart.Clear();
             foreach (var line in sale.Lines)
             {
+                // A sale line stores its price per unit sold and its quantity in base units, so the two do not
+                // multiply: a box of twenty sold at the box price is twenty units at a twentieth of it. The line
+                // total is what the invoice charged, so the base-unit price is read back from it.
+                var baseUnitPrice = line.Quantity > 0m
+                    ? Math.Round(line.LineTotal / line.Quantity, 2, MidpointRounding.AwayFromZero)
+                    : line.UnitPrice;
                 var item = new SaleLineItem(line.ProductId, line.NameAr, line.NameEn,
-                    line.BatchId ?? Guid.Empty, line.BatchNumber ?? string.Empty, line.ExpiryDate, line.UnitPrice,
+                    line.BatchId ?? Guid.Empty, line.BatchNumber ?? string.Empty, line.ExpiryDate, baseUnitPrice,
                     line.Quantity, line.UnitsPerPack) { OnHand = line.Quantity };
                 Cart.Add(item);
             }
