@@ -285,6 +285,11 @@ return** (`purchases.create`) which moves no stock until posted, or **count this
 on the stock-count sheet. Buttons the user's permissions do not cover are hidden, and the refusal stays
 underneath.
 
+The cost column and the two sentences that carry the total at risk are `inventory.view_cost`'s: without it
+the list answers in full — it is the shelf's working list — and the money beside each batch is gone, from
+the rows the screen holds and from the totals. A cashier keeps the list and loses the figure; an Inventory
+Manager, a Pharmacy Manager, an Accountant and an Auditor hold the permission and see both.
+
 What it writes: `batches.status` (`QUARANTINED`/`ACTIVE`), `stock_movements` (`QUARANTINE_IN`/`_OUT`),
 `stock_balances`, `purchase_returns` (a draft).
 

@@ -33,6 +33,29 @@ public sealed class ExpiryViewModelTests
         return viewModel;
     }
 
+    /// <summary>
+    /// The cost of what is about to expire is inventory.view_cost's and the list is not: the till keeps the list
+    /// it plans the shelf from and loses the figure beside each batch, and the manager who holds the permission
+    /// keeps both. Both sentences that carry the total follow the same flag.
+    /// </summary>
+    [Fact]
+    public void The_cost_is_the_permission_s_and_the_list_is_not()
+    {
+        var api = new DemoApiClient();
+        var loc = new Loc();
+        loc.SetLanguage(false);
+
+        var till = With(api, loc, ["inventory.view", "inventory.adjust"]);
+        Assert.False(till.ShowsValueAtRisk);
+        Assert.DoesNotContain("at risk", till.WindowSummary);
+        Assert.DoesNotContain("at risk", till.SummaryText(3, 100m));
+
+        var manager = With(api, loc, ["inventory.view", "inventory.view_cost"]);
+        Assert.True(manager.ShowsValueAtRisk);
+        Assert.Contains("at risk", manager.WindowSummary);
+        Assert.Contains("at risk", manager.SummaryText(3, 100m));
+    }
+
     [Fact]
     public async Task Batches_land_in_the_horizon_their_days_left_belongs_to()
     {

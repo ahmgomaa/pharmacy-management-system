@@ -339,7 +339,8 @@ public static class ModuleRegistry
                         () => new Pharmacy.Infrastructure.Persistence.EfExpiryRepository(AppHost.Database.CreateContext()),
                         AppHost.Session,
                         () => new Pharmacy.Infrastructure.Persistence.EfSupplierReturnWriteRepository(
-                            AppHost.Database.CreateContext())))
+                            AppHost.Database.CreateContext()),
+                        () => AppHost.Database.CreateContext()))
             }));
         // The day close: the sheet a pharmacist prints at the end of the day and hands to the accountant, read
         // from the terminal's own tables. Print opens the printer dialog; the capture gets the same sheet as a file.

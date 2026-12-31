@@ -98,9 +98,20 @@ public sealed class ExpiryViewModel : ObservableObject
 
     public string TotalValueLabel => FormatMoney(TotalValue);
 
-    public string WindowSummary => _loc.IsArabic
-        ? $"‏{BatchCount} دفعة تنتهي خلال {Window} يومًا، بقيمة {TotalValueLabel} معرضة للخطر"
-        : $"{BatchCount} batches expiring within {Window} days, {TotalValueLabel} at risk";
+    /// <summary>
+    /// The cost of what is about to expire is inventory.view_cost's, and the list is not: the till plans the
+    /// shelf from this screen and needs it, and the money beside each batch is the manager's figure. Without
+    /// the permission the column and the two sentences that carry the total are gone, and the list stays.
+    /// </summary>
+    public bool ShowsValueAtRisk => _permissions.Contains("inventory.view_cost");
+
+    public string WindowSummary => !ShowsValueAtRisk
+        ? (_loc.IsArabic
+            ? $"‏{BatchCount} دفعة تنتهي خلال {Window} يومًا"
+            : $"{BatchCount} batches expiring within {Window} days")
+        : (_loc.IsArabic
+            ? $"‏{BatchCount} دفعة تنتهي خلال {Window} يومًا، بقيمة {TotalValueLabel} معرضة للخطر"
+            : $"{BatchCount} batches expiring within {Window} days, {TotalValueLabel} at risk");
 
     public string Title => _loc["expiry.title"];
 
@@ -132,9 +143,11 @@ public sealed class ExpiryViewModel : ObservableObject
 
     public string FormatMoney(decimal value) => _loc.FormatMoney(value);
 
-    public string SummaryText(int batches, decimal value) => _loc.IsArabic
-        ? $"‏{batches} دفعة · {FormatMoney(value)} معرضة للخطر"
-        : $"{batches} batches · {FormatMoney(value)} at risk";
+    public string SummaryText(int batches, decimal value) => !ShowsValueAtRisk
+        ? (_loc.IsArabic ? $"‏{batches} دفعة" : $"{batches} batches")
+        : (_loc.IsArabic
+            ? $"‏{batches} دفعة · {FormatMoney(value)} معرضة للخطر"
+            : $"{batches} batches · {FormatMoney(value)} at risk");
 
     /// <summary>A refresh the user asked for: the last message belonged to the previous read.</summary>
     public async Task RefreshAsync()

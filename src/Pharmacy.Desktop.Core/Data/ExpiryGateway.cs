@@ -1,5 +1,6 @@
 using Pharmacy.Application.Abstractions;
 using Pharmacy.Desktop.Core.Infrastructure;
+using Pharmacy.Infrastructure.Persistence;
 
 namespace Pharmacy.Desktop.Core.Data;
 
@@ -10,7 +11,8 @@ namespace Pharmacy.Desktop.Core.Data;
 /// </summary>
 public sealed class ExpiryGateway(Func<IExpiryRepository>? repositoryFactory,
     SessionContext session,
-    Func<ISupplierReturnWriteRepository>? returnRepositoryFactory = null)
+    Func<ISupplierReturnWriteRepository>? returnRepositoryFactory = null,
+    Func<PmsDbContext>? contextFactory = null)
 {
     public string? UnavailableReason { get; private set; }
 
@@ -53,10 +55,31 @@ public sealed class ExpiryGateway(Func<IExpiryRepository>? repositoryFactory,
                         null), 503);
             }
 
+            // The cost of what is about to expire is inventory.view_cost's, asked of the roles table the way
+            // every other in-process guard asks it. Without it the list still answers - it is the shelf's
+            // working list - and each batch comes back with no cost, so the money is not in the rows the screen
+            // holds at all.
+            //
+            // A gateway built with no context factory has no permission system behind it to ask: that is the
+            // demo repository and the unit fixtures. The installed program always hands one in (ModuleRegistry),
+            // and a terminal whose database cannot be reached answers "unreachable" before a row exists, so the
+            // only path that keeps a cost without asking is the one with no accounts at all.
+            var seesCost = contextFactory is null;
+            if (contextFactory is not null)
+            {
+                if (session.UserId is { } userId)
+                {
+                    await using var database = contextFactory();
+                    seesCost = await InProcessPermissions.HasAsync(database, userId, "inventory.view_cost",
+                        cancellationToken);
+                }
+            }
+
             UnavailableReason = null;
             IReadOnlyList<ExpiryAlertDto> alerts = rows
                 .Select(row => new ExpiryAlertDto(row.Sku, row.NameAr, row.NameEn, row.BatchNumber, row.ExpiryDate,
-                    row.OnHand, row.BatchId, row.UnitCost, row.Status, row.DaysLeft, row.ProductId, row.ExpiryStated))
+                    row.OnHand, row.BatchId, seesCost ? row.UnitCost : (decimal?)null, row.Status, row.DaysLeft, row.ProductId,
+                    row.ExpiryStated))
                 .ToList();
             return ApiResult<IReadOnlyList<ExpiryAlertDto>>.Ok(alerts, 200);
         }
