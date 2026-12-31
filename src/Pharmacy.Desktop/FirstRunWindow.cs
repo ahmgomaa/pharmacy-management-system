@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -136,14 +136,31 @@ public sealed class FirstRunWindow : Window
             // it is told, and the variable is put back afterwards so the next launch still finds the engine.
             var previousConnection = Environment.GetEnvironmentVariable("ConnectionStrings__Pms");
             Environment.SetEnvironmentVariable("ConnectionStrings__Pms", connectionString);
+
+            // A staff password nobody set is made up by the seeder and printed once, and on a copy that makes its
+            // own database the console it prints to is one nobody can read. Its lines are taken here instead and
+            // the ones that carry a password are shown in this window and written into the setup log beside it:
+            // without that, the pharmacist's and the cashier's accounts would have a password nobody knows.
+            var seederSaid = new StringWriter();
+            var console = Console.Out;
             int seeded;
             try
             {
+                Console.SetOut(seederSaid);
                 seeded = await Pharmacy.Seeding.Seeder.RunAsync(Array.Empty<string>());
             }
             finally
             {
+                Console.SetOut(console);
                 Environment.SetEnvironmentVariable("ConnectionStrings__Pms", previousConnection);
+            }
+
+            foreach (var line in seederSaid.ToString().Split('\n'))
+            {
+                if (line.Contains("generated password", StringComparison.Ordinal))
+                {
+                    Report(line.Trim());
+                }
             }
 
             if (seeded != 0)

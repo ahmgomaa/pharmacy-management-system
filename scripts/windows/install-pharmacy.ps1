@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     Installs, backs up and restores the pharmacy program on a Windows machine.
 
@@ -737,7 +737,10 @@ function Ensure-Seed {
         Write-Host ($output | Out-String)
         Stop-WithError 'the seeder failed. Its output is above.'
     }
-    $output | Where-Object { $_ -match 'added|branch|register|user' } | ForEach-Object { Write-Note $_ }
+    # A staff password the installer does not set is made up by the seeder and printed once, and this line
+    # is the only place it is ever written down: a filter that dropped it would leave the pharmacist and the
+    # cashier with a password nobody knows.
+    $output | Where-Object { $_ -match 'added|branch|register|user|generated password' } | ForEach-Object { Write-Note $_ }
     Write-Done 'roles, permissions, branch MAIN, register POS-1, the till drawer, routes, categories and settings are in place'
 
     if ($DemoItems) {

@@ -66,8 +66,11 @@ counts back with `psql`.
 
 Staff accounts: the seeder creates `pharmacist` and `cashier` as well as `admin`, because a stock count
 with a difference needs a second person to approve it. Their passwords come from
-`PMS_PHARMACIST_PASSWORD` / `PMS_CASHIER_PASSWORD`, or default to `Pharmacist#2026` / `Cashier#2026`
-with `must_change_password` set.
+`PMS_PHARMACIST_PASSWORD` / `PMS_CASHIER_PASSWORD` when those are set. When they are not, the seeder makes
+one up per account and prints it once during the install, the way it prints a generated admin password, so
+the install log holds the only copy: write both down before the window closes. There is no fixed password
+to fall back on, and both accounts carry `must_change_password`, so the first sign-in sets a password of
+their own. Only the disposable database the tests and the captures seed with `--ci` keeps the fixed pair.
 
 ## 7.2 The portable folder
 

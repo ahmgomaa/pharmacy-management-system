@@ -431,9 +431,12 @@ public static class Seeder
 
     // 10. The staff a pharmacy actually has. A stock count with a difference waits for a second person by the
     // schema's own rule, so an install with one account can count and never approve - the four-eyes rule becomes
-    // a screen that cannot finish its job. The installer sets these passwords, or the defaults here are used and
-    // every one of them is marked to be changed at first sign-in.
-    var staff = new (string Username, string PasswordEnv, string DefaultPassword, string Role, string FullName)[]
+    // a screen that cannot finish its job. The installer sets these passwords; when it does not, each account
+    // gets one made up here and printed once, the same way a generated admin password is. A fixed pair that signs
+    // in is a guessable pair, and a program a pharmacy installs for real is not a demonstration. The fixed pair
+    // survives only in the disposable CI database, which is thrown away with the run. Every one of them is
+    // marked to be changed at first sign-in.
+    var staff = new (string Username, string PasswordEnv, string CiPassword, string Role, string FullName)[]
     {
         ("pharmacist", "PMS_PHARMACIST_PASSWORD", "Pharmacist#2026", "Pharmacist", "Pharmacist"),
         ("cashier", "PMS_CASHIER_PASSWORD", "Cashier#2026", "Cashier", "Cashier")
@@ -445,17 +448,39 @@ public static class Seeder
         if (staffUser is null)
         {
             var password = Environment.GetEnvironmentVariable(person.PasswordEnv);
+            var passwordWasGenerated = false;
+            if (string.IsNullOrWhiteSpace(password))
+            {
+                if (ciMode)
+                {
+                    password = person.CiPassword;
+                }
+                else
+                {
+                    password = GeneratePassword();
+                    passwordWasGenerated = true;
+                }
+            }
+
             staffUser = new User
             {
                 Username = person.Username,
-                PasswordHash = new Argon2idPasswordHasher().Hash(
-                    string.IsNullOrWhiteSpace(password) ? person.DefaultPassword : password),
+                PasswordHash = new Argon2idPasswordHasher().Hash(password),
                 FullName = person.FullName,
                 IsActive = true,
                 MustChangePassword = true
             };
             db.Users.Add(staffUser);
             await db.SaveChangesAsync();
+
+            if (passwordWasGenerated)
+            {
+                Console.WriteLine($"{person.Username}: generated password (shown once, change it at first sign-in): {password}");
+            }
+            else if (ciMode && password == person.CiPassword)
+            {
+                Console.WriteLine($"{person.Username}: CI database, fixed password {password}. This database is disposable; do not install from it.");
+            }
         }
 
         if (existingRoles.TryGetValue(person.Role, out var staffRole)

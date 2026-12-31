@@ -316,6 +316,68 @@ public static class ScreenshotHarness
     /// Signs in as a member of staff other than the administrator, so a capture can show a second person doing
     /// the thing the rules reserve for a second person. Null when the mode has no database behind it.
     /// </summary>
+    /// <summary>
+    /// A staff account's password for a capture. The installer sets no staff password and neither does the
+    /// portable first run, so the seeder makes one up and prints it once: into the installer's log, or into the
+    /// setup log the first run writes beside it. A capture has nobody to read a console, so it reads that one
+    /// copy back. The environment variable still wins - that is how a CI database's fixed pair arrives - and the
+    /// fixed pair is the last resort, so a capture against a database seeded with --ci keeps working.
+    /// </summary>
+    private static string StaffPassword(string passwordVariable, string username, string ciPassword)
+    {
+        if (Environment.GetEnvironmentVariable(passwordVariable) is { Length: > 0 } given)
+        {
+            return given;
+        }
+
+        var marker = username + ": generated password (shown once, change it at first sign-in): ";
+        foreach (var log in StaffLogs())
+        {
+            string text;
+            try
+            {
+                if (!File.Exists(log))
+                {
+                    continue;
+                }
+
+                text = File.ReadAllText(log);
+            }
+            catch (IOException)
+            {
+                // A log that cannot be read is a capture that falls back, not one that stops.
+                continue;
+            }
+
+            foreach (var line in text.Split('\n'))
+            {
+                var at = line.IndexOf(marker, StringComparison.Ordinal);
+                if (at >= 0)
+                {
+                    return line[(at + marker.Length)..].Trim();
+                }
+            }
+        }
+
+        return ciPassword;
+    }
+
+    /// <summary>Where a generated staff password is printed once: the installer's log, and the first run's.</summary>
+    private static IEnumerable<string> StaffLogs()
+    {
+        if (Environment.GetEnvironmentVariable("PMS_ROOT") is { Length: > 0 } root)
+        {
+            yield return Path.Combine(root, "logs", "install.log");
+            yield return Path.Combine(root, "logs", "setup.log");
+        }
+
+        if (AppHost.Engine?.LogDir is { Length: > 0 } engineLogs)
+        {
+            yield return Path.Combine(engineLogs, "setup.log");
+            yield return Path.Combine(engineLogs, "install.log");
+        }
+    }
+
     private static async Task<UserSession?> SignInAsStaffAsync(string username, string passwordVariable, string fallback)
     {
         var password = Environment.GetEnvironmentVariable(passwordVariable);
@@ -3060,7 +3122,8 @@ public static class ScreenshotHarness
 
         await RenderAsync(journeyWindow, 1280, 760, Path.Combine(directory, "42-journey-3-count-posted-en.png"), async () =>
         {
-            var cashier = await SignInAsStaffAsync("cashier", "PMS_CASHIER_PASSWORD", "Cashier#2026");
+            var cashier = await SignInAsStaffAsync("cashier", "PMS_CASHIER_PASSWORD",
+                StaffPassword("PMS_CASHIER_PASSWORD", "cashier", "Cashier#2026"));
             if (cashier is null)
             {
                 countWalk.Add("cashier\tsign-in FAILED - the count in this frame is not the cashier's");
@@ -3121,7 +3184,8 @@ public static class ScreenshotHarness
                 : "refused - " + (cashierSheet.StatusMessage ?? "no message")));
         }
 
-        var pharmacist = await SignInAsStaffAsync("pharmacist", "PMS_PHARMACIST_PASSWORD", "Pharmacist#2026");
+        var pharmacist = await SignInAsStaffAsync("pharmacist", "PMS_PHARMACIST_PASSWORD",
+            StaffPassword("PMS_PHARMACIST_PASSWORD", "pharmacist", "Pharmacist#2026"));
         if (pharmacist is null)
         {
             countWalk.Add("pharmacist\tsign-in FAILED - nothing in this frame was approved by a pharmacist");
@@ -3235,7 +3299,8 @@ public static class ScreenshotHarness
 
         inheritedShell.Dispose();
 
-        var dayPharmacist = await SignInAsStaffAsync("pharmacist", "PMS_PHARMACIST_PASSWORD", "Pharmacist#2026");
+        var dayPharmacist = await SignInAsStaffAsync("pharmacist", "PMS_PHARMACIST_PASSWORD",
+            StaffPassword("PMS_PHARMACIST_PASSWORD", "pharmacist", "Pharmacist#2026"));
         if (dayPharmacist is null)
         {
             dayWalk.Add("pharmacist\tsign-in FAILED - nothing in this day is the pharmacist's");
@@ -4582,9 +4647,7 @@ public static class ScreenshotHarness
     private static async Task CaptureFirstSignInAsync(Loc loc, string directory)
     {
         var timings = Path.Combine(directory, "timings.log");
-        var password = Environment.GetEnvironmentVariable("PMS_PHARMACIST_PASSWORD") is { Length: > 0 } given
-            ? given
-            : "Pharmacist#2026";
+        var password = StaffPassword("PMS_PHARMACIST_PASSWORD", "pharmacist", "Pharmacist#2026");
 
         Pharmacy.Application.Modules.Identity.LoginResult signedIn;
         try
