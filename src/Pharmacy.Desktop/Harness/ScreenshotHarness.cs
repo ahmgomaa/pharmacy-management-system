@@ -3253,6 +3253,15 @@ public static class ScreenshotHarness
             // The cards are built from a template, so the grids exist only after a layout pass.
             journeyWindow.UpdateLayout();
             AssertTheTillSeesNoCost(expiry, journeyWindow);
+
+            // The frame's shell still says the administrator, because that window was built for the first
+            // session; what the screen answered is the cashier's. The line beside the frame says which account
+            // it was, so the picture cannot be read as the owner's own screen.
+            var viewer = AppHost.Sessions.Current;
+            File.AppendAllText(Path.Combine(directory, "15d-expiry-as-cashier-en.log"),
+                $"cashier\tsigned in as {viewer?.Username ?? "(none)"} ({viewer?.UserId}), " +
+                $"{viewer?.Permissions.Count ?? 0} permissions, shows the cost: {expiry.ShowsValueAtRisk}, " +
+                $"batches on the screen: {expiry.BatchCount}{Environment.NewLine}");
         }, keepOpen: true);
 
         // The person who counted tries to sign it off themselves, on their own screen.
