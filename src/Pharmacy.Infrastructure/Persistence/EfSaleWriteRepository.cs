@@ -784,6 +784,13 @@ public sealed class EfSaleWriteRepository(PmsDbContext db) : ISaleWriteRepositor
             return SaleWriteResult.Fail("INVALID_REQUEST", "A sale needs at least one line.");
         }
 
+        // The invoice is taken under a lock, not read and then written. Two corrections of the same invoice at
+        // once each put its stock back, each credited the customer and each posted a reversal - the shelf and
+        // the books both carrying the sale twice - and two in sequence overwrote one another. The row is read
+        // FOR UPDATE inside this transaction, and the version the caller was shown is held to it: the second
+        // correction waits for the first to commit and is then refused, with the reason, instead of undoing it.
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+
         var sale = await db.Database.SqlQuery<SaleEditHeader>($"""
             SELECT s.id AS "SaleId", s.invoice_number AS "InvoiceNumber", s.cash_session_id AS "ShiftId",
                    cs.status AS "ShiftStatus", s.customer_id AS "CustomerId",
@@ -794,11 +801,21 @@ public sealed class EfSaleWriteRepository(PmsDbContext db) : ISaleWriteRepositor
             FROM sales s
             JOIN cash_sessions cs ON cs.id = s.cash_session_id
             WHERE s.id = {request.SaleId} AND s.branch_id = {request.BranchId} AND s.status = 'COMPLETED'
+            FOR UPDATE OF s
             """).FirstOrDefaultAsync(cancellationToken);
 
         if (sale is null)
         {
+            await transaction.RollbackAsync(cancellationToken);
             return SaleWriteResult.Fail("NOT_FOUND", "No completed sale exists with this identifier for this branch.");
+        }
+
+        if (sale.RowVersion != request.ExpectedRowVersion)
+        {
+            await transaction.RollbackAsync(cancellationToken);
+            return SaleWriteResult.Fail("SALE_CHANGED",
+                "This invoice was corrected after it was opened here. Nothing was changed; open it again to see "
+                + "what it says now.");
         }
 
         // The three things a correction cannot undo, refused before anything moves. A return has already given
@@ -806,18 +823,21 @@ public sealed class EfSaleWriteRepository(PmsDbContext db) : ISaleWriteRepositor
         // shift has already had its drawer signed for, so a correction must not move that number afterwards.
         if (sale.ReturnedItems > 0)
         {
+            await transaction.RollbackAsync(cancellationToken);
             return SaleWriteResult.Fail("SALE_HAS_RETURN",
                 "A return has already been taken against this invoice, so it cannot be corrected. Post another return instead.");
         }
 
         if (sale.Prescriptions > 0)
         {
+            await transaction.RollbackAsync(cancellationToken);
             return SaleWriteResult.Fail("SALE_HAS_PRESCRIPTION",
                 "This invoice dispensed a prescription, so its lines cannot be rewritten. Correct it with a return.");
         }
 
         if (sale.ShiftStatus is not ("OPEN" or "REOPENED"))
         {
+            await transaction.RollbackAsync(cancellationToken);
             return SaleWriteResult.Fail("SHIFT_CLOSED",
                 "The shift that took this money is closed, so its drawer cannot be corrected. Correct it with a return.");
         }
@@ -999,15 +1019,25 @@ public sealed class EfSaleWriteRepository(PmsDbContext db) : ISaleWriteRepositor
                 """, cancellationToken);
         }
 
-        await db.Database.ExecuteSqlInterpolatedAsync($"""
+        var headerUpdated = await db.Database.ExecuteSqlInterpolatedAsync($"""
             UPDATE sales
             SET customer_id = {request.CustomerId}, subtotal = {priced.Subtotal},
                 discount_amount = {priced.DiscountAmount}, discount_percent = {priced.DiscountPercent},
                 tax_amount = {priced.TaxTotal}, rounding_amount = {priced.RoundingAmount},
                 total_amount = {priced.Total}, amount_due = {priced.AmountDue},
                 payment_status = {priced.PaymentStatus}, row_version = row_version + 1
-            WHERE id = {request.SaleId}
+            WHERE id = {request.SaleId} AND row_version = {request.ExpectedRowVersion}
             """, cancellationToken);
+
+        if (headerUpdated == 0)
+        {
+            // The lock above already holds the row, so this is the belt to that braces: a caller whose version
+            // did not match is refused rather than allowed to write the last step of somebody else's correction.
+            await transaction.RollbackAsync(cancellationToken);
+            return SaleWriteResult.Fail("SALE_CHANGED",
+                "This invoice was corrected after it was opened here. Nothing was changed; open it again to see "
+                + "what it says now.");
+        }
 
         var cost = priced.Lines.Sum(line => line.Slices.Sum(slice => slice.UnitCost * slice.Quantity));
         var correctedLines = SaleJournalLines(priced, sale.InvoiceNumber, cost);

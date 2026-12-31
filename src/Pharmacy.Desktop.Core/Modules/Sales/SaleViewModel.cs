@@ -1246,7 +1246,7 @@ public sealed class SaleViewModel : ObservableObject
             // through, so a dropped connection or a second press cannot post the invoice twice.
             _attemptId ??= Guid.NewGuid();
             var result = _editing is { } correcting
-                ? await _gateway.UpdateSaleAsync(correcting.SaleId, lines, payments, CustomerId,
+                ? await _gateway.UpdateSaleAsync(correcting.SaleId, correcting.RowVersion, lines, payments, CustomerId,
                     CancellationToken.None, DiscountPercent)
                 : await _gateway.CreateSaleAsync(_shift.Id, lines, payments, PrescriptionId, CustomerId,
                     CancellationToken.None, _attemptId, DiscountPercent);
@@ -1258,6 +1258,7 @@ public sealed class SaleViewModel : ObservableObject
                 {
                     "PRESCRIPTION_REQUIRED" => _loc["sale.prescriptionRequired"],
                     "FORBIDDEN" => _loc["sale.needsSalesCreate"],
+                    "SALE_CHANGED" => _loc["sale.editChanged"],
                     _ => DescribeError(result.Error)
                 };
                 return false;

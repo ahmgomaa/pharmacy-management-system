@@ -34,5 +34,11 @@ public sealed record SaleEditLine(Guid ProductId, string NameAr, string NameEn, 
 public sealed record SaleEditPayment(string Method, decimal Amount, decimal? TenderedAmount);
 
 /// <summary>The corrected basket, in the same shape a sale is posted in, for the same pricing rules.</summary>
+/// <remarks>
+/// <paramref name="ExpectedRowVersion"/> is the version of the invoice the caller read before it started. The
+/// write takes the invoice row under a lock and refuses when the two disagree, so a correction that was opened
+/// on yesterday's copy of the invoice cannot overwrite a correction somebody else has already posted.
+/// </remarks>
 public sealed record SaleEditRequest(Guid SaleId, Guid BranchId, Guid UserId, IReadOnlyList<SaleWriteLine> Lines,
-    IReadOnlyList<SaleWritePayment> Payments, decimal? DiscountPercent = null, Guid? CustomerId = null);
+    IReadOnlyList<SaleWritePayment> Payments, int ExpectedRowVersion, decimal? DiscountPercent = null,
+    Guid? CustomerId = null);

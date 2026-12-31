@@ -912,6 +912,8 @@ public sealed class Loc : ObservableObject
         ["sale.editShiftClosed"] = ("الوردية التي قبضت هذه الفاتورة مغلقة، فلا يمكن تعديل درجها. صححها بمرتجع.",
                                     "The shift that took this money is closed, so its drawer cannot be corrected. Correct it with a return."),
         ["sale.editCancelled"] = ("تم إلغاء التعديل.", "The correction was cancelled."),
+        ["sale.editChanged"] = ("عدّل أحدهم هذه الفاتورة بعد ما فتحتها، فلم يتغير شيء. افتحها تاني.",
+                                "Somebody corrected this invoice after you opened it, so nothing was changed. Open it again."),
         ["sale.corrected"] = ("تم تعديل الفاتورة:", "Invoice corrected:"),
         ["sale.lostSaleHint"] = ("سجّل صنفاً طلبه عميل ولم يكن على الرف (F11)",
                                  "Record an item a customer asked for that the shelf did not have (F11)"),

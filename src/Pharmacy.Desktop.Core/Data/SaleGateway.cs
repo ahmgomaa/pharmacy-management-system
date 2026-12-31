@@ -224,9 +224,9 @@ public sealed class SaleGateway(Func<ISaleRepository>? repositoryFactory, Sessio
     /// Corrects a posted sale in the terminal's own database: the reversal and the repost happen there, in one
     /// transaction, and a terminal without a database says so rather than posting the correction to a server.
     /// </summary>
-    public async Task<ApiResult<SaleResultDto>> UpdateSaleAsync(Guid saleId, IReadOnlyList<SaleLineInput> lines,
-        IReadOnlyList<SalePaymentInput> payments, Guid? customerId, CancellationToken cancellationToken,
-        decimal? discountPercent = null)
+    public async Task<ApiResult<SaleResultDto>> UpdateSaleAsync(Guid saleId, int rowVersion,
+        IReadOnlyList<SaleLineInput> lines, IReadOnlyList<SalePaymentInput> payments, Guid? customerId,
+        CancellationToken cancellationToken, decimal? discountPercent = null)
     {
         if (editorFactory is null || session.BranchId is not { } branchId || session.UserId is not { } userId)
         {
@@ -241,7 +241,7 @@ public sealed class SaleGateway(Func<ISaleRepository>? repositoryFactory, Sessio
                 lines.Select(line => new SaleWriteLine(line.BatchId, line.Units, line.UnitId)).ToList(),
                 payments.Select(payment => new SaleWritePayment(payment.Method, payment.Amount, payment.TenderedAmount))
                     .ToList(),
-                discountPercent, customerId), cancellationToken);
+                rowVersion, discountPercent, customerId), cancellationToken);
 
             if (!result.Success)
             {
