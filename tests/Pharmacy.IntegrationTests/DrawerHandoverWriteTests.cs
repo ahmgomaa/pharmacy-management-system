@@ -176,4 +176,45 @@ public sealed class DrawerHandoverWriteTests(ApiFactory factory) : IClassFixture
         }
     }
 
+    /// <summary>
+    /// A handover that does not count to the shift's own figure is a difference two people are signing, so it
+    /// needs a note to say why.
+    /// </summary>
+    [Fact]
+    public async Task A_variance_needs_a_note()
+    {
+        await using var db = NewContext();
+        var seed = await SaleSeed.CreateAsync(db);
+        var incomingId = await NewUserAsync(db, "Handover variance");
+
+        try
+        {
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                UPDATE cash_sessions SET opening_amount = 500 WHERE id = {seed.ShiftId}
+                """);
+
+            var repository = new EfDrawerHandoverWriteRepository(db);
+            var unexplained = await repository.RecordAsync(new HandoverWriteRequest(seed.ShiftId, seed.BranchId,
+                seed.UserId, incomingId, 480m));
+            Assert.False(unexplained.Success);
+            Assert.Equal("VARIANCE_NEEDS_NOTE", unexplained.ErrorCode);
+
+            var explained = await repository.RecordAsync(new HandoverWriteRequest(seed.ShiftId, seed.BranchId,
+                seed.UserId, incomingId, 480m, "20 short, refunded a customer in cash"));
+            Assert.True(explained.Success, explained.ErrorMessage);
+            Assert.Equal(-20m, explained.Variance);
+
+            var rows = await db.Database.SqlQuery<int>($"""
+                SELECT count(*)::int AS "Value" FROM drawer_handovers WHERE cash_session_id = {seed.ShiftId}
+                """).SingleAsync();
+            Assert.Equal(1, rows);
+        }
+        finally
+        {
+            await db.Database.ExecuteSqlRawAsync(
+                "DELETE FROM drawer_handovers WHERE cash_session_id = {0}", seed.ShiftId);
+            await CleanUpAsync(incomingId);
+        }
+    }
+
 }

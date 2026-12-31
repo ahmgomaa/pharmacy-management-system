@@ -33,6 +33,14 @@ public sealed class EfDrawerHandoverWriteRepository(PmsDbContext db) : IDrawerHa
                 "A drawer is handed to somebody else; the person handing it over cannot also receive it.", 400);
         }
 
+        // A handover that has already been written answers with the row it wrote. Two presses of the button, or
+        // a retry after a dropped connection, are one handover - not two signatures on the same drawer.
+        if (request.RequestId is { } retried
+            && await ExistingAsync(request.BranchId, retried, cancellationToken) is { } already)
+        {
+            return already;
+        }
+
         // The shift has to be open, in this branch, and it has to be this terminal's own: a handover written
         // against another branch's drawer would sign for money nobody here counted.
         var shift = await db.Database.SqlQuery<HandoverShift>($"""
@@ -101,15 +109,56 @@ public sealed class EfDrawerHandoverWriteRepository(PmsDbContext db) : IDrawerHa
         var variance = Math.Round(request.CountedAmount - expected, 2, MidpointRounding.AwayFromZero);
 
         var id = Guid.NewGuid();
-        await db.Database.ExecuteSqlInterpolatedAsync($"""
-            INSERT INTO drawer_handovers (id, cash_session_id, outgoing_user_id, incoming_user_id, expected_amount,
-                                          counted_amount, notes)
-            VALUES ({id}, {request.ShiftId}, {request.OutgoingUserId}, {request.IncomingUserId}, {expected},
-                    {request.CountedAmount}, {request.Notes})
-            """, cancellationToken);
+        try
+        {
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO drawer_handovers (id, cash_session_id, outgoing_user_id, incoming_user_id, expected_amount,
+                                              counted_amount, notes, request_id)
+                VALUES ({id}, {request.ShiftId}, {request.OutgoingUserId}, {request.IncomingUserId}, {expected},
+                        {request.CountedAmount}, {request.Notes}, {request.RequestId})
+                """, cancellationToken);
+        }
+        catch (Npgsql.PostgresException exception) when (exception.SqlState == "23505")
+        {
+            // Two presses carrying the same request id at once: the database refused the second, and the answer
+            // is the handover that was written first.
+            if (request.RequestId is { } raced
+                && await ExistingAsync(request.BranchId, raced, cancellationToken) is { } first)
+            {
+                return first;
+            }
+
+            throw;
+        }
 
         return HandoverWriteResult.Ok(id, expected, request.CountedAmount, variance, incoming.FullName);
     }
+
+    /// <summary>
+    /// The handover a retried request already wrote, in the shape the first answer took. Null when the request id
+    /// is new to this branch.
+    /// </summary>
+    private async Task<HandoverWriteResult?> ExistingAsync(Guid branchId, Guid requestId,
+        CancellationToken cancellationToken)
+    {
+        var row = await db.Database.SqlQuery<HandoverRow>($"""
+            SELECT h.id AS "Id", h.expected_amount AS "Expected", h.counted_amount AS "Counted",
+                   h.variance AS "Variance",
+                   coalesce(nullif(u.full_name, ''), u.username) AS "IncomingName"
+            FROM drawer_handovers h
+            JOIN cash_sessions s ON s.id = h.cash_session_id
+            JOIN users u ON u.id = h.incoming_user_id
+            WHERE s.branch_id = {branchId} AND h.request_id = {requestId}
+            LIMIT 1
+            """).FirstOrDefaultAsync(cancellationToken);
+
+        return row is null
+            ? null
+            : HandoverWriteResult.Ok(row.Id, row.Expected, row.Counted, row.Variance, row.IncomingName);
+    }
+
+    private sealed record HandoverRow(Guid Id, decimal Expected, decimal Counted, decimal Variance,
+        string IncomingName);
 
     private sealed record HandoverShift(Guid Id, string Status);
 }

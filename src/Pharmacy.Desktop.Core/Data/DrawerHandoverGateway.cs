@@ -32,7 +32,7 @@ public sealed class DrawerHandoverGateway(Func<IDrawerHandoverWriter>? writerFac
     }
 
     public async Task<ApiResult<HandoverWriteResult>> RecordAsync(Guid shiftId, Guid incomingUserId,
-        decimal countedAmount, string? notes, CancellationToken cancellationToken)
+        decimal countedAmount, string? notes, CancellationToken cancellationToken, Guid? requestId = null)
     {
         if (writerFactory is null || session.UserId is not { } userId || session.BranchId is not { } branchId)
         {
@@ -44,7 +44,7 @@ public sealed class DrawerHandoverGateway(Func<IDrawerHandoverWriter>? writerFac
         try
         {
             var result = await writerFactory().RecordAsync(
-                new HandoverWriteRequest(shiftId, branchId, userId, incomingUserId, countedAmount, notes),
+                new HandoverWriteRequest(shiftId, branchId, userId, incomingUserId, countedAmount, notes, requestId),
                 cancellationToken);
 
             return result.Success

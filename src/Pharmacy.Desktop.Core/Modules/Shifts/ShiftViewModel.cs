@@ -28,6 +28,7 @@ public sealed class ShiftViewModel : ObservableObject
     // Handing the drawer to the next person: who is taking it, what the person giving it up counted, and why.
     private readonly DrawerHandoverGateway? _handovers;
     private HandoverUser? _handoverIncoming;
+    private Guid? _handoverAttemptId;
     private decimal _handoverAmount;
     private string _handoverNotes = string.Empty;
 
@@ -471,8 +472,12 @@ public sealed class ShiftViewModel : ObservableObject
         IsBusy = true;
         try
         {
+            // The same attempt id goes with every press of this handover, and a new one only once it is written,
+            // so a second press cannot sign the same drawer twice.
+            _handoverAttemptId ??= Guid.NewGuid();
             var result = await _handovers.RecordAsync(open.Id, incoming.Id, HandoverAmount,
-                string.IsNullOrWhiteSpace(HandoverNotes) ? null : HandoverNotes.Trim(), CancellationToken.None);
+                string.IsNullOrWhiteSpace(HandoverNotes) ? null : HandoverNotes.Trim(), CancellationToken.None,
+                _handoverAttemptId);
 
             if (!result.IsSuccess || result.Value is null)
             {
@@ -488,6 +493,7 @@ public sealed class ShiftViewModel : ObservableObject
                             + " · " + _loc["shift.variance"] + " " + _loc.FormatMoney(handover.Variance);
             HandoverAmount = 0;
             HandoverNotes = string.Empty;
+            _handoverAttemptId = null;
             return true;
         }
         finally

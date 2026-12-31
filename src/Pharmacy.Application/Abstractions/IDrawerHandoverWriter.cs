@@ -24,7 +24,7 @@ public sealed record HandoverUser(Guid Id, string Username, string FullName);
 /// a number typed on a screen can be stale by the time the row lands.
 /// </summary>
 public sealed record HandoverWriteRequest(Guid ShiftId, Guid BranchId, Guid OutgoingUserId,
-    Guid IncomingUserId, decimal CountedAmount, string? Notes = null);
+    Guid IncomingUserId, decimal CountedAmount, string? Notes = null, Guid? RequestId = null);
 
 public sealed record HandoverWriteResult(bool Success, Guid HandoverId, decimal ExpectedAmount,
     decimal CountedAmount, decimal Variance, string? IncomingName = null, string? ErrorCode = null,
