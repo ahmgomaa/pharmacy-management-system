@@ -101,9 +101,16 @@ public sealed class LostSaleWriteTests
         db.Database.SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM lost_sales WHERE requested_name = {name}")
             .SingleAsync();
 
+    /// <summary>
+    /// A user whose id sorts after every other one. SaleSeed grants the money permissions to the first user by
+    /// id, so a test account that could sort first would take those grants and then be deleted along with them,
+    /// leaving whichever test was handed that id holding nothing.
+    /// </summary>
+    private static Guid NewUserId() => new("ffffffff-ffff-ffff-ffff-" + Guid.NewGuid().ToString("N")[..12]);
+
     private static async Task<Guid> NewUserAsync(PmsDbContext db)
     {
-        var id = Guid.NewGuid();
+        var id = NewUserId();
         await db.Database.ExecuteSqlInterpolatedAsync($"""
             INSERT INTO users (id, username, password_hash, full_name, is_active)
             VALUES ({id}, {"lost-" + Guid.NewGuid().ToString("N")[..8]}, 'x', 'Lost sale user', TRUE)
