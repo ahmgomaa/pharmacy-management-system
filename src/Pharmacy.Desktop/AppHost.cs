@@ -135,11 +135,14 @@ public static class AppHost
     /// installed machine with no server, and the server's own rules are the ones that answer.
     /// </summary>
     public static ChangePasswordViewModel CreateChangePasswordViewModel(UserSession session) =>
-        new(session, Loc, (userId, current, replacement, cancellationToken) =>
+        new(session, Loc, async (userId, current, replacement, cancellationToken) =>
         {
-            using var db = Database.CreateContext();
+            // Awaited inside the using, not returned out of it: returning the task disposes the context before
+            // the query has run, and the change-password screen then fails on a disposed context instead of
+            // answering. It only looked fine while the query happened to finish synchronously.
+            await using var db = Database.CreateContext();
             var change = new PasswordChange(db, new Argon2idPasswordHasher());
-            return change.ChangeAsync(userId, current, replacement, cancellationToken);
+            return await change.ChangeAsync(userId, current, replacement, cancellationToken);
         });
 
     public static ShellViewModel CreateShellViewModel(UserSession session) =>
