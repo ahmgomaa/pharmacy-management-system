@@ -51,6 +51,23 @@ public sealed class EfDrawerHandoverWriteRepository(PmsDbContext db) : IDrawerHa
             return HandoverWriteResult.Fail("SHIFT_CLOSED", "The shift is closed, so its drawer cannot be handed over.", 409);
         }
 
+        // Who is holding this drawer: the person the last handover named, or the person who opened the shift.
+        // A handover signed by anybody else is a signature on money the signer is not carrying, and the row
+        // would then say the drawer changed hands twice in an order that never happened.
+        var holder = await db.Database.SqlQuery<Guid>($"""
+            SELECT coalesce((SELECT h.incoming_user_id FROM drawer_handovers h
+                             WHERE h.cash_session_id = {request.ShiftId}
+                             ORDER BY h.handed_over_at DESC, h.id DESC LIMIT 1), s.opened_by) AS "Value"
+            FROM cash_sessions s WHERE s.id = {request.ShiftId}
+            """).SingleAsync(cancellationToken);
+
+        if (holder != request.OutgoingUserId)
+        {
+            return HandoverWriteResult.Fail("NOT_HOLDING_DRAWER",
+                "This drawer is not held by the person handing it over; only the person holding it can hand it on.",
+                409);
+        }
+
         // Both people have to be active accounts, because a handover names two signatures and one of them being
         // a disabled account makes the row worthless the moment anybody reads it.
         var people = await db.Database.SqlQuery<HandoverUser>($"""
@@ -81,6 +98,8 @@ public sealed class EfDrawerHandoverWriteRepository(PmsDbContext db) : IDrawerHa
             WHERE s.id = {request.ShiftId}
             """).SingleAsync(cancellationToken);
 
+        var variance = Math.Round(request.CountedAmount - expected, 2, MidpointRounding.AwayFromZero);
+
         var id = Guid.NewGuid();
         await db.Database.ExecuteSqlInterpolatedAsync($"""
             INSERT INTO drawer_handovers (id, cash_session_id, outgoing_user_id, incoming_user_id, expected_amount,
@@ -89,7 +108,6 @@ public sealed class EfDrawerHandoverWriteRepository(PmsDbContext db) : IDrawerHa
                     {request.CountedAmount}, {request.Notes})
             """, cancellationToken);
 
-        var variance = Math.Round(request.CountedAmount - expected, 2, MidpointRounding.AwayFromZero);
         return HandoverWriteResult.Ok(id, expected, request.CountedAmount, variance, incoming.FullName);
     }
 

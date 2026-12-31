@@ -133,4 +133,47 @@ public sealed class DrawerHandoverWriteTests(ApiFactory factory) : IClassFixture
         await db.Database.ExecuteSqlRawAsync("DELETE FROM user_roles WHERE user_id = {0}", userId);
         await db.Database.ExecuteSqlRawAsync("DELETE FROM users WHERE id = {0}", userId);
     }
+    /// <summary>
+    /// Only the person holding the drawer can hand it on: the shift's opener until a handover names somebody
+    /// else, then that person. Anybody else is signing for money they are not carrying.
+    /// </summary>
+    [Fact]
+    public async Task Only_the_person_holding_the_drawer_hands_it_on()
+    {
+        await using var db = NewContext();
+        var seed = await SaleSeed.CreateAsync(db);
+        var incomingId = await NewUserAsync(db, "Handover second holder");
+
+        try
+        {
+            var repository = new EfDrawerHandoverWriteRepository(db);
+
+            // The receiver is not holding the drawer, so they cannot hand it on.
+            var stranger = await repository.RecordAsync(new HandoverWriteRequest(seed.ShiftId, seed.BranchId,
+                incomingId, seed.UserId, 0m));
+            Assert.False(stranger.Success);
+            Assert.Equal("NOT_HOLDING_DRAWER", stranger.ErrorCode);
+
+            var handed = await repository.RecordAsync(new HandoverWriteRequest(seed.ShiftId, seed.BranchId,
+                seed.UserId, incomingId, 0m));
+            Assert.True(handed.Success, handed.ErrorMessage);
+
+            // The drawer moved: the first holder cannot hand it on a second time, and the new holder can.
+            var again = await repository.RecordAsync(new HandoverWriteRequest(seed.ShiftId, seed.BranchId,
+                seed.UserId, incomingId, 0m));
+            Assert.False(again.Success);
+            Assert.Equal("NOT_HOLDING_DRAWER", again.ErrorCode);
+
+            var onward = await repository.RecordAsync(new HandoverWriteRequest(seed.ShiftId, seed.BranchId,
+                incomingId, seed.UserId, 0m));
+            Assert.True(onward.Success, onward.ErrorMessage);
+        }
+        finally
+        {
+            await db.Database.ExecuteSqlRawAsync(
+                "DELETE FROM drawer_handovers WHERE cash_session_id = {0}", seed.ShiftId);
+            await CleanUpAsync(incomingId);
+        }
+    }
+
 }
