@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Data;
 using System.Windows.Input;
 using Pharmacy.Desktop.Core.Modules.Expiry;
 
@@ -25,8 +26,19 @@ public partial class ExpiryView : UserControl
         };
     }
 
-    private void ApplyCostColumn() =>
-        ValueAtRiskColumn.Visibility = ViewModel?.ShowsValueAtRisk == true ? Visibility.Visible : Visibility.Collapsed;
+    /// <summary>
+    /// The cost column is found by the figure it binds rather than by name: a DataGridColumn is not a framework
+    /// element, so it cannot carry an x:Name of its own.
+    /// </summary>
+    private void ApplyCostColumn()
+    {
+        var column = AlertsGrid.Columns.FirstOrDefault(candidate =>
+            candidate is DataGridTextColumn { Binding: Binding { Path.Path: "ValueAtRisk" } });
+        if (column is not null)
+        {
+            column.Visibility = ViewModel?.ShowsValueAtRisk == true ? Visibility.Visible : Visibility.Collapsed;
+        }
+    }
 
     private ExpiryViewModel? ViewModel => DataContext as ExpiryViewModel;
 

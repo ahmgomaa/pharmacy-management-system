@@ -31,7 +31,7 @@
                     </Grid>
 
                     <Grid>
-                        <DataGrid MinHeight="46" MaxHeight="132" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
+                        <DataGrid x:Name="AlertsGrid" MinHeight="46" MaxHeight="132" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
                                   CanUserDeleteRows="False" SelectionUnit="FullRow"
                                   HorizontalScrollBarVisibility="Disabled"
                                   ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow}">
@@ -59,8 +59,7 @@
                                         <Style TargetType="TextBlock" BasedOn="{StaticResource Num}" />
                                     </DataGridTextColumn.ElementStyle>
                                 </DataGridTextColumn>
-                                <DataGridTextColumn x:Name="ValueAtRiskColumn"
-                                                    Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[expiry.value]}"
+                                <DataGridTextColumn Header="{Binding Source={x:Static loc:Loc.Instance}, Path=[expiry.value]}"
                                                     Binding="{Binding ValueAtRisk, StringFormat={}{0:0.00}}" Width="96">
                                     <DataGridTextColumn.ElementStyle>
                                         <Style TargetType="TextBlock" BasedOn="{StaticResource Num}" />
