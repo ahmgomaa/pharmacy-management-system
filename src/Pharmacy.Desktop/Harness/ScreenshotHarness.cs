@@ -378,6 +378,64 @@ public static class ScreenshotHarness
         }
     }
 
+    /// <summary>
+    /// Refuses the frame when the till can see the money. The read's own answer, the sentence that carries the
+    /// total, and the column the screen actually draws are all checked: a column left visible on a screen whose
+    /// rows carry no cost is exactly the failure this frame exists to catch.
+    /// </summary>
+    private static void AssertTheTillSeesNoCost(ExpiryViewModel expiry, DependencyObject screen)
+    {
+        if (expiry.ShowsValueAtRisk)
+        {
+            throw new InvalidOperationException(
+                "the cashier's expiry screen says it shows the cost, so the frame would prove nothing");
+        }
+
+        if (expiry.WindowSummary.Contains("at risk", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException(
+                "the cashier's expiry screen carries the at-risk total: \"" + expiry.WindowSummary + "\"");
+        }
+
+        var costColumns = Descendants<System.Windows.Controls.DataGrid>(screen)
+            .SelectMany(grid => grid.Columns)
+            .Where(column => column is System.Windows.Controls.DataGridTextColumn
+            {
+                Binding: System.Windows.Data.Binding { Path.Path: "ValueAtRisk" }
+            })
+            .ToList();
+        if (costColumns.Count == 0)
+        {
+            throw new InvalidOperationException(
+                "the expiry screen drew no cost column at all, so this frame cannot say the column was hidden");
+        }
+
+        var drawn = costColumns.Count(column => column.Visibility == Visibility.Visible);
+        if (drawn > 0)
+        {
+            throw new InvalidOperationException(
+                $"the cashier's expiry screen still draws the cost column in {drawn} of {costColumns.Count} card(s)");
+        }
+    }
+
+    private static IEnumerable<T> Descendants<T>(DependencyObject root) where T : DependencyObject
+    {
+        var count = VisualTreeHelper.GetChildrenCount(root);
+        for (var index = 0; index < count; index++)
+        {
+            var child = VisualTreeHelper.GetChild(root, index);
+            if (child is T match)
+            {
+                yield return match;
+            }
+
+            foreach (var deeper in Descendants<T>(child))
+            {
+                yield return deeper;
+            }
+        }
+    }
+
     private static async Task<UserSession?> SignInAsStaffAsync(string username, string passwordVariable, string fallback)
     {
         var password = Environment.GetEnvironmentVariable(passwordVariable);
@@ -3173,6 +3231,28 @@ public static class ScreenshotHarness
                 countWalk.Add($"cashier\tcount {stock.CountNumber}: {stock.Lines.Count} line(s), difference " +
                     $"{stock.Lines.Sum(line => line.Difference)}, posted as {stock.Status}");
             }
+        }, keepOpen: true);
+
+        // ---- The expiry screen as the till sees it: the list, and none of the money ----------------------
+        // inventory.view_cost is what guards the cost column and the at-risk total. A permission proved only by a
+        // test is the one that stops working the next time the screen is touched, so the cashier's own session
+        // opens Inventory -> Expiry and this frame is refused by name if a cost figure, the sentence that carries
+        // the total, or the column itself is on the screen.
+        await RenderAsync(journeyWindow, 1280, 760, Path.Combine(directory, "15d-expiry-as-cashier-en.png"), async () =>
+        {
+            journeyNavigation.Select("inventory.expiry");
+            if (journeyNavigation.CurrentContent is not ExpiryView { DataContext: ExpiryViewModel expiry })
+            {
+                throw new InvalidOperationException(
+                    "the expiry screen did not open for the cashier, so the till's view of it was not captured: " +
+                    (journeyNavigation.CurrentContent?.GetType().Name ?? "(nothing)"));
+            }
+
+            await expiry.LoadAsync();
+
+            // The cards are built from a template, so the grids exist only after a layout pass.
+            journeyWindow.UpdateLayout();
+            AssertTheTillSeesNoCost(expiry, journeyWindow);
         }, keepOpen: true);
 
         // The person who counted tries to sign it off themselves, on their own screen.
