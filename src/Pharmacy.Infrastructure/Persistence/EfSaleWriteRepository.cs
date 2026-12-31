@@ -62,340 +62,10 @@ public sealed class EfSaleWriteRepository(PmsDbContext db) : ISaleWriteRepositor
             }
         }
 
-        var today = CairoTime.Today;
-        var priced = new List<PricedLine>();
-        foreach (var line in request.Lines)
+        var (priced, refusal) = await PriceAsync(request, cancellationToken);
+        if (priced is null)
         {
-            if (line.Units <= 0)
-            {
-                return SaleWriteResult.Fail("INVALID_REQUEST", "Every line needs a positive unit count.");
-            }
-
-            var batch = await db.Database.SqlQuery<BatchState>($"""
-                SELECT b.id AS "Id", b.medicine_id AS "ProductId", b.expiration_date AS "ExpiryDate",
-                       b.expiry_precision AS "ExpiryPrecision", b.status AS "Status", b.effective_unit_cost AS "UnitCost"
-                FROM batches b WHERE b.id = {line.BatchId}
-                """).FirstOrDefaultAsync(cancellationToken);
-
-            if (batch is null)
-            {
-                return SaleWriteResult.Fail("NOT_FOUND", "A line points at a batch that does not exist.");
-            }
-
-            if (batch.Status != "ACTIVE")
-            {
-                return SaleWriteResult.Fail("BATCH_EXPIRED", "The batch is not sellable.");
-            }
-
-            var sellableUntil = EffectiveExpiry(batch.ExpiryDate, batch.ExpiryPrecision);
-            if (sellableUntil < today)
-            {
-                return SaleWriteResult.Fail("BATCH_EXPIRED", "The batch is past its expiry date.");
-            }
-
-            var product = await db.Database.SqlQuery<ProductState>($"""
-                SELECT m.id AS "Id", m.name_ar AS "NameAr", m.name_en AS "NameEn", m.selling_price AS "SellingPrice",
-                       m.units_per_pack::int AS "UnitsPerPack", m.prescription_required AS "RequiresRx",
-                       m.controlled_class AS "ControlledClass", t.rate AS "TaxRate", t.id AS "TaxRateId"
-                FROM medicines m
-                JOIN tax_rates t ON t.id = m.tax_rate_id
-                WHERE m.id = {batch.ProductId}
-                """).FirstOrDefaultAsync(cancellationToken);
-
-            if (product is null)
-            {
-                return SaleWriteResult.Fail("NOT_FOUND", "The batch points at a product that does not exist.");
-            }
-
-            if ((product.RequiresRx || product.ControlledClass != "NONE") && request.PrescriptionId is null)
-            {
-                return SaleWriteResult.Fail("PRESCRIPTION_REQUIRED",
-                    product.ControlledClass != "NONE"
-                        ? "This is a controlled medicine and needs a prescription before it can be sold."
-                        : "This product needs a prescription before it can be sold.");
-            }
-
-            var saleUnit = line.UnitId is null
-                ? await db.Database.SqlQuery<SaleUnitState>($"""
-                    SELECT id AS "Id", unit_name_en AS "Name", conversion_to_base AS "Conversion", is_base_unit AS "IsBase"
-                    FROM medicine_units WHERE medicine_id = {product.Id} AND is_base_unit LIMIT 1
-                    """).FirstOrDefaultAsync(cancellationToken)
-                : await db.Database.SqlQuery<SaleUnitState>($"""
-                    SELECT id AS "Id", unit_name_en AS "Name", conversion_to_base AS "Conversion", is_base_unit AS "IsBase"
-                    FROM medicine_units WHERE medicine_id = {product.Id} AND id = {line.UnitId.Value} LIMIT 1
-                    """).FirstOrDefaultAsync(cancellationToken);
-
-            if (saleUnit is null)
-            {
-                return SaleWriteResult.Fail("NOT_FOUND", "A line asks for a unit this product does not have.");
-            }
-
-            var baseQuantity = Math.Round(line.Units * saleUnit.Conversion, 3, MidpointRounding.AwayFromZero);
-
-            // A shelf is not one batch. Twenty units asked for and ten in each of two batches is a sale the
-            // pharmacy can make, so the line is covered from the batches the product actually has, earliest
-            // expiry first: what the first expiring batch holds, the rest carried to the next. The scanned
-            // batch only names the product; it is not the one batch the whole line has to come from.
-            var shelf = (await db.Database.SqlQuery<BatchSliceState>($"""
-                SELECT b.id AS "BatchId", b.expiration_date AS "ExpiryDate", b.expiry_precision AS "ExpiryPrecision",
-                       b.effective_unit_cost AS "UnitCost", coalesce(sb.on_hand, 0)::numeric AS "OnHand"
-                FROM batches b
-                JOIN stock_balances sb ON sb.batch_id = b.id AND sb.branch_id = {request.BranchId}
-                WHERE b.medicine_id = {product.Id} AND b.status = 'ACTIVE' AND sb.on_hand > 0
-                """).ToListAsync(cancellationToken))
-                .Where(candidate => EffectiveExpiry(candidate.ExpiryDate, candidate.ExpiryPrecision) >= today)
-                .OrderBy(candidate => EffectiveExpiry(candidate.ExpiryDate, candidate.ExpiryPrecision))
-                .ThenBy(candidate => candidate.BatchId)
-                .ToList();
-
-            var allocations = new List<BatchSlice>();
-            var stillNeeded = baseQuantity;
-            foreach (var candidate in shelf)
-            {
-                if (stillNeeded <= 0m)
-                {
-                    break;
-                }
-
-                var take = Math.Min(stillNeeded, candidate.OnHand);
-                if (take <= 0m)
-                {
-                    continue;
-                }
-
-                allocations.Add(new BatchSlice(candidate.BatchId, take,
-                    Math.Round(candidate.UnitCost, 2, MidpointRounding.AwayFromZero)));
-                stillNeeded -= take;
-            }
-
-            if (stillNeeded > 0m)
-            {
-                var onShelf = shelf.Sum(candidate => candidate.OnHand);
-                return SaleWriteResult.Fail("OUT_OF_STOCK",
-                    $"The shelf holds {onShelf:0.###} sellable base units and the line needs {baseQuantity:0.###}.");
-            }
-
-            var packSize = product.UnitsPerPack is > 0 ? product.UnitsPerPack.Value : 1;
-            var baseUnitPrice = Math.Round(product.SellingPrice / packSize, 2, MidpointRounding.AwayFromZero);
-            var unitPrice = Math.Round(baseUnitPrice * saleUnit.Conversion, 2, MidpointRounding.AwayFromZero);
-            var lineTotal = Math.Round(unitPrice * line.Units, 2, MidpointRounding.AwayFromZero);
-
-            // Selling price is tax-inclusive. The line keeps its own tax share before the invoice-level
-            // discount; the header tax is computed on the discounted net below. Returns use the line's tax
-            // share and the header discount factor, so a discounted VAT sale refunds exactly what was paid.
-            var taxBeforeDiscount = product.TaxRate <= 0m
-                ? 0m
-                : Math.Round(lineTotal - (lineTotal / (1 + product.TaxRate)), 2, MidpointRounding.AwayFromZero);
-            var netAmount = lineTotal - taxBeforeDiscount;
-
-            priced.Add(new PricedLine(allocations, product.Id, product.NameAr, product.NameEn, saleUnit.Id, baseQuantity,
-                unitPrice, product.TaxRateId, product.TaxRate, netAmount, taxBeforeDiscount, lineTotal,
-                saleUnit.IsBase ? null : saleUnit.Id, line.Units));
-        }
-
-        var subtotal = priced.Sum(line => line.NetAmount);
-
-        var discountPercent = request.DiscountPercent ?? 0m;
-        if (discountPercent < 0m || discountPercent > 100m)
-        {
-            return SaleWriteResult.Fail("INVALID_REQUEST", "The discount percent must be between 0 and 100.");
-        }
-
-        // A discount is money the owner gives away, so it is a permission, not a free text box. Up to the
-        // configured cashier cap anyone at the till may apply it; above the cap needs sales.discount.
-        if (discountPercent > 0m)
-        {
-            var cap = await DiscountCapAsync(request.BranchId, cancellationToken);
-            if (discountPercent > cap &&
-                !await InProcessPermissions.HasAsync(db, request.UserId, InProcessPermissions.SalesDiscount,
-                    cancellationToken))
-            {
-                return SaleWriteResult.Fail("FORBIDDEN",
-                    $"A discount above {cap:0.##}% needs the sales.discount permission.");
-            }
-        }
-
-        var discountAmount = Math.Round(subtotal * discountPercent / 100m, 2, MidpointRounding.AwayFromZero);
-        if (discountAmount > subtotal)
-        {
-            return SaleWriteResult.Fail("INVALID_REQUEST", "The discount cannot exceed the subtotal.");
-        }
-
-        // The invoice discount lowers the taxable base too: VAT is charged on what the customer actually
-        // pays for the goods, not on the pre-discount shelf price.
-        var discountFactor = subtotal > 0m ? (subtotal - discountAmount) / subtotal : 1m;
-        var taxTotal = priced.Sum(line =>
-            Math.Round(line.TaxBeforeDiscount * discountFactor, 2, MidpointRounding.AwayFromZero));
-        var total = subtotal - discountAmount + taxTotal;
-
-        // Cash rounding, when the pharmacy has switched it on: the till cannot give a five-piaster coin, so the
-        // total is rounded to the increment and the difference is a rounding amount. It has to be on the sale
-        // row and in the entry, or the entry stops balancing and the sale cannot be completed at all.
-        var roundingAmount = 0m;
-        var increment = await CashRoundingIncrementAsync(request.BranchId, cancellationToken);
-        var paidInCash = request.Payments.Any(payment =>
-            string.Equals(payment.Method?.Trim(), "CASH", StringComparison.OrdinalIgnoreCase)
-            && (payment.Amount > 0m || payment.TenderedAmount > 0m));
-        if (increment > 0m && paidInCash)
-        {
-            var rounded = Math.Round(total / increment, MidpointRounding.AwayFromZero) * increment;
-            rounded = Math.Round(rounded, 2, MidpointRounding.AwayFromZero);
-            roundingAmount = Math.Round(rounded - total, 2, MidpointRounding.AwayFromZero);
-            total = rounded;
-        }
-
-        // Allocate each tender against what is still owed. Cash may be over-tendered (the excess is change);
-        // the other tenders are exact, and zero tenders never become a payment row because the schema refuses
-        // a zero payment.
-        var remaining = total;
-        var appliedPayments = new List<AppliedPayment>();
-        foreach (var payment in request.Payments)
-        {
-            var method = payment.Method?.Trim().ToUpperInvariant() ?? string.Empty;
-            if (!AllowedTenders.Contains(method))
-            {
-                return SaleWriteResult.Fail("INVALID_TENDER",
-                    $"{payment.Method} is not a tender this till accepts. Use cash, InstaPay, wallet or credit.");
-            }
-
-            if (payment.Amount < 0 || payment.TenderedAmount < 0 || payment.ChangeAmount < 0)
-            {
-                return SaleWriteResult.Fail("INVALID_REQUEST", "A payment cannot be negative.");
-            }
-
-            var requested = Math.Round(payment.Amount, 2, MidpointRounding.AwayFromZero);
-            if (requested == 0m && (payment.TenderedAmount ?? 0m) == 0m)
-            {
-                continue;
-            }
-
-            if (method == "CASH")
-            {
-                decimal applied;
-                decimal tendered;
-                if (payment.TenderedAmount is { } explicitTendered)
-                {
-                    applied = requested;
-                    tendered = Math.Round(explicitTendered, 2, MidpointRounding.AwayFromZero);
-                    if (applied <= 0m)
-                    {
-                        return SaleWriteResult.Fail("INVALID_REQUEST", "A payment must be greater than zero.");
-                    }
-
-                    if (tendered < applied)
-                    {
-                        return SaleWriteResult.Fail("INVALID_REQUEST",
-                            "The cash tendered cannot be less than the amount applied to the sale.");
-                    }
-
-                    if (applied > remaining)
-                    {
-                        return SaleWriteResult.Fail("INVALID_REQUEST", "The payments exceed the total due.");
-                    }
-                }
-                else
-                {
-                    tendered = requested;
-                    if (tendered <= 0m)
-                    {
-                        continue;
-                    }
-
-                    if (remaining <= 0m)
-                    {
-                        return SaleWriteResult.Fail("INVALID_REQUEST", "The payments exceed the total due.");
-                    }
-
-                    applied = Math.Min(tendered, remaining);
-                }
-
-                var change = Math.Round(tendered - applied, 2, MidpointRounding.AwayFromZero);
-                if (payment.ChangeAmount is { } declaredChange &&
-                    Math.Abs(declaredChange - change) > 0.005m)
-                {
-                    return SaleWriteResult.Fail("INVALID_REQUEST",
-                        "The change does not match the cash tendered and the amount applied.");
-                }
-
-                remaining -= applied;
-                appliedPayments.Add(new AppliedPayment(method, applied, tendered, change));
-            }
-            else
-            {
-                if (payment.TenderedAmount is { } tendered &&
-                    Math.Round(tendered, 2, MidpointRounding.AwayFromZero) != requested)
-                {
-                    return SaleWriteResult.Fail("INVALID_REQUEST", "Only a cash payment can be over-tendered.");
-                }
-
-                if (payment.ChangeAmount is > 0m)
-                {
-                    return SaleWriteResult.Fail("INVALID_REQUEST", "Only a cash payment can have change.");
-                }
-
-                var applied = requested;
-                if (applied <= 0m)
-                {
-                    continue;
-                }
-
-                if (applied > remaining)
-                {
-                    return SaleWriteResult.Fail("INVALID_REQUEST", "The payments exceed the total due.");
-                }
-
-                remaining -= applied;
-                appliedPayments.Add(new AppliedPayment(method, applied, applied, 0m));
-            }
-        }
-
-        var paid = appliedPayments.Sum(payment => payment.Applied);
-        if (paid < total)
-        {
-            return SaleWriteResult.Fail("INVALID_REQUEST",
-                $"The payments cover {paid:0.00} of the {total:0.00} total.");
-        }
-
-        var creditAmount = appliedPayments
-            .Where(payment => payment.Method == "CREDIT")
-            .Sum(payment => payment.Applied);
-        var nonCreditPaid = appliedPayments
-            .Where(payment => payment.Method != "CREDIT")
-            .Sum(payment => payment.Applied);
-        var amountDue = Math.Min(creditAmount, total);
-        var paymentStatus = amountDue <= 0m ? "PAID" : nonCreditPaid > 0m ? "PARTIALLY_PAID" : "UNPAID";
-
-        if (creditAmount > 0m)
-        {
-            if (request.CustomerId is null)
-            {
-                return SaleWriteResult.Fail(CreditPolicy.CustomerRequired, CreditPolicy.CustomerRequiredMessage);
-            }
-
-            var customer = await db.Database.SqlQuery<CustomerCreditState>($"""
-                SELECT c.id AS "Id", c.credit_limit AS "CreditLimit", c.is_blacklisted AS "IsBlacklisted"
-                FROM customers c WHERE c.id = {request.CustomerId.Value} AND c.deleted_at IS NULL
-                """).FirstOrDefaultAsync(cancellationToken);
-
-            if (customer is null)
-            {
-                return SaleWriteResult.Fail("NOT_FOUND", "The customer does not exist.");
-            }
-
-            if (customer.IsBlacklisted)
-            {
-                return SaleWriteResult.Fail(CreditPolicy.CustomerBlacklisted, CreditPolicy.CustomerBlacklistedMessage);
-            }
-
-            var balanceBefore = await LedgerBalanceAsync(request.CustomerId.Value, cancellationToken);
-            // Never below zero: a customer 380 over a 0 limit has nothing left, and the message says 0.00
-            // rather than -380.00, which is the figure the till used to show them.
-            var remainingCredit = CreditPolicy.Available(customer.CreditLimit, balanceBefore);
-            if (CreditPolicy.Refuse(creditAmount, true, false, remainingCredit) is { } overLimit)
-            {
-                return SaleWriteResult.Fail(overLimit,
-                    $"The customer has {remainingCredit:0.00} of credit left and {creditAmount:0.00} was put on account.");
-            }
+            return refusal ?? SaleWriteResult.Fail("INVALID_REQUEST", "The sale could not be priced.");
         }
 
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
@@ -424,8 +94,8 @@ public sealed class EfSaleWriteRepository(PmsDbContext db) : ISaleWriteRepositor
                                subtotal, discount_amount, discount_percent, tax_amount, rounding_amount, total_amount,
                                amount_due, payment_status, status, posted_at)
             VALUES ({saleId}, {invoiceNumber}, {request.BranchId}, {shift.RegisterId}, {shift.Id}, {request.UserId},
-                    {request.CustomerId}, {subtotal}, {discountAmount}, {discountPercent}, {taxTotal},
-                    {roundingAmount}, {total}, {amountDue}, {paymentStatus}, 'COMPLETED', NOW())
+                    {request.CustomerId}, {priced.Subtotal}, {priced.DiscountAmount}, {priced.DiscountPercent}, {priced.TaxTotal},
+                    {priced.RoundingAmount}, {priced.Total}, {priced.AmountDue}, {priced.PaymentStatus}, 'COMPLETED', NOW())
             ON CONFLICT (id) DO NOTHING
             """, cancellationToken);
 
@@ -437,7 +107,7 @@ public sealed class EfSaleWriteRepository(PmsDbContext db) : ISaleWriteRepositor
         }
 
         var lineResults = new List<SaleWriteLineResult>();
-        foreach (var line in priced)
+        foreach (var line in priced.Lines)
         {
             var itemId = Guid.NewGuid();
             await db.Database.ExecuteSqlInterpolatedAsync($"""
@@ -497,7 +167,7 @@ public sealed class EfSaleWriteRepository(PmsDbContext db) : ISaleWriteRepositor
             }
         }
 
-        foreach (var payment in appliedPayments)
+        foreach (var payment in priced.Payments)
         {
             await db.Database.ExecuteSqlInterpolatedAsync($"""
                 INSERT INTO sale_payments (sale_id, cash_session_id, payment_method, amount, tendered_amount,
@@ -507,7 +177,7 @@ public sealed class EfSaleWriteRepository(PmsDbContext db) : ISaleWriteRepositor
                 """, cancellationToken);
         }
 
-        if (creditAmount > 0m && request.CustomerId is not null)
+        if (priced.CreditAmount > 0m && request.CustomerId is not null)
         {
             // Lock the customer row so two tills cannot both spend the same remaining credit, then check the
             // limit again under that lock. The check above the transaction is only a fast refusal: two sales
@@ -518,17 +188,17 @@ public sealed class EfSaleWriteRepository(PmsDbContext db) : ISaleWriteRepositor
 
             var balanceNow = await LedgerBalanceAsync(request.CustomerId.Value, cancellationToken);
             var remainingNow = CreditPolicy.Available(lockedLimit, balanceNow);
-            if (CreditPolicy.Refuse(creditAmount, true, false, remainingNow) is { } overLimitNow)
+            if (CreditPolicy.Refuse(priced.CreditAmount, true, false, remainingNow) is { } overLimitNow)
             {
                 await transaction.RollbackAsync(cancellationToken);
                 return SaleWriteResult.Fail(overLimitNow,
-                    $"The customer has {remainingNow:0.00} of credit left and {creditAmount:0.00} was put on account.");
+                    $"The customer has {remainingNow:0.00} of credit left and {priced.CreditAmount:0.00} was put on account.");
             }
 
             await db.Database.ExecuteSqlInterpolatedAsync($"""
                 INSERT INTO customer_ledger (customer_id, branch_id, document_type, document_id, debit, credit, balance_after)
-                VALUES ({request.CustomerId.Value}, {request.BranchId}, 'SALE', {saleId}, {creditAmount}, 0,
-                        {balanceNow + creditAmount})
+                VALUES ({request.CustomerId.Value}, {request.BranchId}, 'SALE', {saleId}, {priced.CreditAmount}, 0,
+                        {balanceNow + priced.CreditAmount})
                 """, cancellationToken);
         }
 
@@ -536,22 +206,22 @@ public sealed class EfSaleWriteRepository(PmsDbContext db) : ISaleWriteRepositor
         // is busy all day and a set of accounts that says nothing happened.
         var journal = new JournalWriter(db);
         // Cost follows the split: each slice carries the cost that sat on the batch it came from.
-        var cost = priced.Sum(line => line.Slices.Sum(slice => slice.UnitCost * slice.Quantity));
+        var cost = priced.Lines.Sum(line => line.Slices.Sum(slice => slice.UnitCost * slice.Quantity));
 
         // Each tender is its own account. Only what was applied to the sale is booked; the excess cash was
         // change and belongs to the customer, not to the sale.
         var saleLines = new List<JournalLine>();
-        foreach (var payment in appliedPayments.Where(payment => payment.Applied > 0m))
+        foreach (var payment in priced.Payments.Where(payment => payment.Applied > 0m))
         {
             saleLines.Add(new JournalLine(TenderAccount(payment.Method), payment.Applied, 0m, "Sale " + invoiceNumber));
         }
 
-        saleLines.Add(new JournalLine(JournalWriter.SalesRevenue, 0m, subtotal - discountAmount, "Sale " + invoiceNumber));
-        saleLines.Add(new JournalLine(JournalWriter.OutputVat, 0m, taxTotal, "VAT on " + invoiceNumber));
+        saleLines.Add(new JournalLine(JournalWriter.SalesRevenue, 0m, priced.Subtotal - priced.DiscountAmount, "Sale " + invoiceNumber));
+        saleLines.Add(new JournalLine(JournalWriter.OutputVat, 0m, priced.TaxTotal, "VAT on " + invoiceNumber));
 
         // Rounding is part of the total by the schema's own invariant, so the entry carries it too: a rounded
         // cash sale whose rounding is not posted is an entry that does not balance, and PostAsync refuses it.
-        var rounding = Math.Round(total - (subtotal - discountAmount + taxTotal), 2, MidpointRounding.AwayFromZero);
+        var rounding = Math.Round(priced.Total - (priced.Subtotal - priced.DiscountAmount + priced.TaxTotal), 2, MidpointRounding.AwayFromZero);
         if (rounding > 0m)
         {
             saleLines.Add(new JournalLine(JournalWriter.RoundingIncome, 0m, rounding, "Rounding on " + invoiceNumber));
@@ -576,14 +246,14 @@ public sealed class EfSaleWriteRepository(PmsDbContext db) : ISaleWriteRepositor
         await db.Database.ExecuteSqlInterpolatedAsync($"""
             INSERT INTO audit_logs (branch_id, user_id, action, entity_name, entity_id, new_values, result)
             VALUES ({request.BranchId}, {request.UserId}, 'SALE_POSTED', 'SALE', {saleId},
-                    jsonb_build_object('invoiceNumber', {invoiceNumber}, 'totalAmount', {total},
-                                       'paymentStatus', {paymentStatus}, 'amountDue', {amountDue}),
+                    jsonb_build_object('invoiceNumber', {invoiceNumber}, 'totalAmount', {priced.Total},
+                                       'paymentStatus', {priced.PaymentStatus}, 'amountDue', {priced.AmountDue}),
                     'SUCCESS')
             """, cancellationToken);
 
         await transaction.CommitAsync(cancellationToken);
 
-        return new SaleWriteResult(true, saleId, invoiceNumber, subtotal, discountAmount, taxTotal, total, lineResults);
+        return new SaleWriteResult(true, saleId, invoiceNumber, priced.Subtotal, priced.DiscountAmount, priced.TaxTotal, priced.Total, lineResults);
     }
 
     private static DateOnly EffectiveExpiry(DateOnly expirationDate, string precision) =>
@@ -698,4 +368,358 @@ public sealed class EfSaleWriteRepository(PmsDbContext db) : ISaleWriteRepositor
 
     private sealed record BatchSliceState(Guid BatchId, DateOnly ExpiryDate, string ExpiryPrecision, decimal UnitCost,
         decimal OnHand);
+    /// <summary>
+    /// The sale as it would be posted: every line priced from the shelf it is actually on, the discount applied,
+    /// VAT and cash rounding worked out, the tenders allocated against the total, and credit checked against what
+    /// the customer has left. Posting a sale and correcting one both come through here, because two copies of
+    /// this arithmetic is how one invoice ends up with two different totals.
+    /// </summary>
+    private async Task<(PricedSale? Priced, SaleWriteResult? Refusal)> PriceAsync(SaleWriteRequest request,
+        CancellationToken cancellationToken)
+    {
+        var today = CairoTime.Today;
+        var priced = new List<PricedLine>();
+        foreach (var line in request.Lines)
+        {
+            if (line.Units <= 0)
+            {
+                return (null, SaleWriteResult.Fail("INVALID_REQUEST", "Every line needs a positive unit count."));
+            }
+
+            var batch = await db.Database.SqlQuery<BatchState>($"""
+                SELECT b.id AS "Id", b.medicine_id AS "ProductId", b.expiration_date AS "ExpiryDate",
+                       b.expiry_precision AS "ExpiryPrecision", b.status AS "Status", b.effective_unit_cost AS "UnitCost"
+                FROM batches b WHERE b.id = {line.BatchId}
+                """).FirstOrDefaultAsync(cancellationToken);
+
+            if (batch is null)
+            {
+                return (null, SaleWriteResult.Fail("NOT_FOUND", "A line points at a batch that does not exist."));
+            }
+
+            if (batch.Status != "ACTIVE")
+            {
+                return (null, SaleWriteResult.Fail("BATCH_EXPIRED", "The batch is not sellable."));
+            }
+
+            var sellableUntil = EffectiveExpiry(batch.ExpiryDate, batch.ExpiryPrecision);
+            if (sellableUntil < today)
+            {
+                return (null, SaleWriteResult.Fail("BATCH_EXPIRED", "The batch is past its expiry date."));
+            }
+
+            var product = await db.Database.SqlQuery<ProductState>($"""
+                SELECT m.id AS "Id", m.name_ar AS "NameAr", m.name_en AS "NameEn", m.selling_price AS "SellingPrice",
+                       m.units_per_pack::int AS "UnitsPerPack", m.prescription_required AS "RequiresRx",
+                       m.controlled_class AS "ControlledClass", t.rate AS "TaxRate", t.id AS "TaxRateId"
+                FROM medicines m
+                JOIN tax_rates t ON t.id = m.tax_rate_id
+                WHERE m.id = {batch.ProductId}
+                """).FirstOrDefaultAsync(cancellationToken);
+
+            if (product is null)
+            {
+                return (null, SaleWriteResult.Fail("NOT_FOUND", "The batch points at a product that does not exist."));
+            }
+
+            if ((product.RequiresRx || product.ControlledClass != "NONE") && request.PrescriptionId is null)
+            {
+                return (null, SaleWriteResult.Fail("PRESCRIPTION_REQUIRED",
+                    product.ControlledClass != "NONE"
+                        ? "This is a controlled medicine and needs a prescription before it can be sold."
+                        : "This product needs a prescription before it can be sold."));
+            }
+
+            var saleUnit = line.UnitId is null
+                ? await db.Database.SqlQuery<SaleUnitState>($"""
+                    SELECT id AS "Id", unit_name_en AS "Name", conversion_to_base AS "Conversion", is_base_unit AS "IsBase"
+                    FROM medicine_units WHERE medicine_id = {product.Id} AND is_base_unit LIMIT 1
+                    """).FirstOrDefaultAsync(cancellationToken)
+                : await db.Database.SqlQuery<SaleUnitState>($"""
+                    SELECT id AS "Id", unit_name_en AS "Name", conversion_to_base AS "Conversion", is_base_unit AS "IsBase"
+                    FROM medicine_units WHERE medicine_id = {product.Id} AND id = {line.UnitId.Value} LIMIT 1
+                    """).FirstOrDefaultAsync(cancellationToken);
+
+            if (saleUnit is null)
+            {
+                return (null, SaleWriteResult.Fail("NOT_FOUND", "A line asks for a unit this product does not have."));
+            }
+
+            var baseQuantity = Math.Round(line.Units * saleUnit.Conversion, 3, MidpointRounding.AwayFromZero);
+
+            // A shelf is not one batch. Twenty units asked for and ten in each of two batches is a sale the
+            // pharmacy can make, so the line is covered from the batches the product actually has, earliest
+            // expiry first: what the first expiring batch holds, the rest carried to the next. The scanned
+            // batch only names the product; it is not the one batch the whole line has to come from.
+            var shelf = (await db.Database.SqlQuery<BatchSliceState>($"""
+                SELECT b.id AS "BatchId", b.expiration_date AS "ExpiryDate", b.expiry_precision AS "ExpiryPrecision",
+                       b.effective_unit_cost AS "UnitCost", coalesce(sb.on_hand, 0)::numeric AS "OnHand"
+                FROM batches b
+                JOIN stock_balances sb ON sb.batch_id = b.id AND sb.branch_id = {request.BranchId}
+                WHERE b.medicine_id = {product.Id} AND b.status = 'ACTIVE' AND sb.on_hand > 0
+                """).ToListAsync(cancellationToken))
+                .Where(candidate => EffectiveExpiry(candidate.ExpiryDate, candidate.ExpiryPrecision) >= today)
+                .OrderBy(candidate => EffectiveExpiry(candidate.ExpiryDate, candidate.ExpiryPrecision))
+                .ThenBy(candidate => candidate.BatchId)
+                .ToList();
+
+            var allocations = new List<BatchSlice>();
+            var stillNeeded = baseQuantity;
+            foreach (var candidate in shelf)
+            {
+                if (stillNeeded <= 0m)
+                {
+                    break;
+                }
+
+                var take = Math.Min(stillNeeded, candidate.OnHand);
+                if (take <= 0m)
+                {
+                    continue;
+                }
+
+                allocations.Add(new BatchSlice(candidate.BatchId, take,
+                    Math.Round(candidate.UnitCost, 2, MidpointRounding.AwayFromZero)));
+                stillNeeded -= take;
+            }
+
+            if (stillNeeded > 0m)
+            {
+                var onShelf = shelf.Sum(candidate => candidate.OnHand);
+                return (null, SaleWriteResult.Fail("OUT_OF_STOCK",
+                    $"The shelf holds {onShelf:0.###} sellable base units and the line needs {baseQuantity:0.###}."));
+            }
+
+            var packSize = product.UnitsPerPack is > 0 ? product.UnitsPerPack.Value : 1;
+            var baseUnitPrice = Math.Round(product.SellingPrice / packSize, 2, MidpointRounding.AwayFromZero);
+            var unitPrice = Math.Round(baseUnitPrice * saleUnit.Conversion, 2, MidpointRounding.AwayFromZero);
+            var lineTotal = Math.Round(unitPrice * line.Units, 2, MidpointRounding.AwayFromZero);
+
+            // Selling price is tax-inclusive. The line keeps its own tax share before the invoice-level
+            // discount; the header tax is computed on the discounted net below. Returns use the line's tax
+            // share and the header discount factor, so a discounted VAT sale refunds exactly what was paid.
+            var taxBeforeDiscount = product.TaxRate <= 0m
+                ? 0m
+                : Math.Round(lineTotal - (lineTotal / (1 + product.TaxRate)), 2, MidpointRounding.AwayFromZero);
+            var netAmount = lineTotal - taxBeforeDiscount;
+
+            priced.Add(new PricedLine(allocations, product.Id, product.NameAr, product.NameEn, saleUnit.Id, baseQuantity,
+                unitPrice, product.TaxRateId, product.TaxRate, netAmount, taxBeforeDiscount, lineTotal,
+                saleUnit.IsBase ? null : saleUnit.Id, line.Units));
+        }
+
+        var subtotal = priced.Sum(line => line.NetAmount);
+
+        var discountPercent = request.DiscountPercent ?? 0m;
+        if (discountPercent < 0m || discountPercent > 100m)
+        {
+            return (null, SaleWriteResult.Fail("INVALID_REQUEST", "The discount percent must be between 0 and 100."));
+        }
+
+        // A discount is money the owner gives away, so it is a permission, not a free text box. Up to the
+        // configured cashier cap anyone at the till may apply it; above the cap needs sales.discount.
+        if (discountPercent > 0m)
+        {
+            var cap = await DiscountCapAsync(request.BranchId, cancellationToken);
+            if (discountPercent > cap &&
+                !await InProcessPermissions.HasAsync(db, request.UserId, InProcessPermissions.SalesDiscount,
+                    cancellationToken))
+            {
+                return (null, SaleWriteResult.Fail("FORBIDDEN",
+                    $"A discount above {cap:0.##}% needs the sales.discount permission."));
+            }
+        }
+
+        var discountAmount = Math.Round(subtotal * discountPercent / 100m, 2, MidpointRounding.AwayFromZero);
+        if (discountAmount > subtotal)
+        {
+            return (null, SaleWriteResult.Fail("INVALID_REQUEST", "The discount cannot exceed the subtotal."));
+        }
+
+        // The invoice discount lowers the taxable base too: VAT is charged on what the customer actually
+        // pays for the goods, not on the pre-discount shelf price.
+        var discountFactor = subtotal > 0m ? (subtotal - discountAmount) / subtotal : 1m;
+        var taxTotal = priced.Sum(line =>
+            Math.Round(line.TaxBeforeDiscount * discountFactor, 2, MidpointRounding.AwayFromZero));
+        var total = subtotal - discountAmount + taxTotal;
+
+        // Cash rounding, when the pharmacy has switched it on: the till cannot give a five-piaster coin, so the
+        // total is rounded to the increment and the difference is a rounding amount. It has to be on the sale
+        // row and in the entry, or the entry stops balancing and the sale cannot be completed at all.
+        var roundingAmount = 0m;
+        var increment = await CashRoundingIncrementAsync(request.BranchId, cancellationToken);
+        var paidInCash = request.Payments.Any(payment =>
+            string.Equals(payment.Method?.Trim(), "CASH", StringComparison.OrdinalIgnoreCase)
+            && (payment.Amount > 0m || payment.TenderedAmount > 0m));
+        if (increment > 0m && paidInCash)
+        {
+            var rounded = Math.Round(total / increment, MidpointRounding.AwayFromZero) * increment;
+            rounded = Math.Round(rounded, 2, MidpointRounding.AwayFromZero);
+            roundingAmount = Math.Round(rounded - total, 2, MidpointRounding.AwayFromZero);
+            total = rounded;
+        }
+
+        // Allocate each tender against what is still owed. Cash may be over-tendered (the excess is change);
+        // the other tenders are exact, and zero tenders never become a payment row because the schema refuses
+        // a zero payment.
+        var remaining = total;
+        var appliedPayments = new List<AppliedPayment>();
+        foreach (var payment in request.Payments)
+        {
+            var method = payment.Method?.Trim().ToUpperInvariant() ?? string.Empty;
+            if (!AllowedTenders.Contains(method))
+            {
+                return (null, SaleWriteResult.Fail("INVALID_TENDER",
+                    $"{payment.Method} is not a tender this till accepts. Use cash, InstaPay, wallet or credit."));
+            }
+
+            if (payment.Amount < 0 || payment.TenderedAmount < 0 || payment.ChangeAmount < 0)
+            {
+                return (null, SaleWriteResult.Fail("INVALID_REQUEST", "A payment cannot be negative."));
+            }
+
+            var requested = Math.Round(payment.Amount, 2, MidpointRounding.AwayFromZero);
+            if (requested == 0m && (payment.TenderedAmount ?? 0m) == 0m)
+            {
+                continue;
+            }
+
+            if (method == "CASH")
+            {
+                decimal applied;
+                decimal tendered;
+                if (payment.TenderedAmount is { } explicitTendered)
+                {
+                    applied = requested;
+                    tendered = Math.Round(explicitTendered, 2, MidpointRounding.AwayFromZero);
+                    if (applied <= 0m)
+                    {
+                        return (null, SaleWriteResult.Fail("INVALID_REQUEST", "A payment must be greater than zero."));
+                    }
+
+                    if (tendered < applied)
+                    {
+                        return (null, SaleWriteResult.Fail("INVALID_REQUEST",
+                            "The cash tendered cannot be less than the amount applied to the sale."));
+                    }
+
+                    if (applied > remaining)
+                    {
+                        return (null, SaleWriteResult.Fail("INVALID_REQUEST", "The payments exceed the total due."));
+                    }
+                }
+                else
+                {
+                    tendered = requested;
+                    if (tendered <= 0m)
+                    {
+                        continue;
+                    }
+
+                    if (remaining <= 0m)
+                    {
+                        return (null, SaleWriteResult.Fail("INVALID_REQUEST", "The payments exceed the total due."));
+                    }
+
+                    applied = Math.Min(tendered, remaining);
+                }
+
+                var change = Math.Round(tendered - applied, 2, MidpointRounding.AwayFromZero);
+                if (payment.ChangeAmount is { } declaredChange &&
+                    Math.Abs(declaredChange - change) > 0.005m)
+                {
+                    return (null, SaleWriteResult.Fail("INVALID_REQUEST",
+                        "The change does not match the cash tendered and the amount applied."));
+                }
+
+                remaining -= applied;
+                appliedPayments.Add(new AppliedPayment(method, applied, tendered, change));
+            }
+            else
+            {
+                if (payment.TenderedAmount is { } tendered &&
+                    Math.Round(tendered, 2, MidpointRounding.AwayFromZero) != requested)
+                {
+                    return (null, SaleWriteResult.Fail("INVALID_REQUEST", "Only a cash payment can be over-tendered."));
+                }
+
+                if (payment.ChangeAmount is > 0m)
+                {
+                    return (null, SaleWriteResult.Fail("INVALID_REQUEST", "Only a cash payment can have change."));
+                }
+
+                var applied = requested;
+                if (applied <= 0m)
+                {
+                    continue;
+                }
+
+                if (applied > remaining)
+                {
+                    return (null, SaleWriteResult.Fail("INVALID_REQUEST", "The payments exceed the total due."));
+                }
+
+                remaining -= applied;
+                appliedPayments.Add(new AppliedPayment(method, applied, applied, 0m));
+            }
+        }
+
+        var paid = appliedPayments.Sum(payment => payment.Applied);
+        if (paid < total)
+        {
+            return (null, SaleWriteResult.Fail("INVALID_REQUEST",
+                $"The payments cover {paid:0.00} of the {total:0.00} total."));
+        }
+
+        var creditAmount = appliedPayments
+            .Where(payment => payment.Method == "CREDIT")
+            .Sum(payment => payment.Applied);
+        var nonCreditPaid = appliedPayments
+            .Where(payment => payment.Method != "CREDIT")
+            .Sum(payment => payment.Applied);
+        var amountDue = Math.Min(creditAmount, total);
+        var paymentStatus = amountDue <= 0m ? "PAID" : nonCreditPaid > 0m ? "PARTIALLY_PAID" : "UNPAID";
+
+        if (creditAmount > 0m)
+        {
+            if (request.CustomerId is null)
+            {
+                return (null, SaleWriteResult.Fail(CreditPolicy.CustomerRequired, CreditPolicy.CustomerRequiredMessage));
+            }
+
+            var customer = await db.Database.SqlQuery<CustomerCreditState>($"""
+                SELECT c.id AS "Id", c.credit_limit AS "CreditLimit", c.is_blacklisted AS "IsBlacklisted"
+                FROM customers c WHERE c.id = {request.CustomerId.Value} AND c.deleted_at IS NULL
+                """).FirstOrDefaultAsync(cancellationToken);
+
+            if (customer is null)
+            {
+                return (null, SaleWriteResult.Fail("NOT_FOUND", "The customer does not exist."));
+            }
+
+            if (customer.IsBlacklisted)
+            {
+                return (null, SaleWriteResult.Fail(CreditPolicy.CustomerBlacklisted, CreditPolicy.CustomerBlacklistedMessage));
+            }
+
+            var balanceBefore = await LedgerBalanceAsync(request.CustomerId.Value, cancellationToken);
+            // Never below zero: a customer 380 over a 0 limit has nothing left, and the message says 0.00
+            // rather than -380.00, which is the figure the till used to show them.
+            var remainingCredit = CreditPolicy.Available(customer.CreditLimit, balanceBefore);
+            if (CreditPolicy.Refuse(creditAmount, true, false, remainingCredit) is { } overLimit)
+            {
+                return (null, SaleWriteResult.Fail(overLimit,
+                    $"The customer has {remainingCredit:0.00} of credit left and {creditAmount:0.00} was put on account."));
+            }
+        }
+
+
+        return (new PricedSale(priced, appliedPayments, subtotal, discountAmount, discountPercent, taxTotal,
+            roundingAmount, total, amountDue, paymentStatus, creditAmount), null);
+    }
+
+    /// <summary>What one sale costs and how it is paid, worked out from the shelf and the request.</summary>
+    private sealed record PricedSale(List<PricedLine> Lines, List<AppliedPayment> Payments, decimal Subtotal,
+        decimal DiscountAmount, decimal DiscountPercent, decimal TaxTotal, decimal RoundingAmount, decimal Total,
+        decimal AmountDue, string PaymentStatus, decimal CreditAmount);
 }
