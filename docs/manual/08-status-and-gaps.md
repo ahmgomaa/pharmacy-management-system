@@ -56,8 +56,8 @@ is never written, so no prescription or supplier invoice has a scanned copy.
   print too. A Z report and a cash-drawer pulse are still missing.
 - **Drug-interaction checking.** `interaction_rules`, `dispensing_checks` and
   `interaction_dataset_versions` exist and nothing fills or reads them.
-- **Insurance, loyalty, e-invoicing, serialised traceability, label templates, stock reservations, lost
-  sales, drawer handovers, approval requests, notifications.** Tables exist, code does not.
+- **Insurance, loyalty, e-invoicing, serialised traceability, label templates, stock reservations, drawer
+  handovers, approval requests, notifications.** Tables exist, code does not.
 - **A second branch.** The schema supports it; nothing creates one.
 - **A dispense that moves stock by itself.** Stock leaves the shelf when the medicine is paid for, so the
   sale writes the movement and the dispense records the clinical fact - the prescription, its lines, the

@@ -19,6 +19,9 @@ public sealed class SaleViewModel : ObservableObject
     // Where a receipt goes: the printer, or a file in a capture. Null on a till built without one, and then
     // printing says so instead of pretending it printed.
     private readonly IReceiptOutput? _receiptOutput;
+    // The lost-sale log's write. Null on a till built without one, and then the capture says why it wrote
+    // nothing rather than reporting a demand it never recorded.
+    private readonly LostSaleGateway? _lostSales;
     private string _searchText = string.Empty;
     private string _customerName = string.Empty;
     private decimal? _creditAvailable;
@@ -47,10 +50,11 @@ public sealed class SaleViewModel : ObservableObject
     private PrescriptionDto? _prescription;
 
     public SaleViewModel(IApiClient apiClient, Loc loc, string userName = "", SaleGateway? gateway = null,
-        IReceiptOutput? receiptOutput = null)
+        IReceiptOutput? receiptOutput = null, LostSaleGateway? lostSales = null)
     {
         _apiClient = apiClient;
         _receiptOutput = receiptOutput;
+        _lostSales = lostSales;
         _gateway = gateway ?? new SaleGateway(null, new SessionContext());
         _loc = loc;
         ReceiverLabel = string.IsNullOrWhiteSpace(userName) ? "-" : userName;
@@ -72,6 +76,7 @@ public sealed class SaleViewModel : ObservableObject
         ClearCommand = new RelayCommand(ClearCart, () => Cart.Count > 0);
         FindPrescriptionCommand = new AsyncRelayCommand(FindPrescriptionAsync);
         PrintReceiptCommand = new AsyncRelayCommand(PrintLastReceiptAsync, () => HasReceipt);
+        LostSaleCommand = new AsyncRelayCommand(RecordLostSaleAsync, () => !IsBusy);
         AddSplitTenderCommand = new RelayCommand(() => AddSplitTender());
         RemoveSplitTenderCommand = new RelayCommand<SplitTenderRow>(RemoveSplitTender);
 
@@ -111,6 +116,9 @@ public sealed class SaleViewModel : ObservableObject
     /// <summary>Adds a tender row to a sale paid in more than one form, and drops one.</summary>
     /// <summary>Prints the receipt of the sale just written, and of any sale by its invoice number.</summary>
     public AsyncRelayCommand PrintReceiptCommand { get; }
+
+    /// <summary>Records what a customer asked for and the shelf did not have.</summary>
+    public AsyncRelayCommand LostSaleCommand { get; }
 
     public RelayCommand AddSplitTenderCommand { get; }
     public RelayCommand<SplitTenderRow> RemoveSplitTenderCommand { get; }
@@ -521,6 +529,7 @@ public sealed class SaleViewModel : ObservableObject
             {
                 SearchCommand.RaiseCanExecuteChanged();
                 PayCommand.RaiseCanExecuteChanged();
+                LostSaleCommand?.RaiseCanExecuteChanged();
             }
         }
     }
@@ -1352,6 +1361,55 @@ public sealed class SaleViewModel : ObservableObject
         StatusMessage = printed ? _loc["sale.printed"] : _loc["sale.printCancelled"];
         StatusTone = printed ? StatusToneOf.Saved : StatusToneOf.Info;
         return printed;
+    }
+
+    /// <summary>
+    /// Records what a customer asked for and the shelf did not have. The name is what the cashier typed into the
+    /// search box, because that is where they were standing when they found out: the item is not on the shelf and
+    /// often not in the catalogue either, which is why it was lost rather than sold. The quantity is one, the
+    /// way a counter writes down "someone asked for this" - a demand report counts the requests, not the boxes.
+    /// </summary>
+    public async Task<bool> RecordLostSaleAsync()
+    {
+        var name = (SearchText ?? string.Empty).Trim();
+        if (name.Length == 0)
+        {
+            StatusMessage = _loc["sale.lostSaleNeedsName"];
+            StatusTone = StatusToneOf.Refused;
+            return false;
+        }
+
+        if (_lostSales is null)
+        {
+            StatusMessage = _loc["sale.lostSaleNoDatabase"];
+            StatusTone = StatusToneOf.Refused;
+            return false;
+        }
+
+        IsBusy = true;
+        try
+        {
+            var result = await _lostSales.RecordAsync(name, 1m, CancellationToken.None);
+            if (!result.IsSuccess)
+            {
+                StatusMessage = DescribeError(result.Error);
+                StatusTone = StatusToneOf.Refused;
+                return false;
+            }
+
+            StatusMessage = _loc["sale.lostSaleRecorded"] + " " + name;
+            StatusTone = StatusToneOf.Saved;
+
+            // The search box was the request; it is recorded now, so the till goes back to the next customer
+            // rather than leaving a name nobody is going to search for again.
+            SearchText = string.Empty;
+            Results.Clear();
+            return true;
+        }
+        finally
+        {
+            IsBusy = false;
+        }
     }
 
     /// <summary>

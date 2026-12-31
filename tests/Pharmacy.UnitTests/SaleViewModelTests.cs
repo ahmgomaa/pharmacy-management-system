@@ -309,6 +309,7 @@ public sealed class SaleViewModelTests
     [InlineData("Escape", SaleKeyAction.Save)]
     [InlineData("F10", SaleKeyAction.Save)]
     [InlineData("Enter", SaleKeyAction.Confirm)]
+    [InlineData("F11", SaleKeyAction.LostSale)]
     [InlineData("F5", SaleKeyAction.None)]
     [InlineData("", SaleKeyAction.None)]
     public void The_spec_key_map_resolves_each_pos_key(string key, SaleKeyAction expected) =>

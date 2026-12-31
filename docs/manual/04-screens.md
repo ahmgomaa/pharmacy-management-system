@@ -95,13 +95,15 @@ What the pharmacist does:
    code two items share opens a picker.
 2. Or presses **F2** to search by name, code or generic; a result adds a line with its batch.
 3. Presses **F3** for a customer (needed for credit), **F4** for an invoice discount percent, **F6** for
-   same-ingredient alternatives, **F7** for a prescription, **F8** to hold the sale, **Esc** to clear a
-   line.
+   same-ingredient alternatives, **F7** for a prescription, **F8** to hold the sale, **F11** to record a
+   lost sale, **Esc** to clear a line.
 4. Presses **Pay (F9)** to post and take payment, or **Save** to post without payment.
 
 What it writes: `sales`, `sale_items`, `sale_item_batches` (the cost snapshot), `stock_balances`
 (decremented), `stock_movements` (one `SALE` row per line), `sale_payments`, `number_sequences` (the
 invoice number), `customer_ledger` when credit is used, and one `journal_entries` row with its lines.
+**F11** writes one `lost_sales` row instead: the name in the search box, quantity one, status `OPEN`, the
+branch and the person who took the request. It moves no stock and no money.
 
 Refusals, in the cashier's words: `OUT_OF_STOCK`, `BATCH_EXPIRED`, `PRESCRIPTION_REQUIRED`,
 `CREDIT_LIMIT_EXCEEDED`, `CUSTOMER_BLACKLISTED`, `SHIFT_CLOSED`, `INVALID_TENDER`, `CUSTOMER_REQUIRED`.

@@ -12,7 +12,8 @@ public enum SaleKeyAction
     Prescription,
     RemoveLine,
     Save,
-    Confirm
+    Confirm,
+    LostSale
 }
 
 /// <summary>The spec's point-of-sale key map, resolved off Windows so it stays testable.</summary>
@@ -23,6 +24,7 @@ public static class SaleKeyMap
         "F2" => SaleKeyAction.Search,
         "F3" => SaleKeyAction.Customer,
         "F4" => SaleKeyAction.Discount,
+        "F11" => SaleKeyAction.LostSale,
         "F6" => SaleKeyAction.Alternatives,
         "F7" => SaleKeyAction.Prescription,
         "F8" => SaleKeyAction.Hold,

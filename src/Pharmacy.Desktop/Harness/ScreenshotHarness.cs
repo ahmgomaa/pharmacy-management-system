@@ -546,6 +546,64 @@ public static class ScreenshotHarness
         var saleShellViewModel = new ShellViewModel(AppConfig.FromEnvironment(), session, saleNavigation, loc, new DemoApiClient());
         var saleWindow = new ShellWindow { DataContext = saleShellViewModel };
 
+        // A customer asks for something the shelf does not have, and the till writes it down. The frame is the
+        // band that says so and the row behind it: a lost-sale table nothing writes reads exactly like one that
+        // is being filled, and the capture reads the row back out of the capture's own database to tell them
+        // apart. The name is one no catalogue carries, which is the case the log exists for.
+        const string lostSaleName = "Augmentin 625mg 21 tabs";
+        var lostSaleFrame = true;
+        try
+        {
+            await using var probe = AppHost.Database.CreateContext();
+            lostSaleFrame = await probe.Database.CanConnectAsync();
+        }
+        catch (Exception exception)
+        {
+            // No database behind this run: the till cannot record anything, so this frame is not its to take.
+            Console.Error.WriteLine("no database behind this run, so the lost-sale frame is skipped: "
+                                    + exception.GetBaseException().Message);
+            lostSaleFrame = false;
+        }
+
+        if (lostSaleFrame)
+        {
+            await RenderAsync(saleWindow, 1280, 760, Path.Combine(directory, "04i-sale-lost-sale-en.png"), async () =>
+            {
+                saleNavigation.Select("sales.pos");
+                if (saleNavigation.CurrentContent is not SaleView { DataContext: SaleViewModel sale })
+                {
+                    throw new InvalidOperationException("The till was not on screen for the lost-sale frame.");
+                }
+
+                sale.SearchText = lostSaleName;
+                if (!await sale.RecordLostSaleAsync())
+                {
+                    throw new InvalidOperationException(
+                        "The till would not record the lost sale: " + (sale.StatusMessage ?? "no reason given"));
+                }
+
+                // The claim is a row, not a message: read the demand back from the database the till wrote to.
+                await using var db = AppHost.Database.CreateContext();
+                var recorded = await db.Database.SqlQuery<string>($"""
+                    SELECT requested_name AS "Value" FROM lost_sales
+                    WHERE requested_name = {lostSaleName} AND status = 'OPEN'
+                    ORDER BY created_at DESC LIMIT 1
+                    """).FirstOrDefaultAsync();
+                if (recorded is null)
+                {
+                    throw new InvalidOperationException(
+                        "The till said it recorded the lost sale of " + lostSaleName
+                        + " but no open row carries that name.");
+                }
+
+                if (sale.StatusMessage != loc["sale.lostSaleRecorded"] + " " + lostSaleName)
+                {
+                    throw new InvalidOperationException(
+                        "The lost sale was written but the band reads '" + sale.StatusMessage + "'.");
+                }
+            }, keepOpen: true);
+        }
+
         await RenderAsync(saleWindow, 1280, 760, Path.Combine(directory, "04-sale-en.png"), async () =>
         {
             saleNavigation.Select("sales.pos");

@@ -101,6 +101,9 @@ public partial class SaleView : UserControl
             case SaleKeyAction.Hold:
                 viewModel.Hold();
                 break;
+            case SaleKeyAction.LostSale:
+                await viewModel.RecordLostSaleAsync();
+                break;
             case SaleKeyAction.Prescription:
                 PrescriptionBox.Focus();
                 PrescriptionBox.SelectAll();
@@ -368,7 +371,8 @@ public partial class SaleView : UserControl
             return;
         }
 
-        // The only thing this program prints is a barcode label, so paying never opens a print dialog.
+        // Paying posts the sale and keeps its receipt on the till; printing is the Print button's job, so the
+        // key that takes the money never opens a print dialog.
         await viewModel.PayAsync();
     }
 

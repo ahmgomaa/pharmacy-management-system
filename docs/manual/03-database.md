@@ -111,7 +111,7 @@ receipts, purchase orders, returns, expenses and payments, each generated in cod
 | `stock_counts` | a counting session | `count_number` unique, `status` (`OPEN`, `PENDING_APPROVAL`, `APPROVED`, `CANCELLED`), `snapshot_at`, `counted_by`, `approved_by`, `parent_count_id` (a recount of another count), `CHECK (approved_by <> counted_by)` |
 | `stock_count_items` | one line per batch | `snapshot_quantity`, `counted_quantity` (nullable: never counted), generated `difference` that is NULL when uncounted rather than silently zero, optional `reason` |
 | `stock_adjustments` / `stock_adjustment_items` | a standalone adjustment or write-off | `status` (`DRAFT`, `PENDING_APPROVAL`, `APPROVED`, `POSTED`), `reason` required |
-| `lost_sales` | demand for something not in stock | `requested_name` (may be an item not in the catalogue), `status`. **No code writes it.** |
+| `lost_sales` | demand for something not in stock | `requested_name` (may be an item not in the catalogue), `status`. Written by the till's lost-sale capture (F11). |
 | `attachments` | uploaded files (prescriptions, invoices) | `owner_type`, `owner_id`, `storage_key`, `checksum_sha256`. **No code writes it.** |
 | `medicine_identifiers` | GTIN/GS1/EDA registry numbers | **No code writes it.** |
 | `package_serials` | serialised packs | `serial_number` unique, `status`. Written only by the quarantine path. |
