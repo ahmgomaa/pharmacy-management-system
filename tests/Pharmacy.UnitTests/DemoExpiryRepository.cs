@@ -22,7 +22,7 @@ internal sealed class DemoExpiryRepository(DemoApiClient client) : IExpiryReposi
         var alerts = result.Value ?? throw new InvalidOperationException(
             "The demo client refused the expiry list: " + result.Error?.Message);
         return alerts.Select(alert => new ExpiryBatch(alert.Sku, alert.NameAr, alert.NameEn, alert.ProductId,
-            alert.BatchId, alert.BatchNumber, alert.ExpiryDate, alert.UnitCost, alert.Status, alert.DaysLeft,
+            alert.BatchId, alert.BatchNumber, alert.ExpiryDate, alert.UnitCost ?? 0m, alert.Status, alert.DaysLeft,
             alert.OnHand)).ToList();
     }
 
