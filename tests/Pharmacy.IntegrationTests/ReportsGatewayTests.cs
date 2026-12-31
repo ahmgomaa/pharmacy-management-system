@@ -40,6 +40,22 @@ public sealed class ReportsGatewayTests(ApiFactory factory) : IClassFixture<ApiF
         return id;
     }
 
+    /// <summary>
+    /// A user holding one of the roles the seeder creates, by name. The role's own grants are what the guards
+    /// read, so a test that names the role proves what that person at the counter can see, not what a
+    /// permission written for the test would let through.
+    /// </summary>
+    private static async Task<Guid> NewUserInRoleAsync(PmsDbContext db, string roleName)
+    {
+        var id = await NewUserAsync(db);
+        var attached = await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO user_roles (user_id, role_id)
+            SELECT {id}, id FROM roles WHERE name = {roleName}
+            """);
+        Assert.True(attached == 1, $"the seeded role '{roleName}' is not in this database");
+        return id;
+    }
+
     [Fact]
     public async Task The_three_dashboard_reads_come_from_the_terminal_and_the_stock_figure_is_the_tables()
     {
@@ -239,6 +255,37 @@ public sealed class ReportsGatewayTests(ApiFactory factory) : IClassFixture<ApiF
 
         Assert.False(denied.IsSuccess);
         Assert.Equal(403, denied.StatusCode);
+    }
+
+    /// <summary>
+    /// The profit report is the branch's margins: cost, refunds and the difference. It is finance.view_profit's
+    /// and nobody else's, so the person at the till - the Cashier role, which holds sales.view and inventory.view
+    /// and can open the Reports screen - is refused it, and the accountant, whose role holds the permission,
+    /// reads it. Both halves in one test, because a guard that only ever refuses is a screen nobody can use.
+    /// </summary>
+    [Fact]
+    public async Task A_cashier_is_refused_the_profit_report_and_the_accountant_reads_it()
+    {
+        await using var db = NewContext();
+        var branchId = await BranchIdAsync(db);
+        var cashier = await NewUserInRoleAsync(db, "Cashier");
+        var accountant = await NewUserInRoleAsync(db, "Accountant");
+        var today = Pharmacy.Domain.Rules.CairoTime.Today;
+
+        var refused = await new ReportsGateway(() => new SqlReportsStore(NewContext,
+                new SessionContext { UserId = cashier, BranchId = branchId }))
+            .GetProfitAsync(today.AddDays(-30), today, CancellationToken.None);
+
+        Assert.False(refused.IsSuccess);
+        Assert.Equal(403, refused.StatusCode);
+        Assert.Equal("NOT_ALLOWED", refused.Error?.Code);
+        Assert.Contains("finance.view_profit", refused.Error!.Message);
+
+        var allowed = await new ReportsGateway(() => new SqlReportsStore(NewContext,
+                new SessionContext { UserId = accountant, BranchId = branchId }))
+            .GetProfitAsync(today.AddDays(-30), today, CancellationToken.None);
+
+        Assert.True(allowed.IsSuccess, allowed.Error?.Message);
     }
 
     /// <summary>
