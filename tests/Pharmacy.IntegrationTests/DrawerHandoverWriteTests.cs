@@ -217,4 +217,41 @@ public sealed class DrawerHandoverWriteTests(ApiFactory factory) : IClassFixture
         }
     }
 
+    /// <summary>
+    /// A handover sent twice - two presses, or a retry after a dropped connection - is one signature. The client
+    /// sends a request id with it, and the retry answers with the row the first one wrote.
+    /// </summary>
+    [Fact]
+    public async Task The_same_request_id_is_one_handover()
+    {
+        await using var db = NewContext();
+        var seed = await SaleSeed.CreateAsync(db);
+        var incomingId = await NewUserAsync(db, "Handover twice");
+
+        try
+        {
+            var repository = new EfDrawerHandoverWriteRepository(db);
+            var requestId = Guid.NewGuid();
+            var first = await repository.RecordAsync(new HandoverWriteRequest(seed.ShiftId, seed.BranchId,
+                seed.UserId, incomingId, 0m, null, requestId));
+            Assert.True(first.Success, first.ErrorMessage);
+
+            var retried = await repository.RecordAsync(new HandoverWriteRequest(seed.ShiftId, seed.BranchId,
+                seed.UserId, incomingId, 0m, null, requestId));
+            Assert.True(retried.Success, retried.ErrorMessage);
+            Assert.Equal(first.HandoverId, retried.HandoverId);
+
+            var rows = await db.Database.SqlQuery<int>($"""
+                SELECT count(*)::int AS "Value" FROM drawer_handovers WHERE cash_session_id = {seed.ShiftId}
+                """).SingleAsync();
+            Assert.Equal(1, rows);
+        }
+        finally
+        {
+            await db.Database.ExecuteSqlRawAsync(
+                "DELETE FROM drawer_handovers WHERE cash_session_id = {0}", seed.ShiftId);
+            await CleanUpAsync(incomingId);
+        }
+    }
+
 }

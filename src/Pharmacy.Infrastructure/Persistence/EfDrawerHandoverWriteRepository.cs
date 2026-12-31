@@ -106,7 +106,16 @@ public sealed class EfDrawerHandoverWriteRepository(PmsDbContext db) : IDrawerHa
             WHERE s.id = {request.ShiftId}
             """).SingleAsync(cancellationToken);
 
+        // A drawer that does not count to what the shift says it holds is a difference two people are signing
+        // for. Without a note the row says "20.00 short" and nothing else, which is the one thing a variance
+        // exists to prevent: a number nobody can explain afterwards.
         var variance = Math.Round(request.CountedAmount - expected, 2, MidpointRounding.AwayFromZero);
+        if (variance != 0m && string.IsNullOrWhiteSpace(request.Notes))
+        {
+            return HandoverWriteResult.Fail("VARIANCE_NEEDS_NOTE",
+                "The counted drawer differs from the expected cash by " + variance.ToString("0.00")
+                + ", so a note is needed to say why.", 400);
+        }
 
         var id = Guid.NewGuid();
         try
