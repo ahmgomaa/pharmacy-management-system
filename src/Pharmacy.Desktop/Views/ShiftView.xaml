@@ -238,15 +238,25 @@
                             <StackPanel>
                                 <TextBlock Style="{StaticResource FieldLabel}"
                                            Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[shift.handoverTitle]}" />
+                                <!-- The item template, not DisplayMemberPath: the theme's selection box reads the
+                                     item template, and a member path left it printing the record itself. -->
                                 <ComboBox x:Name="HandoverPersonBox" Height="28" Margin="0,2,0,4" VerticalContentAlignment="Center"
-                                          ItemsSource="{Binding HandoverUsers}" DisplayMemberPath="FullName"
-                                          SelectedItem="{Binding HandoverIncoming, Mode=TwoWay}" />
+                                          ItemsSource="{Binding HandoverUsers}"
+                                          SelectedItem="{Binding HandoverIncoming, Mode=TwoWay}">
+                                    <ComboBox.ItemTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding FullName}" />
+                                        </DataTemplate>
+                                    </ComboBox.ItemTemplate>
+                                </ComboBox>
                                 <TextBlock Style="{StaticResource FieldLabel}"
                                            Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[shift.handoverCounted]}" />
                                 <TextBox x:Name="HandoverAmountBox" Height="28" Margin="0,2,0,4" VerticalContentAlignment="Center"
                                          FlowDirection="LeftToRight"
                                          Text="{Binding HandoverAmount, UpdateSourceTrigger=PropertyChanged}" />
-                                <TextBox x:Name="HandoverNotesBox" Height="28" Margin="0,0,0,6" VerticalContentAlignment="Center"
+                                <TextBlock Style="{StaticResource FieldLabel}"
+                                           Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[shift.handoverNote]}" />
+                                <TextBox x:Name="HandoverNotesBox" Height="28" Margin="0,2,0,6" VerticalContentAlignment="Center"
                                          Text="{Binding HandoverNotes, UpdateSourceTrigger=PropertyChanged}" />
                                 <Button Style="{StaticResource PrimaryButton}" Command="{Binding HandoverCommand}"
                                         Content="{Binding Source={x:Static loc:Loc.Instance}, Path=[shift.handoverSave]}" />
