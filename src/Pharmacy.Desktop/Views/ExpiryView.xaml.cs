@@ -18,6 +18,9 @@ public partial class ExpiryView : UserControl
         // permission's, and the view applies it here the moment it knows which account is signed in. The rest of
         // the screen is the shelf's working list and stays.
         DataContextChanged += (_, _) => ApplyCostColumns();
+        // The cards are built from the rows a read brings back, and a capture can open this screen with the
+        // rows already in hand: every layout pass puts the column back in step with the read that filled it.
+        LayoutUpdated += (_, _) => ApplyCostColumns();
         Loaded += async (_, _) =>
         {
             ApplyCostColumns();
@@ -46,7 +49,10 @@ public partial class ExpiryView : UserControl
             foreach (var column in grid.Columns.Where(candidate =>
                          candidate is DataGridTextColumn { Binding: Binding { Path.Path: "ValueAtRisk" } }))
             {
-                column.Visibility = visibility;
+                if (column.Visibility != visibility)
+                {
+                    column.Visibility = visibility;
+                }
             }
         }
     }

@@ -101,9 +101,10 @@ public sealed class ExpiryViewModel : ObservableObject
     /// <summary>
     /// The cost of what is about to expire is inventory.view_cost's, and the list is not: the till plans the
     /// shelf from this screen and needs it, and the money beside each batch is the manager's figure. Without
-    /// the permission the column and the two sentences that carry the total are gone, and the list stays.
+    /// the permission the column and the two sentences that carry the total are gone, and the list stays. The
+    /// answer is the read's own - it asked the roles table - so the column and the rows cannot disagree.
     /// </summary>
-    public bool ShowsValueAtRisk => _permissions.Contains("inventory.view_cost");
+    public bool ShowsValueAtRisk => _expiry.ShowsCost;
 
     public string WindowSummary => !ShowsValueAtRisk
         ? (_loc.IsArabic
@@ -195,6 +196,7 @@ public sealed class ExpiryViewModel : ObservableObject
         OnPropertyChanged(nameof(BatchCount));
         OnPropertyChanged(nameof(TotalValue));
         OnPropertyChanged(nameof(TotalValueLabel));
+        OnPropertyChanged(nameof(ShowsValueAtRisk));
         OnPropertyChanged(nameof(WindowSummary));
     }
 

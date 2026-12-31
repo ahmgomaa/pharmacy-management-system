@@ -1,6 +1,9 @@
 using Microsoft.EntityFrameworkCore;
 using Pharmacy.Application.Abstractions;
 using Pharmacy.Desktop.Core.Data;
+using Pharmacy.Desktop.Core.Infrastructure;
+using Pharmacy.Desktop.Core.Localization;
+using Pharmacy.Desktop.Core.Modules.Expiry;
 using Pharmacy.Infrastructure.Persistence;
 
 namespace Pharmacy.IntegrationTests;
@@ -91,6 +94,24 @@ public sealed class ExpiryCostVisibilityTests
             var managerRow = manager.Value!.Single(row => row.BatchId == batchId);
             Assert.Equal(18m, managerRow.UnitCost);
             Assert.Equal(720m, managerRow.ValueAtRisk);
+
+            // The screen asks the read, not the session's permission list, so the column and the rows cannot
+            // disagree about which account is looking.
+            var loc = new Loc();
+            loc.SetLanguage(false);
+            var tillScreen = new ExpiryViewModel(new DemoApiClient(), loc, null, null,
+                new ExpiryGateway(repository, new SessionContext { UserId = tillUser, BranchId = branchId }, null,
+                    NewContext));
+            await tillScreen.LoadAsync();
+            Assert.False(tillScreen.ShowsValueAtRisk);
+            Assert.DoesNotContain("at risk", tillScreen.WindowSummary);
+
+            var managerScreen = new ExpiryViewModel(new DemoApiClient(), loc, null, null,
+                new ExpiryGateway(repository, new SessionContext { UserId = managerUser, BranchId = branchId }, null,
+                    NewContext));
+            await managerScreen.LoadAsync();
+            Assert.True(managerScreen.ShowsValueAtRisk);
+            Assert.Contains("at risk", managerScreen.WindowSummary);
         }
         finally
         {

@@ -17,6 +17,13 @@ public sealed class ExpiryGateway(Func<IExpiryRepository>? repositoryFactory,
     public string? UnavailableReason { get; private set; }
 
     /// <summary>
+    /// Whether the last read carried the purchase cost, which is inventory.view_cost's. The screen asks this
+    /// rather than the session's permission list: the roles table is what the read itself asked, so the column
+    /// and the rows cannot disagree about which account is looking.
+    /// </summary>
+    public bool ShowsCost { get; private set; }
+
+    /// <summary>
     /// What the screen says when this terminal cannot reach its own database: what was tried, and what to do.
     /// </summary>
     public string UnreachableSentence =>
@@ -76,6 +83,7 @@ public sealed class ExpiryGateway(Func<IExpiryRepository>? repositoryFactory,
             }
 
             UnavailableReason = null;
+            ShowsCost = seesCost;
             IReadOnlyList<ExpiryAlertDto> alerts = rows
                 .Select(row => new ExpiryAlertDto(row.Sku, row.NameAr, row.NameEn, row.BatchNumber, row.ExpiryDate,
                     row.OnHand, row.BatchId, seesCost ? row.UnitCost : (decimal?)null, row.Status, row.DaysLeft, row.ProductId,
