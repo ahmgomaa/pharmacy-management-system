@@ -51,7 +51,9 @@ is never written, so no prescription or supplier invoice has a scanned copy.
 
 - **User management.** The API has `GET/POST/PUT /api/v1/users` and `GET /api/v1/roles`; no screen calls
   them. A pharmacy adds a cashier with `psql` or not at all.
-- **Receipt printing.** The sale screen prints nothing. Only barcode labels print.
+- **Receipt printing.** The sale screen prints the receipt of the sale it just posted, and Reprint rebuilds
+  a written invoice by its number from the terminal's own tables. Barcode labels and the day-close sheet
+  print too. A Z report and a cash-drawer pulse are still missing.
 - **Drug-interaction checking.** `interaction_rules`, `dispensing_checks` and
   `interaction_dataset_versions` exist and nothing fills or reads them.
 - **Insurance, loyalty, e-invoicing, serialised traceability, label templates, stock reservations, lost

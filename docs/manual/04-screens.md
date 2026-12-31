@@ -106,9 +106,9 @@ invoice number), `customer_ledger` when credit is used, and one `journal_entries
 Refusals, in the cashier's words: `OUT_OF_STOCK`, `BATCH_EXPIRED`, `PRESCRIPTION_REQUIRED`,
 `CREDIT_LIMIT_EXCEEDED`, `CUSTOMER_BLACKLISTED`, `SHIFT_CLOSED`, `INVALID_TENDER`, `CUSTOMER_REQUIRED`.
 
-Caveats: **no receipt prints** — only barcode labels print; the print path was removed (defect 22 in
-`docs/defects.md`). The till opens a shift automatically when none is open. A sale with a mixed tender
-posts its journal entry to a single account (5.2).
+Caveats: the receipt prints from **Print** once a sale has posted, and **Reprint** rebuilds any written
+invoice from the terminal's own tables by its number. The till opens a shift automatically when none is
+open. A sale with a mixed tender posts its journal entry to a single account (5.2).
 
 ## 4.3 Return (`sales.returns`)
 

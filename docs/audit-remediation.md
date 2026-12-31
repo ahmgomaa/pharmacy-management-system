@@ -111,7 +111,8 @@ were already fixed on main; they are not re-listed as work here.
   a receipt that was posted without one, which is what the prescription screen's own flow uses.
 - **The till still sells one batch per line.** A request that needs two batches is not split
   automatically (FEFO across batches).
-- **No printing**: no receipt, reprint or Z report, and no cash-drawer pulse.
+- **No Z report and no cash-drawer pulse.** Receipts print and reprint; the Z report and the drawer pulse
+  are still missing.
 - **No sale void/cancel endpoint** and **no split-tender UI** (the writer accepts a list; the screen
   records one tender).
 - **`system_settings` is still keyed by `setting_key` alone**, so per-branch overrides are impossible.
