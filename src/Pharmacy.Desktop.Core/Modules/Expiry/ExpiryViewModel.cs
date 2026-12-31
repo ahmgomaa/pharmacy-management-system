@@ -269,7 +269,8 @@ public sealed class ExpiryViewModel : ObservableObject
         }
 
         var product = new MedicineDto(row.ProductId, row.Sku, row.NameAr, row.NameEn, null, null, null, null, 0m, false, string.Empty, true);
-        var batch = new BatchDto(row.BatchId, row.ProductId, row.BatchNumber, row.ExpiryDate, row.Status, row.OnHand, row.UnitCost);
+        var batch = new BatchDto(row.BatchId, row.ProductId, row.BatchNumber, row.ExpiryDate, row.Status, row.OnHand,
+            row.UnitCost ?? 0m);
 
         StockCountHandoff.Pending = new PendingBatchCount(product, batch);
         StatusTone = StatusToneOf.Info;

@@ -30,8 +30,14 @@ public sealed record ExpiryAlertDto(string Sku, string NameAr, string NameEn, st
     /// <summary>The name the shelf label uses, falling back to the Arabic name when there is no English one.</summary>
     public string ItemName => string.IsNullOrWhiteSpace(NameEn) ? NameAr : NameEn;
 
-    /// <summary>What the stock left in this batch cost, which is what is lost if it expires on the shelf.</summary>
-    public decimal ValueAtRisk => Math.Round(UnitCost * OnHand, 2, MidpointRounding.AwayFromZero);
+    /// <summary>
+    /// What the stock left in this batch cost, which is what is lost if it expires on the shelf. Empty when the
+    /// read did not carry a cost - the reports ask inventory.view_cost for it - so nothing is invented in its
+    /// place; the expiry screen, which reads its own rows, always has one.
+    /// </summary>
+    public decimal ValueAtRisk => UnitCost is { } cost
+        ? Math.Round(cost * OnHand, 2, MidpointRounding.AwayFromZero)
+        : 0m;
 
     public bool IsQuarantined => string.Equals(Status, "QUARANTINED", StringComparison.OrdinalIgnoreCase);
 }
