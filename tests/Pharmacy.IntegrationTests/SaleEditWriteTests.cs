@@ -311,4 +311,51 @@ public sealed class SaleEditWriteTests(ApiFactory factory) : IClassFixture<ApiFa
             SELECT row_version AS "Value" FROM sales WHERE id = {saleId}
             """).SingleAsync();
 
+    /// <summary>
+    /// A credit sale corrected twice. Every correction leaves its own rows against the invoice, so a reversal
+    /// that sums only the SALE rows counts the original charge and the corrected one together: the second
+    /// correction gives back more than the customer owes, and the credit-limit check then reads a balance the
+    /// customer does not have.
+    /// </summary>
+    [Fact]
+    public async Task A_credit_sale_corrected_twice_takes_back_what_the_invoice_still_charges()
+    {
+        await using var db = NewContext();
+        var seed = await SaleSeed.CreateAsync(db, sellingPrice: 100m);
+        await PermissionGrants.GrantAsync(db, seed.UserId, "sales.create", "sales.edit");
+
+        var writer = new EfSaleWriteRepository(db);
+        var posted = await writer.CreateAsync(new SaleWriteRequest(seed.ShiftId, seed.BranchId, seed.UserId,
+            [new SaleWriteLine(seed.BatchId, 2m, seed.UnitId)],
+            [new SaleWritePayment("CREDIT", 200m)],
+            CustomerId: seed.CustomerId));
+        Assert.True(posted.Success, posted.ErrorMessage);
+        Assert.Equal(200m, await BalanceAsync(db, seed.CustomerId));
+
+        var first = await writer.FindForEditAsync(seed.BranchId, posted.InvoiceNumber);
+        Assert.NotNull(first);
+        var once = await writer.UpdateAsync(new SaleEditRequest(posted.SaleId, seed.BranchId, seed.UserId,
+            [new SaleWriteLine(seed.BatchId, 3m, seed.UnitId)],
+            [new SaleWritePayment("CREDIT", 300m)], first.RowVersion, CustomerId: seed.CustomerId));
+        Assert.True(once.Success, once.ErrorMessage);
+        Assert.Equal(300m, await BalanceAsync(db, seed.CustomerId));
+
+        var second = await writer.FindForEditAsync(seed.BranchId, posted.InvoiceNumber);
+        Assert.NotNull(second);
+        var twice = await writer.UpdateAsync(new SaleEditRequest(posted.SaleId, seed.BranchId, seed.UserId,
+            [new SaleWriteLine(seed.BatchId, 1m, seed.UnitId)],
+            [new SaleWritePayment("CREDIT", 100m)], second.RowVersion, CustomerId: seed.CustomerId));
+        Assert.True(twice.Success, twice.ErrorMessage);
+
+        // The customer owes what the invoice charges now: 100, not minus 100.
+        Assert.Equal(100m, await BalanceAsync(db, seed.CustomerId));
+
+        // And what came back came back once per correction, at the charge each one left behind.
+        var credited = await db.Database.SqlQuery<decimal>($"""
+            SELECT coalesce(sum(credit), 0)::numeric AS "Value" FROM customer_ledger
+            WHERE document_type = 'SALE_CORRECTION' AND document_id = {posted.SaleId}
+            """).SingleAsync();
+        Assert.Equal(500m, credited);
+    }
+
 }

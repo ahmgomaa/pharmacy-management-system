@@ -856,12 +856,14 @@ public sealed class EfSaleWriteRepository(PmsDbContext db) : ISaleWriteRepositor
             ORDER BY posted_at DESC LIMIT 1
             """).FirstOrDefaultAsync(cancellationToken);
 
+        // What this invoice still has on the customer's account, not what it first put there. Every correction
+        // leaves its own rows against the same document, so summing the SALE rows alone counted the original
+        // charge and the corrected one together: a second correction gave back more than the customer owed and
+        // the credit-limit check then read a balance that was not there.
         var oldCharge = await db.Database.SqlQuery<decimal>($"""
             SELECT coalesce(sum(debit - credit), 0)::numeric AS "Value" FROM customer_ledger
-            WHERE document_type = 'SALE' AND document_id = {request.SaleId}
+            WHERE document_type IN ('SALE', 'SALE_CORRECTION') AND document_id = {request.SaleId}
             """).SingleAsync(cancellationToken);
-
-        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
 
         // 1. The stock the sale took goes back on the shelf, as a reversal: the ledger is append-only, so the
         //    correction is a movement of its own and the sale's own rows stay where they were written.
