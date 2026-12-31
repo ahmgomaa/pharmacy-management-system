@@ -142,9 +142,11 @@ Idempotency: the till sends a sale id; a second request with the same id returns
 stored instead of posting a second invoice (`SaleWriteIdempotencyTests`).
 
 **Correcting a posted sale (F12)** posts the reversal of that entry and a fresh `SALE` entry for the
-corrected basket, in the same transaction as the stock reversal and the repost. The original entry is marked
-`REVERSED` rather than deleted, so the trial balance shows the entry and its correction side by side, and the
-corrected sale carries a second `SALE` entry with the same source id. A cash correction changes that shift's
+corrected basket, in the same transaction as the stock reversal and the repost. Nothing in the journal is
+edited or deleted - the application role cannot update it - so the original entry stays exactly as it was
+posted and the reversal is an entry of its own with source `SALE_CORRECTION` against the same sale, which is
+how the trial balance shows the entry and its correction side by side. The corrected sale then carries a
+second `SALE` entry with the same source id. A cash correction changes that shift's
 expected cash, because the shift reads its takings from `sale_payments` - which is why a correction is
 refused once the shift that took the money is closed.
 

@@ -64,14 +64,16 @@ public sealed class SaleEditWriteTests(ApiFactory factory) : IClassFixture<ApiFa
             """).SingleAsync();
         Assert.Equal(2m, reversals);
 
-        // The entry the sale posted is reversed and marked, and the corrected one is a fresh entry.
+        // The entry the sale posted is reversed by an entry of its own, and the corrected one is a fresh entry.
+        // The original stays POSTED: the grants revoke UPDATE on the journal for the application role, so an
+        // entry is never edited - the reversal is what takes it back.
         var entries = await db.Database.SqlQuery<EntryRow>($"""
             SELECT status AS "Status", source_type AS "SourceType" FROM journal_entries
             WHERE source_id = {posted.SaleId} ORDER BY posted_at
             """).ToListAsync();
-        Assert.Contains(entries, entry => entry.Status == "REVERSED" && entry.SourceType == "SALE");
-        Assert.Contains(entries, entry => entry.Status == "POSTED" && entry.SourceType == "SALE");
-        Assert.Contains(entries, entry => entry.SourceType == "SALE_CORRECTION");
+        Assert.Equal(3, entries.Count);
+        Assert.Equal(2, entries.Count(entry => entry.Status == "POSTED" && entry.SourceType == "SALE"));
+        Assert.Single(entries, entry => entry.SourceType == "SALE_CORRECTION");
 
         // Every entry still balances.
         var unbalanced = await db.Database.SqlQuery<int>($"""

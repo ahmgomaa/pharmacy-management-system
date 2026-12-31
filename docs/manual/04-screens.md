@@ -110,8 +110,8 @@ branch and the person who took the request. It moves no stock and no money.
 **F12 corrects a posted sale** and writes no new invoice. The invoice number, the shift and the customer's
 copy stay what they were, and the correction is a reversal and a repost in one transaction: a `REVERSAL`
 `stock_movements` row per slice the sale took with the balance put back, a reversing `journal_entries` entry
-with the original marked `REVERSED`, the charge on the customer's account taken back before the corrected
-one is written, `sale_items`, `sale_item_batches` and `sale_payments` replaced, the corrected lines posted as
+of its own (the original is never edited: the grants revoke UPDATE on the journal for the application role),
+the charge on the customer's account taken back before the corrected one is written, `sale_items`, `sale_item_batches` and `sale_payments` replaced, the corrected lines posted as
 their own `SALE` movements and their own entry, and `sales` updated with `row_version + 1`. It needs
 `sales.edit`, and it is refused for an invoice that has had a return taken against it, one that dispensed a
 prescription, and one whose shift is already closed - in those cases the correction is a return, not an edit.

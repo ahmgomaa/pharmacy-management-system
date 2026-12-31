@@ -886,8 +886,10 @@ public sealed class EfSaleWriteRepository(PmsDbContext db) : ISaleWriteRepositor
             return refusal ?? SaleWriteResult.Fail("INVALID_REQUEST", "The corrected sale could not be priced.");
         }
 
-        // 4. The books: the entry the sale posted is reversed line for line and marked, so the trial balance
-        //    carries both the entry and its correction rather than a deleted row.
+        // 4. The books: the entry the sale posted is reversed line for line as an entry of its own, so the trial
+        //    balance carries both the entry and its correction rather than a deleted row. The original is left
+        //    exactly as it was posted - the grants revoke UPDATE on the journal for the application role, which
+        //    is the schema saying an entry is never edited - so the pair is found by its source, not by a flag.
         var journal = new JournalWriter(db);
         if (oldEntryId is { } oldEntry && oldEntry != Guid.Empty)
         {
@@ -905,9 +907,6 @@ public sealed class EfSaleWriteRepository(PmsDbContext db) : ISaleWriteRepositor
                     .ToList();
                 await journal.PostAsync(request.BranchId, request.UserId, "SALE_CORRECTION", request.SaleId,
                     "Reversal of invoice " + sale.InvoiceNumber, reversed, cancellationToken);
-                await db.Database.ExecuteSqlInterpolatedAsync($"""
-                    UPDATE journal_entries SET status = 'REVERSED' WHERE id = {oldEntry}
-                    """, cancellationToken);
             }
         }
 
