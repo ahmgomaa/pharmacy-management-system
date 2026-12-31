@@ -104,6 +104,9 @@ public partial class SaleView : UserControl
             case SaleKeyAction.LostSale:
                 await viewModel.RecordLostSaleAsync();
                 break;
+            case SaleKeyAction.EditInvoice:
+                await OpenEditInvoiceAsync();
+                break;
             case SaleKeyAction.Prescription:
                 PrescriptionBox.Focus();
                 PrescriptionBox.SelectAll();
@@ -194,6 +197,31 @@ public partial class SaleView : UserControl
 
         await viewModel.ReprintAsync(dialog.InvoiceNumber);
     }
+
+    /// <summary>
+    /// Opens a posted sale for correction: the number is asked for, the sale is read back from the terminal's own
+    /// tables, and its lines go on the cart with the band saying which invoice is being corrected.
+    /// </summary>
+    private async Task OpenEditInvoiceAsync()
+    {
+        if (ViewModel is not { } viewModel)
+        {
+            return;
+        }
+
+        // A correction already open is closed first: two invoices on one cart is a correction of neither.
+        viewModel.CancelEdit();
+
+        var dialog = new EditInvoiceDialog { Owner = Window.GetWindow(this) };
+        if (dialog.ShowDialog() != true)
+        {
+            return;
+        }
+
+        await viewModel.LoadForEditAsync(dialog.InvoiceNumber);
+    }
+
+    private async void OnEditInvoiceClick(object sender, RoutedEventArgs e) => await OpenEditInvoiceAsync();
 
     private void OnRailNew(object sender, RoutedEventArgs e)
     {

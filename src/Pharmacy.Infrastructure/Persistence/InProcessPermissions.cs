@@ -24,6 +24,7 @@ public static class InProcessPermissions
     public const string PrescriptionsValidate = "prescriptions.validate";
     public const string MedicinesEdit = "medicines.edit";
     public const string SalesCreate = "sales.create";
+    public const string SalesEdit = "sales.edit";
     public const string PurchasesEdit = "purchases.edit";
     public const string BasicDataView = "basicdata.view";
     public const string BasicDataManage = "basicdata.manage";

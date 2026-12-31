@@ -34,6 +34,7 @@ public static class Seeder
         ("sales.discount", "Sales", "Apply or request discounts above threshold"),
         ("sales.refund", "Sales", "Process or request sales returns and refunds"),
         ("sales.cancel", "Sales", "Reverse or cancel committed sales"),
+        ("sales.edit", "Sales", "Correct a posted sale by its invoice number"),
         ("sales.override_credit_limit", "Sales", "Override customer credit limit with reason"),
         ("sales.refund_override_tender", "Sales", "Refund using a different tender than original sale"),
         // Catalog & Pricing
@@ -132,7 +133,7 @@ public static class Seeder
         ],
         ["Pharmacist"] =
         [
-            "sales.view", "sales.create", "sales.discount", "sales.refund", "sales.cancel",
+            "sales.view", "sales.create", "sales.discount", "sales.refund", "sales.cancel", "sales.edit",
             "medicines.view", "medicines.create", "medicines.edit", "medicines.change_price",
             "basicdata.view",
             "inventory.view", "inventory.approve_adjustment",
@@ -160,7 +161,7 @@ public static class Seeder
         ],
         ["Pharmacy Manager"] =
         [
-            "sales.view", "sales.create", "sales.discount", "sales.refund", "sales.cancel",
+            "sales.view", "sales.create", "sales.discount", "sales.refund", "sales.cancel", "sales.edit",
             "sales.override_credit_limit", "sales.refund_override_tender",
             "medicines.view", "medicines.create", "medicines.edit", "medicines.change_price",
             "inventory.view", "inventory.view_cost", "inventory.adjust", "inventory.approve_adjustment",

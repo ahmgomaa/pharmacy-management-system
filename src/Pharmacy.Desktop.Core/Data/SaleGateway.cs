@@ -9,7 +9,7 @@ namespace Pharmacy.Desktop.Core.Data;
 /// till that half worked against a server that is not there. It now says what it could not reach and stops.
 /// </summary>
 public sealed class SaleGateway(Func<ISaleRepository>? repositoryFactory, SessionContext session,
-    Func<ISaleWriteRepository>? writeRepositoryFactory = null)
+    Func<ISaleWriteRepository>? writeRepositoryFactory = null, Func<ISaleEditor>? editorFactory = null)
 {
     /// <summary>
     /// Why the database was not used, when it was not. Silent fallback hides a misconfigured connection
@@ -188,6 +188,80 @@ public sealed class SaleGateway(Func<ISaleRepository>? repositoryFactory, Sessio
                 new ApiErrorBody("SALE_WRITE_FAILED",
                     "The sale could not be written to this terminal's database: " + exception.GetBaseException().Message,
                     null), 500);
+        }
+    }
+
+    /// <summary>
+    /// A posted sale as the till can correct it, read by the number on the customer's copy. Null when the
+    /// terminal has no database or no sale on this branch carries that number.
+    /// </summary>
+    public async Task<ApiResult<SaleEditDetail>> FindForEditAsync(string invoiceNumber,
+        CancellationToken cancellationToken)
+    {
+        if (editorFactory is null || session.BranchId is not { } branchId)
+        {
+            return ApiResult<SaleEditDetail>.Fail(new ApiErrorBody("NO_DATABASE",
+                "This terminal has no database of its own, so the invoice cannot be read back.", null), 503);
+        }
+
+        try
+        {
+            var detail = await editorFactory().FindForEditAsync(branchId, invoiceNumber, cancellationToken);
+            return detail is null
+                ? ApiResult<SaleEditDetail>.Fail(new ApiErrorBody("NOT_FOUND",
+                    "No completed sale on this branch carries the invoice number " + invoiceNumber + ".", null), 404)
+                : ApiResult<SaleEditDetail>.Ok(detail, 200);
+        }
+        catch (Exception exception)
+        {
+            return ApiResult<SaleEditDetail>.Fail(new ApiErrorBody("DATABASE_ERROR",
+                "The invoice could not be read from this terminal's database: "
+                + exception.GetBaseException().Message, null), 503);
+        }
+    }
+
+    /// <summary>
+    /// Corrects a posted sale in the terminal's own database: the reversal and the repost happen there, in one
+    /// transaction, and a terminal without a database says so rather than posting the correction to a server.
+    /// </summary>
+    public async Task<ApiResult<SaleResultDto>> UpdateSaleAsync(Guid saleId, IReadOnlyList<SaleLineInput> lines,
+        IReadOnlyList<SalePaymentInput> payments, Guid? customerId, CancellationToken cancellationToken,
+        decimal? discountPercent = null)
+    {
+        if (editorFactory is null || session.BranchId is not { } branchId || session.UserId is not { } userId)
+        {
+            return ApiResult<SaleResultDto>.Fail(new ApiErrorBody("NO_DATABASE",
+                "This terminal has no database of its own, so the correction was not written. Nothing changed.",
+                null), 503);
+        }
+
+        try
+        {
+            var result = await editorFactory().UpdateAsync(new SaleEditRequest(saleId, branchId, userId,
+                lines.Select(line => new SaleWriteLine(line.BatchId, line.Units, line.UnitId)).ToList(),
+                payments.Select(payment => new SaleWritePayment(payment.Method, payment.Amount, payment.TenderedAmount))
+                    .ToList(),
+                discountPercent, customerId), cancellationToken);
+
+            if (!result.Success)
+            {
+                return ApiResult<SaleResultDto>.Fail(
+                    new ApiErrorBody(result.ErrorCode ?? "INVALID_REQUEST",
+                        result.ErrorMessage ?? "The correction was refused.", null), result.FailureStatusCode);
+            }
+
+            var sale = new SaleResultDto(result.SaleId, result.InvoiceNumber, DateTimeOffset.Now, result.TotalAmount,
+                "COMPLETED",
+                result.Lines.Select(line => new SaleLineResultDto(line.Id, line.ProductId, line.NameAr, line.NameEn,
+                    line.Units, line.UnitPrice, line.LineTotal)).ToList());
+            return ApiResult<SaleResultDto>.Ok(sale, 200);
+        }
+        catch (Exception exception)
+        {
+            UnavailableReason = exception.Message;
+            return ApiResult<SaleResultDto>.Fail(new ApiErrorBody("SALE_EDIT_FAILED",
+                "The correction could not be written to this terminal's database: "
+                + exception.GetBaseException().Message, null), 500);
         }
     }
 

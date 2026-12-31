@@ -13,7 +13,8 @@ public enum SaleKeyAction
     RemoveLine,
     Save,
     Confirm,
-    LostSale
+    LostSale,
+    EditInvoice
 }
 
 /// <summary>The spec's point-of-sale key map, resolved off Windows so it stays testable.</summary>
@@ -25,6 +26,7 @@ public static class SaleKeyMap
         "F3" => SaleKeyAction.Customer,
         "F4" => SaleKeyAction.Discount,
         "F11" => SaleKeyAction.LostSale,
+        "F12" => SaleKeyAction.EditInvoice,
         "F6" => SaleKeyAction.Alternatives,
         "F7" => SaleKeyAction.Prescription,
         "F8" => SaleKeyAction.Hold,

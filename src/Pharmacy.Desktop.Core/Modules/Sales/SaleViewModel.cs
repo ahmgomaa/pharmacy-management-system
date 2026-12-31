@@ -22,6 +22,8 @@ public sealed class SaleViewModel : ObservableObject
     // The lost-sale log's write. Null on a till built without one, and then the capture says why it wrote
     // nothing rather than reporting a demand it never recorded.
     private readonly LostSaleGateway? _lostSales;
+    // The sale being corrected, when the till is in edit mode. Null the rest of the time.
+    private SaleEditDetail? _editing;
     private string _searchText = string.Empty;
     private string _customerName = string.Empty;
     private decimal? _creditAvailable;
@@ -119,6 +121,13 @@ public sealed class SaleViewModel : ObservableObject
 
     /// <summary>Records what a customer asked for and the shelf did not have.</summary>
     public AsyncRelayCommand LostSaleCommand { get; }
+
+    /// <summary>Whether the till is correcting a posted sale rather than writing a new one.</summary>
+    public bool IsEditing => _editing is not null;
+
+    public string EditingLabel => _editing is null
+        ? string.Empty
+        : _loc["sale.editing"] + " " + _editing.InvoiceNumber;
 
     public RelayCommand AddSplitTenderCommand { get; }
     public RelayCommand<SplitTenderRow> RemoveSplitTenderCommand { get; }
@@ -1236,8 +1245,11 @@ public sealed class SaleViewModel : ObservableObject
             // The same attempt id goes with every retry of this payment, and a new one only once the sale is
             // through, so a dropped connection or a second press cannot post the invoice twice.
             _attemptId ??= Guid.NewGuid();
-            var result = await _gateway.CreateSaleAsync(_shift.Id, lines, payments, PrescriptionId, CustomerId,
-                CancellationToken.None, _attemptId, DiscountPercent);
+            var result = _editing is { } correcting
+                ? await _gateway.UpdateSaleAsync(correcting.SaleId, lines, payments, CustomerId,
+                    CancellationToken.None, DiscountPercent)
+                : await _gateway.CreateSaleAsync(_shift.Id, lines, payments, PrescriptionId, CustomerId,
+                    CancellationToken.None, _attemptId, DiscountPercent);
             if (!result.IsSuccess || result.Value is null)
             {
                 // A refused permission is not a failed save: it says which permission is missing, in the
@@ -1256,8 +1268,17 @@ public sealed class SaleViewModel : ObservableObject
             _lastInvoiceNumber = result.Value.InvoiceNumber;
             OnPropertyChanged(nameof(InvoiceNo));
             LastReceipt = BuildReceipt(result.Value, snapshot, payments);
-            StatusMessage = _loc["sale.saved"] + " " + result.Value.InvoiceNumber;
+            StatusMessage = _editing is null
+                ? _loc["sale.saved"] + " " + result.Value.InvoiceNumber
+                : _loc["sale.corrected"] + " " + result.Value.InvoiceNumber;
             StatusTone = StatusToneOf.Saved;
+            if (_editing is not null)
+            {
+                _editing = null;
+                OnPropertyChanged(nameof(IsEditing));
+                OnPropertyChanged(nameof(EditingLabel));
+            }
+
             ClearCart();
 
             // The dispense was written inside the sale's own transaction, so there is nothing left to dispense
@@ -1361,6 +1382,97 @@ public sealed class SaleViewModel : ObservableObject
         StatusMessage = printed ? _loc["sale.printed"] : _loc["sale.printCancelled"];
         StatusTone = printed ? StatusToneOf.Saved : StatusToneOf.Info;
         return printed;
+    }
+
+    /// <summary>
+    /// Loads a posted sale onto the till so it can be corrected. The lines come back in base units at the price
+    /// they were sold at, because that is what the invoice says; the correction is then priced by the till's own
+    /// rules when it is posted. A sale that cannot be corrected - a return against it, a dispensed prescription,
+    /// a closed shift - is refused here with the reason, before the cart is touched.
+    /// </summary>
+    public async Task<bool> LoadForEditAsync(string invoiceNumber)
+    {
+        if (string.IsNullOrWhiteSpace(invoiceNumber))
+        {
+            StatusMessage = _loc["sale.editNeedsNumber"];
+            StatusTone = StatusToneOf.Refused;
+            return false;
+        }
+
+        IsBusy = true;
+        try
+        {
+            var found = await _gateway.FindForEditAsync(invoiceNumber.Trim(), CancellationToken.None);
+            if (!found.IsSuccess || found.Value is null)
+            {
+                StatusMessage = DescribeError(found.Error);
+                StatusTone = StatusToneOf.Refused;
+                return false;
+            }
+
+            var sale = found.Value;
+            if (sale.HasReturn)
+            {
+                StatusMessage = _loc["sale.editHasReturn"];
+                StatusTone = StatusToneOf.Refused;
+                return false;
+            }
+
+            if (sale.HasPrescription)
+            {
+                StatusMessage = _loc["sale.editHasPrescription"];
+                StatusTone = StatusToneOf.Refused;
+                return false;
+            }
+
+            if (sale.ShiftStatus is not ("OPEN" or "REOPENED"))
+            {
+                StatusMessage = _loc["sale.editShiftClosed"];
+                StatusTone = StatusToneOf.Refused;
+                return false;
+            }
+
+            Cart.Clear();
+            foreach (var line in sale.Lines)
+            {
+                var item = new SaleLineItem(line.ProductId, line.NameAr, line.NameEn,
+                    line.BatchId ?? Guid.Empty, line.BatchNumber ?? string.Empty, line.ExpiryDate, line.UnitPrice,
+                    line.Quantity, line.UnitsPerPack) { OnHand = line.Quantity };
+                Cart.Add(item);
+            }
+
+            _editing = sale;
+            CustomerId = sale.CustomerId;
+            DiscountPercent = sale.DiscountPercent;
+            OnPropertyChanged(nameof(IsEditing));
+            OnPropertyChanged(nameof(EditingLabel));
+            SyncRows();
+            StatusTone = StatusToneOf.Info;
+            StatusMessage = _loc["sale.editing"] + " " + sale.InvoiceNumber + " — " + _loc["sale.editHint"];
+            return true;
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    /// <summary>Leaves the correction without writing anything.</summary>
+    public void CancelEdit()
+    {
+        if (_editing is null)
+        {
+            return;
+        }
+
+        _editing = null;
+        Cart.Clear();
+        DiscountPercent = 0m;
+        OnPropertyChanged(nameof(IsEditing));
+        OnPropertyChanged(nameof(EditingLabel));
+        SyncRows();
+        StatusMessage = _loc["sale.editCancelled"];
+        StatusTone = StatusToneOf.Info;
     }
 
     /// <summary>

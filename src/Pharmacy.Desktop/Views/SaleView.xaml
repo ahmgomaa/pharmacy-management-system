@@ -471,6 +471,11 @@
                         <StackPanel><TextBlock Text="🗒" HorizontalAlignment="Center" /><TextBlock HorizontalAlignment="Center"
                             Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[sale.rail.lostSale]}" /></StackPanel>
                     </Button>
+                    <Button Style="{StaticResource RailButton}" Click="OnEditInvoiceClick"
+                            ToolTip="{Binding Source={x:Static loc:Loc.Instance}, Path=[sale.edit]}">
+                        <StackPanel><TextBlock Text="✎" HorizontalAlignment="Center" /><TextBlock HorizontalAlignment="Center"
+                            Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[sale.rail.edit]}" /></StackPanel>
+                    </Button>
                     <Button Style="{StaticResource RailButton}" Click="OnRailNew">
                         <StackPanel><TextBlock Text="📄" HorizontalAlignment="Center" /><TextBlock HorizontalAlignment="Center"
                             Text="{Binding Source={x:Static loc:Loc.Instance}, Path=[sale.rail.new]}" /></StackPanel>

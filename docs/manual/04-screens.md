@@ -98,12 +98,23 @@ What the pharmacist does:
    same-ingredient alternatives, **F7** for a prescription, **F8** to hold the sale, **F11** to record a
    lost sale, **Esc** to clear a line.
 4. Presses **Pay (F9)** to post and take payment, or **Save** to post without payment.
+5. Presses **F12** (or the rail's Edit invoice) to correct an invoice that is already posted: the number is
+   asked for, the sale comes back onto the cart, the lines are changed, and F9 writes the correction.
 
 What it writes: `sales`, `sale_items`, `sale_item_batches` (the cost snapshot), `stock_balances`
 (decremented), `stock_movements` (one `SALE` row per line), `sale_payments`, `number_sequences` (the
 invoice number), `customer_ledger` when credit is used, and one `journal_entries` row with its lines.
 **F11** writes one `lost_sales` row instead: the name in the search box, quantity one, status `OPEN`, the
 branch and the person who took the request. It moves no stock and no money.
+
+**F12 corrects a posted sale** and writes no new invoice. The invoice number, the shift and the customer's
+copy stay what they were, and the correction is a reversal and a repost in one transaction: a `REVERSAL`
+`stock_movements` row per slice the sale took with the balance put back, a reversing `journal_entries` entry
+with the original marked `REVERSED`, the charge on the customer's account taken back before the corrected
+one is written, `sale_items`, `sale_item_batches` and `sale_payments` replaced, the corrected lines posted as
+their own `SALE` movements and their own entry, and `sales` updated with `row_version + 1`. It needs
+`sales.edit`, and it is refused for an invoice that has had a return taken against it, one that dispensed a
+prescription, and one whose shift is already closed - in those cases the correction is a return, not an edit.
 
 Refusals, in the cashier's words: `OUT_OF_STOCK`, `BATCH_EXPIRED`, `PRESCRIPTION_REQUIRED`,
 `CREDIT_LIMIT_EXCEEDED`, `CUSTOMER_BLACKLISTED`, `SHIFT_CLOSED`, `INVALID_TENDER`, `CUSTOMER_REQUIRED`.

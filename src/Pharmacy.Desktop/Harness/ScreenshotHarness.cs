@@ -838,7 +838,89 @@ public static class ScreenshotHarness
                         + (sale.StatusMessage ?? "no reason given"));
                 }
             }
-        });
+        }, keepOpen: true);
+
+        // Correcting the invoice that was just posted: the number goes in, the sale comes back onto the cart,
+        // one unit is added, and the corrected invoice is read back out of the capture's own database. The frame
+        // fails by name on any of it - a correction that silently posts a second invoice, or one that leaves the
+        // stock ledger without its reversal, is the failure this picture exists to catch.
+        var editFrame = CaptureTrades && await DatabaseAnswersAsync();
+        if (editFrame)
+        {
+            await RenderAsync(saleWindow, 1280, 760, Path.Combine(directory, "04j-sale-edit-invoice-en.png"), async () =>
+            {
+                if (saleNavigation.CurrentContent is not SaleView { DataContext: SaleViewModel sale })
+                {
+                    throw new InvalidOperationException("The till was not on screen for the correction frame.");
+                }
+
+                var invoiceNumber = sale.InvoiceNo;
+                if (string.IsNullOrWhiteSpace(invoiceNumber) || invoiceNumber == "—")
+                {
+                    throw new InvalidOperationException(
+                        "The till has no invoice number to correct: the sale frame before this one did not post.");
+                }
+
+                if (!await sale.LoadForEditAsync(invoiceNumber))
+                {
+                    throw new InvalidOperationException(
+                        "The till would not open " + invoiceNumber + " for correction: "
+                        + (sale.StatusMessage ?? "no reason given"));
+                }
+
+                if (sale.Cart.Count == 0)
+                {
+                    throw new InvalidOperationException(
+                        "The invoice " + invoiceNumber + " came back onto the cart with no lines.");
+                }
+
+                var before = sale.Total;
+                sale.Cart[0].Units += 1;
+                sale.Tendered = 2000m;
+                if (!sale.Confirm())
+                {
+                    throw new InvalidOperationException("The till refused the OK on the corrected total.");
+                }
+
+                if (!await sale.SaveAsync())
+                {
+                    throw new InvalidOperationException(
+                        "The till refused the correction: " + (sale.StatusMessage ?? "no reason given"));
+                }
+
+                await using var db = AppHost.Database.CreateContext();
+                var after = await db.Database.SqlQuery<decimal>($"""
+                    SELECT total_amount AS "Value" FROM sales WHERE invoice_number = {invoiceNumber}
+                    """).SingleAsync();
+                if (after <= before)
+                {
+                    throw new InvalidOperationException(
+                        "The invoice " + invoiceNumber + " still reads " + after.ToString("0.00")
+                        + " after a correction that added a unit to " + before.ToString("0.00") + ".");
+                }
+
+                var reversals = await db.Database.SqlQuery<int>($"""
+                    SELECT count(*)::int AS "Value"
+                    FROM stock_movements m JOIN sales s ON s.id = m.reference_id
+                    WHERE s.invoice_number = {invoiceNumber} AND m.movement_type = 'REVERSAL'
+                    """).SingleAsync();
+                if (reversals == 0)
+                {
+                    throw new InvalidOperationException(
+                        "The invoice " + invoiceNumber + " was corrected with no REVERSAL movement behind it, so the"
+                        + " stock ledger does not say what happened.");
+                }
+
+                var copies = await db.Database.SqlQuery<int>($"""
+                    SELECT count(*)::int AS "Value" FROM sales WHERE invoice_number = {invoiceNumber}
+                    """).SingleAsync();
+                if (copies != 1)
+                {
+                    throw new InvalidOperationException(
+                        "The correction left " + copies + " invoices numbered " + invoiceNumber + ".");
+                }
+            });
+        }
 
         // One frame sells the item the import's own file names, at a quantity the import actually covers: it is
         // the evidence that a pharmacy can import its own catalogue and trade from it the same day, and it is
@@ -5004,6 +5086,20 @@ public static class ScreenshotHarness
     /// those frames photograph the till without a sale behind them. It is not a way to make a red run pass: a
     /// launch that is supposed to trade leaves it unset, and the proof still counts what that one writes.
     /// </summary>
+    /// <summary>Whether the capture's own database answers, which decides whether a write frame can run.</summary>
+    private static async Task<bool> DatabaseAnswersAsync()
+    {
+        try
+        {
+            await using var probe = AppHost.Database.CreateContext();
+            return await probe.Database.CanConnectAsync();
+        }
+        catch (Exception)
+        {
+            return false;
+        }
+    }
+
     private static readonly bool CaptureTrades =
         !string.Equals(Environment.GetEnvironmentVariable("PMS_CAPTURE_TRADE"), "0", StringComparison.Ordinal);
 

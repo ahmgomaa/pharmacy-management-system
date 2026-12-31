@@ -8,7 +8,7 @@ namespace Pharmacy.Infrastructure.Persistence;
 /// Posts a sale straight into the tables, in one transaction. The API and the desktop till both call this
 /// class, so there is one arithmetic, one set of locks and one journal for both paths.
 /// </summary>
-public sealed class EfSaleWriteRepository(PmsDbContext db) : ISaleWriteRepository
+public sealed class EfSaleWriteRepository(PmsDbContext db) : ISaleWriteRepository, ISaleEditor
 {
     private static readonly string[] AllowedTenders = ["CASH", "INSTAPAY", "WALLET", "CREDIT"];
 
@@ -210,33 +210,7 @@ public sealed class EfSaleWriteRepository(PmsDbContext db) : ISaleWriteRepositor
 
         // Each tender is its own account. Only what was applied to the sale is booked; the excess cash was
         // change and belongs to the customer, not to the sale.
-        var saleLines = new List<JournalLine>();
-        foreach (var payment in priced.Payments.Where(payment => payment.Applied > 0m))
-        {
-            saleLines.Add(new JournalLine(TenderAccount(payment.Method), payment.Applied, 0m, "Sale " + invoiceNumber));
-        }
-
-        saleLines.Add(new JournalLine(JournalWriter.SalesRevenue, 0m, priced.Subtotal - priced.DiscountAmount, "Sale " + invoiceNumber));
-        saleLines.Add(new JournalLine(JournalWriter.OutputVat, 0m, priced.TaxTotal, "VAT on " + invoiceNumber));
-
-        // Rounding is part of the total by the schema's own invariant, so the entry carries it too: a rounded
-        // cash sale whose rounding is not posted is an entry that does not balance, and PostAsync refuses it.
-        var rounding = Math.Round(priced.Total - (priced.Subtotal - priced.DiscountAmount + priced.TaxTotal), 2, MidpointRounding.AwayFromZero);
-        if (rounding > 0m)
-        {
-            saleLines.Add(new JournalLine(JournalWriter.RoundingIncome, 0m, rounding, "Rounding on " + invoiceNumber));
-        }
-        else if (rounding < 0m)
-        {
-            saleLines.Add(new JournalLine(JournalWriter.RoundingExpense, -rounding, 0m, "Rounding on " + invoiceNumber));
-        }
-
-        if (cost > 0m)
-        {
-            saleLines.Add(new JournalLine(JournalWriter.CostOfGoodsSold, cost, 0m, "Cost of " + invoiceNumber));
-            saleLines.Add(new JournalLine(JournalWriter.Inventory, 0m, cost, "Cost of " + invoiceNumber));
-        }
-
+        var saleLines = SaleJournalLines(priced, invoiceNumber, cost);
         if (saleLines.Any(line => line.Debit != 0m || line.Credit != 0m))
         {
             await journal.PostAsync(request.BranchId, request.UserId, "SALE", saleId, "Sale " + invoiceNumber,
@@ -722,4 +696,383 @@ public sealed class EfSaleWriteRepository(PmsDbContext db) : ISaleWriteRepositor
     private sealed record PricedSale(List<PricedLine> Lines, List<AppliedPayment> Payments, decimal Subtotal,
         decimal DiscountAmount, decimal DiscountPercent, decimal TaxTotal, decimal RoundingAmount, decimal Total,
         decimal AmountDue, string PaymentStatus, decimal CreditAmount);
+
+    /// <summary>
+    /// One sale as the till can correct it, read by the number printed on the customer's copy. The three facts
+    /// that decide whether it may be corrected at all come back with it, because the screen has to be able to say
+    /// which one stands in the way rather than a generic refusal.
+    /// </summary>
+    public async Task<SaleEditDetail?> FindForEditAsync(Guid branchId, string invoiceNumber,
+        CancellationToken cancellationToken = default)
+    {
+        var wanted = (invoiceNumber ?? string.Empty).Trim();
+        if (wanted.Length == 0)
+        {
+            return null;
+        }
+
+        var header = await db.Database.SqlQuery<SaleEditHeader>($"""
+            SELECT s.id AS "SaleId", s.invoice_number AS "InvoiceNumber", s.cash_session_id AS "ShiftId",
+                   cs.status AS "ShiftStatus", s.customer_id AS "CustomerId",
+                   s.discount_percent AS "DiscountPercent", s.row_version AS "RowVersion",
+                   (SELECT count(*)::int FROM sale_items i WHERE i.sale_id = s.id AND i.returned_quantity > 0)
+                       AS "ReturnedItems",
+                   (SELECT count(*)::int FROM sale_prescriptions p WHERE p.sale_id = s.id) AS "Prescriptions"
+            FROM sales s
+            JOIN cash_sessions cs ON cs.id = s.cash_session_id
+            WHERE s.branch_id = {branchId} AND s.invoice_number = {wanted} AND s.status = 'COMPLETED'
+            ORDER BY s.sale_date DESC
+            LIMIT 1
+            """).FirstOrDefaultAsync(cancellationToken);
+
+        if (header is null)
+        {
+            return null;
+        }
+
+        // One line per sold item, carrying the batch and the unit it was sold in so the till can put it back on
+        // the cart exactly as it was. A line taken from two batches keeps the larger slice, which is the batch a
+        // correction of that line would be priced from again.
+        var lines = await db.Database.SqlQuery<SaleEditLine>($"""
+            SELECT i.medicine_id AS "ProductId", m.name_ar AS "NameAr", m.name_en AS "NameEn",
+                   coalesce(m.units_per_pack, 1) AS "UnitsPerPack",
+                   bs.batch_id AS "BatchId", b.batch_number AS "BatchNumber",
+                   coalesce(b.expiration_date, DATE '2100-01-01') AS "ExpiryDate",
+                   coalesce(i.display_unit_id, i.unit_id) AS "UnitId",
+                   coalesce(i.display_quantity, i.quantity) AS "Units", i.quantity AS "Quantity",
+                   i.unit_price AS "UnitPrice", i.line_total AS "LineTotal"
+            FROM sale_items i
+            JOIN medicines m ON m.id = i.medicine_id
+            LEFT JOIN LATERAL (
+                SELECT b.batch_id FROM sale_item_batches b
+                WHERE b.sale_item_id = i.id ORDER BY b.quantity DESC LIMIT 1
+            ) bs ON TRUE
+            LEFT JOIN batches b ON b.id = bs.batch_id
+            WHERE i.sale_id = {header.SaleId}
+            ORDER BY i.id
+            """).ToListAsync(cancellationToken);
+
+        var payments = await db.Database.SqlQuery<SaleEditPayment>($"""
+            SELECT payment_method AS "Method", amount AS "Amount", tendered_amount AS "TenderedAmount"
+            FROM sale_payments WHERE sale_id = {header.SaleId} ORDER BY id
+            """).ToListAsync(cancellationToken);
+
+        return new SaleEditDetail(header.SaleId, header.InvoiceNumber, header.ShiftId, header.ShiftStatus,
+            header.CustomerId, header.DiscountPercent, header.RowVersion, header.ReturnedItems > 0,
+            header.Prescriptions > 0, lines, payments);
+    }
+
+    /// <summary>
+    /// Corrects a posted sale, in one transaction: what the sale took comes back and what the corrected basket
+    /// takes goes out, the entry it posted is reversed and marked, the charge on the customer's account is taken
+    /// back before the corrected one is written, and the document's own lines and tenders are replaced. The
+    /// invoice number, the shift and the customer's copy stay what they were.
+    /// </summary>
+    public async Task<SaleWriteResult> UpdateAsync(SaleEditRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        // Correcting a posted invoice is money, so it is a permission asked of the roles table, not a button
+        // the screen can hide.
+        if (!await InProcessPermissions.HasAsync(db, request.UserId, InProcessPermissions.SalesEdit,
+                cancellationToken))
+        {
+            return SaleWriteResult.Fail("FORBIDDEN", "Correcting a posted sale needs the sales.edit permission.");
+        }
+
+        if (request.Lines.Count == 0)
+        {
+            return SaleWriteResult.Fail("INVALID_REQUEST", "A sale needs at least one line.");
+        }
+
+        var sale = await db.Database.SqlQuery<SaleEditHeader>($"""
+            SELECT s.id AS "SaleId", s.invoice_number AS "InvoiceNumber", s.cash_session_id AS "ShiftId",
+                   cs.status AS "ShiftStatus", s.customer_id AS "CustomerId",
+                   s.discount_percent AS "DiscountPercent", s.row_version AS "RowVersion",
+                   (SELECT count(*)::int FROM sale_items i WHERE i.sale_id = s.id AND i.returned_quantity > 0)
+                       AS "ReturnedItems",
+                   (SELECT count(*)::int FROM sale_prescriptions p WHERE p.sale_id = s.id) AS "Prescriptions"
+            FROM sales s
+            JOIN cash_sessions cs ON cs.id = s.cash_session_id
+            WHERE s.id = {request.SaleId} AND s.branch_id = {request.BranchId} AND s.status = 'COMPLETED'
+            """).FirstOrDefaultAsync(cancellationToken);
+
+        if (sale is null)
+        {
+            return SaleWriteResult.Fail("NOT_FOUND", "No completed sale exists with this identifier for this branch.");
+        }
+
+        // The three things a correction cannot undo, refused before anything moves. A return has already given
+        // some of this sale back; a dispensed prescription owns the quantities that left the shelf; and a closed
+        // shift has already had its drawer signed for, so a correction must not move that number afterwards.
+        if (sale.ReturnedItems > 0)
+        {
+            return SaleWriteResult.Fail("SALE_HAS_RETURN",
+                "A return has already been taken against this invoice, so it cannot be corrected. Post another return instead.");
+        }
+
+        if (sale.Prescriptions > 0)
+        {
+            return SaleWriteResult.Fail("SALE_HAS_PRESCRIPTION",
+                "This invoice dispensed a prescription, so its lines cannot be rewritten. Correct it with a return.");
+        }
+
+        if (sale.ShiftStatus is not ("OPEN" or "REOPENED"))
+        {
+            return SaleWriteResult.Fail("SHIFT_CLOSED",
+                "The shift that took this money is closed, so its drawer cannot be corrected. Correct it with a return.");
+        }
+
+        // What the sale wrote, read before anything is touched: the stock slices it took and the entry it posted.
+        var oldSlices = await db.Database.SqlQuery<OldSaleSlice>($"""
+            SELECT b.batch_id AS "BatchId", b.quantity AS "Quantity", b.unit_cost AS "UnitCost"
+            FROM sale_item_batches b
+            JOIN sale_items i ON i.id = b.sale_item_id
+            WHERE i.sale_id = {request.SaleId}
+            """).ToListAsync(cancellationToken);
+
+        var oldEntryId = await db.Database.SqlQuery<Guid?>($"""
+            SELECT id AS "Value" FROM journal_entries
+            WHERE source_type = 'SALE' AND source_id = {request.SaleId} AND status = 'POSTED'
+            ORDER BY posted_at DESC LIMIT 1
+            """).FirstOrDefaultAsync(cancellationToken);
+
+        var oldCharge = await db.Database.SqlQuery<decimal>($"""
+            SELECT coalesce(sum(debit - credit), 0)::numeric AS "Value" FROM customer_ledger
+            WHERE document_type = 'SALE' AND document_id = {request.SaleId}
+            """).SingleAsync(cancellationToken);
+
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+
+        // 1. The stock the sale took goes back on the shelf, as a reversal: the ledger is append-only, so the
+        //    correction is a movement of its own and the sale's own rows stay where they were written.
+        foreach (var slice in oldSlices)
+        {
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                UPDATE stock_balances
+                SET on_hand = on_hand + {slice.Quantity}, row_version = row_version + 1, updated_at = NOW(),
+                    updated_by = {request.UserId}
+                WHERE batch_id = {slice.BatchId} AND branch_id = {request.BranchId}
+                """, cancellationToken);
+
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO stock_movements (branch_id, batch_id, movement_type, quantity_change, unit_cost,
+                                             reference_type, reference_id, reason, created_by)
+                VALUES ({request.BranchId}, {slice.BatchId}, 'REVERSAL', {slice.Quantity}, {slice.UnitCost},
+                        'SALE', {request.SaleId}, {"Correction of " + sale.InvoiceNumber}, {request.UserId})
+                """, cancellationToken);
+        }
+
+        // 2. The charge this sale put on a customer's account comes back before the corrected one is worked out,
+        //    or a correction that keeps the same credit would be refused for credit it is about to give back.
+        if (oldCharge > 0m && sale.CustomerId is { } oldCustomer)
+        {
+            var balanceNow = await LedgerBalanceAsync(oldCustomer, cancellationToken);
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO customer_ledger (customer_id, branch_id, document_type, document_id, debit, credit,
+                                             balance_after)
+                VALUES ({oldCustomer}, {request.BranchId}, 'SALE_CORRECTION', {request.SaleId}, 0, {oldCharge},
+                        {balanceNow - oldCharge})
+                """, cancellationToken);
+        }
+
+        // 3. The corrected basket, priced by the same rules the till posts by.
+        var pricingRequest = new SaleWriteRequest(sale.ShiftId, request.BranchId, request.UserId, request.Lines,
+            request.Payments, PrescriptionId: null, DiscountPercent: request.DiscountPercent,
+            CustomerId: request.CustomerId);
+        var (priced, refusal) = await PriceAsync(pricingRequest, cancellationToken);
+        if (priced is null)
+        {
+            await transaction.RollbackAsync(cancellationToken);
+            return refusal ?? SaleWriteResult.Fail("INVALID_REQUEST", "The corrected sale could not be priced.");
+        }
+
+        // 4. The books: the entry the sale posted is reversed line for line and marked, so the trial balance
+        //    carries both the entry and its correction rather than a deleted row.
+        var journal = new JournalWriter(db);
+        if (oldEntryId is { } oldEntry && oldEntry != Guid.Empty)
+        {
+            var posted = await db.Database.SqlQuery<JournalReversalLine>($"""
+                SELECT a.account_code AS "AccountCode", l.debit AS "Debit", l.credit AS "Credit"
+                FROM journal_lines l JOIN accounts a ON a.id = l.account_id
+                WHERE l.journal_entry_id = {oldEntry}
+                """).ToListAsync(cancellationToken);
+
+            if (posted.Count > 0)
+            {
+                var reversed = posted
+                    .Select(line => new JournalLine(line.AccountCode, line.Credit, line.Debit,
+                        "Correction of " + sale.InvoiceNumber))
+                    .ToList();
+                await journal.PostAsync(request.BranchId, request.UserId, "SALE_CORRECTION", request.SaleId,
+                    "Reversal of invoice " + sale.InvoiceNumber, reversed, cancellationToken);
+                await db.Database.ExecuteSqlInterpolatedAsync($"""
+                    UPDATE journal_entries SET status = 'REVERSED' WHERE id = {oldEntry}
+                    """, cancellationToken);
+            }
+        }
+
+        // 5. The document itself. Its lines and tenders are the invoice, not a ledger: they are replaced.
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            DELETE FROM sale_item_batches
+            WHERE sale_item_id IN (SELECT id FROM sale_items WHERE sale_id = {request.SaleId})
+            """, cancellationToken);
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            DELETE FROM sale_items WHERE sale_id = {request.SaleId}
+            """, cancellationToken);
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            DELETE FROM sale_payments WHERE sale_id = {request.SaleId}
+            """, cancellationToken);
+
+        var lineResults = new List<SaleWriteLineResult>();
+        foreach (var line in priced.Lines)
+        {
+            var itemId = Guid.NewGuid();
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO sale_items (id, sale_id, medicine_id, unit_id, display_unit_id, display_quantity,
+                                        quantity, unit_price, tax_rate_id, tax_rate, tax_amount, line_total)
+                VALUES ({itemId}, {request.SaleId}, {line.ProductId}, {line.UnitId}, {line.DisplayUnitId},
+                        {line.DisplayQuantity}, {line.Quantity}, {line.UnitPrice}, {line.TaxRateId}, {line.TaxRate},
+                        {line.TaxBeforeDiscount}, {line.LineTotal})
+                """, cancellationToken);
+
+            foreach (var slice in line.Slices)
+            {
+                await db.Database.ExecuteSqlInterpolatedAsync($"""
+                    INSERT INTO sale_item_batches (sale_item_id, batch_id, quantity, unit_cost)
+                    VALUES ({itemId}, {slice.BatchId}, {slice.Quantity}, {slice.UnitCost})
+                    """, cancellationToken);
+
+                var affected = await db.Database.ExecuteSqlInterpolatedAsync($"""
+                    UPDATE stock_balances
+                    SET on_hand = on_hand - {slice.Quantity}, row_version = row_version + 1, updated_at = NOW(),
+                        updated_by = {request.UserId}
+                    WHERE batch_id = {slice.BatchId} AND branch_id = {request.BranchId} AND on_hand >= {slice.Quantity}
+                    """, cancellationToken);
+
+                if (affected == 0)
+                {
+                    await transaction.RollbackAsync(cancellationToken);
+                    return SaleWriteResult.Fail("OUT_OF_STOCK", "The stock changed while the correction was being saved.");
+                }
+
+                await db.Database.ExecuteSqlInterpolatedAsync($"""
+                    INSERT INTO stock_movements (branch_id, batch_id, movement_type, quantity_change, unit_cost,
+                                                 reference_type, reference_id, created_by)
+                    VALUES ({request.BranchId}, {slice.BatchId}, 'SALE', {-slice.Quantity}, {slice.UnitCost}, 'SALE',
+                            {request.SaleId}, {request.UserId})
+                    """, cancellationToken);
+            }
+
+            lineResults.Add(new SaleWriteLineResult(itemId, line.ProductId, line.NameAr, line.NameEn,
+                line.DisplayQuantity, line.UnitPrice, line.LineTotal));
+        }
+
+        foreach (var payment in priced.Payments)
+        {
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO sale_payments (sale_id, cash_session_id, payment_method, amount, tendered_amount,
+                                           change_amount, received_by)
+                VALUES ({request.SaleId}, {sale.ShiftId}, {payment.Method}, {payment.Applied}, {payment.Tendered},
+                        {payment.Change}, {request.UserId})
+                """, cancellationToken);
+        }
+
+        // 6. The corrected charge on the customer's account, and the header the customer's copy was printed from.
+        if (priced.CreditAmount > 0m && request.CustomerId is { } customerId)
+        {
+            var lockedLimit = await db.Database.SqlQuery<decimal>($"""
+                SELECT c.credit_limit AS "Value" FROM customers c WHERE c.id = {customerId} FOR UPDATE
+                """).SingleAsync(cancellationToken);
+            var balanceNow = await LedgerBalanceAsync(customerId, cancellationToken);
+            var remainingNow = CreditPolicy.Available(lockedLimit, balanceNow);
+            if (CreditPolicy.Refuse(priced.CreditAmount, true, false, remainingNow) is { } overLimitNow)
+            {
+                await transaction.RollbackAsync(cancellationToken);
+                return SaleWriteResult.Fail(overLimitNow,
+                    $"The customer has {remainingNow:0.00} of credit left and {priced.CreditAmount:0.00} was put on account.");
+            }
+
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO customer_ledger (customer_id, branch_id, document_type, document_id, debit, credit,
+                                             balance_after)
+                VALUES ({customerId}, {request.BranchId}, 'SALE', {request.SaleId}, {priced.CreditAmount}, 0,
+                        {balanceNow + priced.CreditAmount})
+                """, cancellationToken);
+        }
+
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            UPDATE sales
+            SET customer_id = {request.CustomerId}, subtotal = {priced.Subtotal},
+                discount_amount = {priced.DiscountAmount}, discount_percent = {priced.DiscountPercent},
+                tax_amount = {priced.TaxTotal}, rounding_amount = {priced.RoundingAmount},
+                total_amount = {priced.Total}, amount_due = {priced.AmountDue},
+                payment_status = {priced.PaymentStatus}, row_version = row_version + 1
+            WHERE id = {request.SaleId}
+            """, cancellationToken);
+
+        var cost = priced.Lines.Sum(line => line.Slices.Sum(slice => slice.UnitCost * slice.Quantity));
+        var correctedLines = SaleJournalLines(priced, sale.InvoiceNumber, cost);
+        if (correctedLines.Any(line => line.Debit != 0m || line.Credit != 0m))
+        {
+            await journal.PostAsync(request.BranchId, request.UserId, "SALE", request.SaleId,
+                "Sale " + sale.InvoiceNumber + " (corrected)", correctedLines, cancellationToken);
+        }
+
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO audit_logs (branch_id, user_id, action, entity_name, entity_id, new_values, result)
+            VALUES ({request.BranchId}, {request.UserId}, 'SALE_CORRECTED', 'SALE', {request.SaleId},
+                    jsonb_build_object('invoiceNumber', {sale.InvoiceNumber}, 'totalAmount', {priced.Total},
+                                       'paymentStatus', {priced.PaymentStatus}, 'amountDue', {priced.AmountDue}),
+                    'SUCCESS')
+            """, cancellationToken);
+
+        await transaction.CommitAsync(cancellationToken);
+
+        return new SaleWriteResult(true, sale.SaleId, sale.InvoiceNumber, priced.Subtotal, priced.DiscountAmount,
+            priced.TaxTotal, priced.Total, lineResults);
+    }
+
+    /// <summary>
+    /// The entry a sale posts: each tender's account against the revenue, the VAT and the rounding, with the cost
+    /// of what left the shelf. Posting a sale and correcting one both come through here, so the two cannot post
+    /// the same invoice differently.
+    /// </summary>
+    private static List<JournalLine> SaleJournalLines(PricedSale priced, string invoiceNumber, decimal cost)
+    {
+        var lines = new List<JournalLine>();
+        foreach (var payment in priced.Payments.Where(payment => payment.Applied > 0m))
+        {
+            lines.Add(new JournalLine(TenderAccount(payment.Method), payment.Applied, 0m, "Sale " + invoiceNumber));
+        }
+
+        lines.Add(new JournalLine(JournalWriter.SalesRevenue, 0m, priced.Subtotal - priced.DiscountAmount,
+            "Sale " + invoiceNumber));
+        lines.Add(new JournalLine(JournalWriter.OutputVat, 0m, priced.TaxTotal, "VAT on " + invoiceNumber));
+
+        var rounding = Math.Round(priced.Total - (priced.Subtotal - priced.DiscountAmount + priced.TaxTotal), 2,
+            MidpointRounding.AwayFromZero);
+        if (rounding > 0m)
+        {
+            lines.Add(new JournalLine(JournalWriter.RoundingIncome, 0m, rounding, "Rounding on " + invoiceNumber));
+        }
+        else if (rounding < 0m)
+        {
+            lines.Add(new JournalLine(JournalWriter.RoundingExpense, -rounding, 0m, "Rounding on " + invoiceNumber));
+        }
+
+        if (cost > 0m)
+        {
+            lines.Add(new JournalLine(JournalWriter.CostOfGoodsSold, cost, 0m, "Cost of " + invoiceNumber));
+            lines.Add(new JournalLine(JournalWriter.Inventory, 0m, cost, "Cost of " + invoiceNumber));
+        }
+
+        return lines;
+    }
+
+    private sealed record SaleEditHeader(Guid SaleId, string InvoiceNumber, Guid ShiftId, string ShiftStatus,
+        Guid? CustomerId, decimal DiscountPercent, int RowVersion, int ReturnedItems, int Prescriptions);
+
+    private sealed record OldSaleSlice(Guid BatchId, decimal Quantity, decimal UnitCost);
+
+    private sealed record JournalReversalLine(string AccountCode, decimal Debit, decimal Credit);
 }
